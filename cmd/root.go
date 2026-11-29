@@ -11,14 +11,6 @@ import (
 	"strings"
 )
 
-const settings = `{
-  "defaultProvider": "shannon",
-  "defaultModel": "qwen3.6-35b-a3b",
-  "defaultThinkingLevel": "off",
-  "selfUpdateCommand": ["brew", "upgrade", "pi-coding-agent"]
-}
-`
-
 type Exec func(argv0 string, argv, env []string) error
 
 var errNotInstalled = errors.New("incomplete install; run: brew reinstall --cask cloudwalksolutions/tap/shannon-cli")
@@ -49,7 +41,10 @@ func Run(args []string, env Env) error {
 		return errNotInstalled
 	}
 	dir := filepath.Join(env.Home, ".shannon", "agent")
-	if err := seed(dir); err != nil {
+	if err := settle(dir); err != nil {
+		return err
+	}
+	if err := restore(dir); err != nil {
 		return err
 	}
 	shannon := shannonProvider(env.Shannon)
@@ -76,15 +71,4 @@ func choosesModel(args []string) bool {
 	return slices.ContainsFunc(args, func(arg string) bool {
 		return arg == "--model" || strings.HasPrefix(arg, "--model=")
 	})
-}
-
-func seed(dir string) error {
-	path := filepath.Join(dir, "settings.json")
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(path, []byte(settings), 0o600)
 }
