@@ -11,8 +11,8 @@ type provider struct {
 	BaseURL string            `json:"baseUrl"`
 	API     string            `json:"api"`
 	APIKey  string            `json:"apiKey"`
-	Headers map[string]string `json:"headers"`
-	Compat  map[string]string `json:"compat"`
+	Headers map[string]string `json:"headers,omitempty"`
+	Compat  map[string]string `json:"compat,omitempty"`
 	Models  []model           `json:"models"`
 }
 
@@ -39,7 +39,7 @@ func shannonProvider(shannon string) provider {
 	}
 }
 
-func provide(dir, shannon string) error {
+func provide(dir string, ours map[string]*provider) error {
 	path := filepath.Join(dir, "models.json")
 	file := map[string]any{}
 	if data, err := os.ReadFile(path); err == nil {
@@ -51,7 +51,13 @@ func provide(dir, shannon string) error {
 	if providers == nil {
 		providers = map[string]any{}
 	}
-	providers["shannon"] = shannonProvider(shannon)
+	for name, provider := range ours {
+		if provider == nil {
+			delete(providers, name)
+		} else {
+			providers[name] = provider
+		}
+	}
 	file["providers"] = providers
 	models, _ := json.MarshalIndent(file, "", "  ")
 	return os.WriteFile(path, models, 0o600)

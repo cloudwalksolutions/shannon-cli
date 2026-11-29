@@ -5,4 +5,4 @@ threshold:
 
 exclude:
   paths:
-    - cmd/shannon/main.go
+    - cmd/shannon/

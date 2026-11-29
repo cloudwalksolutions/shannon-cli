@@ -2,10 +2,13 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 const settings = `{
@@ -21,11 +24,15 @@ type Exec func(argv0 string, argv, env []string) error
 var errNotInstalled = errors.New("incomplete install; run: brew reinstall --cask cloudwalksolutions/tap/shannon-cli")
 
 type Env struct {
-	Home    string
-	Shannon string
-	Stdout  io.Writer
-	Stderr  io.Writer
-	Exec    Exec
+	Home        string
+	Shannon     string
+	Ollama      string
+	Memory      uint64
+	Interactive bool
+	Stdin       io.Reader
+	Stdout      io.Writer
+	Stderr      io.Writer
+	Exec        Exec
 }
 
 func Run(args []string, env Env) error {
@@ -45,14 +52,30 @@ func Run(args []string, env Env) error {
 	if err := seed(dir); err != nil {
 		return err
 	}
-	if err := provide(dir, env.Shannon); err != nil {
+	shannon := shannonProvider(env.Shannon)
+	local, running := localProvider(env.Ollama)
+	if running && local == nil && offerDownload(env) {
+		local, _ = localProvider(env.Ollama)
+	}
+	if err := provide(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {
 		return err
+	}
+	if local != nil && !choosesModel(args) && !reachable(env.Shannon) {
+		fallback := local.Models[0].ID
+		fmt.Fprintln(env.Stderr, "Shannon is unreachable; using local model", fallback)
+		args = append([]string{"--model", "local/" + fallback}, args...)
 	}
 	environ := append(os.Environ(),
 		"PI_CODING_AGENT_DIR="+dir,
 		"PI_SKIP_VERSION_CHECK=1",
 	)
 	return env.Exec(agent, append([]string{"pi"}, args...), environ)
+}
+
+func choosesModel(args []string) bool {
+	return slices.ContainsFunc(args, func(arg string) bool {
+		return arg == "--model" || strings.HasPrefix(arg, "--model=")
+	})
 }
 
 func seed(dir string) error {
