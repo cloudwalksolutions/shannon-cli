@@ -39,15 +39,16 @@ var _ = Describe("shannon login", func() {
 
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
-		bin = GinkgoT().TempDir()
 		launched = false
 		url = "http://shannon.invalid"
 		stdout = &bytes.Buffer{}
-		Expect(os.WriteFile(filepath.Join(bin, "pi"), []byte("#!/bin/sh\n"), 0o755)).To(Succeed())
-		GinkgoT().Setenv("PATH", bin)
 	})
 
 	When("cloudflared is not installed", func() {
+		BeforeEach(func() {
+			onPath("pi")
+		})
+
 		It("says to reinstall shannon, and starts nothing", func() {
 			err := run("login")
 
@@ -58,9 +59,8 @@ var _ = Describe("shannon login", func() {
 
 	When("cloudflared is installed", func() {
 		BeforeEach(func() {
-			script := "#!/bin/sh\necho \"$*\" >> " + filepath.Join(bin, "calls") + "\n" +
-				"[ \"$1 $2\" = \"access token\" ] && echo cf-token\nexit 0\n"
-			Expect(os.WriteFile(filepath.Join(bin, "cloudflared"), []byte(script), 0o755)).To(Succeed())
+			bin = onPath("pi", "cloudflared")
+			fakeReplies(bin, reply{Prefix: "access token", Out: "cf-token"})
 		})
 
 		It("says why Shannon refused, and keeps no session", func() {
@@ -81,9 +81,7 @@ var _ = Describe("shannon login", func() {
 		})
 
 		It("stops when the browser sign-in does not finish", func() {
-			script := "#!/bin/sh\necho \"$*\" >> " + filepath.Join(bin, "calls") + "\n" +
-				"[ \"$1 $2\" = \"access login\" ] && exit 1\necho cf-token\n"
-			Expect(os.WriteFile(filepath.Join(bin, "cloudflared"), []byte(script), 0o755)).To(Succeed())
+			fakeReplies(bin, reply{Prefix: "access login", Exit: 1}, reply{Prefix: "access token", Out: "cf-token"})
 
 			Expect(run("login")).NotTo(Succeed())
 
@@ -95,13 +93,14 @@ var _ = Describe("shannon login", func() {
 				arrange()
 
 				Expect(run("login")).To(MatchError(reason))
-				Expect(filepath.Join(home, ".shannon", "session.json")).NotTo(BeAnExistingFile())
+				_, err := os.ReadFile(filepath.Join(home, ".shannon", "session.json"))
+				Expect(err).To(HaveOccurred())
 			},
 			Entry("when Shannon cannot be reached", func() {
 				shannon := httptest.NewServer(http.NotFoundHandler())
 				url = shannon.URL
 				shannon.Close()
-			}, ContainSubstring("connection refused")),
+			}, ContainSubstring("/api/v1/auths/signin")),
 			Entry("when Shannon's address is not one", func() {
 				url = "http://shannon\x7f"
 			}, ContainSubstring("invalid")),
@@ -112,15 +111,14 @@ var _ = Describe("shannon login", func() {
 				DeferCleanup(shannon.Close)
 				url = shannon.URL
 			}, ContainSubstring("run: shannon login")),
-			Entry("when home is read-only", func() {
+			Entry("when a file sits where its directory belongs", func() {
 				shannon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					fmt.Fprint(w, `{"token":"shannon-session","expires_at":4102444800,"email":"dev@example.com"}`)
 				}))
 				DeferCleanup(shannon.Close)
 				url = shannon.URL
-				Expect(os.Chmod(home, 0o500)).To(Succeed())
-				DeferCleanup(os.Chmod, home, os.FileMode(0o700))
-			}, ContainSubstring("permission denied")),
+				Expect(os.WriteFile(filepath.Join(home, ".shannon"), nil, 0o600)).To(Succeed())
+			}, ContainSubstring(".shannon")),
 		)
 
 		It("signs in to Cloudflare Access in the browser, then to Shannon as that identity", func() {
@@ -174,8 +172,7 @@ var _ = Describe("shannon login", func() {
 
 		When("Cloudflare Access has no session either", func() {
 			BeforeEach(func() {
-				script := "#!/bin/sh\n[ \"$1 $2\" = \"access token\" ] && exit 1\nexit 0\n"
-				Expect(os.WriteFile(filepath.Join(bin, "cloudflared"), []byte(script), 0o755)).To(Succeed())
+				fakeReplies(bin, reply{Prefix: "access token", Exit: 1})
 			})
 
 			It("asks for shannon login, and hands out no token", func() {

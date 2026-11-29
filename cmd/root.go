@@ -41,10 +41,10 @@ func Run(args []string, env Env) error {
 		return errNotInstalled
 	}
 	dir := filepath.Join(env.Home, ".shannon", "agent")
-	if err := settle(dir); err != nil {
+	if err := restore(dir); err != nil {
 		return err
 	}
-	if err := restore(dir); err != nil {
+	if err := settle(dir); err != nil {
 		return err
 	}
 	shannon := shannonProvider(env.Shannon)

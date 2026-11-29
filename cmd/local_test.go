@@ -118,9 +118,7 @@ var _ = Describe("shannon, with local models", func() {
 
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
-		bin := GinkgoT().TempDir()
-		Expect(os.WriteFile(filepath.Join(bin, "pi"), []byte("#!/bin/sh\n"), 0o755)).To(Succeed())
-		GinkgoT().Setenv("PATH", bin)
+		onPath("pi")
 		stderr = &bytes.Buffer{}
 		launched = nil
 		interactive, memory, answer = false, 0, ""

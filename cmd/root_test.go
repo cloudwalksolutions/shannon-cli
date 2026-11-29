@@ -79,10 +79,7 @@ var _ = Describe("shannon", func() {
 		var agent string
 
 		BeforeEach(func() {
-			bin := GinkgoT().TempDir()
-			agent = filepath.Join(bin, "pi")
-			Expect(os.WriteFile(agent, []byte("#!/bin/sh\n"), 0o755)).To(Succeed())
-			GinkgoT().Setenv("PATH", bin)
+			agent = filepath.Join(onPath("pi"), executable("pi"))
 		})
 
 		DescribeTable("says why it cannot set itself up, and starts nothing",
@@ -96,20 +93,17 @@ var _ = Describe("shannon", func() {
 				home = filepath.Join(home, "file")
 				Expect(os.WriteFile(home, nil, 0o600)).To(Succeed())
 			}),
-			Entry("when home is read-only", func() {
-				Expect(os.Chmod(home, 0o500)).To(Succeed())
-				DeferCleanup(os.Chmod, home, os.FileMode(0o700))
-			}),
 			Entry("when a file sits where its prompts belong", func() {
 				dir := filepath.Join(home, ".shannon", "agent")
 				Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
 				Expect(os.WriteFile(filepath.Join(dir, "prompts"), nil, 0o600)).To(Succeed())
 			}),
-			Entry("when its config directory is read-only", func() {
-				dir := filepath.Join(home, ".shannon", "agent")
-				Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
-				Expect(os.Chmod(dir, 0o500)).To(Succeed())
-				DeferCleanup(os.Chmod, dir, os.FileMode(0o700))
+			Entry("when a directory sits where its settings belong", func() {
+				Expect(os.MkdirAll(filepath.Join(home, ".shannon", "agent", "settings.json"), 0o700)).To(Succeed())
+			}),
+			Entry("when a file sits where its config directory belongs", func() {
+				Expect(os.MkdirAll(filepath.Join(home, ".shannon"), 0o700)).To(Succeed())
+				Expect(os.WriteFile(filepath.Join(home, ".shannon", "agent"), nil, 0o600)).To(Succeed())
 			}),
 		)
 
