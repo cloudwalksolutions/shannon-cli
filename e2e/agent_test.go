@@ -26,7 +26,7 @@ type completion struct {
 }
 
 const toolCall = `{"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"I should look first."}}]}
-{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"echo from-the-tool\"}"}}]}}]}
+{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"sed -i.bak s/red/green/ notes.txt\"}"}}]}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 
 const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"All done."}}]}
@@ -85,7 +85,7 @@ var _ = Describe("shannon, with its agent", func() {
 		DeferCleanup(shannon.Close)
 	})
 
-	It("works through a tool call on Shannon's model as the signed-in user, keeping its reasoning", func() {
+	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
 		var out bytes.Buffer
 		env := cmd.Env{
 			Home:    home,
@@ -111,13 +111,16 @@ var _ = Describe("shannon, with its agent", func() {
 			Expect(c.headers.Get("cf-access-token")).To(Equal("cf-token"))
 			Expect(c.body).To(HaveKeyWithValue("model", "qwen3.6-35b-a3b"))
 		}
+		Expect(completions[0].body["messages"]).To(ContainElement(
+			HaveKeyWithValue("content", ContainSubstring("You are Shannon, working in a developer's terminal.")),
+		))
 		Expect(completions[1].body["messages"]).To(ContainElement(SatisfyAll(
 			HaveKeyWithValue("role", "assistant"),
 			HaveKeyWithValue("reasoning_content", "I should look first."),
 		)))
 		Expect(completions[1].body["messages"]).To(ContainElement(SatisfyAll(
 			HaveKeyWithValue("role", "tool"),
-			HaveKeyWithValue("content", ContainSubstring("from-the-tool")),
+			HaveKeyWithValue("content", ContainSubstring("Blocked: sed in-place edit")),
 		)))
 	})
 })

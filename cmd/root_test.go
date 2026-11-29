@@ -1,6 +1,7 @@
 package cmd_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 
@@ -47,6 +48,14 @@ var _ = Describe("shannon", func() {
 		})
 	}
 
+	settings := func() map[string]any {
+		var written map[string]any
+		data, err := os.ReadFile(filepath.Join(home, ".shannon", "agent", "settings.json"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(json.Unmarshal(data, &written)).To(Succeed())
+		return written
+	}
+
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
 		launched = nil
@@ -91,6 +100,11 @@ var _ = Describe("shannon", func() {
 				Expect(os.Chmod(home, 0o500)).To(Succeed())
 				DeferCleanup(os.Chmod, home, os.FileMode(0o700))
 			}),
+			Entry("when a file sits where its prompts belong", func() {
+				dir := filepath.Join(home, ".shannon", "agent")
+				Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
+				Expect(os.WriteFile(filepath.Join(dir, "prompts"), nil, 0o600)).To(Succeed())
+			}),
 			Entry("when its config directory is read-only", func() {
 				dir := filepath.Join(home, ".shannon", "agent")
 				Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
@@ -115,12 +129,12 @@ var _ = Describe("shannon", func() {
 		It("starts on Shannon's model with thinking off, updating its agent through brew", func() {
 			Expect(run()).To(Succeed())
 
-			Expect(os.ReadFile(filepath.Join(home, ".shannon", "agent", "settings.json"))).To(MatchJSON(`{
-				"defaultProvider": "shannon",
-				"defaultModel": "qwen3.6-35b-a3b",
-				"defaultThinkingLevel": "off",
-				"selfUpdateCommand": ["brew", "upgrade", "pi-coding-agent"]
-			}`))
+			Expect(settings()).To(SatisfyAll(
+				HaveKeyWithValue("defaultProvider", "shannon"),
+				HaveKeyWithValue("defaultModel", "qwen3.6-35b-a3b"),
+				HaveKeyWithValue("defaultThinkingLevel", "off"),
+				HaveKeyWithValue("selfUpdateCommand", []any{"brew", "upgrade", "pi-coding-agent"}),
+			))
 		})
 
 		It("talks to Shannon's model as the signed-in user, through Cloudflare Access", func() {
@@ -129,16 +143,20 @@ var _ = Describe("shannon", func() {
 			Expect(os.ReadFile(filepath.Join(home, ".shannon", "agent", "models.json"))).To(MatchJSON(`{"providers": {"shannon": ` + shannonProvider + `}}`))
 		})
 
-		It("leaves a models file it cannot read as it is, says which, and starts nothing", func() {
-			models := filepath.Join(home, ".shannon", "agent", "models.json")
-			Expect(os.MkdirAll(filepath.Dir(models), 0o700)).To(Succeed())
-			Expect(os.WriteFile(models, []byte(`{"providers": {`), 0o600)).To(Succeed())
+		DescribeTable("leaves a file it cannot read as it is, says which, and starts nothing",
+			func(name string) {
+				path := filepath.Join(home, ".shannon", "agent", name)
+				Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+				Expect(os.WriteFile(path, []byte(`{"providers": {`), 0o600)).To(Succeed())
 
-			Expect(run()).To(MatchError(ContainSubstring(models)))
+				Expect(run()).To(MatchError(ContainSubstring(path)))
 
-			Expect(os.ReadFile(models)).To(Equal([]byte(`{"providers": {`)))
-			Expect(launched).To(BeNil())
-		})
+				Expect(os.ReadFile(path)).To(Equal([]byte(`{"providers": {`)))
+				Expect(launched).To(BeNil())
+			},
+			Entry("its models", "models.json"),
+			Entry("its settings", "settings.json"),
+		)
 
 		It("keeps the providers the user added, and replaces an outdated Shannon", func() {
 			models := filepath.Join(home, ".shannon", "agent", "models.json")
@@ -156,14 +174,47 @@ var _ = Describe("shannon", func() {
 			}}`))
 		})
 
-		It("keeps settings the user has changed since", func() {
-			settings := filepath.Join(home, ".shannon", "agent", "settings.json")
-			Expect(os.MkdirAll(filepath.Dir(settings), 0o700)).To(Succeed())
-			Expect(os.WriteFile(settings, []byte(`{"defaultThinkingLevel": "high"}`), 0o600)).To(Succeed())
+		It("restores Shannon's own rules, guard, prompts and subagent on every start", func() {
+			dir := filepath.Join(home, ".shannon", "agent")
+			Expect(run()).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("edited"), 0o600)).To(Succeed())
 
 			Expect(run()).To(Succeed())
 
-			Expect(os.ReadFile(settings)).To(MatchJSON(`{"defaultThinkingLevel": "high"}`))
+			Expect(os.ReadFile(filepath.Join(dir, "AGENTS.md"))).To(HavePrefix("# Shannon\n\nYou are Shannon"))
+			for _, file := range []string{
+				"edit-guard.json",
+				"extensions/block-unreviewable-edits.ts",
+				"agents/shannon.md",
+				"prompts/build.md",
+				"prompts/plan.md",
+				"prompts/pr.md",
+			} {
+				Expect(filepath.Join(dir, file)).To(BeAnExistingFile())
+			}
+		})
+
+		It("keeps the permissions the user has changed since", func() {
+			permissions := filepath.Join(home, ".shannon", "agent", "extensions", "pi-permission-system", "config.json")
+			Expect(run()).To(Succeed())
+			Expect(os.ReadFile(permissions)).To(ContainSubstring(`"git reset --hard*": "deny"`))
+			Expect(os.WriteFile(permissions, []byte(`{"permission": {"*": "ask"}}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+
+			Expect(os.ReadFile(permissions)).To(MatchJSON(`{"permission": {"*": "ask"}}`))
+		})
+
+		It("keeps settings and packages the user has changed since, adding Shannon's packages beside theirs", func() {
+			path := filepath.Join(home, ".shannon", "agent", "settings.json")
+			Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+			Expect(os.WriteFile(path, []byte(`{"defaultThinkingLevel": "high", "packages": ["npm:acme-tools"]}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+
+			Expect(settings()).To(HaveKeyWithValue("defaultThinkingLevel", "high"))
+			Expect(settings()["packages"]).To(ContainElements("npm:acme-tools", "npm:pi-subagents", "npm:@gotgenes/pi-permission-system"))
+			Expect(settings()["packages"]).NotTo(ContainElement(ContainSubstring("context-mode")))
 		})
 	})
 })

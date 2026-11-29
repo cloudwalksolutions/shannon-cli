@@ -21,7 +21,9 @@ Ollama.
 
 ## Files
 
-Its settings, sessions and extensions live in `~/.shannon/agent`. Shannon's entry in
+Its settings, sessions and extensions live in `~/.shannon/agent`. Shannon's rules (`AGENTS.md`),
+its edit guard, the `shannon` subagent and the `/plan`, `/build` and `/pr` prompts there are
+restored on every start; your permission changes, settings and extra packages are kept. Shannon's entry in
 `models.json` there is rewritten on every start; providers you add beside it are kept.
 
 ## Releasing
