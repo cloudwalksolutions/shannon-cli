@@ -11,7 +11,13 @@ import (
 func main() {
 	home, err := os.UserHomeDir()
 	if err == nil {
-		err = cmd.Run(os.Args[1:], home, syscall.Exec)
+		err = cmd.Run(os.Args[1:], cmd.Env{
+			Home:    home,
+			Shannon: "https://shannon.cloudwalksolutions.ai",
+			Stdout:  os.Stdout,
+			Stderr:  os.Stderr,
+			Exec:    syscall.Exec,
+		})
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "shannon:", err)

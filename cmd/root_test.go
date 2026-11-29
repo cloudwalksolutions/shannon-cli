@@ -10,6 +10,20 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd"
 )
 
+const shannonProvider = `{
+	"baseUrl": "https://shannon.example.test/openai",
+	"api": "openai-completions",
+	"apiKey": "!shannon token",
+	"headers": {"cf-access-token": "!cloudflared access token -app=https://shannon.example.test"},
+	"compat": {"thinkingFormat": "qwen-chat-template"},
+	"models": [{
+		"id": "qwen3.6-35b-a3b",
+		"reasoning": true,
+		"input": ["text", "image"],
+		"contextWindow": 262144
+	}]
+}`
+
 type launch struct {
 	argv0 string
 	argv  []string
@@ -22,9 +36,15 @@ var _ = Describe("shannon", func() {
 		launched *launch
 	)
 
-	exec := func(argv0 string, argv, env []string) error {
-		launched = &launch{argv0, argv, env}
-		return nil
+	run := func(args ...string) error {
+		return cmd.Run(args, cmd.Env{
+			Home:    home,
+			Shannon: "https://shannon.example.test",
+			Exec: func(argv0 string, argv, env []string) error {
+				launched = &launch{argv0, argv, env}
+				return nil
+			},
+		})
 	}
 
 	BeforeEach(func() {
@@ -38,7 +58,7 @@ var _ = Describe("shannon", func() {
 		})
 
 		It("says to reinstall shannon, and starts nothing", func() {
-			err := cmd.Run(nil, home, exec)
+			err := run()
 
 			Expect(err).To(MatchError(ContainSubstring("brew reinstall --cask cloudwalksolutions/tap/shannon-cli")))
 			Expect(launched).To(BeNil())
@@ -60,7 +80,7 @@ var _ = Describe("shannon", func() {
 			func(arrange func()) {
 				arrange()
 
-				Expect(cmd.Run(nil, home, exec)).NotTo(Succeed())
+				Expect(run()).NotTo(Succeed())
 				Expect(launched).To(BeNil())
 			},
 			Entry("when home is not a directory", func() {
@@ -80,7 +100,7 @@ var _ = Describe("shannon", func() {
 		)
 
 		It("hands the terminal to it, configured from ~/.shannon/agent, with every argument", func() {
-			Expect(cmd.Run([]string{"--continue", "fix the build"}, home, exec)).To(Succeed())
+			Expect(run("--continue", "fix the build")).To(Succeed())
 
 			Expect(launched).NotTo(BeNil())
 			Expect(launched.argv0).To(Equal(agent))
@@ -92,13 +112,48 @@ var _ = Describe("shannon", func() {
 			))
 		})
 
-		It("starts with thinking off, updating its agent through brew", func() {
-			Expect(cmd.Run(nil, home, exec)).To(Succeed())
+		It("starts on Shannon's model with thinking off, updating its agent through brew", func() {
+			Expect(run()).To(Succeed())
 
 			Expect(os.ReadFile(filepath.Join(home, ".shannon", "agent", "settings.json"))).To(MatchJSON(`{
+				"defaultProvider": "shannon",
+				"defaultModel": "qwen3.6-35b-a3b",
 				"defaultThinkingLevel": "off",
 				"selfUpdateCommand": ["brew", "upgrade", "pi-coding-agent"]
 			}`))
+		})
+
+		It("talks to Shannon's model as the signed-in user, through Cloudflare Access", func() {
+			Expect(run()).To(Succeed())
+
+			Expect(os.ReadFile(filepath.Join(home, ".shannon", "agent", "models.json"))).To(MatchJSON(`{"providers": {"shannon": ` + shannonProvider + `}}`))
+		})
+
+		It("leaves a models file it cannot read as it is, says which, and starts nothing", func() {
+			models := filepath.Join(home, ".shannon", "agent", "models.json")
+			Expect(os.MkdirAll(filepath.Dir(models), 0o700)).To(Succeed())
+			Expect(os.WriteFile(models, []byte(`{"providers": {`), 0o600)).To(Succeed())
+
+			Expect(run()).To(MatchError(ContainSubstring(models)))
+
+			Expect(os.ReadFile(models)).To(Equal([]byte(`{"providers": {`)))
+			Expect(launched).To(BeNil())
+		})
+
+		It("keeps the providers the user added, and replaces an outdated Shannon", func() {
+			models := filepath.Join(home, ".shannon", "agent", "models.json")
+			Expect(os.MkdirAll(filepath.Dir(models), 0o700)).To(Succeed())
+			Expect(os.WriteFile(models, []byte(`{"providers": {
+				"lab": {"baseUrl": "http://localhost:8080/v1", "api": "openai-completions", "models": [{"id": "small"}]},
+				"shannon": {"baseUrl": "https://shannon.example.test/old"}
+			}}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+
+			Expect(os.ReadFile(models)).To(MatchJSON(`{"providers": {
+				"lab": {"baseUrl": "http://localhost:8080/v1", "api": "openai-completions", "models": [{"id": "small"}]},
+				"shannon": ` + shannonProvider + `
+			}}`))
 		})
 
 		It("keeps settings the user has changed since", func() {
@@ -106,7 +161,7 @@ var _ = Describe("shannon", func() {
 			Expect(os.MkdirAll(filepath.Dir(settings), 0o700)).To(Succeed())
 			Expect(os.WriteFile(settings, []byte(`{"defaultThinkingLevel": "high"}`), 0o600)).To(Succeed())
 
-			Expect(cmd.Run(nil, home, exec)).To(Succeed())
+			Expect(run()).To(Succeed())
 
 			Expect(os.ReadFile(settings)).To(MatchJSON(`{"defaultThinkingLevel": "high"}`))
 		})

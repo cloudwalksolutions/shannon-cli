@@ -43,6 +43,7 @@ homebrew_casks:
     description: "Shannon for developers, from the command line"
     dependencies:
       - formula: pi-coding-agent
+      - formula: cloudflared
     custom_block: |
       postflight_steps do
         on_macos do
