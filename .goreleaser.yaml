@@ -1,0 +1,56 @@
+version: 2
+project_name: shannon-cli
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: shannon
+    main: ./cmd/shannon
+    binary: shannon
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+
+archives:
+  - id: shannon
+    formats: [tar.gz]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude: ["^docs:", "^test:", "^chore:", "^ci:"]
+
+homebrew_casks:
+  - name: shannon-cli
+    binaries: [shannon]
+    repository:
+      owner: cloudwalksolutions
+      name: homebrew-tap
+      git:
+        url: git@github.com:cloudwalksolutions/homebrew-tap.git
+        private_key: "{{ .Env.HOMEBREW_TAP_DEPLOY_KEY }}"
+    skip_upload: auto
+    homepage: "https://github.com/cloudwalksolutions/shannon-cli"
+    description: "Shannon for developers, from the command line"
+    dependencies:
+      - formula: pi-coding-agent
+    custom_block: |
+      postflight_steps do
+        on_macos do
+          run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{" }}staged_path{{ "}}" }}/shannon"]
+        end
+      end
+
+release:
+  draft: false
+  prerelease: auto
+  target_commitish: "{{ .FullCommit }}"
