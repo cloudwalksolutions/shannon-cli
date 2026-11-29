@@ -4,10 +4,15 @@ Shannon for developers, from the command line.
 
 ```sh
 brew install --cask cloudwalksolutions/tap/shannon-cli
+shannon login
 shannon
 ```
 
-Its settings, sessions and extensions live in `~/.shannon/agent`.
+`shannon login` signs you in to Shannon through Cloudflare Access in your browser, as the same
+person you are on Shannon's web app. You sign in again only when Cloudflare Access asks you to.
+
+Its settings, sessions and extensions live in `~/.shannon/agent`. Shannon's entry in
+`models.json` there is rewritten on every start; providers you add beside it are kept.
 
 ## Releasing
 
