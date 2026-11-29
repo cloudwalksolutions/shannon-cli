@@ -1,0 +1,280 @@
+package cmd_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/cloudwalksolutions/shannon-cli/cmd"
+)
+
+type fakeOllama struct {
+	mu      sync.Mutex
+	models  map[string][]string
+	created map[string]map[string]any
+	pulled  []string
+	refuse  string
+}
+
+func (o *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	var body map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	switch r.URL.Path {
+	case "/api/tags":
+		names := []string{}
+		for name := range o.models {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		models := []map[string]string{}
+		for _, name := range names {
+			models = append(models, map[string]string{"name": name})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"models": models})
+	case "/api/show":
+		capabilities, ok := o.models[body["model"].(string)]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"capabilities": capabilities})
+	case "/api/create":
+		name := body["model"].(string)
+		if o.refuse == name {
+			http.Error(w, `{"error":"no space left on device"}`, http.StatusInternalServerError)
+			return
+		}
+		o.created[name] = body
+		o.models[name] = o.models[body["from"].(string)]
+		fmt.Fprintln(w, `{"status":"success"}`)
+	case "/api/pull":
+		name := body["model"].(string)
+		o.pulled = append(o.pulled, name)
+		o.models[name] = []string{"completion", "tools", "thinking"}
+		fmt.Fprintln(w, `{"status":"success"}`)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func localProvider(ollama string, models ...string) string {
+	return `{"baseUrl": "` + ollama + `/v1", "api": "openai-completions", "apiKey": "local", "models": [` +
+		strings.Join(models, ",") + `]}`
+}
+
+var _ = Describe("shannon, with local models", func() {
+	var (
+		home        string
+		ollama      *fakeOllama
+		server      *httptest.Server
+		shannon     *httptest.Server
+		stderr      *bytes.Buffer
+		launched    *launch
+		interactive bool
+		memory      uint64
+		answer      string
+	)
+
+	run := func(args ...string) error {
+		return cmd.Run(args, cmd.Env{
+			Home:        home,
+			Shannon:     shannon.URL,
+			Ollama:      server.URL,
+			Memory:      memory,
+			Interactive: interactive,
+			Stdin:       strings.NewReader(answer),
+			Stdout:      GinkgoWriter,
+			Stderr:      stderr,
+			Exec: func(argv0 string, argv, env []string) error {
+				launched = &launch{argv0, argv, env}
+				return nil
+			},
+		})
+	}
+
+	providers := func() map[string]string {
+		var models struct{ Providers map[string]json.RawMessage }
+		data, err := os.ReadFile(filepath.Join(home, ".shannon", "agent", "models.json"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(json.Unmarshal(data, &models)).To(Succeed())
+		named := map[string]string{}
+		for name, provider := range models.Providers {
+			named[name] = string(provider)
+		}
+		return named
+	}
+
+	BeforeEach(func() {
+		home = GinkgoT().TempDir()
+		bin := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(bin, "pi"), []byte("#!/bin/sh\n"), 0o755)).To(Succeed())
+		GinkgoT().Setenv("PATH", bin)
+		stderr = &bytes.Buffer{}
+		launched = nil
+		interactive, memory, answer = false, 0, ""
+		ollama = &fakeOllama{models: map[string][]string{}, created: map[string]map[string]any{}}
+		server = httptest.NewServer(ollama)
+		DeferCleanup(server.Close)
+		shannon = httptest.NewServer(http.RedirectHandler("https://access.example.test/login", http.StatusFound))
+		DeferCleanup(shannon.Close)
+	})
+
+	DescribeTable("starts on the most capable local model when Shannon cannot be reached, and says so",
+		func(arrange func()) {
+			arrange()
+			ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
+			ollama.models["qwen3.6:35b"] = []string{"completion", "tools", "vision", "thinking"}
+
+			Expect(run("fix the build")).To(Succeed())
+
+			Expect(launched).NotTo(BeNil())
+			Expect(launched.argv).To(Equal([]string{"pi", "--model", "local/shannon-qwen3.6:35b", "fix the build"}))
+			Expect(stderr.String()).To(Equal("Shannon is unreachable; using local model shannon-qwen3.6:35b\n"))
+		},
+		Entry("when nothing answers", func() { shannon.Close() }),
+		Entry("when Cloudflare answers that Shannon is down", func() {
+			shannon.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(530)
+			})
+		}),
+	)
+
+	It("prefers a model it knows over one it does not, without Shannon", func() {
+		shannon.Close()
+		ollama.models["acme-coder:70b"] = []string{"completion", "tools"}
+		ollama.models["qwen3:8b"] = []string{"completion", "tools", "thinking"}
+
+		Expect(run()).To(Succeed())
+
+		Expect(launched).NotTo(BeNil())
+		Expect(launched.argv).To(Equal([]string{"pi", "--model", "local/shannon-qwen3:8b"}))
+	})
+
+	It("keeps the model the user asked for, even without Shannon", func() {
+		shannon.Close()
+		ollama.models["qwen3.6:35b"] = []string{"completion", "tools", "vision", "thinking"}
+
+		Expect(run("--model", "local/shannon-qwen3:8b", "fix the build")).To(Succeed())
+
+		Expect(launched).NotTo(BeNil())
+		Expect(launched.argv).To(Equal([]string{"pi", "--model", "local/shannon-qwen3:8b", "fix the build"}))
+	})
+
+	When("Ollama has no model that can use tools", func() {
+		BeforeEach(func() {
+			ollama.models["llava:7b"] = []string{"completion", "vision"}
+		})
+
+		It("offers the model that fits this machine, and sets it up once downloaded", func() {
+			interactive, memory, answer = true, 24<<30, "y\n"
+
+			Expect(run()).To(Succeed())
+
+			Expect(stderr.String()).To(Equal("Download qwen3:14b (9GB) to keep working when Shannon is unreachable? [y/N] " +
+				"Downloading qwen3:14b; this can take a while.\n"))
+			Expect(ollama.pulled).To(Equal([]string{"qwen3:14b"}))
+			Expect(providers()["local"]).To(MatchJSON(localProvider(server.URL,
+				`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
+			)))
+			Expect(launched).NotTo(BeNil())
+		})
+
+		DescribeTable("downloads nothing, and starts on Shannon",
+			func(arrange func()) {
+				interactive, memory, answer = true, 64<<30, "y\n"
+				arrange()
+				stderr.Reset()
+
+				Expect(run()).To(Succeed())
+
+				Expect(stderr.String()).To(BeEmpty())
+				Expect(ollama.pulled).To(BeEmpty())
+				Expect(providers()).NotTo(HaveKey("local"))
+				Expect(launched).NotTo(BeNil())
+			},
+			Entry("when nobody is at the terminal to answer", func() { interactive = false }),
+			Entry("when the machine has too little memory for any of them", func() { memory = 15 << 30 }),
+			Entry("when the user said no before", func() {
+				answer = "n\n"
+				Expect(run()).To(Succeed())
+				answer = "y\n"
+			}),
+		)
+	})
+
+	It("stays on Shannon while it can be reached", func() {
+		ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
+
+		Expect(run("fix the build")).To(Succeed())
+
+		Expect(launched).NotTo(BeNil())
+		Expect(launched.argv).To(Equal([]string{"pi", "fix the build"}))
+		Expect(stderr.String()).To(BeEmpty())
+	})
+
+	It("stops offering local models once Ollama is gone", func() {
+		ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
+		Expect(run()).To(Succeed())
+		server.Close()
+
+		Expect(run()).To(Succeed())
+
+		Expect(providers()).To(HaveKey("shannon"))
+		Expect(providers()).NotTo(HaveKey("local"))
+		Expect(launched).NotTo(BeNil())
+	})
+
+	It("does not offer a model whose copy Ollama would not make", func() {
+		ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
+		ollama.models["qwen3:8b"] = []string{"completion", "tools", "thinking"}
+		ollama.refuse = "shannon-qwen3:8b"
+
+		Expect(run()).To(Succeed())
+
+		Expect(providers()["local"]).To(MatchJSON(localProvider(server.URL,
+			`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
+		)))
+	})
+
+	It("offers each local model that can use tools, with room for a coding session", func() {
+		ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
+		ollama.models["qwen3.6:35b"] = []string{"completion", "tools", "vision", "thinking"}
+		ollama.models["llava:7b"] = []string{"completion", "vision"}
+
+		Expect(run()).To(Succeed())
+
+		Expect(launched).NotTo(BeNil())
+		Expect(ollama.created).To(HaveLen(2))
+		Expect(ollama.created["shannon-qwen3:14b"]).To(HaveKeyWithValue("from", "qwen3:14b"))
+		Expect(ollama.created["shannon-qwen3:14b"]).To(HaveKeyWithValue("parameters", HaveKeyWithValue("num_ctx", BeNumerically("==", 65536))))
+		Expect(providers()["local"]).To(MatchJSON(localProvider(server.URL,
+			`{"id": "shannon-qwen3.6:35b", "reasoning": true, "input": ["text", "image"], "contextWindow": 65536}`,
+			`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
+		)))
+	})
+
+	It("reuses the copies it made on an earlier start", func() {
+		ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
+		Expect(run()).To(Succeed())
+		ollama.created = map[string]map[string]any{}
+
+		Expect(run()).To(Succeed())
+
+		Expect(ollama.created).To(BeEmpty())
+		Expect(providers()["local"]).To(MatchJSON(localProvider(server.URL,
+			`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
+		)))
+	})
+})

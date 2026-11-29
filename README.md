@@ -11,6 +11,16 @@ shannon
 `shannon login` signs you in to Shannon through Cloudflare Access in your browser, as the same
 person you are on Shannon's web app. You sign in again only when Cloudflare Access asks you to.
 
+## Without Shannon
+
+When [Ollama](https://ollama.com) runs on your machine, every model it has that can use tools is
+also offered as `local/shannon-<model>`, a copy with a 64k context. If Shannon cannot be reached
+when `shannon` starts, the session starts on the most capable of them instead, and says so. With
+no such model, `shannon` offers once to download the one that fits your memory. It never installs
+Ollama.
+
+## Files
+
 Its settings, sessions and extensions live in `~/.shannon/agent`. Shannon's entry in
 `models.json` there is rewritten on every start; providers you add beside it are kept.
 
