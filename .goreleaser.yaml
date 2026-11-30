@@ -45,8 +45,6 @@ homebrew_casks:
     skip_upload: auto
     homepage: "https://github.com/cloudwalksolutions/shannon-cli"
     description: "Shannon for developers, from the command line"
-    dependencies:
-      - formula: pi-coding-agent
     custom_block: |
       postflight_steps do
         on_macos do

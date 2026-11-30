@@ -22,7 +22,6 @@ var example = cmd.Deployment{
 		ThinkingFormat: "acme-thinking",
 		Images:         true,
 	},
-	Reinstall: "acme reinstall shannon",
 }
 
 func deployTo(url string) cmd.Deployment {

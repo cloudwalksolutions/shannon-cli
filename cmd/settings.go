@@ -21,7 +21,7 @@ var packages = []any{
 	"npm:pi-background-tasks@2.6.9",
 }
 
-func settle(dir string, model Model) error {
+func settle(dir string, model Model, agent string) error {
 	path := filepath.Join(dir, "settings.json")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -29,7 +29,6 @@ func settle(dir string, model Model) error {
 			"defaultProvider":      "shannon",
 			"defaultModel":         model.ID,
 			"defaultThinkingLevel": "off",
-			"selfUpdateCommand":    []string{"brew", "upgrade", "pi-coding-agent"},
 		})
 	}
 	if err != nil {
@@ -47,6 +46,14 @@ func settle(dir string, model Model) error {
 		}
 	}
 	settings["packages"] = merged
+	delete(settings, "selfUpdateCommand")
+	if _, chosen := settings["shellPath"]; !chosen {
+		var installed struct{ ShellPath string }
+		data, _ := os.ReadFile(filepath.Join(agent, "settings.json"))
+		if json.Unmarshal(data, &installed) == nil && installed.ShellPath != "" {
+			settings["shellPath"] = installed.ShellPath
+		}
+	}
 	written, _ := json.MarshalIndent(settings, "", "  ")
 	return os.WriteFile(path, written, 0o600)
 }

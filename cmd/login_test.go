@@ -48,7 +48,7 @@ var _ = Describe("shannon login", func() {
 
 	When("cloudflared is installed", func() {
 		BeforeEach(func() {
-			bin = installFakeTools("pi")
+			bin = GinkgoT().TempDir()
 			installFakeCloudflared(home)
 			scriptFakeTools(bin, reply{Prefix: "access token", Out: "cf-token"})
 		})
