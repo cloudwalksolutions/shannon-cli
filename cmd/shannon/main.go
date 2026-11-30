@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"syscall"
 
 	"golang.org/x/term"
 
@@ -24,7 +23,7 @@ func main() {
 			Stdin:       os.Stdin,
 			Stdout:      os.Stdout,
 			Stderr:      os.Stderr,
-			Exec:        syscall.Exec,
+			Exec:        handOver,
 		})
 	}
 	if err != nil {
