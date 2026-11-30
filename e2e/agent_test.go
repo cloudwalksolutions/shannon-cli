@@ -36,6 +36,7 @@ const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"Al
 var _ = Describe("shannon, with its agent", func() {
 	var (
 		home        string
+		agent       string
 		shannon     *httptest.Server
 		mu          sync.Mutex
 		completions []completion
@@ -50,6 +51,9 @@ var _ = Describe("shannon, with its agent", func() {
 	}
 
 	BeforeEach(func() {
+		realHome, err := os.UserHomeDir()
+		Expect(err).NotTo(HaveOccurred())
+		agent = filepath.Join(realHome, ".pi", "agent")
 		home = GinkgoT().TempDir()
 		bin := GinkgoT().TempDir()
 		completions = nil
@@ -96,8 +100,9 @@ var _ = Describe("shannon, with its agent", func() {
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
 		var out bytes.Buffer
 		env := cmd.Env{
-			Home: home,
-			OS:   runtime.GOOS,
+			Home:  home,
+			OS:    runtime.GOOS,
+			Agent: agent,
 			Deployment: cmd.Deployment{
 				URL:   shannon.URL,
 				Model: cmd.Model{ID: "acme-coder-1", ContextWindow: 131072, ThinkingFormat: "qwen-chat-template"},

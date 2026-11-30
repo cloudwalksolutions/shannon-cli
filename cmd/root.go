@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,19 +12,22 @@ import (
 type Exec func(argv0 string, argv, env []string) error
 
 type Env struct {
-	Version     string
-	Home        string
-	OS          string
-	Arch        string
-	Releases    string
-	Deployment  Deployment
-	Ollama      string
-	Memory      uint64
-	Interactive bool
-	Stdin       io.Reader
-	Stdout      io.Writer
-	Stderr      io.Writer
-	Exec        Exec
+	Version        string
+	Home           string
+	OS             string
+	Arch           string
+	Releases       string
+	Agent          string
+	AgentInstaller string
+	Shell          []string
+	Deployment     Deployment
+	Ollama         string
+	Memory         uint64
+	Interactive    bool
+	Stdin          io.Reader
+	Stdout         io.Writer
+	Stderr         io.Writer
+	Exec           Exec
 }
 
 func Run(args []string, env Env) error {
@@ -40,15 +42,15 @@ func Run(args []string, env Env) error {
 			return nil
 		}
 	}
-	agent, err := exec.LookPath("pi")
-	if err != nil {
-		return reportIncompleteInstall(env.Deployment)
-	}
 	dir := filepath.Join(env.Home, ".shannon", "agent")
 	if err := restore(dir); err != nil {
 		return err
 	}
-	if err := settle(dir, env.Deployment.Model); err != nil {
+	agent, err := ensureAgent(env)
+	if err != nil {
+		return err
+	}
+	if err := settle(dir, env.Deployment.Model, env.Agent); err != nil {
 		return err
 	}
 	cloudflared, err := ensureCloudflared(env)

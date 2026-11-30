@@ -83,6 +83,7 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 		return cmd.Run(args, cmd.Env{
 			Home:       home,
 			OS:         goos,
+			Agent:      locateAgentDir(home),
 			Arch:       goarch,
 			Releases:   releases.URL,
 			Deployment: deployTo(shannon.URL),
@@ -102,7 +103,8 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
-		bin = installFakeTools("pi")
+		bin = GinkgoT().TempDir()
+		installFakeAgent(home)
 		scriptFakeTools(bin, reply{Prefix: "access token", Out: "cf-token"})
 		shannon = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, `{"token":"shannon-session","expires_at":4102444800,"email":"dev@example.com"}`)
@@ -132,6 +134,7 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 				name:                      {data: pack(fake), digest: digestOf(pack(fake))},
 				"cloudflared-plan9-amd64": {data: []byte("wrong machine"), digest: digestOf([]byte("wrong machine"))},
 			})
+			installFakeAgentFor(home, goos)
 
 			Expect(run(goos, goarch)).To(Succeed())
 

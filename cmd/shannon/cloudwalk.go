@@ -10,5 +10,4 @@ var cloudwalk = cmd.Deployment{
 		ThinkingFormat: "qwen-chat-template",
 		Images:         true,
 	},
-	Reinstall: "brew reinstall --cask cloudwalksolutions/tap/shannon-cli",
 }

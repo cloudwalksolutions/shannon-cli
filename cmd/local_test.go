@@ -92,6 +92,7 @@ var _ = Describe("shannon, with local models", func() {
 		return cmd.Run(args, cmd.Env{
 			Home:        home,
 			OS:          runtime.GOOS,
+			Agent:       locateAgentDir(home),
 			Deployment:  deployTo(shannon.URL),
 			Ollama:      server.URL,
 			Memory:      memory,
@@ -120,7 +121,7 @@ var _ = Describe("shannon, with local models", func() {
 
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
-		installFakeTools("pi")
+		installFakeAgent(home)
 		installFakeCloudflared(home)
 		stderr = &bytes.Buffer{}
 		launched = nil

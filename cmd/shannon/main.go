@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 
 	"golang.org/x/term"
@@ -18,19 +19,22 @@ func main() {
 	home, err := os.UserHomeDir()
 	if err == nil {
 		err = cmd.Run(os.Args[1:], cmd.Env{
-			Version:     version,
-			Home:        home,
-			OS:          runtime.GOOS,
-			Arch:        runtime.GOARCH,
-			Releases:    "https://api.github.com",
-			Deployment:  cloudwalk,
-			Ollama:      ollama,
-			Memory:      measureMemory(),
-			Interactive: term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())),
-			Stdin:       os.Stdin,
-			Stdout:      os.Stdout,
-			Stderr:      os.Stderr,
-			Exec:        handOver,
+			Version:        version,
+			Home:           home,
+			OS:             runtime.GOOS,
+			Arch:           runtime.GOARCH,
+			Releases:       "https://api.github.com",
+			Agent:          filepath.Join(home, ".pi", "agent"),
+			AgentInstaller: agentInstaller,
+			Shell:          installerShell,
+			Deployment:     cloudwalk,
+			Ollama:         ollama,
+			Memory:         measureMemory(),
+			Interactive:    term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())),
+			Stdin:          os.Stdin,
+			Stdout:         os.Stdout,
+			Stderr:         os.Stderr,
+			Exec:           handOver,
 		})
 	}
 	if err != nil {

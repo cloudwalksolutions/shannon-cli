@@ -1,11 +1,8 @@
 package cmd
 
-import "fmt"
-
 type Deployment struct {
-	URL       string
-	Model     Model
-	Reinstall string
+	URL   string
+	Model Model
 }
 
 type Model struct {
@@ -13,8 +10,4 @@ type Model struct {
 	ContextWindow  int
 	ThinkingFormat string
 	Images         bool
-}
-
-func reportIncompleteInstall(deployment Deployment) error {
-	return fmt.Errorf("incomplete install; run: %s", deployment.Reinstall)
 }

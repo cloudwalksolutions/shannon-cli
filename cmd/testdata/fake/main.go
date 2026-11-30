@@ -4,15 +4,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
 type script struct {
 	Log     string
+	LogEnv  string
 	Replies []struct {
-		Prefix string
-		Out    string
-		Exit   int
+		Prefix  string
+		Out     string
+		Exit    int
+		Install string
 	}
 }
 
@@ -23,16 +26,30 @@ func main() {
 		_ = json.Unmarshal(data, &s)
 	}
 	if s.Log != "" {
+		line := args
+		if s.LogEnv != "" {
+			line += " " + s.LogEnv + "=" + os.Getenv(s.LogEnv)
+		}
 		log, _ := os.OpenFile(s.Log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-		fmt.Fprintln(log, args)
+		fmt.Fprintln(log, line)
 		log.Close()
 	}
 	for _, reply := range s.Replies {
 		if strings.HasPrefix(args, reply.Prefix) {
+			if reply.Install != "" {
+				installSelf(reply.Install)
+			}
 			if reply.Out != "" {
 				fmt.Println(reply.Out)
 			}
 			os.Exit(reply.Exit)
 		}
 	}
+}
+
+func installSelf(path string) {
+	self, _ := os.Executable()
+	data, _ := os.ReadFile(self)
+	_ = os.MkdirAll(filepath.Dir(path), 0o700)
+	_ = os.WriteFile(path, data, 0o755)
 }

@@ -46,6 +46,7 @@ var _ = Describe("shannon", func() {
 		return cmd.Run(args, cmd.Env{
 			Home:       home,
 			OS:         runtime.GOOS,
+			Agent:      locateAgentDir(home),
 			Deployment: example,
 			Exec: func(argv0 string, argv, env []string) error {
 				launched = &launch{argv0, argv, env}
@@ -69,7 +70,6 @@ var _ = Describe("shannon", func() {
 
 	It("says which shannon this is, and starts nothing", func() {
 		var stdout bytes.Buffer
-		installFakeTools("pi")
 
 		Expect(cmd.Run([]string{"--version"}, cmd.Env{Home: home, Version: "1.2.3", Stdout: &stdout})).To(Succeed())
 
@@ -77,25 +77,11 @@ var _ = Describe("shannon", func() {
 		Expect(filepath.Join(home, ".shannon")).NotTo(BeAnExistingFile())
 	})
 
-	When("its agent is not installed", func() {
-		BeforeEach(func() {
-			GinkgoT().Setenv("PATH", GinkgoT().TempDir())
-		})
-
-		It("says to reinstall shannon, and starts nothing", func() {
-			err := run()
-
-			Expect(err).To(MatchError(ContainSubstring(example.Reinstall)))
-			Expect(launched).To(BeNil())
-			Expect(filepath.Join(home, ".shannon")).NotTo(BeAnExistingFile())
-		})
-	})
-
 	When("its agent is installed", func() {
 		var agent string
 
 		BeforeEach(func() {
-			agent = filepath.Join(installFakeTools("pi"), nameExecutable("pi"))
+			agent = installFakeAgent(home)
 			installFakeCloudflared(home)
 		})
 
@@ -125,6 +111,8 @@ var _ = Describe("shannon", func() {
 		)
 
 		It("hands the terminal to it, configured from ~/.shannon/agent, with every argument", func() {
+			GinkgoT().Setenv("SHANNON_SPEC", "passed through")
+
 			Expect(run("--continue", "fix the build")).To(Succeed())
 
 			Expect(launched).NotTo(BeNil())
@@ -133,19 +121,42 @@ var _ = Describe("shannon", func() {
 			Expect(launched.env).To(ContainElements(
 				"PI_CODING_AGENT_DIR="+filepath.Join(home, ".shannon", "agent"),
 				"PI_SKIP_VERSION_CHECK=1",
-				"PATH="+filepath.Dir(agent),
+				"SHANNON_SPEC=passed through",
 			))
 		})
 
-		It("starts on Shannon's model with thinking off, updating its agent through brew", func() {
+		It("starts on Shannon's model with thinking off, leaving its agent to update itself", func() {
 			Expect(run()).To(Succeed())
 
 			Expect(readSettings()).To(SatisfyAll(
 				HaveKeyWithValue("defaultProvider", "shannon"),
 				HaveKeyWithValue("defaultModel", example.Model.ID),
 				HaveKeyWithValue("defaultThinkingLevel", "off"),
-				HaveKeyWithValue("selfUpdateCommand", []any{"brew", "upgrade", "pi-coding-agent"}),
+				Not(HaveKey("selfUpdateCommand")),
 			))
+		})
+
+		It("uses the shell the agent's installer set up, unless the user chose one", func() {
+			bash := "C:/Users/dev/.pi/agent/win-git-bash/bin/bash.exe"
+			Expect(os.WriteFile(filepath.Join(locateAgentDir(home), "settings.json"), []byte(`{"shellPath": "`+bash+`"}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+			Expect(readSettings()).To(HaveKeyWithValue("shellPath", bash))
+
+			path := filepath.Join(home, ".shannon", "agent", "settings.json")
+			Expect(os.WriteFile(path, []byte(`{"shellPath": "/bin/zsh"}`), 0o600)).To(Succeed())
+			Expect(run()).To(Succeed())
+			Expect(readSettings()).To(HaveKeyWithValue("shellPath", "/bin/zsh"))
+		})
+
+		It("stops updating its agent through brew on machines set up before", func() {
+			path := filepath.Join(home, ".shannon", "agent", "settings.json")
+			Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+			Expect(os.WriteFile(path, []byte(`{"selfUpdateCommand": ["brew", "upgrade", "pi-coding-agent"]}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+
+			Expect(readSettings()).NotTo(HaveKey("selfUpdateCommand"))
 		})
 
 		It("talks to Shannon's model as the signed-in user, through Cloudflare Access", func() {
