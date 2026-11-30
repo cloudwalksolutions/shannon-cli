@@ -157,6 +157,7 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 
 	DescribeTable("says why it could not install cloudflared, and neither starts nor signs in",
 		func(arrange func(), reason types.GomegaMatcher) {
+			installFakeAgentFor(home, "darwin")
 			arrange()
 
 			Expect(run("darwin", "arm64")).To(MatchError(reason))
