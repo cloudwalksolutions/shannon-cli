@@ -20,7 +20,7 @@ type reply struct {
 var fake []byte
 
 var _ = BeforeSuite(func() {
-	built := filepath.Join(GinkgoT().TempDir(), executable("fake"))
+	built := filepath.Join(GinkgoT().TempDir(), nameExecutable("fake"))
 	build := exec.Command("go", "build", "-o", built, "./testdata/fake")
 	build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
 	Expect(build.Run()).To(Succeed())
@@ -29,7 +29,7 @@ var _ = BeforeSuite(func() {
 	Expect(err).NotTo(HaveOccurred())
 })
 
-func executable(name string) string {
+func nameExecutable(name string) string {
 	if runtime.GOOS == "windows" {
 		return name + ".exe"
 	}
@@ -39,7 +39,7 @@ func executable(name string) string {
 func installFakeTools(names ...string) string {
 	bin := GinkgoT().TempDir()
 	for _, name := range names {
-		Expect(os.WriteFile(filepath.Join(bin, executable(name)), fake, 0o755)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(bin, nameExecutable(name)), fake, 0o755)).To(Succeed())
 	}
 	GinkgoT().Setenv("PATH", bin)
 	return bin

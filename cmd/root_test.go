@@ -48,7 +48,7 @@ var _ = Describe("shannon", func() {
 		})
 	}
 
-	settings := func() map[string]any {
+	readSettings := func() map[string]any {
 		var written map[string]any
 		data, err := os.ReadFile(filepath.Join(home, ".shannon", "agent", "settings.json"))
 		Expect(err).NotTo(HaveOccurred())
@@ -79,7 +79,7 @@ var _ = Describe("shannon", func() {
 		var agent string
 
 		BeforeEach(func() {
-			agent = filepath.Join(installFakeTools("pi"), executable("pi"))
+			agent = filepath.Join(installFakeTools("pi"), nameExecutable("pi"))
 		})
 
 		DescribeTable("says why it cannot set itself up, and starts nothing",
@@ -123,7 +123,7 @@ var _ = Describe("shannon", func() {
 		It("starts on Shannon's model with thinking off, updating its agent through brew", func() {
 			Expect(run()).To(Succeed())
 
-			Expect(settings()).To(SatisfyAll(
+			Expect(readSettings()).To(SatisfyAll(
 				HaveKeyWithValue("defaultProvider", "shannon"),
 				HaveKeyWithValue("defaultModel", "qwen3.6-35b-a3b"),
 				HaveKeyWithValue("defaultThinkingLevel", "off"),
@@ -206,9 +206,9 @@ var _ = Describe("shannon", func() {
 
 			Expect(run()).To(Succeed())
 
-			Expect(settings()).To(HaveKeyWithValue("defaultThinkingLevel", "high"))
-			Expect(settings()["packages"]).To(ContainElements("npm:acme-tools", "npm:pi-subagents", "npm:@gotgenes/pi-permission-system"))
-			Expect(settings()["packages"]).NotTo(ContainElement(ContainSubstring("context-mode")))
+			Expect(readSettings()).To(HaveKeyWithValue("defaultThinkingLevel", "high"))
+			Expect(readSettings()["packages"]).To(ContainElements("npm:acme-tools", "npm:pi-subagents", "npm:@gotgenes/pi-permission-system"))
+			Expect(readSettings()["packages"]).NotTo(ContainElement(ContainSubstring("context-mode")))
 		})
 	})
 })

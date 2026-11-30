@@ -10,7 +10,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-func executable(name string) string {
+func nameExecutable(name string) string {
 	if runtime.GOOS == "windows" {
 		return name + ".exe"
 	}

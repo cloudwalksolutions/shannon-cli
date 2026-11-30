@@ -32,8 +32,8 @@ func login(env Env) error {
 
 var errSignedOut = errors.New("not signed in to Shannon; run: shannon login")
 
-func token(env Env) error {
-	signedIn, current := savedSession(env)
+func printToken(env Env) error {
+	signedIn, current := loadSession(env)
 	if !current {
 		var err error
 		if signedIn, err = signIn(env); err != nil {
@@ -44,16 +44,16 @@ func token(env Env) error {
 	return nil
 }
 
-func savedSession(env Env) (session, bool) {
+func loadSession(env Env) (session, bool) {
 	var saved session
-	data, err := os.ReadFile(sessionPath(env))
+	data, err := os.ReadFile(locateSession(env))
 	if err == nil {
 		err = json.Unmarshal(data, &saved)
 	}
 	return saved, err == nil && saved.ExpiresAt > time.Now().Unix()
 }
 
-func sessionPath(env Env) string {
+func locateSession(env Env) string {
 	return filepath.Join(env.Home, ".shannon", "session.json")
 }
 
@@ -88,8 +88,8 @@ func signIn(env Env) (session, error) {
 		return signedIn, errSignedOut
 	}
 	saved, _ := json.Marshal(signedIn)
-	if err := os.MkdirAll(filepath.Dir(sessionPath(env)), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(locateSession(env)), 0o700); err != nil {
 		return signedIn, err
 	}
-	return signedIn, os.WriteFile(sessionPath(env), saved, 0o600)
+	return signedIn, os.WriteFile(locateSession(env), saved, 0o600)
 }

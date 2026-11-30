@@ -54,7 +54,7 @@ var _ = Describe("shannon, with its agent", func() {
 		completions = nil
 
 		for name, source := range map[string]string{"shannon": "../cmd/shannon", "cloudflared": "../cmd/testdata/fake"} {
-			build := exec.Command("go", "build", "-o", filepath.Join(bin, executable(name)), source)
+			build := exec.Command("go", "build", "-o", filepath.Join(bin, nameExecutable(name)), source)
 			build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
 			Expect(build.Run()).To(Succeed())
 		}

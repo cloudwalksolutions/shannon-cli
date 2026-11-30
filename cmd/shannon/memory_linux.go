@@ -2,7 +2,7 @@ package main
 
 import "golang.org/x/sys/unix"
 
-func memory() uint64 {
+func measureMemory() uint64 {
 	var info unix.Sysinfo_t
 	if unix.Sysinfo(&info) != nil {
 		return 0

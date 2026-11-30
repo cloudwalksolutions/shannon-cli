@@ -33,7 +33,7 @@ func Run(args []string, env Env) error {
 		case "login":
 			return login(env)
 		case "token":
-			return token(env)
+			return printToken(env)
 		}
 	}
 	agent, err := exec.LookPath("pi")
@@ -47,15 +47,15 @@ func Run(args []string, env Env) error {
 	if err := settle(dir); err != nil {
 		return err
 	}
-	shannon := shannonProvider(env.Shannon)
-	local, running := localProvider(env.Ollama)
+	shannon := buildShannonProvider(env.Shannon)
+	local, running := discoverLocalModels(env.Ollama)
 	if running && local == nil && offerDownload(env) {
-		local, _ = localProvider(env.Ollama)
+		local, _ = discoverLocalModels(env.Ollama)
 	}
 	if err := provide(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {
 		return err
 	}
-	if local != nil && !choosesModel(args) && !reachable(env.Shannon) {
+	if local != nil && !choosesModel(args) && !canReach(env.Shannon) {
 		fallback := local.Models[0].ID
 		fmt.Fprintln(env.Stderr, "Shannon is unreachable; using local model", fallback)
 		args = append([]string{"--model", "local/" + fallback}, args...)
