@@ -17,7 +17,7 @@ func main() {
 			Home:        home,
 			Shannon:     "https://shannon.cloudwalksolutions.ai",
 			Ollama:      "http://localhost:11434",
-			Memory:      memory(),
+			Memory:      measureMemory(),
 			Interactive: term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())),
 			Stdin:       os.Stdin,
 			Stdout:      os.Stdout,

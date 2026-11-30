@@ -49,9 +49,6 @@ func settle(dir string) error {
 		}
 	}
 	settings["packages"] = merged
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
 	written, _ := json.MarshalIndent(settings, "", "  ")
 	return os.WriteFile(path, written, 0o600)
 }

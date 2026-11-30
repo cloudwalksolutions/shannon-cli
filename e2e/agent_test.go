@@ -53,11 +53,14 @@ var _ = Describe("shannon, with its agent", func() {
 		bin := GinkgoT().TempDir()
 		completions = nil
 
-		build := exec.Command("go", "build", "-o", filepath.Join(bin, "shannon"), "../cmd/shannon")
-		build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
-		Expect(build.Run()).To(Succeed())
-		Expect(os.WriteFile(filepath.Join(bin, "cloudflared"),
-			[]byte("#!/bin/sh\n[ \"$1 $2\" = \"access token\" ] && echo cf-token\nexit 0\n"), 0o755)).To(Succeed())
+		for name, source := range map[string]string{"shannon": "../cmd/shannon", "cloudflared": "../cmd/testdata/fake"} {
+			build := exec.Command("go", "build", "-o", filepath.Join(bin, nameExecutable(name)), source)
+			build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
+			Expect(build.Run()).To(Succeed())
+		}
+		script := filepath.Join(bin, "script.json")
+		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
+		GinkgoT().Setenv("FAKE_SCRIPT", script)
 		GinkgoT().Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		GinkgoT().Setenv("HOME", home)
 

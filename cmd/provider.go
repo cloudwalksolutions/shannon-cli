@@ -23,7 +23,7 @@ type model struct {
 	ContextWindow int      `json:"contextWindow"`
 }
 
-func shannonProvider(shannon string) provider {
+func buildShannonProvider(shannon string) provider {
 	return provider{
 		BaseURL: shannon + "/openai",
 		API:     "openai-completions",

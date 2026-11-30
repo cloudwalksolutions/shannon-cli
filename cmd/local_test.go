@@ -69,7 +69,7 @@ func (o *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func localProvider(ollama string, models ...string) string {
+func describeLocalProvider(ollama string, models ...string) string {
 	return `{"baseUrl": "` + ollama + `/v1", "api": "openai-completions", "apiKey": "local", "models": [` +
 		strings.Join(models, ",") + `]}`
 }
@@ -104,7 +104,7 @@ var _ = Describe("shannon, with local models", func() {
 		})
 	}
 
-	providers := func() map[string]string {
+	readProviders := func() map[string]string {
 		var models struct{ Providers map[string]json.RawMessage }
 		data, err := os.ReadFile(filepath.Join(home, ".shannon", "agent", "models.json"))
 		Expect(err).NotTo(HaveOccurred())
@@ -118,9 +118,7 @@ var _ = Describe("shannon, with local models", func() {
 
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
-		bin := GinkgoT().TempDir()
-		Expect(os.WriteFile(filepath.Join(bin, "pi"), []byte("#!/bin/sh\n"), 0o755)).To(Succeed())
-		GinkgoT().Setenv("PATH", bin)
+		installFakeTools("pi")
 		stderr = &bytes.Buffer{}
 		launched = nil
 		interactive, memory, answer = false, 0, ""
@@ -185,7 +183,7 @@ var _ = Describe("shannon, with local models", func() {
 			Expect(stderr.String()).To(Equal("Download qwen3:14b (9GB) to keep working when Shannon is unreachable? [y/N] " +
 				"Downloading qwen3:14b; this can take a while.\n"))
 			Expect(ollama.pulled).To(Equal([]string{"qwen3:14b"}))
-			Expect(providers()["local"]).To(MatchJSON(localProvider(server.URL,
+			Expect(readProviders()["local"]).To(MatchJSON(describeLocalProvider(server.URL,
 				`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
 			)))
 			Expect(launched).NotTo(BeNil())
@@ -201,7 +199,7 @@ var _ = Describe("shannon, with local models", func() {
 
 				Expect(stderr.String()).To(BeEmpty())
 				Expect(ollama.pulled).To(BeEmpty())
-				Expect(providers()).NotTo(HaveKey("local"))
+				Expect(readProviders()).NotTo(HaveKey("local"))
 				Expect(launched).NotTo(BeNil())
 			},
 			Entry("when nobody is at the terminal to answer", func() { interactive = false }),
@@ -231,8 +229,8 @@ var _ = Describe("shannon, with local models", func() {
 
 		Expect(run()).To(Succeed())
 
-		Expect(providers()).To(HaveKey("shannon"))
-		Expect(providers()).NotTo(HaveKey("local"))
+		Expect(readProviders()).To(HaveKey("shannon"))
+		Expect(readProviders()).NotTo(HaveKey("local"))
 		Expect(launched).NotTo(BeNil())
 	})
 
@@ -243,7 +241,7 @@ var _ = Describe("shannon, with local models", func() {
 
 		Expect(run()).To(Succeed())
 
-		Expect(providers()["local"]).To(MatchJSON(localProvider(server.URL,
+		Expect(readProviders()["local"]).To(MatchJSON(describeLocalProvider(server.URL,
 			`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
 		)))
 	})
@@ -259,7 +257,7 @@ var _ = Describe("shannon, with local models", func() {
 		Expect(ollama.created).To(HaveLen(2))
 		Expect(ollama.created["shannon-qwen3:14b"]).To(HaveKeyWithValue("from", "qwen3:14b"))
 		Expect(ollama.created["shannon-qwen3:14b"]).To(HaveKeyWithValue("parameters", HaveKeyWithValue("num_ctx", BeNumerically("==", 65536))))
-		Expect(providers()["local"]).To(MatchJSON(localProvider(server.URL,
+		Expect(readProviders()["local"]).To(MatchJSON(describeLocalProvider(server.URL,
 			`{"id": "shannon-qwen3.6:35b", "reasoning": true, "input": ["text", "image"], "contextWindow": 65536}`,
 			`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
 		)))
@@ -273,7 +271,7 @@ var _ = Describe("shannon, with local models", func() {
 		Expect(run()).To(Succeed())
 
 		Expect(ollama.created).To(BeEmpty())
-		Expect(providers()["local"]).To(MatchJSON(localProvider(server.URL,
+		Expect(readProviders()["local"]).To(MatchJSON(describeLocalProvider(server.URL,
 			`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
 		)))
 	})

@@ -19,7 +19,7 @@ const (
 	variantPrefix = "shannon-"
 )
 
-func localProvider(ollama string) (local *provider, running bool) {
+func discoverLocalModels(ollama string) (local *provider, running bool) {
 	var tags struct{ Models []struct{ Name string } }
 	if call(ollama, "/api/tags", nil, &tags) != nil {
 		return nil, false
@@ -100,7 +100,7 @@ func offerDownload(env Env) bool {
 	return call(env.Ollama, "/api/pull", map[string]any{"model": ladder[i].name, "stream": false}, nil) == nil
 }
 
-func reachable(shannon string) bool {
+func canReach(shannon string) bool {
 	client := http.Client{
 		Timeout:       3 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
