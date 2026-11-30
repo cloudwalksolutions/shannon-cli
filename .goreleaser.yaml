@@ -63,6 +63,7 @@ scoops:
     skip_upload: auto
     homepage: "https://github.com/cloudwalksolutions/shannon-cli"
     description: "Shannon for developers, from the command line"
+    license: Apache-2.0
 
 release:
   draft: false

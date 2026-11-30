@@ -85,6 +85,10 @@ Shannon runs on:
 | [Open WebUI](https://github.com/open-webui/open-webui) | Shannon's web app, and the sign-in and API `shannon` talks to. |
 | [llm-server](https://github.com/cloudwalksolutions/llm-server) | Runs llama.cpp for Shannon. |
 
+## License
+
+[Apache-2.0](LICENSE). See [NOTICE](NOTICE).
+
 ## Contributors
 
 - [Walker O'Brien](https://github.com/walkerobrien-cw)
