@@ -66,8 +66,6 @@ scoops:
     license: Apache-2.0
 
 release:
-  extra_files:
-    - glob: ./install/*
   draft: false
   prerelease: auto
   target_commitish: "{{ .FullCommit }}"
