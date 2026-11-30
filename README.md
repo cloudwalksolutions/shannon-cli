@@ -6,7 +6,7 @@ Shannon for developers, from the command line.
 
 | OS | Command |
 |----|---------|
-| macOS, Linux | `brew install --cask cloudwalksolutions/tap/shannon-cli` |
+| macOS | `brew install --cask cloudwalksolutions/tap/shannon-cli` |
 | Windows | `scoop bucket add cloudwalk https://github.com/cloudwalksolutions/scoop-bucket`<br>`scoop install shannon-cli` |
 
 The first `shannon` in a terminal installs what it needs that isn't there yet: the coding agent
@@ -24,7 +24,7 @@ The first `shannon` in a terminal installs what it needs that isn't there yet: t
 Sign in once with `shannon login`. Shannon's session renews itself while Cloudflare Access keeps
 yours; when it doesn't, `shannon` asks you to sign in again.
 
-## Models
+## Choosing a model
 
 | Provider | Model | When |
 |----------|-------|------|
@@ -55,7 +55,7 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 
 | OS | Command |
 |----|---------|
-| macOS, Linux | `brew uninstall --cask shannon-cli` |
+| macOS | `brew uninstall --cask shannon-cli` |
 | Windows | `scoop uninstall shannon-cli` |
 
 Then remove `~/.shannon` to forget your session and settings.
@@ -81,7 +81,7 @@ Shannon runs on:
 
 | Project | Role |
 |---------|------|
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Serves Shannon's model. |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Shannon's LLM server. |
 | [Open WebUI](https://github.com/open-webui/open-webui) | Shannon's web app, and the sign-in and API `shannon` talks to. |
 | [llm-server](https://github.com/cloudwalksolutions/llm-server) | Runs llama.cpp for Shannon. |
 
