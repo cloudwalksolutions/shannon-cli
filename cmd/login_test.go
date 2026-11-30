@@ -46,7 +46,7 @@ var _ = Describe("shannon login", func() {
 
 	When("cloudflared is not installed", func() {
 		BeforeEach(func() {
-			onPath("pi")
+			installFakeTools("pi")
 		})
 
 		It("says to reinstall shannon, and starts nothing", func() {
@@ -59,8 +59,8 @@ var _ = Describe("shannon login", func() {
 
 	When("cloudflared is installed", func() {
 		BeforeEach(func() {
-			bin = onPath("pi", "cloudflared")
-			fakeReplies(bin, reply{Prefix: "access token", Out: "cf-token"})
+			bin = installFakeTools("pi", "cloudflared")
+			scriptFakeTools(bin, reply{Prefix: "access token", Out: "cf-token"})
 		})
 
 		It("says why Shannon refused, and keeps no session", func() {
@@ -81,7 +81,7 @@ var _ = Describe("shannon login", func() {
 		})
 
 		It("stops when the browser sign-in does not finish", func() {
-			fakeReplies(bin, reply{Prefix: "access login", Exit: 1}, reply{Prefix: "access token", Out: "cf-token"})
+			scriptFakeTools(bin, reply{Prefix: "access login", Exit: 1}, reply{Prefix: "access token", Out: "cf-token"})
 
 			Expect(run("login")).NotTo(Succeed())
 
@@ -172,7 +172,7 @@ var _ = Describe("shannon login", func() {
 
 		When("Cloudflare Access has no session either", func() {
 			BeforeEach(func() {
-				fakeReplies(bin, reply{Prefix: "access token", Exit: 1})
+				scriptFakeTools(bin, reply{Prefix: "access token", Exit: 1})
 			})
 
 			It("asks for shannon login, and hands out no token", func() {

@@ -118,7 +118,7 @@ var _ = Describe("shannon, with local models", func() {
 
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
-		onPath("pi")
+		installFakeTools("pi")
 		stderr = &bytes.Buffer{}
 		launched = nil
 		interactive, memory, answer = false, 0, ""

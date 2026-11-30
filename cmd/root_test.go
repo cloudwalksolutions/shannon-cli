@@ -79,7 +79,7 @@ var _ = Describe("shannon", func() {
 		var agent string
 
 		BeforeEach(func() {
-			agent = filepath.Join(onPath("pi"), executable("pi"))
+			agent = filepath.Join(installFakeTools("pi"), executable("pi"))
 		})
 
 		DescribeTable("says why it cannot set itself up, and starts nothing",

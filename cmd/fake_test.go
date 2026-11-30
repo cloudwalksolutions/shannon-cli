@@ -36,7 +36,7 @@ func executable(name string) string {
 	return name
 }
 
-func onPath(names ...string) string {
+func installFakeTools(names ...string) string {
 	bin := GinkgoT().TempDir()
 	for _, name := range names {
 		Expect(os.WriteFile(filepath.Join(bin, executable(name)), fake, 0o755)).To(Succeed())
@@ -45,7 +45,7 @@ func onPath(names ...string) string {
 	return bin
 }
 
-func fakeReplies(bin string, replies ...reply) {
+func scriptFakeTools(bin string, replies ...reply) {
 	script, _ := json.Marshal(map[string]any{"Log": filepath.Join(bin, "calls"), "Replies": replies})
 	path := filepath.Join(bin, "script.json")
 	Expect(os.WriteFile(path, script, 0o600)).To(Succeed())
