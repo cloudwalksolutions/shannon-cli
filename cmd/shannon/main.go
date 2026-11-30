@@ -21,6 +21,7 @@ func main() {
 	if err == nil {
 		err = cmd.Run(os.Args[1:], cmd.Env{
 			Version:         version,
+			Self:            locateSelf(),
 			Home:            home,
 			OS:              runtime.GOOS,
 			Arch:            runtime.GOARCH,
@@ -32,6 +33,7 @@ func main() {
 			Ollama:          ollama,
 			OllamaInstaller: ollamaInstaller,
 			OllamaStartup:   time.Minute,
+			UpdateOllama:    runtime.GOOS == "linux",
 			Memory:          measureMemory(),
 			Interactive:     term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())),
 			Stdin:           os.Stdin,
@@ -44,4 +46,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "shannon:", err)
 		os.Exit(1)
 	}
+}
+
+func locateSelf() string {
+	self, _ := os.Executable()
+	if resolved, err := filepath.EvalSymlinks(self); err == nil {
+		return resolved
+	}
+	return self
 }

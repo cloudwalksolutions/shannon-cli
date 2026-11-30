@@ -1,0 +1,88 @@
+package cmd
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"path"
+)
+
+type release struct {
+	Tag    string `json:"tag_name"`
+	Assets []releaseAsset
+}
+
+type releaseAsset struct {
+	Name   string
+	Digest string
+	URL    string `json:"browser_download_url"`
+}
+
+func findLatestRelease(env Env, repository string) (release, error) {
+	var latest release
+	err := call(env.Releases, "/repos/"+repository+"/releases/latest", nil, &latest)
+	return latest, err
+}
+
+func findAsset(latest release, name string) (releaseAsset, bool) {
+	for _, asset := range latest.Assets {
+		if asset.Name == name {
+			return asset, true
+		}
+	}
+	return releaseAsset{}, false
+}
+
+func downloadAsset(asset releaseAsset) ([]byte, error) {
+	response, err := http.Get(asset.URL)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	data, _ := io.ReadAll(response.Body)
+	sum := sha256.Sum256(data)
+	if "sha256:"+hex.EncodeToString(sum[:]) != asset.Digest {
+		return nil, fmt.Errorf("the %s download does not match its checksum", asset.Name)
+	}
+	return data, nil
+}
+
+func unpackTgz(data []byte, name string) ([]byte, error) {
+	zipped, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	archive := tar.NewReader(zipped)
+	for {
+		header, err := archive.Next()
+		if errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("the archive has no %s", name)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if path.Base(header.Name) == name {
+			return io.ReadAll(archive)
+		}
+	}
+}
+
+func unpackZip(data []byte, name string) ([]byte, error) {
+	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, err
+	}
+	unpacked, err := fs.ReadFile(archive, name)
+	if err != nil {
+		return nil, fmt.Errorf("the archive has no %s: %w", name, err)
+	}
+	return unpacked, nil
+}

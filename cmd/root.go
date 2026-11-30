@@ -14,6 +14,7 @@ type Exec func(argv0 string, argv, env []string) error
 
 type Env struct {
 	Version         string
+	Self            string
 	Home            string
 	OS              string
 	Arch            string
@@ -25,6 +26,7 @@ type Env struct {
 	Ollama          string
 	OllamaInstaller string
 	OllamaStartup   time.Duration
+	UpdateOllama    bool
 	Memory          uint64
 	Interactive     bool
 	Stdin           io.Reader
@@ -40,6 +42,8 @@ func Run(args []string, env Env) error {
 			return login(env)
 		case "token":
 			return printToken(env)
+		case "update":
+			return update(env)
 		case "--version":
 			fmt.Fprintln(env.Stdout, "shannon", env.Version)
 			return nil
@@ -49,6 +53,7 @@ func Run(args []string, env Env) error {
 	if err := restore(dir); err != nil {
 		return err
 	}
+	noticeNewerShannon(env)
 	agent, err := ensureAgent(env)
 	if err != nil {
 		return err

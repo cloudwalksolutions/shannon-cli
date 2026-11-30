@@ -28,30 +28,40 @@ type asset struct {
 	url    string
 }
 
-func serveRelease(assets map[string]asset) *httptest.Server {
+type fakeRelease struct {
+	tag    string
+	assets map[string]asset
+}
+
+func serveReleases(releases map[string]fakeRelease) *httptest.Server {
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/repos/cloudflare/cloudflared/releases/latest" {
-			listed := []map[string]string{}
-			for name, a := range assets {
-				url := a.url
-				if url == "" {
-					url = server.URL + "/download/" + name
+		for repository, published := range releases {
+			if r.URL.Path == "/repos/"+repository+"/releases/latest" {
+				listed := []map[string]string{}
+				for name, a := range published.assets {
+					url := a.url
+					if url == "" {
+						url = server.URL + "/download/" + repository + "/" + name
+					}
+					listed = append(listed, map[string]string{"name": name, "digest": a.digest, "browser_download_url": url})
 				}
-				listed = append(listed, map[string]string{"name": name, "digest": a.digest, "browser_download_url": url})
+				_ = json.NewEncoder(w).Encode(map[string]any{"tag_name": published.tag, "assets": listed})
+				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"assets": listed})
-			return
+			if a, ok := published.assets[strings.TrimPrefix(r.URL.Path, "/download/"+repository+"/")]; ok {
+				_, _ = w.Write(a.data)
+				return
+			}
 		}
-		a, ok := assets[strings.TrimPrefix(r.URL.Path, "/download/")]
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		_, _ = w.Write(a.data)
+		http.NotFound(w, r)
 	}))
 	DeferCleanup(server.Close)
 	return server
+}
+
+func serveRelease(assets map[string]asset) *httptest.Server {
+	return serveReleases(map[string]fakeRelease{"cloudflare/cloudflared": {assets: assets}})
 }
 
 func digestOf(data []byte) string {
@@ -190,7 +200,7 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 			zipped := gzip.NewWriter(&empty)
 			Expect(zipped.Close()).To(Succeed())
 			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {data: empty.Bytes(), digest: digestOf(empty.Bytes())}})
-		}, ContainSubstring("EOF")),
+		}, ContainSubstring("the archive has no cloudflared")),
 		Entry("when a file sits where its tools belong", func() {
 			packed := packTgz("cloudflared", fake)
 			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {data: packed, digest: digestOf(packed)}})

@@ -1,8 +1,9 @@
 package cmd
 
 type Deployment struct {
-	URL   string
-	Model Model
+	URL        string
+	Model      Model
+	Repository string
 }
 
 type Model struct {

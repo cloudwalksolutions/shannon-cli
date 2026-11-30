@@ -22,6 +22,7 @@ var example = cmd.Deployment{
 		ThinkingFormat: "acme-thinking",
 		Images:         true,
 	},
+	Repository: "acme/shannon-cli",
 }
 
 func deployTo(url string) cmd.Deployment {
