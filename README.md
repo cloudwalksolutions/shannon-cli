@@ -11,6 +11,12 @@ shannon
 `shannon login` signs you in to Shannon through Cloudflare Access in your browser, as the same
 person you are on Shannon's web app. You sign in again only when Cloudflare Access asks you to.
 
+## Updating
+
+`shannon update` updates shannon, through brew or Scoop when one of them installed it, then its
+agent, cloudflared and, on Linux, Ollama. At most once a day, `shannon` says when a newer
+release is out; `SHANNON_NO_UPDATE_CHECK=1` turns that off.
+
 ## Without Shannon
 
 When [Ollama](https://ollama.com) runs on your machine, every model it has that can use tools is

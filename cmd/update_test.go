@@ -1,0 +1,283 @@
+package cmd_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+	"github.com/onsi/gomega/types"
+
+	"github.com/cloudwalksolutions/shannon-cli/cmd"
+)
+
+var _ = Describe("shannon, when a newer shannon is out", func() {
+	var (
+		home    string
+		stderr  *bytes.Buffer
+		version string
+		checks  int
+	)
+
+	start := func() error {
+		releases := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			checks++
+			fmt.Fprint(w, `{"tag_name": "v1.2.4"}`)
+		}))
+		DeferCleanup(releases.Close)
+		return cmd.Run(nil, cmd.Env{
+			Version:    version,
+			Home:       home,
+			OS:         runtime.GOOS,
+			Releases:   releases.URL,
+			Agent:      locateAgentDir(home),
+			Deployment: example,
+			Stderr:     stderr,
+			Exec:       func(string, []string, []string) error { return nil },
+		})
+	}
+
+	BeforeEach(func() {
+		home = GinkgoT().TempDir()
+		installFakeAgent(home)
+		installFakeCloudflared(home)
+		stderr = &bytes.Buffer{}
+		version, checks = "1.2.3", 0
+	})
+
+	It("says so at most once a day", func() {
+		Expect(start()).To(Succeed())
+		Expect(stderr.String()).To(Equal("shannon 1.2.4 is out; run: shannon update\n"))
+
+		stderr.Reset()
+		Expect(start()).To(Succeed())
+		Expect(stderr.String()).To(BeEmpty())
+		Expect(checks).To(Equal(1))
+	})
+
+	DescribeTable("does not look",
+		func(arrange func()) {
+			arrange()
+
+			Expect(start()).To(Succeed())
+
+			Expect(checks).To(BeZero())
+			Expect(stderr.String()).To(BeEmpty())
+		},
+		Entry("when the user turned the check off", func() { GinkgoT().Setenv("SHANNON_NO_UPDATE_CHECK", "1") }),
+		Entry("when this shannon was not built as a release", func() { version = "dev" }),
+	)
+})
+
+func packZip(name string, data []byte) []byte {
+	var packed bytes.Buffer
+	archive := zip.NewWriter(&packed)
+	file, err := archive.Create(name)
+	Expect(err).NotTo(HaveOccurred())
+	_, err = file.Write(data)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(archive.Close()).To(Succeed())
+	return packed.Bytes()
+}
+
+func packShannonRelease(data []byte) (string, []byte) {
+	if runtime.GOOS == "windows" {
+		return "shannon-cli_1.2.4_windows_" + runtime.GOARCH + ".zip", packZip("shannon.exe", data)
+	}
+	return "shannon-cli_1.2.4_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz", packTgz("shannon", data)
+}
+
+func packCloudflaredRelease(data []byte) (string, []byte) {
+	switch runtime.GOOS {
+	case "darwin":
+		return "cloudflared-darwin-" + runtime.GOARCH + ".tgz", packTgz("cloudflared", data)
+	case "windows":
+		return "cloudflared-windows-amd64.exe", data
+	}
+	return "cloudflared-linux-" + runtime.GOARCH, data
+}
+
+var _ = Describe("shannon update", func() {
+	var (
+		home     string
+		self     string
+		calls    string
+		stdout   *bytes.Buffer
+		releases map[string]fakeRelease
+	)
+
+	run := func(args ...string) error {
+		server := serveReleases(releases)
+		return cmd.Run(args, cmd.Env{
+			Version:    "1.2.3",
+			Self:       self,
+			Home:       home,
+			OS:         runtime.GOOS,
+			Arch:       runtime.GOARCH,
+			Releases:   server.URL,
+			Agent:      locateAgentDir(home),
+			Deployment: example,
+			Stdin:      bytes.NewReader(nil),
+			Stdout:     stdout,
+			Stderr:     GinkgoWriter,
+		})
+	}
+
+	publishShannon := func(tag string, data []byte) {
+		name, packed := packShannonRelease(data)
+		releases["acme/shannon-cli"] = fakeRelease{tag: tag, assets: map[string]asset{name: {data: packed, digest: digestOf(packed)}}}
+	}
+
+	BeforeEach(func() {
+		home = GinkgoT().TempDir()
+		self = filepath.Join(GinkgoT().TempDir(), nameExecutable("shannon"))
+		Expect(os.WriteFile(self, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
+		installFakeAgent(home)
+		installFakeCloudflared(home)
+		stdout = &bytes.Buffer{}
+		calls = filepath.Join(home, "calls")
+		script, _ := json.Marshal(map[string]any{"Log": calls, "LogEnv": "PI_CODING_AGENT_DIR"})
+		Expect(os.WriteFile(filepath.Join(home, "script.json"), script, 0o600)).To(Succeed())
+		GinkgoT().Setenv("FAKE_SCRIPT", filepath.Join(home, "script.json"))
+		GinkgoT().Setenv("PATH", GinkgoT().TempDir())
+		name, packed := packCloudflaredRelease([]byte("cloudflared 2026.12.1"))
+		releases = map[string]fakeRelease{
+			"cloudflare/cloudflared": {assets: map[string]asset{name: {data: packed, digest: digestOf(packed)}}},
+		}
+	})
+
+	It("replaces itself with the latest release, then updates its agent and cloudflared", func() {
+		publishShannon("v1.2.4", []byte("shannon 1.2.4"))
+
+		Expect(run("update")).To(Succeed())
+
+		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.4")))
+		Expect(stdout.String()).To(ContainSubstring("Updated shannon to 1.2.4\n"))
+		Expect(os.ReadFile(calls)).To(Equal([]byte("update PI_CODING_AGENT_DIR=" + filepath.Join(home, ".shannon", "agent") + "\n")))
+		Expect(os.ReadFile(filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")))).To(Equal([]byte("cloudflared 2026.12.1")))
+	})
+
+	It("keeps itself when it is the latest, and still updates its tools", func() {
+		publishShannon("v1.2.3", []byte("shannon 1.2.3, again"))
+
+		Expect(run("update")).To(Succeed())
+
+		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
+		Expect(stdout.String()).To(ContainSubstring("shannon 1.2.3 is up to date\n"))
+		Expect(os.ReadFile(calls)).To(HavePrefix("update "))
+	})
+
+	DescribeTable("leaves itself to the package manager that installed it",
+		func(installedAt, manager, upgrade string) {
+			self = filepath.Join(home, filepath.FromSlash(installedAt), nameExecutable("shannon"))
+			Expect(os.MkdirAll(filepath.Dir(self), 0o700)).To(Succeed())
+			Expect(os.WriteFile(self, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
+			installFakeTool(manager)
+			publishShannon("v1.2.4", []byte("shannon 1.2.4"))
+
+			Expect(run("update")).To(Succeed())
+
+			Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
+			Expect(os.ReadFile(calls)).To(ContainSubstring(upgrade + " PI_CODING_AGENT_DIR=\n"))
+		},
+		Entry("Homebrew", "opt/homebrew/Caskroom/shannon-cli/1.2.3", "brew", "upgrade --cask shannon-cli"),
+		Entry("Scoop", "scoop/apps/shannon-cli/current", "scoop", "update shannon-cli"),
+	)
+
+	DescribeTable("re-runs Ollama's installer only where Ollama does not update itself, and only if it is installed",
+		func(updatesItself, installed bool, rerun types.GomegaMatcher) {
+			publishShannon("v1.2.3", []byte("shannon 1.2.3"))
+			if installed {
+				installFakeTool("ollama")
+			}
+			installer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprint(w, "install Ollama")
+			}))
+			DeferCleanup(installer.Close)
+			shell := filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
+			Expect(os.WriteFile(shell, fake, 0o755)).To(Succeed())
+
+			Expect(cmd.Run([]string{"update"}, cmd.Env{
+				Version:         "1.2.3",
+				Self:            self,
+				Home:            home,
+				OS:              runtime.GOOS,
+				Arch:            runtime.GOARCH,
+				Releases:        serveReleases(releases).URL,
+				Agent:           locateAgentDir(home),
+				Deployment:      example,
+				OllamaInstaller: installer.URL + "/install",
+				UpdateOllama:    !updatesItself,
+				Shell:           []string{shell},
+				Stdin:           bytes.NewReader(nil),
+				Stdout:          stdout,
+				Stderr:          GinkgoWriter,
+			})).To(Succeed())
+
+			Expect(os.ReadFile(calls)).To(rerun)
+		},
+		Entry("on Linux, installed", false, true, ContainSubstring("installer")),
+		Entry("on Linux, not installed", false, false, Not(ContainSubstring("installer"))),
+		Entry("on macOS and Windows", true, true, Not(ContainSubstring("installer"))),
+	)
+
+	DescribeTable("says why it could not update itself, and keeps the shannon it has",
+		func(arrange func(), reason string) {
+			arrange()
+
+			Expect(run("update")).To(MatchError(ContainSubstring(reason)))
+
+			Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
+		},
+		Entry("when no release can be found", func() {}, "finding the latest shannon"),
+		Entry("when the release has nothing for this machine", func() {
+			releases["acme/shannon-cli"] = fakeRelease{tag: "v1.2.4", assets: map[string]asset{}}
+		}, "no shannon 1.2.4 for "+runtime.GOOS+"/"+runtime.GOARCH),
+		Entry("when the download does not match its checksum", func() {
+			name, packed := packShannonRelease([]byte("shannon 1.2.4"))
+			releases["acme/shannon-cli"] = fakeRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf([]byte("other"))}}}
+		}, "checksum"),
+		Entry("when the archive does not hold shannon", func() {
+			name, _ := packShannonRelease(nil)
+			packed := packTgz("README.md", []byte("docs"))
+			if runtime.GOOS == "windows" {
+				packed = packZip("README.md", []byte("docs"))
+			}
+			releases["acme/shannon-cli"] = fakeRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf(packed)}}}
+		}, "the archive has no shannon"),
+		Entry("when its new copy cannot be written", func() {
+			publishShannon("v1.2.4", []byte("shannon 1.2.4"))
+			Expect(os.MkdirAll(filepath.Join(self+".new", "taken"), 0o700)).To(Succeed())
+		}, ".new"),
+		Entry("when its old copy cannot be set aside", func() {
+			publishShannon("v1.2.4", []byte("shannon 1.2.4"))
+			Expect(os.MkdirAll(filepath.Join(self+".old", "taken"), 0o700)).To(Succeed())
+		}, ".old"),
+	)
+
+	DescribeTable("says why it could not update its tools",
+		func(arrange func(), reason string) {
+			publishShannon("v1.2.3", []byte("shannon 1.2.3"))
+			arrange()
+
+			Expect(run("update")).To(MatchError(ContainSubstring(reason)))
+		},
+		Entry("when its agent is not installed and nobody is at the terminal", func() {
+			Expect(os.RemoveAll(locateAgentDir(home))).To(Succeed())
+		}, "run shannon in a terminal once to finish setting up"),
+		Entry("when its agent's update fails", func() {
+			script, _ := json.Marshal(map[string]any{"Replies": []map[string]any{{"Prefix": "update", "Exit": 1}}})
+			Expect(os.WriteFile(filepath.Join(home, "script.json"), script, 0o600)).To(Succeed())
+		}, "exit status 1"),
+		Entry("when cloudflared cannot be fetched", func() {
+			delete(releases, "cloudflare/cloudflared")
+		}, "finding the latest cloudflared"),
+	)
+})

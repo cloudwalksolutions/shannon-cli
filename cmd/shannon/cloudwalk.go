@@ -10,4 +10,5 @@ var cloudwalk = cmd.Deployment{
 		ThinkingFormat: "qwen-chat-template",
 		Images:         true,
 	},
+	Repository: "cloudwalksolutions/shannon-cli",
 }
