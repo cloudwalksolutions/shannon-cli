@@ -90,7 +90,7 @@ var _ = Describe("shannon, with local models", func() {
 	run := func(args ...string) error {
 		return cmd.Run(args, cmd.Env{
 			Home:        home,
-			Shannon:     shannon.URL,
+			Deployment:  deployTo(shannon.URL),
 			Ollama:      server.URL,
 			Memory:      memory,
 			Interactive: interactive,

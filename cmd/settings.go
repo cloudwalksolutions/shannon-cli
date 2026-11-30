@@ -9,13 +9,6 @@ import (
 	"slices"
 )
 
-const defaults = `{
-  "defaultProvider": "shannon",
-  "defaultModel": "qwen3.6-35b-a3b",
-  "defaultThinkingLevel": "off",
-  "selfUpdateCommand": ["brew", "upgrade", "pi-coding-agent"]
-}`
-
 var packages = []any{
 	"npm:pi-subagents",
 	"npm:pi-web-access",
@@ -28,11 +21,16 @@ var packages = []any{
 	"npm:pi-background-tasks@2.6.9",
 }
 
-func settle(dir string) error {
+func settle(dir string, model Model) error {
 	path := filepath.Join(dir, "settings.json")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		data, err = []byte(defaults), nil
+		data, err = json.Marshal(map[string]any{
+			"defaultProvider":      "shannon",
+			"defaultModel":         model.ID,
+			"defaultThinkingLevel": "off",
+			"selfUpdateCommand":    []string{"brew", "upgrade", "pi-coding-agent"},
+		})
 	}
 	if err != nil {
 		return err

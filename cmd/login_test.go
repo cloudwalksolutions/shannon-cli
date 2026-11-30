@@ -26,10 +26,10 @@ var _ = Describe("shannon login", func() {
 
 	run := func(args ...string) error {
 		return cmd.Run(args, cmd.Env{
-			Home:    home,
-			Shannon: url,
-			Stdout:  stdout,
-			Stderr:  GinkgoWriter,
+			Home:       home,
+			Deployment: deployTo(url),
+			Stdout:     stdout,
+			Stderr:     GinkgoWriter,
 			Exec: func(string, []string, []string) error {
 				launched = true
 				return nil
@@ -52,7 +52,7 @@ var _ = Describe("shannon login", func() {
 		It("says to reinstall shannon, and starts nothing", func() {
 			err := run("login")
 
-			Expect(err).To(MatchError(ContainSubstring("brew reinstall --cask cloudwalksolutions/tap/shannon-cli")))
+			Expect(err).To(MatchError(ContainSubstring(example.Reinstall)))
 			Expect(launched).To(BeFalse())
 		})
 	})

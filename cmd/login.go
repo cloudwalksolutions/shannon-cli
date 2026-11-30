@@ -15,9 +15,9 @@ import (
 
 func login(env Env) error {
 	if _, err := exec.LookPath("cloudflared"); err != nil {
-		return errNotInstalled
+		return reportIncompleteInstall(env.Deployment)
 	}
-	access := exec.Command("cloudflared", "access", "login", env.Shannon)
+	access := exec.Command("cloudflared", "access", "login", env.Deployment.URL)
 	access.Stdout, access.Stderr = env.Stderr, env.Stderr
 	if err := access.Run(); err != nil {
 		return err
@@ -65,11 +65,11 @@ type session struct {
 
 func signIn(env Env) (session, error) {
 	var signedIn session
-	token, err := exec.Command("cloudflared", "access", "token", "-app="+env.Shannon).Output()
+	token, err := exec.Command("cloudflared", "access", "token", "-app="+env.Deployment.URL).Output()
 	if err != nil {
 		return signedIn, errSignedOut
 	}
-	request, err := http.NewRequest(http.MethodPost, env.Shannon+"/api/v1/auths/signin", strings.NewReader(`{"email":"","password":""}`))
+	request, err := http.NewRequest(http.MethodPost, env.Deployment.URL+"/api/v1/auths/signin", strings.NewReader(`{"email":"","password":""}`))
 	if err != nil {
 		return signedIn, err
 	}
