@@ -91,10 +91,13 @@ var _ = Describe("shannon, with its agent", func() {
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
 		var out bytes.Buffer
 		env := cmd.Env{
-			Home:    home,
-			Shannon: shannon.URL,
-			Stdout:  &out,
-			Stderr:  GinkgoWriter,
+			Home: home,
+			Deployment: cmd.Deployment{
+				URL:   shannon.URL,
+				Model: cmd.Model{ID: "acme-coder-1", ContextWindow: 131072, ThinkingFormat: "qwen-chat-template"},
+			},
+			Stdout: &out,
+			Stderr: GinkgoWriter,
 			Exec: func(argv0 string, argv, environ []string) error {
 				agent := exec.Command(argv0, argv[1:]...)
 				agent.Env = environ
@@ -112,7 +115,7 @@ var _ = Describe("shannon, with its agent", func() {
 		for _, c := range completions {
 			Expect(c.headers.Get("Authorization")).To(Equal("Bearer shannon-session"))
 			Expect(c.headers.Get("cf-access-token")).To(Equal("cf-token"))
-			Expect(c.body).To(HaveKeyWithValue("model", "qwen3.6-35b-a3b"))
+			Expect(c.body).To(HaveKeyWithValue("model", "acme-coder-1"))
 		}
 		Expect(completions[0].body["messages"]).To(ContainElement(
 			HaveKeyWithValue("content", ContainSubstring("You are Shannon, working in a developer's terminal.")),

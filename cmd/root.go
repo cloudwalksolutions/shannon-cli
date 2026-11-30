@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,11 +12,9 @@ import (
 
 type Exec func(argv0 string, argv, env []string) error
 
-var errNotInstalled = errors.New("incomplete install; run: brew reinstall --cask cloudwalksolutions/tap/shannon-cli")
-
 type Env struct {
 	Home        string
-	Shannon     string
+	Deployment  Deployment
 	Ollama      string
 	Memory      uint64
 	Interactive bool
@@ -38,16 +35,16 @@ func Run(args []string, env Env) error {
 	}
 	agent, err := exec.LookPath("pi")
 	if err != nil {
-		return errNotInstalled
+		return reportIncompleteInstall(env.Deployment)
 	}
 	dir := filepath.Join(env.Home, ".shannon", "agent")
 	if err := restore(dir); err != nil {
 		return err
 	}
-	if err := settle(dir); err != nil {
+	if err := settle(dir, env.Deployment.Model); err != nil {
 		return err
 	}
-	shannon := buildShannonProvider(env.Shannon)
+	shannon := buildShannonProvider(env.Deployment)
 	local, running := discoverLocalModels(env.Ollama)
 	if running && local == nil && offerDownload(env) {
 		local, _ = discoverLocalModels(env.Ollama)
@@ -55,7 +52,7 @@ func Run(args []string, env Env) error {
 	if err := provide(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {
 		return err
 	}
-	if local != nil && !choosesModel(args) && !canReach(env.Shannon) {
+	if local != nil && !choosesModel(args) && !canReach(env.Deployment.URL) {
 		fallback := local.Models[0].ID
 		fmt.Fprintln(env.Stderr, "Shannon is unreachable; using local model", fallback)
 		args = append([]string{"--model", "local/" + fallback}, args...)

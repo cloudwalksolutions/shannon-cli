@@ -23,18 +23,22 @@ type model struct {
 	ContextWindow int      `json:"contextWindow"`
 }
 
-func buildShannonProvider(shannon string) provider {
+func buildShannonProvider(deployment Deployment) provider {
+	input := []string{"text"}
+	if deployment.Model.Images {
+		input = append(input, "image")
+	}
 	return provider{
-		BaseURL: shannon + "/openai",
+		BaseURL: deployment.URL + "/openai",
 		API:     "openai-completions",
 		APIKey:  "!shannon token",
-		Headers: map[string]string{"cf-access-token": "!cloudflared access token -app=" + shannon},
-		Compat:  map[string]string{"thinkingFormat": "qwen-chat-template"},
+		Headers: map[string]string{"cf-access-token": "!cloudflared access token -app=" + deployment.URL},
+		Compat:  map[string]string{"thinkingFormat": deployment.Model.ThinkingFormat},
 		Models: []model{{
-			ID:            "qwen3.6-35b-a3b",
+			ID:            deployment.Model.ID,
 			Reasoning:     true,
-			Input:         []string{"text", "image"},
-			ContextWindow: 262144,
+			Input:         input,
+			ContextWindow: deployment.Model.ContextWindow,
 		}},
 	}
 }

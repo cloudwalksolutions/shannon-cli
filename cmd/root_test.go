@@ -16,12 +16,12 @@ const shannonProvider = `{
 	"api": "openai-completions",
 	"apiKey": "!shannon token",
 	"headers": {"cf-access-token": "!cloudflared access token -app=https://shannon.example.test"},
-	"compat": {"thinkingFormat": "qwen-chat-template"},
+	"compat": {"thinkingFormat": "acme-thinking"},
 	"models": [{
-		"id": "qwen3.6-35b-a3b",
+		"id": "acme-coder-1",
 		"reasoning": true,
 		"input": ["text", "image"],
-		"contextWindow": 262144
+		"contextWindow": 131072
 	}]
 }`
 
@@ -39,8 +39,8 @@ var _ = Describe("shannon", func() {
 
 	run := func(args ...string) error {
 		return cmd.Run(args, cmd.Env{
-			Home:    home,
-			Shannon: "https://shannon.example.test",
+			Home:       home,
+			Deployment: example,
 			Exec: func(argv0 string, argv, env []string) error {
 				launched = &launch{argv0, argv, env}
 				return nil
@@ -69,7 +69,7 @@ var _ = Describe("shannon", func() {
 		It("says to reinstall shannon, and starts nothing", func() {
 			err := run()
 
-			Expect(err).To(MatchError(ContainSubstring("brew reinstall --cask cloudwalksolutions/tap/shannon-cli")))
+			Expect(err).To(MatchError(ContainSubstring(example.Reinstall)))
 			Expect(launched).To(BeNil())
 			Expect(filepath.Join(home, ".shannon")).NotTo(BeAnExistingFile())
 		})
@@ -125,7 +125,7 @@ var _ = Describe("shannon", func() {
 
 			Expect(readSettings()).To(SatisfyAll(
 				HaveKeyWithValue("defaultProvider", "shannon"),
-				HaveKeyWithValue("defaultModel", "qwen3.6-35b-a3b"),
+				HaveKeyWithValue("defaultModel", example.Model.ID),
 				HaveKeyWithValue("defaultThinkingLevel", "off"),
 				HaveKeyWithValue("selfUpdateCommand", []any{"brew", "upgrade", "pi-coding-agent"}),
 			))
