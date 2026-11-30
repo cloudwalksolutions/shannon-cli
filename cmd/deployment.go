@@ -1,9 +1,10 @@
 package cmd
 
 type Deployment struct {
-	URL        string
-	Model      Model
-	Repository string
+	URL                string
+	Model              Model
+	Repository         string
+	TarsInstallCommand string
 }
 
 type Model struct {
