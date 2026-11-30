@@ -63,6 +63,7 @@ var _ = Describe("shannon, with its agent", func() {
 		GinkgoT().Setenv("FAKE_SCRIPT", script)
 		GinkgoT().Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		GinkgoT().Setenv("HOME", home)
+		GinkgoT().Setenv("USERPROFILE", home)
 
 		shannon = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
