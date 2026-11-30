@@ -6,11 +6,25 @@ Shannon for developers, from the command line.
 
 | OS | Command |
 |----|---------|
+| macOS, Linux | `curl -fsSL https://cloudwalksolutions.dev/shannon \| sh` |
+| Windows (PowerShell) | `irm https://cloudwalksolutions.dev/shannon \| iex` |
+
+The script installs the latest release, checked against its published checksums, into
+`~/.local/bin` (`%LOCALAPPDATA%\Programs\shannon` on Windows), and offers to add that to your
+`PATH` if it isn't there. Set `SHANNON_INSTALL_DIR` to install elsewhere.
+
+Prefer a package manager? Both stay current with `brew upgrade` or `scoop update`:
+
+| OS | Command |
+|----|---------|
 | macOS | `brew install --cask cloudwalksolutions/tap/shannon-cli` |
 | Windows | `scoop bucket add cloudwalk https://github.com/cloudwalksolutions/scoop-bucket`<br>`scoop install shannon-cli` |
 
 The first `shannon` in a terminal installs what it needs that isn't there yet: the coding agent
 (with Node.js, if missing) and `cloudflared`. Run it in a terminal once so it can ask.
+
+On macOS and Linux, [tars](https://cloudwalksolutions.dev/tars) sets up the rest of a development
+machine; the first `shannon` suggests it once if it isn't installed.
 
 ## Usage
 
@@ -53,10 +67,12 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 
 ## Uninstalling
 
-| OS | Command |
-|----|---------|
-| macOS | `brew uninstall --cask shannon-cli` |
-| Windows | `scoop uninstall shannon-cli` |
+| Installed with | Command |
+|----------------|---------|
+| the script, macOS or Linux | `rm ~/.local/bin/shannon` |
+| the script, Windows | `Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\shannon"` |
+| Homebrew | `brew uninstall --cask shannon-cli` |
+| Scoop | `scoop uninstall shannon-cli` |
 
 Then remove `~/.shannon` to forget your session and settings.
 

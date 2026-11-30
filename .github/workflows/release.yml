@@ -67,6 +67,20 @@ jobs:
     env:
       VERSION: ${{ needs.release.outputs.tag }}
     steps:
+      - name: Install from cloudwalksolutions.dev
+        if: runner.os != 'Windows'
+        run: |
+          export SHANNON_INSTALL_DIR="$RUNNER_TEMP/script"
+          curl -fsSL https://cloudwalksolutions.dev/shannon | sh
+          test "$("$SHANNON_INSTALL_DIR/shannon" --version)" = "shannon ${VERSION#v}"
+      - name: Install from cloudwalksolutions.dev
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:SHANNON_INSTALL_DIR = "$env:RUNNER_TEMP\script"
+          Invoke-RestMethod https://cloudwalksolutions.dev/shannon | Invoke-Expression
+          $installed = & "$env:SHANNON_INSTALL_DIR\shannon.exe" --version
+          if ($installed -ne "shannon $($env:VERSION.TrimStart('v'))") { throw "installed $installed, released $env:VERSION" }
       - name: Install from the tap
         if: runner.os != 'Windows'
         run: |

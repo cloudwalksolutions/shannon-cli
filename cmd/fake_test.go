@@ -61,9 +61,17 @@ func installFakeTool(name string) {
 }
 
 func installFakeCloudflared(home string) {
+	installFakeCloudflaredFor(home, runtime.GOOS)
+}
+
+func installFakeCloudflaredFor(home, goos string) {
+	name := "cloudflared"
+	if goos == "windows" {
+		name += ".exe"
+	}
 	bin := filepath.Join(home, ".shannon", "bin")
 	Expect(os.MkdirAll(bin, 0o700)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(bin, nameExecutable("cloudflared")), fake, 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(bin, name), fake, 0o755)).To(Succeed())
 }
 
 func scriptFakeTools(bin string, replies ...reply) {

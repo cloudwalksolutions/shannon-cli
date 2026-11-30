@@ -54,6 +54,7 @@ func Run(args []string, env Env) error {
 		return err
 	}
 	noticeNewerShannon(env)
+	suggestTars(env)
 	agent, err := ensureAgent(env)
 	if err != nil {
 		return err
