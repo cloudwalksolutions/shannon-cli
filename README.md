@@ -74,3 +74,17 @@ installed and checked on macOS, Linux and Windows. Merges touching only Markdown
 `specs/` don't release. Bump minor or major by pushing the tag yourself; the next merge patches
 from it. To redo a release, `gh release delete vX.Y.Z --yes --cleanup-tag` and re-run the
 workflow.
+
+## Acknowledgements
+
+Shannon runs on:
+
+| Project | Role |
+|---------|------|
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Serves Shannon's model. |
+| [Open WebUI](https://github.com/open-webui/open-webui) | Shannon's web app, and the sign-in and API `shannon` talks to. |
+| [llm-server](https://github.com/cloudwalksolutions/llm-server) | Runs llama.cpp for Shannon. |
+
+## Contributors
+
+- [Walker O'Brien](https://github.com/walkerobrien-cw)
