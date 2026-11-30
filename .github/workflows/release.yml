@@ -67,10 +67,22 @@ jobs:
     env:
       VERSION: ${{ needs.release.outputs.tag }}
     steps:
-      - name: Install from the tap
+      - name: Install with the released installer
         if: runner.os != 'Windows'
         run: |
-          eval "$(brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          curl -fsSL "https://github.com/cloudwalksolutions/shannon-cli/releases/download/$VERSION/install.sh" | SHANNON_INSTALL_DIR="$RUNNER_TEMP/shannon-bin" sh
+          test "$("$RUNNER_TEMP/shannon-bin/shannon" --version)" = "shannon ${VERSION#v}"
+      - name: Install with the released installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:SHANNON_INSTALL_DIR = "$env:RUNNER_TEMP\shannon-bin"
+          Invoke-RestMethod "https://github.com/cloudwalksolutions/shannon-cli/releases/download/$env:VERSION/install.ps1" | Invoke-Expression
+          $installed = & "$env:RUNNER_TEMP\shannon-bin\shannon.exe" --version
+          if ($installed -ne "shannon $($env:VERSION.TrimStart('v'))") { throw "installed $installed, released $env:VERSION" }
+      - name: Install from the tap
+        if: runner.os == 'macOS'
+        run: |
           brew install --cask cloudwalksolutions/tap/shannon-cli
           test "$(shannon --version)" = "shannon ${VERSION#v}"
       - name: Install from the bucket

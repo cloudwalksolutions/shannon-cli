@@ -39,6 +39,18 @@ jobs:
         shell: pwsh
         run: Invoke-RestMethod https://pi.dev/install.ps1 | Invoke-Expression
       - run: go test -tags e2e -count=1 ./e2e/...
+      - name: Install the latest release with this branch's installer
+        if: runner.os != 'Windows'
+        run: |
+          SHANNON_INSTALL_DIR="$RUNNER_TEMP/shannon-bin" sh install/install.sh
+          "$RUNNER_TEMP/shannon-bin/shannon" --version
+      - name: Install the latest release with this branch's installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:SHANNON_INSTALL_DIR = "$env:RUNNER_TEMP\shannon-bin"
+          ./install/install.ps1
+          & "$env:RUNNER_TEMP\shannon-bin\shannon.exe" --version
 
   lint:
     runs-on: ubuntu-latest
@@ -55,6 +67,14 @@ jobs:
           args: --build-tags=e2e
       - name: go mod tidy is a no-op
         run: go mod tidy -diff
+      - name: Lint the shell installer
+        run: shellcheck install/install.sh
+      - name: Lint the PowerShell installer
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $findings = Invoke-ScriptAnalyzer -Path install/install.ps1 -Severity Warning, Error
+          if ($findings) { $findings | Format-Table -AutoSize; exit 1 }
 
   coverage:
     runs-on: ubuntu-latest
