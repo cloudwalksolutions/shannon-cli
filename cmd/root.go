@@ -13,6 +13,7 @@ import (
 type Exec func(argv0 string, argv, env []string) error
 
 type Env struct {
+	Version     string
 	Home        string
 	Deployment  Deployment
 	Ollama      string
@@ -31,6 +32,9 @@ func Run(args []string, env Env) error {
 			return login(env)
 		case "token":
 			return printToken(env)
+		case "--version":
+			fmt.Fprintln(env.Stdout, "shannon", env.Version)
+			return nil
 		}
 	}
 	agent, err := exec.LookPath("pi")

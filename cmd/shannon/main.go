@@ -11,10 +11,13 @@ import (
 
 const ollama = "http://localhost:11434"
 
+var version = "dev"
+
 func main() {
 	home, err := os.UserHomeDir()
 	if err == nil {
 		err = cmd.Run(os.Args[1:], cmd.Env{
+			Version:     version,
 			Home:        home,
 			Deployment:  cloudwalk,
 			Ollama:      ollama,
