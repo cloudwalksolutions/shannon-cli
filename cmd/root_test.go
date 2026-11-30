@@ -1,6 +1,7 @@
 package cmd_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -59,6 +60,16 @@ var _ = Describe("shannon", func() {
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
 		launched = nil
+	})
+
+	It("says which shannon this is, and starts nothing", func() {
+		var stdout bytes.Buffer
+		installFakeTools("pi")
+
+		Expect(cmd.Run([]string{"--version"}, cmd.Env{Home: home, Version: "1.2.3", Stdout: &stdout})).To(Succeed())
+
+		Expect(stdout.String()).To(Equal("shannon 1.2.3\n"))
+		Expect(filepath.Join(home, ".shannon")).NotTo(BeAnExistingFile())
 	})
 
 	When("its agent is not installed", func() {

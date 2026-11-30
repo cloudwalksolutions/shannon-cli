@@ -14,6 +14,7 @@ builds:
     goarch: [amd64, arm64]
     ldflags:
       - -s -w
+      - -X main.version={{ .Version }}
 
 archives:
   - id: shannon
@@ -53,6 +54,18 @@ homebrew_casks:
           run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{" }}staged_path{{ "}}" }}/shannon"]
         end
       end
+
+scoops:
+  - name: shannon-cli
+    repository:
+      owner: cloudwalksolutions
+      name: scoop-bucket
+      git:
+        url: git@github.com:cloudwalksolutions/scoop-bucket.git
+        private_key: "{{ .Env.SCOOP_BUCKET_DEPLOY_KEY }}"
+    skip_upload: auto
+    homepage: "https://github.com/cloudwalksolutions/shannon-cli"
+    description: "Shannon for developers, from the command line"
 
 release:
   draft: false
