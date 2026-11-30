@@ -54,6 +54,12 @@ func installFakeAgentFor(home, goos string) string {
 	return launcher
 }
 
+func installFakeTool(name string) {
+	bin := GinkgoT().TempDir()
+	Expect(os.WriteFile(filepath.Join(bin, nameExecutable(name)), fake, 0o755)).To(Succeed())
+	GinkgoT().Setenv("PATH", bin)
+}
+
 func installFakeCloudflared(home string) {
 	bin := filepath.Join(home, ".shannon", "bin")
 	Expect(os.MkdirAll(bin, 0o700)).To(Succeed())

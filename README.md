@@ -16,8 +16,8 @@ person you are on Shannon's web app. You sign in again only when Cloudflare Acce
 When [Ollama](https://ollama.com) runs on your machine, every model it has that can use tools is
 also offered as `local/shannon-<model>`, a copy with a 64k context. If Shannon cannot be reached
 when `shannon` starts, the session starts on the most capable of them instead, and says so. With
-no such model, `shannon` offers once to download the one that fits your memory. It never installs
-Ollama.
+no such model, `shannon` offers once to download the one that fits your memory, and to install
+Ollama first if it isn't installed. An Ollama that is installed but not running is left alone.
 
 ## Files
 

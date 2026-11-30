@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -25,11 +26,16 @@ type fakeOllama struct {
 	created map[string]map[string]any
 	pulled  []string
 	refuse  string
+	upOnce  string
 }
 
 func (o *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if _, err := os.Stat(o.upOnce); o.upOnce != "" && err != nil {
+		http.Error(w, "not installed yet", http.StatusServiceUnavailable)
+		return
+	}
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	switch r.URL.Path {
@@ -81,6 +87,8 @@ var _ = Describe("shannon, with local models", func() {
 		ollama      *fakeOllama
 		server      *httptest.Server
 		shannon     *httptest.Server
+		installer   *httptest.Server
+		shell       string
 		stderr      *bytes.Buffer
 		launched    *launch
 		interactive bool
@@ -90,16 +98,19 @@ var _ = Describe("shannon, with local models", func() {
 
 	run := func(args ...string) error {
 		return cmd.Run(args, cmd.Env{
-			Home:        home,
-			OS:          runtime.GOOS,
-			Agent:       locateAgentDir(home),
-			Deployment:  deployTo(shannon.URL),
-			Ollama:      server.URL,
-			Memory:      memory,
-			Interactive: interactive,
-			Stdin:       strings.NewReader(answer),
-			Stdout:      GinkgoWriter,
-			Stderr:      stderr,
+			Home:            home,
+			OS:              runtime.GOOS,
+			Agent:           locateAgentDir(home),
+			Deployment:      deployTo(shannon.URL),
+			Ollama:          server.URL,
+			OllamaInstaller: installer.URL + "/install",
+			OllamaStartup:   time.Second,
+			Shell:           []string{shell},
+			Memory:          memory,
+			Interactive:     interactive,
+			Stdin:           strings.NewReader(answer),
+			Stdout:          GinkgoWriter,
+			Stderr:          stderr,
 			Exec: func(argv0 string, argv, env []string) error {
 				launched = &launch{argv0, argv, env}
 				return nil
@@ -131,6 +142,71 @@ var _ = Describe("shannon, with local models", func() {
 		DeferCleanup(server.Close)
 		shannon = httptest.NewServer(http.RedirectHandler("https://access.example.test/login", http.StatusFound))
 		DeferCleanup(shannon.Close)
+		installer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprint(w, "install Ollama")
+		}))
+		DeferCleanup(installer.Close)
+		shell = filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
+		Expect(os.WriteFile(shell, fake, 0o755)).To(Succeed())
+		GinkgoT().Setenv("PATH", GinkgoT().TempDir())
+	})
+
+	When("Ollama is not installed", func() {
+		var installedAt string
+
+		answerInstall := func(installs string, exit int) {
+			script, _ := json.Marshal(map[string]any{"Replies": []map[string]any{{"Prefix": "", "Install": installs, "Exit": exit}}})
+			path := filepath.Join(home, "script.json")
+			Expect(os.WriteFile(path, script, 0o600)).To(Succeed())
+			GinkgoT().Setenv("FAKE_SCRIPT", path)
+		}
+
+		BeforeEach(func() {
+			installedAt = filepath.Join(home, "ollama-installed")
+			ollama.upOnce = installedAt
+			interactive, memory, answer = true, 24<<30, "y\n"
+		})
+
+		It("offers to install it with the model that fits this machine, and sets both up", func() {
+			answerInstall(installedAt, 0)
+
+			Expect(run()).To(Succeed())
+
+			Expect(stderr.String()).To(HavePrefix("Install Ollama and qwen3:14b (9GB) to keep working when Shannon is unreachable? [y/N] "))
+			Expect(ollama.pulled).To(Equal([]string{"qwen3:14b"}))
+			Expect(readProviders()["local"]).To(MatchJSON(describeLocalProvider(server.URL,
+				`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
+			)))
+			Expect(launched).NotTo(BeNil())
+		})
+
+		DescribeTable("says why, and starts on Shannon",
+			func(arrange func(), reason string) {
+				arrange()
+
+				Expect(run()).To(Succeed())
+
+				Expect(stderr.String()).To(ContainSubstring(reason))
+				Expect(ollama.pulled).To(BeEmpty())
+				Expect(readProviders()).NotTo(HaveKey("local"))
+				Expect(launched).NotTo(BeNil())
+			},
+			Entry("when its installer fails", func() {
+				answerInstall(installedAt, 1)
+			}, "Ollama could not be installed: exit status 1"),
+			Entry("when it does not start after installing", func() {
+				answerInstall(filepath.Join(home, "elsewhere"), 0)
+			}, "Ollama could not be installed: it did not start"),
+		)
+
+		It("leaves an Ollama that is installed but stopped alone", func() {
+			installFakeTool("ollama")
+
+			Expect(run()).To(Succeed())
+
+			Expect(stderr.String()).To(BeEmpty())
+			Expect(launched).NotTo(BeNil())
+		})
 	})
 
 	DescribeTable("starts on the most capable local model when Shannon cannot be reached, and says so",

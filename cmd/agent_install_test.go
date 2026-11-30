@@ -122,8 +122,8 @@ var _ = Describe("shannon, before its agent is installed", func() {
 			missing = true
 		}, ContainSubstring("404")),
 		Entry("when a directory sits where its installer is saved", func() {
-			Expect(os.MkdirAll(filepath.Join(home, ".shannon", "agent-installer"), 0o700)).To(Succeed())
-		}, ContainSubstring("agent-installer")),
+			Expect(os.MkdirAll(filepath.Join(home, ".shannon", "installer"), 0o700)).To(Succeed())
+		}, ContainSubstring("installer")),
 		Entry("when its installer fails", func() {
 			answerInstall(launcher(), 1)
 		}, ContainSubstring("exit status 1")),
