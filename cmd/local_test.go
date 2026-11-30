@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -90,6 +91,7 @@ var _ = Describe("shannon, with local models", func() {
 	run := func(args ...string) error {
 		return cmd.Run(args, cmd.Env{
 			Home:        home,
+			OS:          runtime.GOOS,
 			Deployment:  deployTo(shannon.URL),
 			Ollama:      server.URL,
 			Memory:      memory,
@@ -119,6 +121,7 @@ var _ = Describe("shannon, with local models", func() {
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
 		installFakeTools("pi")
+		installFakeCloudflared(home)
 		stderr = &bytes.Buffer{}
 		launched = nil
 		interactive, memory, answer = false, 0, ""

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -27,6 +28,7 @@ var _ = Describe("shannon login", func() {
 	run := func(args ...string) error {
 		return cmd.Run(args, cmd.Env{
 			Home:       home,
+			OS:         runtime.GOOS,
 			Deployment: deployTo(url),
 			Stdout:     stdout,
 			Stderr:     GinkgoWriter,
@@ -44,22 +46,10 @@ var _ = Describe("shannon login", func() {
 		stdout = &bytes.Buffer{}
 	})
 
-	When("cloudflared is not installed", func() {
-		BeforeEach(func() {
-			installFakeTools("pi")
-		})
-
-		It("says to reinstall shannon, and starts nothing", func() {
-			err := run("login")
-
-			Expect(err).To(MatchError(ContainSubstring(example.Reinstall)))
-			Expect(launched).To(BeFalse())
-		})
-	})
-
 	When("cloudflared is installed", func() {
 		BeforeEach(func() {
-			bin = installFakeTools("pi", "cloudflared")
+			bin = installFakeTools("pi")
+			installFakeCloudflared(home)
 			scriptFakeTools(bin, reply{Prefix: "access token", Out: "cf-token"})
 		})
 
@@ -111,14 +101,14 @@ var _ = Describe("shannon login", func() {
 				DeferCleanup(shannon.Close)
 				url = shannon.URL
 			}, ContainSubstring("run: shannon login")),
-			Entry("when a file sits where its directory belongs", func() {
+			Entry("when a directory sits where its session belongs", func() {
 				shannon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					fmt.Fprint(w, `{"token":"shannon-session","expires_at":4102444800,"email":"dev@example.com"}`)
 				}))
 				DeferCleanup(shannon.Close)
 				url = shannon.URL
-				Expect(os.WriteFile(filepath.Join(home, ".shannon"), nil, 0o600)).To(Succeed())
-			}, ContainSubstring(".shannon")),
+				Expect(os.MkdirAll(filepath.Join(home, ".shannon", "session.json"), 0o700)).To(Succeed())
+			}, ContainSubstring("session.json")),
 		)
 
 		It("signs in to Cloudflare Access in the browser, then to Shannon as that identity", func() {

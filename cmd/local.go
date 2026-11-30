@@ -113,14 +113,14 @@ func canReach(shannon string) bool {
 	return response.StatusCode < http.StatusInternalServerError
 }
 
-func call(ollama, path string, body, out any) error {
+func call(base, path string, body, out any) error {
 	var response *http.Response
 	var err error
 	if body == nil {
-		response, err = http.Get(ollama + path)
+		response, err = http.Get(base + path)
 	} else {
 		payload, _ := json.Marshal(body)
-		response, err = http.Post(ollama+path, "application/json", bytes.NewReader(payload))
+		response, err = http.Post(base+path, "application/json", bytes.NewReader(payload))
 	}
 	if err != nil {
 		return err

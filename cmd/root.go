@@ -15,6 +15,9 @@ type Exec func(argv0 string, argv, env []string) error
 type Env struct {
 	Version     string
 	Home        string
+	OS          string
+	Arch        string
+	Releases    string
 	Deployment  Deployment
 	Ollama      string
 	Memory      uint64
@@ -48,7 +51,11 @@ func Run(args []string, env Env) error {
 	if err := settle(dir, env.Deployment.Model); err != nil {
 		return err
 	}
-	shannon := buildShannonProvider(env.Deployment)
+	cloudflared, err := ensureCloudflared(env)
+	if err != nil {
+		return err
+	}
+	shannon := buildShannonProvider(env.Deployment, cloudflared)
 	local, running := discoverLocalModels(env.Ollama)
 	if running && local == nil && offerDownload(env) {
 		local, _ = discoverLocalModels(env.Ollama)
