@@ -29,7 +29,7 @@ func ensureAgent(env Env) (string, error) {
 	if !env.Interactive {
 		return "", errors.New("run shannon in a terminal once to finish setting up")
 	}
-	if err := installAgent(env); err != nil {
+	if err := runInstaller(env, env.AgentInstaller, "the agent's"); err != nil {
 		return "", err
 	}
 	if _, err := os.Stat(launcher); err != nil {
@@ -38,17 +38,17 @@ func ensureAgent(env Env) (string, error) {
 	return launcher, nil
 }
 
-func installAgent(env Env) error {
-	response, err := http.Get(env.AgentInstaller)
+func runInstaller(env Env, url, whose string) error {
+	response, err := http.Get(url)
 	if err != nil {
 		return err
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("fetching the agent's installer: %s", response.Status)
+		return fmt.Errorf("fetching %s installer: %s", whose, response.Status)
 	}
 	script, _ := io.ReadAll(response.Body)
-	saved := filepath.Join(env.Home, ".shannon", "agent-installer"+path.Ext(env.AgentInstaller))
+	saved := filepath.Join(env.Home, ".shannon", "installer"+path.Ext(url))
 	if err := os.WriteFile(saved, script, 0o600); err != nil {
 		return err
 	}

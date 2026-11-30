@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -84,20 +85,47 @@ func rank(variant string) int {
 	return len(ladder)
 }
 
-func offerDownload(env Env) bool {
+func offerLocalModels(env Env, running bool) bool {
+	if _, err := exec.LookPath("ollama"); !running && err == nil {
+		return false
+	}
 	declined := filepath.Join(env.Home, ".shannon", "local-declined")
 	i := slices.IndexFunc(ladder, func(r rung) bool { return env.Memory >= r.memory })
 	if _, err := os.Stat(declined); i < 0 || !env.Interactive || err == nil {
 		return false
 	}
-	fmt.Fprintf(env.Stderr, "Download %s (%s) to keep working when Shannon is unreachable? [y/N] ", ladder[i].name, ladder[i].size)
+	offer := "Download"
+	if !running {
+		offer = "Install Ollama and"
+	}
+	fmt.Fprintf(env.Stderr, "%s %s (%s) to keep working when Shannon is unreachable? [y/N] ", offer, ladder[i].name, ladder[i].size)
 	answer, _ := bufio.NewReader(env.Stdin).ReadString('\n')
 	if strings.ToLower(strings.TrimSpace(answer)) != "y" {
 		_ = os.WriteFile(declined, nil, 0o600)
 		return false
 	}
+	if !running {
+		if err := installOllama(env); err != nil {
+			fmt.Fprintln(env.Stderr, "Ollama could not be installed:", err)
+			return false
+		}
+	}
 	fmt.Fprintf(env.Stderr, "Downloading %s; this can take a while.\n", ladder[i].name)
 	return call(env.Ollama, "/api/pull", map[string]any{"model": ladder[i].name, "stream": false}, nil) == nil
+}
+
+func installOllama(env Env) error {
+	if err := runInstaller(env, env.OllamaInstaller, "Ollama's"); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(env.OllamaStartup)
+	for call(env.Ollama, "/api/tags", nil, nil) != nil {
+		if time.Now().After(deadline) {
+			return errors.New("it did not start")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return nil
 }
 
 func canReach(shannon string) bool {

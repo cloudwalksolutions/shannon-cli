@@ -7,27 +7,30 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 type Exec func(argv0 string, argv, env []string) error
 
 type Env struct {
-	Version        string
-	Home           string
-	OS             string
-	Arch           string
-	Releases       string
-	Agent          string
-	AgentInstaller string
-	Shell          []string
-	Deployment     Deployment
-	Ollama         string
-	Memory         uint64
-	Interactive    bool
-	Stdin          io.Reader
-	Stdout         io.Writer
-	Stderr         io.Writer
-	Exec           Exec
+	Version         string
+	Home            string
+	OS              string
+	Arch            string
+	Releases        string
+	Agent           string
+	AgentInstaller  string
+	Shell           []string
+	Deployment      Deployment
+	Ollama          string
+	OllamaInstaller string
+	OllamaStartup   time.Duration
+	Memory          uint64
+	Interactive     bool
+	Stdin           io.Reader
+	Stdout          io.Writer
+	Stderr          io.Writer
+	Exec            Exec
 }
 
 func Run(args []string, env Env) error {
@@ -59,7 +62,7 @@ func Run(args []string, env Env) error {
 	}
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
 	local, running := discoverLocalModels(env.Ollama)
-	if running && local == nil && offerDownload(env) {
+	if local == nil && offerLocalModels(env, running) {
 		local, _ = discoverLocalModels(env.Ollama)
 	}
 	if err := provide(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {
