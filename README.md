@@ -2,39 +2,89 @@
 
 Shannon for developers, from the command line.
 
-```sh
-brew install --cask cloudwalksolutions/tap/shannon-cli
-shannon login
-shannon
-```
+## Installation
 
-`shannon login` signs you in to Shannon through Cloudflare Access in your browser, as the same
-person you are on Shannon's web app. You sign in again only when Cloudflare Access asks you to.
+| OS | Command |
+|----|---------|
+| macOS | `brew install --cask cloudwalksolutions/tap/shannon-cli` |
+| Windows | `scoop bucket add cloudwalk https://github.com/cloudwalksolutions/scoop-bucket`<br>`scoop install shannon-cli` |
 
-## Updating
+The first `shannon` in a terminal installs what it needs that isn't there yet: the coding agent
+(with Node.js, if missing) and `cloudflared`. Run it in a terminal once so it can ask.
 
-`shannon update` updates shannon, through brew or Scoop when one of them installed it, then its
-agent, cloudflared and, on Linux, Ollama. At most once a day, `shannon` says when a newer
-release is out; `SHANNON_NO_UPDATE_CHECK=1` turns that off.
+## Usage
 
-## Without Shannon
+| Command | What it does |
+|---------|--------------|
+| `shannon [args]` | Starts a session. Arguments go to the agent, e.g. `shannon --continue` or `shannon -p "fix the build"`. |
+| `shannon login` | Signs in to Shannon through Cloudflare Access in your browser, as the person you are on Shannon's web app. |
+| `shannon update` | Updates shannon, the agent, `cloudflared` and, on Linux, Ollama. |
+| `shannon --version` | Prints shannon's version. |
 
-When [Ollama](https://ollama.com) runs on your machine, every model it has that can use tools is
-also offered as `local/shannon-<model>`, a copy with a 64k context. If Shannon cannot be reached
-when `shannon` starts, the session starts on the most capable of them instead, and says so. With
-no such model, `shannon` offers once to download the one that fits your memory, and to install
-Ollama first if it isn't installed. An Ollama that is installed but not running is left alone.
+Sign in once with `shannon login`. Shannon's session renews itself while Cloudflare Access keeps
+yours; when it doesn't, `shannon` asks you to sign in again.
+
+## Choosing a model
+
+| Provider | Model | When |
+|----------|-------|------|
+| `shannon` | Shannon's model, with a 262k context | By default. |
+| `local` | Every [Ollama](https://ollama.com) model that can use tools, as `shannon-<model>` with a 64k context | When Shannon can't be reached at start, the session starts on the most capable of them and says so. Choose one any time with `/model` or `--model`. |
+
+With no local model, `shannon` offers once to download the one that fits your machine's memory,
+and to install Ollama first if it isn't installed. An Ollama that is installed but not running is
+left alone. To be asked again, delete `~/.shannon/local-declined`.
 
 ## Files
 
-Its settings, sessions and extensions live in `~/.shannon/agent`. Shannon's rules (`AGENTS.md`),
-its edit guard, the `shannon` subagent and the `/plan`, `/build` and `/pr` prompts there are
-restored on every start; your permission changes, settings and extra packages are kept. Shannon's entry in
-`models.json` there is rewritten on every start; providers you add beside it are kept.
+| Path | Holds |
+|------|-------|
+| `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), edit guard, `shannon` subagent and `/plan`, `/build` and `/pr` prompts are restored on every start; your settings, permission changes and extra packages are kept. |
+| `~/.shannon/agent/models.json` | Providers. `shannon` and `local` are rewritten on every start; providers you add are kept. |
+| `~/.shannon/session.json` | Your Shannon session. |
+| `~/.shannon/bin/` | `cloudflared`. |
+| `~/.pi/agent/` | The agent's own install, shared with any other use of it. |
 
-## Releasing
+## Environment
 
-Every merge to `main` releases the next patch: a GitHub Release and the `shannon-cli` cask in
-`cloudwalksolutions/homebrew-tap`. Merges touching only Markdown, `docs/` or `specs/` do not
-release. Bump minor or major by pushing the tag yourself; the next merge patches from it. To redo
-a release, `gh release delete vX.Y.Z --yes --cleanup-tag` and re-run the workflow.
+| Variable | Effect |
+|----------|--------|
+| `SHANNON_NO_UPDATE_CHECK=1` | Stops the once-a-day check for a newer shannon. |
+
+## Uninstalling
+
+| OS | Command |
+|----|---------|
+| macOS | `brew uninstall --cask shannon-cli` |
+| Windows | `scoop uninstall shannon-cli` |
+
+Then remove `~/.shannon` to forget your session and settings.
+
+## Development
+
+| Gate | Command |
+|------|---------|
+| Specs | `go test ./...` |
+| End to end, against the agent in `~/.pi/agent` | `go test -tags e2e ./e2e/...` |
+| Lint | `golangci-lint run --build-tags e2e ./...` |
+
+Every merge to `main` releases the next patch: a GitHub Release, the cask in
+`cloudwalksolutions/homebrew-tap` and the manifest in `cloudwalksolutions/scoop-bucket`, each then
+installed and checked on macOS, Linux and Windows. Merges touching only Markdown, `docs/` or
+`specs/` don't release. Bump minor or major by pushing the tag yourself; the next merge patches
+from it. To redo a release, `gh release delete vX.Y.Z --yes --cleanup-tag` and re-run the
+workflow.
+
+## Acknowledgements
+
+Shannon runs on:
+
+| Project | Role |
+|---------|------|
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Shannon's LLM server. |
+| [Open WebUI](https://github.com/open-webui/open-webui) | Shannon's web app, and the sign-in and API `shannon` talks to. |
+| [llm-server](https://github.com/cloudwalksolutions/llm-server) | Runs llama.cpp for Shannon. |
+
+## Contributors
+
+- [Walker O'Brien](https://github.com/walkerobrien-cw)
