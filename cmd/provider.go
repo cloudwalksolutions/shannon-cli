@@ -23,7 +23,7 @@ type model struct {
 	ContextWindow int      `json:"contextWindow"`
 }
 
-func buildShannonProvider(deployment Deployment) provider {
+func buildShannonProvider(deployment Deployment, cloudflared string) provider {
 	input := []string{"text"}
 	if deployment.Model.Images {
 		input = append(input, "image")
@@ -32,7 +32,7 @@ func buildShannonProvider(deployment Deployment) provider {
 		BaseURL: deployment.URL + "/openai",
 		API:     "openai-completions",
 		APIKey:  "!shannon token",
-		Headers: map[string]string{"cf-access-token": "!cloudflared access token -app=" + deployment.URL},
+		Headers: map[string]string{"cf-access-token": `!"` + filepath.ToSlash(cloudflared) + `" access token -app=` + deployment.URL},
 		Compat:  map[string]string{"thinkingFormat": deployment.Model.ThinkingFormat},
 		Models: []model{{
 			ID:            deployment.Model.ID,

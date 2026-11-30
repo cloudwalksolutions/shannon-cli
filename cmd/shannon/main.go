@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime"
 
 	"golang.org/x/term"
 
@@ -19,6 +20,9 @@ func main() {
 		err = cmd.Run(os.Args[1:], cmd.Env{
 			Version:     version,
 			Home:        home,
+			OS:          runtime.GOOS,
+			Arch:        runtime.GOARCH,
+			Releases:    "https://api.github.com",
 			Deployment:  cloudwalk,
 			Ollama:      ollama,
 			Memory:      measureMemory(),

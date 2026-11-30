@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -53,8 +54,11 @@ var _ = Describe("shannon, with its agent", func() {
 		bin := GinkgoT().TempDir()
 		completions = nil
 
-		for name, source := range map[string]string{"shannon": "../cmd/shannon", "cloudflared": "../cmd/testdata/fake"} {
-			build := exec.Command("go", "build", "-o", filepath.Join(bin, nameExecutable(name)), source)
+		for built, source := range map[string]string{
+			filepath.Join(bin, nameExecutable("shannon")):                         "../cmd/shannon",
+			filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")): "../cmd/testdata/fake",
+		} {
+			build := exec.Command("go", "build", "-o", built, source)
 			build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
 			Expect(build.Run()).To(Succeed())
 		}
@@ -93,6 +97,7 @@ var _ = Describe("shannon, with its agent", func() {
 		var out bytes.Buffer
 		env := cmd.Env{
 			Home: home,
+			OS:   runtime.GOOS,
 			Deployment: cmd.Deployment{
 				URL:   shannon.URL,
 				Model: cmd.Model{ID: "acme-coder-1", ContextWindow: 131072, ThinkingFormat: "qwen-chat-template"},

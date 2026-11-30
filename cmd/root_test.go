@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -12,11 +13,13 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd"
 )
 
-const shannonProvider = `{
+func describeShannonProvider(home string) string {
+	cloudflared := filepath.ToSlash(filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")))
+	return `{
 	"baseUrl": "https://shannon.example.test/openai",
 	"api": "openai-completions",
 	"apiKey": "!shannon token",
-	"headers": {"cf-access-token": "!cloudflared access token -app=https://shannon.example.test"},
+	"headers": {"cf-access-token": "!\"` + cloudflared + `\" access token -app=https://shannon.example.test"},
 	"compat": {"thinkingFormat": "acme-thinking"},
 	"models": [{
 		"id": "acme-coder-1",
@@ -25,6 +28,7 @@ const shannonProvider = `{
 		"contextWindow": 131072
 	}]
 }`
+}
 
 type launch struct {
 	argv0 string
@@ -41,6 +45,7 @@ var _ = Describe("shannon", func() {
 	run := func(args ...string) error {
 		return cmd.Run(args, cmd.Env{
 			Home:       home,
+			OS:         runtime.GOOS,
 			Deployment: example,
 			Exec: func(argv0 string, argv, env []string) error {
 				launched = &launch{argv0, argv, env}
@@ -91,6 +96,7 @@ var _ = Describe("shannon", func() {
 
 		BeforeEach(func() {
 			agent = filepath.Join(installFakeTools("pi"), nameExecutable("pi"))
+			installFakeCloudflared(home)
 		})
 
 		DescribeTable("says why it cannot set itself up, and starts nothing",
@@ -145,7 +151,7 @@ var _ = Describe("shannon", func() {
 		It("talks to Shannon's model as the signed-in user, through Cloudflare Access", func() {
 			Expect(run()).To(Succeed())
 
-			Expect(os.ReadFile(filepath.Join(home, ".shannon", "agent", "models.json"))).To(MatchJSON(`{"providers": {"shannon": ` + shannonProvider + `}}`))
+			Expect(os.ReadFile(filepath.Join(home, ".shannon", "agent", "models.json"))).To(MatchJSON(`{"providers": {"shannon": ` + describeShannonProvider(home) + `}}`))
 		})
 
 		DescribeTable("leaves a file it cannot read as it is, says which, and starts nothing",
@@ -175,7 +181,7 @@ var _ = Describe("shannon", func() {
 
 			Expect(os.ReadFile(models)).To(MatchJSON(`{"providers": {
 				"lab": {"baseUrl": "http://localhost:8080/v1", "api": "openai-completions", "models": [{"id": "small"}]},
-				"shannon": ` + shannonProvider + `
+				"shannon": ` + describeShannonProvider(home) + `
 			}}`))
 		})
 

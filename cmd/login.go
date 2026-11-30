@@ -14,10 +14,11 @@ import (
 )
 
 func login(env Env) error {
-	if _, err := exec.LookPath("cloudflared"); err != nil {
-		return reportIncompleteInstall(env.Deployment)
+	cloudflared, err := ensureCloudflared(env)
+	if err != nil {
+		return err
 	}
-	access := exec.Command("cloudflared", "access", "login", env.Deployment.URL)
+	access := exec.Command(cloudflared, "access", "login", env.Deployment.URL)
 	access.Stdout, access.Stderr = env.Stderr, env.Stderr
 	if err := access.Run(); err != nil {
 		return err
@@ -65,7 +66,7 @@ type session struct {
 
 func signIn(env Env) (session, error) {
 	var signedIn session
-	token, err := exec.Command("cloudflared", "access", "token", "-app="+env.Deployment.URL).Output()
+	token, err := exec.Command(locateCloudflared(env), "access", "token", "-app="+env.Deployment.URL).Output()
 	if err != nil {
 		return signedIn, errSignedOut
 	}
@@ -88,8 +89,5 @@ func signIn(env Env) (session, error) {
 		return signedIn, errSignedOut
 	}
 	saved, _ := json.Marshal(signedIn)
-	if err := os.MkdirAll(filepath.Dir(locateSession(env)), 0o700); err != nil {
-		return signedIn, err
-	}
 	return signedIn, os.WriteFile(locateSession(env), saved, 0o600)
 }

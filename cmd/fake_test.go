@@ -45,6 +45,12 @@ func installFakeTools(names ...string) string {
 	return bin
 }
 
+func installFakeCloudflared(home string) {
+	bin := filepath.Join(home, ".shannon", "bin")
+	Expect(os.MkdirAll(bin, 0o700)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(bin, nameExecutable("cloudflared")), fake, 0o755)).To(Succeed())
+}
+
 func scriptFakeTools(bin string, replies ...reply) {
 	script, _ := json.Marshal(map[string]any{"Log": filepath.Join(bin, "calls"), "Replies": replies})
 	path := filepath.Join(bin, "script.json")
