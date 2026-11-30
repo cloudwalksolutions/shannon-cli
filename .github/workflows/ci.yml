@@ -25,27 +25,20 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - name: Specs that run on Windows before shannon builds there
-        if: runner.os == 'Windows'
-        run: go test -race ./cmd/
-      - if: runner.os != 'Windows'
-        run: go vet ./...
-      - if: runner.os != 'Windows'
-        run: go build ./...
-      - if: runner.os != 'Windows'
-        run: go test -race ./...
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test -race ./...
       - name: Install the agent the way the cask does
         if: runner.os == 'macOS'
         run: brew install pi-coding-agent
       - uses: actions/setup-node@v4
-        if: runner.os == 'Linux'
+        if: runner.os != 'macOS'
         with:
           node-version: 22
       - name: Install the agent
-        if: runner.os == 'Linux'
+        if: runner.os != 'macOS'
         run: npm install -g @earendil-works/pi-coding-agent@1.7.0
-      - if: runner.os != 'Windows'
-        run: go test -tags e2e -count=1 ./e2e/...
+      - run: go test -tags e2e -count=1 ./e2e/...
 
   lint:
     runs-on: ubuntu-latest
