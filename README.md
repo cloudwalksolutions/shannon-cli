@@ -32,11 +32,14 @@ machine; the first `shannon` suggests it once if it isn't installed.
 |---------|--------------|
 | `shannon [args]` | Starts a session. Arguments go to the agent, e.g. `shannon --continue` or `shannon -p "fix the build"`. |
 | `shannon login` | Signs in to Shannon through Cloudflare Access in your browser, as the person you are on Shannon's web app. |
-| `shannon update` | Updates shannon, the agent, `cloudflared` and, on Linux, Ollama. |
+| `shannon update` | Updates shannon, the agent and its packages, `cloudflared` and, on Linux, Ollama. |
 | `shannon --version` | Prints shannon's version. |
 
 Sign in once with `shannon login`. Shannon's session renews itself while Cloudflare Access keeps
-yours; when it doesn't, `shannon` asks you to sign in again.
+yours; when it doesn't, `shannon` asks you to sign in again, even in the middle of a session.
+
+Sessions start without the agent's list of loaded extensions and packages. To see it again, set
+`"quietStartup": false` in `~/.shannon/agent/settings.json`, or start once with `--verbose`.
 
 ## Choosing a model
 

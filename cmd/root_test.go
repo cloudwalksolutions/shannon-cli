@@ -149,6 +149,16 @@ var _ = Describe("shannon", func() {
 			Expect(readSettings()).To(HaveKeyWithValue("shellPath", "/bin/zsh"))
 		})
 
+		It("starts quietly, unless the user chose otherwise", func() {
+			Expect(run()).To(Succeed())
+			Expect(readSettings()).To(HaveKeyWithValue("quietStartup", true))
+
+			path := filepath.Join(home, ".shannon", "agent", "settings.json")
+			Expect(os.WriteFile(path, []byte(`{"quietStartup": "header"}`), 0o600)).To(Succeed())
+			Expect(run()).To(Succeed())
+			Expect(readSettings()).To(HaveKeyWithValue("quietStartup", "header"))
+		})
+
 		It("stops updating its agent through brew on machines set up before", func() {
 			path := filepath.Join(home, ".shannon", "agent", "settings.json")
 			Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
