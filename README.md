@@ -54,6 +54,7 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 | Path | Holds |
 |------|-------|
 | `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), edit guard, `shannon` subagent and `/plan`, `/build` and `/pr` prompts are restored on every start; your settings, permission changes and extra packages are kept. |
+| `~/.shannon/agent/panels.json`, then a project's `.pi/panels.json` | Your settings for the runs panel (`Alt+O`), over its defaults in `~/.shannon/agent/extensions/panels/defaults.json`; the project's win, key by key. Runs come from a configured command that prints JSON, GitHub Actions by default. |
 | `~/.shannon/agent/models.json` | Providers. `shannon` and `local` are rewritten on every start; providers you add are kept. |
 | `~/.shannon/session.json` | Your Shannon session. |
 | `~/.shannon/bin/` | `cloudflared`. |
@@ -83,6 +84,8 @@ Then remove `~/.shannon` to forget your session and settings.
 | Specs | `go test ./...` |
 | End to end, against the agent in `~/.pi/agent` | `go test -tags e2e ./e2e/...` |
 | Lint | `golangci-lint run --build-tags e2e ./...` |
+| Extension specs, after `npm ci` | `npm test` |
+| Extension types | `npm run typecheck` |
 
 Every merge to `main` releases the next patch: a GitHub Release, the cask in
 `cloudwalksolutions/homebrew-tap` and the manifest in `cloudwalksolutions/scoop-bucket`, each then

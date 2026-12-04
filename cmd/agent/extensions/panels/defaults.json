@@ -1,0 +1,27 @@
+{
+  "poll": { "idleSeconds": 60 },
+  "dock": { "width": "35%" },
+  "runs": { "provider": "github" },
+  "providers": {
+    "github": {
+      "list": ["gh", "run", "list", "--branch", "{branch}", "-L", "20", "--json", "databaseId,name,status,conclusion,url"],
+      "fields": { "id": "databaseId", "name": "name", "url": "url", "status": ["conclusion", "status"] },
+      "status": {
+        "in_progress": "running",
+        "queued": "running",
+        "requested": "running",
+        "pending": "running",
+        "waiting": "running",
+        "action_required": "running",
+        "success": "pass",
+        "failure": "fail",
+        "timed_out": "fail",
+        "startup_failure": "fail",
+        "skipped": "skipped",
+        "cancelled": "skipped",
+        "neutral": "skipped"
+      }
+    }
+  },
+  "keys": { "toggle": "alt+o" }
+}

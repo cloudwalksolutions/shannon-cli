@@ -1,0 +1,20 @@
+import { stripVTControlCharacters } from "node:util";
+import { visibleWidth } from "@earendil-works/pi-tui";
+import { describe, expect, it } from "vitest";
+import { frame } from "../../cmd/agent/extensions/panels/frame.ts";
+
+const plain = { fg: (_token: string, text: string) => text };
+
+describe("frame", () => {
+  it("boxes the body under its title, every line exactly the width", () => {
+    const lines = frame(plain, "Runs · main", ["✓ ci", "a name far too long for this box"], 20);
+
+    expect(lines.map(stripVTControlCharacters)).toEqual([
+      "╭─ Runs · main ────╮",
+      "│ ✓ ci             │",
+      "│ a name far to... │",
+      "╰──────────────────╯",
+    ]);
+    expect(lines.every((line) => visibleWidth(line) === 20)).toBe(true);
+  });
+});

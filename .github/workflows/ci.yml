@@ -40,6 +40,19 @@ jobs:
         run: Invoke-RestMethod https://pi.dev/install.ps1 | Invoke-Expression
       - run: go test -tags e2e -count=1 ./e2e/...
 
+  extensions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -1,5 +1,6 @@
 /shannon
 /dist/
 cover.out
+node_modules/
 
 **/.env*
