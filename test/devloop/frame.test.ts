@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
-import { frame } from "../../cmd/agent/extensions/panels/frame.ts";
+import { frame } from "../../cmd/agent/extensions/devloop/frame.ts";
 
 const plain = { fg: (_token: string, text: string) => text };
 

@@ -1,8 +1,8 @@
 import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
-import { RunsPanel } from "../../cmd/agent/extensions/panels/panel.ts";
-import type { Run, Status } from "../../cmd/agent/extensions/panels/runs.ts";
+import { RunsPanel } from "../../cmd/agent/extensions/devloop/panel.ts";
+import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 
 const plain = { fg: (_token: string, text: string) => text };
 
@@ -56,8 +56,8 @@ describe("RunsPanel", () => {
 
   it("says there are no runs for the branch", () => {
     const panel = new RunsPanel(plain);
-    panel.show({ branch: "feat/panels", runs: [] });
+    panel.show({ branch: "feat/login", runs: [] });
 
-    expect(panel.render(40)).toContain("No runs for feat/panels");
+    expect(panel.render(40)).toContain("No runs for feat/login");
   });
 });

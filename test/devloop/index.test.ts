@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import panels from "../../cmd/agent/extensions/panels/index.ts";
+import devloop from "../../cmd/agent/extensions/devloop/index.ts";
 
 type Ctx = Record<string, unknown>;
 
@@ -27,15 +27,15 @@ function folders(project: object) {
   const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
   const cwd = mkdtempSync(join(tmpdir(), "repo-"));
   mkdirSync(join(cwd, ".pi"));
-  writeFileSync(join(cwd, ".pi", "panels.json"), JSON.stringify(project));
+  writeFileSync(join(cwd, ".pi", "devloop.json"), JSON.stringify(project));
   return { agentDir, cwd };
 }
 
-describe("panels extension", () => {
+describe("devloop extension", () => {
   it("toggles the dock on the key the project's config names", () => {
     const pi = fakePi();
 
-    panels(pi as never, folders({ keys: { toggle: "alt+r" } }));
+    devloop(pi as never, folders({ keys: { toggle: "alt+r" } }));
 
     expect(pi.shortcuts).toEqual(["alt+r"]);
   });
@@ -43,7 +43,7 @@ describe("panels extension", () => {
   it("opens nothing outside the interactive UI", async () => {
     const pi = fakePi();
     let opened = false;
-    panels(pi as never, folders({}));
+    devloop(pi as never, folders({}));
 
     await pi.pressed["alt+o"]({ mode: "rpc", ui: { custom: () => (opened = true) } });
 
@@ -55,7 +55,7 @@ describe("panels extension", () => {
     let closed = false;
     const custom = (factory: (...args: unknown[]) => unknown) =>
       factory({ requestRender() {} }, { fg: (_t: string, s: string) => s }, {}, () => (closed = true));
-    panels(pi as never, folders({}));
+    devloop(pi as never, folders({}));
 
     await pi.pressed["alt+o"]({ mode: "tui", ui: { custom } });
     pi.handlers.session_shutdown({}, {});
@@ -67,12 +67,12 @@ describe("panels extension", () => {
     const pi = fakePi();
     const notes: [string, string][] = [];
     const where = folders({ poll: { idleSeconds: 0 } });
-    panels(pi as never, where);
+    devloop(pi as never, where);
 
     pi.handlers.session_start({}, { ui: { notify: (text: string, level: string) => notes.push([text, level]) } });
 
     expect(notes).toEqual([
-      [`Panels config: ${join(where.cwd, ".pi", "panels.json")}: /poll/idleSeconds must be >= 1`, "warning"],
+      [`devloop config: ${join(where.cwd, ".pi", "devloop.json")}: /poll/idleSeconds must be >= 1`, "warning"],
     ]);
   });
 });

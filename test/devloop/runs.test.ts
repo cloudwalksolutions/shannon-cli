@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listRuns, type Provider } from "../../cmd/agent/extensions/panels/runs.ts";
+import { listRuns, type Provider } from "../../cmd/agent/extensions/devloop/runs.ts";
 
 const github: Provider = {
   list: ["gh", "run", "list", "--branch", "{branch}", "--json", "databaseId,name,status,conclusion,url"],
@@ -57,10 +57,10 @@ describe("listRuns", () => {
       return { stdout: "[]", stderr: "", code: 0 };
     };
 
-    await listRuns(exec, github, { branch: "feat/panels" });
+    await listRuns(exec, github, { branch: "feat/login" });
 
     expect(calls).toEqual([
-      ["gh", "run", "list", "--branch", "feat/panels", "--json", "databaseId,name,status,conclusion,url"],
+      ["gh", "run", "list", "--branch", "feat/login", "--json", "databaseId,name,status,conclusion,url"],
     ]);
   });
 });
