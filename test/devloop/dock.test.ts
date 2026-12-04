@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type DockUi, RunsDock } from "../../cmd/agent/extensions/panels/dock.ts";
-import type { RunsView } from "../../cmd/agent/extensions/panels/panel.ts";
+import { type DockUi, RunsDock } from "../../cmd/agent/extensions/devloop/dock.ts";
+import type { RunsView } from "../../cmd/agent/extensions/devloop/panel.ts";
 
 const plain = { fg: (_token: string, text: string) => text };
 

@@ -207,8 +207,8 @@ var _ = Describe("shannon", func() {
 			for _, file := range []string{
 				"edit-guard.json",
 				"extensions/block-unreviewable-edits.ts",
-				"extensions/panels/index.ts",
-				"extensions/panels/defaults.json",
+				"extensions/devloop/index.ts",
+				"extensions/devloop/defaults.json",
 				"agents/shannon.md",
 				"prompts/build.md",
 				"prompts/plan.md",

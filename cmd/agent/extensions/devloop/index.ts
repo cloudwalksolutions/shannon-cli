@@ -12,15 +12,15 @@ const here: Folders = { agentDir: process.env.PI_CODING_AGENT_DIR ?? "", cwd: pr
 
 export default function (pi: ExtensionAPI, folders: Folders = here) {
   const { config, problems } = resolveConfig([
-    readLayer(join(folders.agentDir, "panels.json")),
-    readLayer(join(folders.cwd, ".pi", "panels.json")),
+    readLayer(join(folders.agentDir, "devloop.json")),
+    readLayer(join(folders.cwd, ".pi", "devloop.json")),
   ]);
   const exec = (command: string, args: string[]) => pi.exec(command, args, { cwd: folders.cwd });
   const provider = config.providers[config.runs.provider];
   let dock: RunsDock | undefined;
 
   pi.on("session_start", (_event, ctx) => {
-    if (problems.length) ctx.ui.notify(`Panels config: ${problems.join("\n")}`, "warning");
+    if (problems.length) ctx.ui.notify(`devloop config: ${problems.join("\n")}`, "warning");
   });
 
   pi.on("session_shutdown", () => dock?.close());

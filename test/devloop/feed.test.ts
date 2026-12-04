@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadView, poll } from "../../cmd/agent/extensions/panels/feed.ts";
-import type { Exec, Provider } from "../../cmd/agent/extensions/panels/runs.ts";
+import { loadView, poll } from "../../cmd/agent/extensions/devloop/feed.ts";
+import type { Exec, Provider } from "../../cmd/agent/extensions/devloop/runs.ts";
 
 const provider: Provider = {
   list: ["gh", "run", "list", "--branch", "{branch}", "--json", "databaseId,name,status,url"],
@@ -55,25 +55,25 @@ describe("loadView", () => {
     const calls: string[][] = [];
     const exec: Exec = async (command, args) => {
       calls.push([command, ...args]);
-      if (command === "git") return { stdout: "feat/panels\n", stderr: "", code: 0 };
+      if (command === "git") return { stdout: "feat/login\n", stderr: "", code: 0 };
       return { stdout: '[{"databaseId":1,"name":"ci","url":"u","status":"success"}]', stderr: "", code: 0 };
     };
 
     expect(await loadView(exec, provider)).toEqual({
-      branch: "feat/panels",
+      branch: "feat/login",
       runs: [{ id: "1", name: "ci", url: "u", status: "pass" }],
     });
-    expect(calls[1]).toContain("feat/panels");
+    expect(calls[1]).toContain("feat/login");
   });
 
   it("keeps the branch beside the provider's error", async () => {
     const exec = scripted({
-      git: { stdout: "feat/panels\n" },
+      git: { stdout: "feat/login\n" },
       gh: { stderr: "gh: To get started with GitHub CLI, please run: gh auth login\n", code: 4 },
     });
 
     expect(await loadView(exec, provider)).toEqual({
-      branch: "feat/panels",
+      branch: "feat/login",
       error: "gh: To get started with GitHub CLI, please run: gh auth login",
     });
   });

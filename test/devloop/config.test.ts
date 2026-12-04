@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { resolveConfig } from "../../cmd/agent/extensions/panels/config.ts";
-import defaults from "../../cmd/agent/extensions/panels/defaults.json" with { type: "json" };
+import { resolveConfig } from "../../cmd/agent/extensions/devloop/config.ts";
+import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 
 describe("resolveConfig", () => {
   it("names the file and field that is wrong, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([
-      { path: "~/.shannon/agent/panels.json", text: JSON.stringify({ poll: { idleSeconds: "soon" } }) },
+      { path: "~/.shannon/agent/devloop.json", text: JSON.stringify({ poll: { idleSeconds: "soon" } }) },
     ]);
 
-    expect(problems).toEqual(["~/.shannon/agent/panels.json: /poll/idleSeconds must be number"]);
+    expect(problems).toEqual(["~/.shannon/agent/devloop.json: /poll/idleSeconds must be number"]);
     expect(config).toEqual(defaults);
   });
 
@@ -20,18 +20,18 @@ describe("resolveConfig", () => {
   });
 
   it("names a file that is not JSON, and keeps the defaults", () => {
-    const { config, problems } = resolveConfig([{ path: ".pi/panels.json", text: "{ poll: " }]);
+    const { config, problems } = resolveConfig([{ path: ".pi/devloop.json", text: "{ poll: " }]);
 
-    expect(problems).toEqual([".pi/panels.json: is not valid JSON"]);
+    expect(problems).toEqual([".pi/devloop.json: is not valid JSON"]);
     expect(config).toEqual(defaults);
   });
 
   it("names a chosen provider that no file defines, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([
-      { path: ".pi/panels.json", text: JSON.stringify({ runs: { provider: "ccloud" } }) },
+      { path: ".pi/devloop.json", text: JSON.stringify({ runs: { provider: "ccloud" } }) },
     ]);
 
-    expect(problems).toEqual([".pi/panels.json: /runs/provider names no provider in providers: ccloud"]);
+    expect(problems).toEqual([".pi/devloop.json: /runs/provider names no provider in providers: ccloud"]);
     expect(config).toEqual(defaults);
   });
 
