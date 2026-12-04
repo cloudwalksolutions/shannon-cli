@@ -2,24 +2,36 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type DockUi, RunsDock } from "../../cmd/agent/extensions/devloop/dock.ts";
 import type { RunsView } from "../../cmd/agent/extensions/devloop/panel.ts";
+import { plain, selection, tagged } from "./themes.ts";
 
-const plain = { fg: (_token: string, text: string) => text };
+type Component = {
+  render(width: number): readonly string[];
+  handleInput(data: string): void;
+  handleMouse(event: { type: string; button: string }): unknown;
+};
 
-type Opened = { options: unknown; component: { render(width: number): readonly string[] }; closed: boolean };
+type Opened = { options: Record<string, unknown>; component: Component; closed: boolean; focused: boolean };
 
-function fakeUi() {
+const keybindings = { matches: (data: string, action: string) => data === action };
+
+function fakeUi(theme = plain) {
   const opened: Opened[] = [];
   const renders = { count: 0 };
-  const custom = (factory: (...args: unknown[]) => Opened["component"], options: unknown) =>
+  const custom = (factory: (...args: unknown[]) => Component, options: Opened["options"]) =>
     new Promise<void>((resolve) => {
-      const entry: Opened = { options, component: { render: () => [] }, closed: false };
+      const entry = { options, closed: false, focused: false } as Opened;
       const tui = { requestRender: () => renders.count++ };
       const done = () => {
         entry.closed = true;
         resolve();
       };
-      entry.component = factory(tui, plain, {}, done);
+      entry.component = factory(tui, theme, keybindings, done);
       opened.push(entry);
+      (options.onHandle as (handle: unknown) => void)({
+        focus: () => (entry.focused = true),
+        unfocus: () => (entry.focused = false),
+        isFocused: () => entry.focused,
+      });
     });
   return { opened, renders, custom: custom as unknown as DockUi["custom"] };
 }
@@ -42,6 +54,62 @@ describe("RunsDock", () => {
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect({ loads, closed: ui.opened[0].closed }).toEqual({ loads: 1, closed: true });
+  });
+
+  it("gives the keyboard back to the editor on escape", async () => {
+    const ui = fakeUi();
+    const dock = new RunsDock(ui, async () => ({ branch: "main", runs: [] }), { everyMs: 1000, width: "35%" });
+
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+    const focusedFirst = ui.opened[0].focused;
+    ui.opened[0].component.handleInput("tui.select.cancel");
+
+    expect({ focusedFirst, focusedAfter: ui.opened[0].focused, closed: ui.opened[0].closed }).toEqual({
+      focusedFirst: true,
+      focusedAfter: false,
+      closed: false,
+    });
+  });
+
+  it("moves the selection with j, k and the arrow keys while focused", async () => {
+    const ui = fakeUi(selection);
+    const runs = ["ci", "lint", "docs"].map((name) => ({ id: name, name, url: "", status: "pass" as const }));
+    const dock = new RunsDock(ui, async () => ({ branch: "main", runs }), { everyMs: 1000, width: "35%" });
+    const selected = () => ui.opened[0].component.render(30).find((line) => line.includes("["))?.match(/✓ (\w+)/)?.[1];
+
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+    const seen = [selected()];
+    for (const key of ["j", "tui.select.down", "k", "tui.select.up"]) {
+      ui.opened[0].component.handleInput(key);
+      seen.push(selected());
+    }
+
+    expect(seen).toEqual(["ci", "lint", "docs", "lint", "ci"]);
+  });
+
+  it("frames itself in the accent color while it has the keyboard", async () => {
+    const ui = fakeUi(tagged);
+    const dock = new RunsDock(ui, async () => ({ branch: "main", runs: [] }), { everyMs: 1000, width: "35%" });
+
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(ui.opened[0].component.render(30).at(-1)).toMatch(/^<accent>╰/);
+  });
+
+  it("takes the keyboard on a left click and leaves the wheel to the transcript", async () => {
+    const ui = fakeUi();
+    const dock = new RunsDock(ui, async () => ({ branch: "main", runs: [] }), { everyMs: 1000, width: "35%" });
+    dock.toggle();
+    await vi.advanceTimersByTimeAsync(0);
+    const { component } = ui.opened[0];
+
+    expect([
+      component.handleMouse({ type: "wheel", button: "none" }),
+      component.handleMouse({ type: "press", button: "left" }),
+    ]).toEqual([undefined, { focus: true }]);
   });
 
   it("spins a running run's icon until it is closed", async () => {
@@ -75,7 +143,7 @@ describe("RunsDock", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     const [{ options, component }] = ui.opened;
-    expect(options).toEqual({
+    expect(options).toMatchObject({
       overlay: true,
       overlayOptions: { anchor: "top-right", width: "40%", nonCapturing: true },
     });

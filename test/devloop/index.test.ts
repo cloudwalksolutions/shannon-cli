@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
+import { plain } from "./themes.ts";
 
 type Ctx = Record<string, unknown>;
 
@@ -37,7 +38,21 @@ describe("devloop extension", () => {
 
     devloop(pi as never, folders({ keys: { toggle: "alt+r" } }));
 
-    expect(pi.shortcuts).toEqual(["alt+r"]);
+    expect(pi.shortcuts).toEqual(["alt+r", "alt+n"]);
+  });
+
+  it("opens the dock already holding the keyboard on the configured focus key", async () => {
+    const pi = fakePi();
+    let focused = false;
+    const custom = (factory: (...args: unknown[]) => unknown, options: { onHandle(handle: object): void }) => {
+      factory({ requestRender() {} }, plain, {}, () => {});
+      options.onHandle({ focus: () => (focused = true) });
+    };
+    devloop(pi as never, folders({ keys: { focus: "alt+f" } }));
+
+    await pi.pressed["alt+f"]({ mode: "tui", ui: { custom } });
+
+    expect(focused).toBe(true);
   });
 
   it("opens nothing outside the interactive UI", async () => {
@@ -54,7 +69,7 @@ describe("devloop extension", () => {
     const pi = fakePi();
     let closed = false;
     const custom = (factory: (...args: unknown[]) => unknown) =>
-      factory({ requestRender() {} }, { fg: (_t: string, s: string) => s }, {}, () => (closed = true));
+      factory({ requestRender() {} }, plain, {}, () => (closed = true));
     devloop(pi as never, folders({}));
 
     await pi.pressed["alt+o"]({ mode: "tui", ui: { custom } });

@@ -54,7 +54,7 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 | Path | Holds |
 |------|-------|
 | `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), edit guard, `shannon` subagent and `/plan`, `/build` and `/pr` prompts are restored on every start; your settings, permission changes and extra packages are kept. |
-| `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your settings for devloop, the runs panel on `Alt+O`, over its defaults in `~/.shannon/agent/extensions/devloop/defaults.json`; the project's win, key by key. Runs come from a configured command that prints JSON, GitHub Actions by default. |
+| `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your settings for devloop, the runs panel: `Alt+O` shows it, `Alt+N` or a click moves the keyboard to it (`j`/`k` choose a run, `Esc` goes back), over its defaults in `~/.shannon/agent/extensions/devloop/defaults.json`; the project's win, key by key. Runs come from a configured command that prints JSON, GitHub Actions by default. |
 | `~/.shannon/agent/models.json` | Providers. `shannon` and `local` are rewritten on every start; providers you add are kept. |
 | `~/.shannon/session.json` | Your Shannon session. |
 | `~/.shannon/bin/` | `cloudflared`. |

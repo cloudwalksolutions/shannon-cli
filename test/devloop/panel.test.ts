@@ -3,8 +3,8 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { RunsPanel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
+import { plain, selection, tagged } from "./themes.ts";
 
-const plain = { fg: (_token: string, text: string) => text };
 
 const run = (name: string, status: Status): Run => ({ id: name, name, url: "", status });
 
@@ -20,7 +20,6 @@ describe("RunsPanel", () => {
   });
 
   it("lists each run with its status icon in the theme's color", () => {
-    const tagged = { fg: (token: string, text: string) => `<${token}>${text}` };
     const panel = new RunsPanel(tagged);
     panel.show({
       branch: "main",
@@ -45,6 +44,50 @@ describe("RunsPanel", () => {
     panel.show({ branch: "main", runs: [run("release-on-every-merge", "pass")] });
 
     expect(panel.render(12).map(stripVTControlCharacters)).toEqual(["✓ release..."]);
+  });
+
+  it("stops the selection at the first and last run", () => {
+    const panel = new RunsPanel(selection);
+    panel.show({ branch: "main", runs: [run("ci", "pass"), run("lint", "pass")] });
+    panel.focused = true;
+
+    panel.move(-1);
+    const atTop = panel.render(80);
+    panel.move(5);
+
+    expect([atTop, panel.render(80)]).toEqual([
+      ["[✓ ci]", "✓ lint"],
+      ["✓ ci", "[✓ lint]"],
+    ]);
+  });
+
+  it("keeps the chosen run selected when a refresh adds a newer one above it", () => {
+    const panel = new RunsPanel(selection);
+    panel.show({ branch: "main", runs: [run("ci", "pass"), run("lint", "pass")] });
+    panel.focused = true;
+    panel.move(1);
+
+    panel.show({ branch: "main", runs: [run("deploy", "running"), run("ci", "pass"), run("lint", "pass")] });
+
+    expect(panel.render(80).at(-1)).toBe("[✓ lint]");
+  });
+
+  it("falls back to the last run when the chosen one is gone", () => {
+    const panel = new RunsPanel(selection);
+    panel.show({ branch: "main", runs: [run("ci", "pass"), run("lint", "pass"), run("docs", "pass")] });
+    panel.focused = true;
+    panel.move(2);
+
+    panel.show({ branch: "main", runs: [run("deploy", "pass")] });
+
+    expect(panel.render(80)).toEqual(["[✓ deploy]"]);
+  });
+
+  it("shows no selection while it is not focused", () => {
+    const panel = new RunsPanel(selection);
+    panel.show({ branch: "main", runs: [run("ci", "pass")] });
+
+    expect(panel.render(80)).toEqual(["✓ ci"]);
   });
 
   it("says it is loading before the first answer", () => {

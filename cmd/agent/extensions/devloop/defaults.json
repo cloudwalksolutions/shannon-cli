@@ -23,5 +23,5 @@
       }
     }
   },
-  "keys": { "toggle": "alt+o" }
+  "keys": { "toggle": "alt+o", "focus": "alt+n" }
 }
