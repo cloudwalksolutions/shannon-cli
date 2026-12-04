@@ -35,6 +35,15 @@ describe("resolveConfig", () => {
     expect(config).toEqual(defaults);
   });
 
+  it("names a PR scope that no file defines, and keeps the defaults", () => {
+    const { config, problems } = resolveConfig([
+      { path: ".pi/devloop.json", text: JSON.stringify({ prs: { scope: "team" } }) },
+    ]);
+
+    expect(problems).toEqual([".pi/devloop.json: /prs/scope names no scope in prs.scopes: team"]);
+    expect(config).toEqual(defaults);
+  });
+
   it("lets the project's file win over the user's, key by key, skipping files that don't exist", () => {
     const { config, problems } = resolveConfig([
       { path: "user", text: JSON.stringify({ poll: { idleSeconds: 30 }, dock: { width: "40%" } }) },

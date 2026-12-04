@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { type Layer, resolveConfig } from "./config.ts";
-import { type DockUi, RunsDock } from "./dock.ts";
-import { loadView } from "./feed.ts";
+import { Dock, type DockUi } from "./dock.ts";
+import { loadPrsView, loadView } from "./feed.ts";
+import { openPr, type Pr } from "./prs.ts";
 import { loadState, saveState } from "./state.ts";
 
 export type Folders = { agentDir: string; cwd: string };
@@ -17,10 +18,17 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const exec = (command: string, args: string[]) => pi.exec(command, args, { cwd: folders.cwd });
   const provider = config.providers[config.runs.provider];
   const statePath = join(folders.agentDir, "devloop-state.json");
-  let dock: RunsDock | undefined;
+  const { prs } = config;
+  const feeds = {
+    prs: (scope: string) => loadPrsView(exec, prs, prs.scopes[scope]),
+    runs: (branch?: string) => loadView(exec, provider, branch),
+    open: (pr: Pr) => void openPr(exec, prs, pr),
+  };
+  let dock: Dock | undefined;
   const dockIn = (ui: DockUi) =>
-    (dock ??= new RunsDock(ui, () => loadView(exec, provider), {
+    (dock ??= new Dock(ui, feeds, {
       everyMs: config.poll.idleSeconds * 1000,
+      scopes: [prs.scope, ...Object.keys(prs.scopes).filter((scope) => scope !== prs.scope)],
       width: loadState(statePath).width ?? Number.parseFloat(config.dock.width),
       onWidth: (width) => saveState(statePath, { width }),
       keys: config.keys,
@@ -33,7 +41,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
 
   pi.on("session_shutdown", () => dock?.close());
 
-  const onDock = (key: string, description: string, act: (dock: RunsDock) => void) =>
+  const onDock = (key: string, description: string, act: (dock: Dock) => void) =>
     pi.registerShortcut(key as KeyId, {
       description,
       handler: async (ctx) => {
@@ -41,10 +49,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       },
     });
 
-  onDock(config.keys.toggle, "Show or hide the runs panel", (dock) => dock.toggle());
-  onDock(config.keys.focus, "Move the keyboard to the runs panel", (dock) => dock.focus());
-  onDock(config.keys.narrower, "Make the runs panel narrower", (dock) => dock.narrower());
-  onDock(config.keys.wider, "Make the runs panel wider", (dock) => dock.wider());
+  onDock(config.keys.toggle, "Show or hide the PR and runs panels", (dock) => dock.toggle());
+  onDock(config.keys.focus, "Move the keyboard to the PR and runs panels", (dock) => dock.focus());
+  onDock(config.keys.narrower, "Make the PR and runs panels narrower", (dock) => dock.narrower());
+  onDock(config.keys.wider, "Make the PR and runs panels wider", (dock) => dock.wider());
 }
 
 function readLayer(path: string): Layer {

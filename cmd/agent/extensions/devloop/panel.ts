@@ -1,6 +1,7 @@
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Run, Status } from "./runs.ts";
+import { Selection } from "./selection.ts";
 
 export type Paint = Pick<Theme, "fg" | "bg">;
 
@@ -19,21 +20,17 @@ export class RunsPanel {
   focused = false;
   private view: RunsView = { branch: "" };
   private frame = 0;
-  private selected = 0;
+  private readonly selection = new Selection<Run>();
 
   constructor(private readonly theme: Paint) {}
 
   show(view: RunsView): void {
-    const chosen = this.view.runs?.[this.selected]?.id;
     this.view = view;
-    const kept = view.runs?.findIndex((run) => run.id === chosen) ?? -1;
-    if (kept >= 0) this.selected = kept;
-    else this.move(0);
+    this.selection.set(view.runs ?? []);
   }
 
   move(delta: number): void {
-    const last = (this.view.runs?.length ?? 1) - 1;
-    this.selected = Math.min(Math.max(this.selected + delta, 0), last);
+    this.selection.move(delta);
   }
 
   tick(): void {
@@ -45,9 +42,9 @@ export class RunsPanel {
     if (error) return wrapTextWithAnsi(this.theme.fg("error", error), width);
     if (!runs) return [this.note(`Loading runs for ${branch}…`, width)];
     if (runs.length === 0) return [this.note(`No runs for ${branch}`, width)];
-    return runs.map((run, index) => {
+    return runs.map((run) => {
       const line = truncateToWidth(`${this.icon(run.status)} ${run.name}`, width);
-      return this.focused && index === this.selected ? this.theme.bg("selectedBg", line) : line;
+      return this.focused && run === this.selection.chosen() ? this.theme.bg("selectedBg", line) : line;
     });
   }
 

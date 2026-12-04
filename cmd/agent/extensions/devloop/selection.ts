@@ -1,0 +1,20 @@
+export class Selection<T extends { id: string }> {
+  private items: T[] = [];
+  private index = 0;
+
+  set(items: T[]): void {
+    const chosen = this.chosen()?.id;
+    this.items = items;
+    const kept = items.findIndex((item) => item.id === chosen);
+    if (kept >= 0) this.index = kept;
+    else this.move(0);
+  }
+
+  move(delta: number): void {
+    this.index = Math.min(Math.max(this.index + delta, 0), Math.max(this.items.length - 1, 0));
+  }
+
+  chosen(): T | undefined {
+    return this.items[this.index];
+  }
+}

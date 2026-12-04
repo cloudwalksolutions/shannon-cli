@@ -1,5 +1,8 @@
 import type { RunsView } from "./panel.ts";
-import { type Exec, listRuns, type Provider } from "./runs.ts";
+import type { Exec } from "./command.ts";
+import type { PrsView } from "./prs-panel.ts";
+import { listPrs, type PrSource } from "./prs.ts";
+import { listRuns, type Provider } from "./runs.ts";
 
 export function poll<T>(load: () => Promise<T>, onView: (view: T) => void, everyMs: number): () => void {
   let stopped = false;
@@ -17,13 +20,27 @@ export function poll<T>(load: () => Promise<T>, onView: (view: T) => void, every
   };
 }
 
-export async function loadView(exec: Exec, provider: Provider): Promise<RunsView> {
-  const git = await exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
-  if (git.code !== 0) return { branch: "", error: git.stderr.trim() };
-  const branch = git.stdout.trim();
+export async function loadPrsView(exec: Exec, source: PrSource, searches: string[]): Promise<PrsView> {
+  const branch = await currentBranch(exec);
+  if ("error" in branch) return { branch: "", error: branch.error };
   try {
-    return { branch, runs: await listRuns(exec, provider, { branch }) };
+    return { branch: branch.name, prs: await listPrs(exec, source, searches) };
   } catch (error) {
-    return { branch, error: (error as Error).message };
+    return { branch: branch.name, error: (error as Error).message };
   }
+}
+
+export async function loadView(exec: Exec, provider: Provider, chosen?: string): Promise<RunsView> {
+  const branch = chosen === undefined ? await currentBranch(exec) : { name: chosen };
+  if ("error" in branch) return { branch: "", error: branch.error };
+  try {
+    return { branch: branch.name, runs: await listRuns(exec, provider, { branch: branch.name }) };
+  } catch (error) {
+    return { branch: branch.name, error: (error as Error).message };
+  }
+}
+
+async function currentBranch(exec: Exec): Promise<{ name: string } | { error: string }> {
+  const git = await exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
+  return git.code === 0 ? { name: git.stdout.trim() } : { error: git.stderr.trim() };
 }

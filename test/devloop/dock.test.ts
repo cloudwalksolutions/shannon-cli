@@ -1,13 +1,13 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type DockUi, RunsDock } from "../../cmd/agent/extensions/devloop/dock.ts";
+import { Dock, type DockUi } from "../../cmd/agent/extensions/devloop/dock.ts";
 import type { RunsView } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { plain, selection, tagged } from "./themes.ts";
 
 type Component = {
   render(width: number): readonly string[];
   handleInput(data: string): void;
-  handleMouse(event: { type: string; button: string; x?: number; screenX?: number; width?: number }): unknown;
+  handleMouse(event: { type: string; button: string; x?: number; y?: number; screenX?: number; width?: number }): unknown;
 };
 
 type Shown = { anchor: string; width: string; nonCapturing: boolean };
@@ -24,8 +24,11 @@ const options = {
   everyMs: 1000,
   width: 35,
   onWidth: () => {},
-  keys: { toggle: "alt+o", narrower: "alt+,", wider: "alt+." },
+  keys: { toggle: "alt+o", focus: "alt+n", narrower: "alt+,", wider: "alt+." },
+  scopes: ["mine", "all"],
 };
+
+const noPrs = { prs: async () => ({ branch: "main", prs: [] }), open: () => {} };
 
 const keybindings = { matches: (data: string, action: string) => data === action };
 
@@ -53,14 +56,14 @@ function fakeUi(theme = plain) {
   return { opened, renders, custom: custom as unknown as DockUi["custom"] };
 }
 
-describe("RunsDock", () => {
+describe("Dock", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
   it("stops loading once it is closed", async () => {
     const ui = fakeUi();
     let loads = 0;
-    const dock = new RunsDock(ui, async (): Promise<RunsView> => ({ branch: `b${++loads}`, runs: [] }), options);
+    const dock = new Dock(ui, { ...noPrs, runs: async (): Promise<RunsView> => ({ branch: `b${++loads}`, runs: [] }) }, options);
 
     dock.toggle();
     await vi.advanceTimersByTimeAsync(0);
@@ -73,7 +76,7 @@ describe("RunsDock", () => {
   it("resizes between 20% and 80% of the terminal, reporting each width", async () => {
     const ui = fakeUi();
     const widths: number[] = [];
-    const dock = new RunsDock(ui, async () => ({ branch: "main", runs: [] }), {
+    const dock = new Dock(ui, { ...noPrs, runs: async () => ({ branch: "main", runs: [] }) }, {
       ...options,
       width: 75,
       onWidth: (width) => widths.push(width),
@@ -97,7 +100,7 @@ describe("RunsDock", () => {
   it("resizes by dragging its left border", async () => {
     const ui = fakeUi();
     const widths: number[] = [];
-    const dock = new RunsDock(ui, async () => ({ branch: "main", runs: [] }), {
+    const dock = new Dock(ui, { ...noPrs, runs: async () => ({ branch: "main", runs: [] }) }, {
       ...options,
       onWidth: (width) => widths.push(width),
     });
@@ -119,7 +122,7 @@ describe("RunsDock", () => {
   it("shows itself again at the new width, keeping its window, focus and polling", async () => {
     const ui = fakeUi();
     let loads = 0;
-    const dock = new RunsDock(ui, async () => ({ branch: `b${++loads}`, runs: [] }), options);
+    const dock = new Dock(ui, { ...noPrs, runs: async () => ({ branch: `b${++loads}`, runs: [] }) }, options);
     dock.focus();
     await vi.advanceTimersByTimeAsync(0);
 
@@ -139,7 +142,7 @@ describe("RunsDock", () => {
   it("answers its own resize and close keys while it holds the keyboard", async () => {
     const ui = fakeUi();
     const widths: number[] = [];
-    const dock = new RunsDock(ui, async () => ({ branch: "main", runs: [] }), {
+    const dock = new Dock(ui, { ...noPrs, runs: async () => ({ branch: "main", runs: [] }) }, {
       ...options,
       onWidth: (width) => widths.push(width),
     });
@@ -157,7 +160,7 @@ describe("RunsDock", () => {
 
   it("gives the keyboard back to the editor on escape", async () => {
     const ui = fakeUi();
-    const dock = new RunsDock(ui, async () => ({ branch: "main", runs: [] }), options);
+    const dock = new Dock(ui, { ...noPrs, runs: async () => ({ branch: "main", runs: [] }) }, options);
 
     dock.focus();
     await vi.advanceTimersByTimeAsync(0);
@@ -171,14 +174,108 @@ describe("RunsDock", () => {
     });
   });
 
-  it("moves the selection with j, k and the arrow keys while focused", async () => {
+  it("starts the keyboard on the PRs, moving their selection with j and k", async () => {
+    const ui = fakeUi(selection);
+    const prs = async () => ({ branch: "main", prs: ["1", "2"].map((id) => ({ id, title: `t${id}`, branch: `b${id}`, url: "" })) });
+    const dock = new Dock(ui, { ...noPrs, prs, runs: async () => ({ branch: "main", runs: [] }) }, options);
+    const selected = () => ui.opened[0].component.render(30).find((line) => line.includes("["))?.match(/#(\d+)/)?.[1];
+
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+    const first = selected();
+    ui.opened[0].component.handleInput("j");
+
+    expect([first, selected()]).toEqual(["1", "2"]);
+  });
+
+  it("shows the chosen PR's runs, loading them as soon as the choice changes", async () => {
+    const ui = fakeUi();
+    const asked: (string | undefined)[] = [];
+    const prs = async () => ({ branch: "b1", prs: ["1", "2"].map((id) => ({ id, title: `t${id}`, branch: `b${id}`, url: "" })) });
+    const runs = async (branch?: string) => {
+      asked.push(branch);
+      return { branch: branch ?? "b1", runs: [] };
+    };
+    const dock = new Dock(ui, { ...noPrs, prs, runs }, { ...options, everyMs: 60_000 });
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+
+    ui.opened[0].component.handleInput("j");
+    await vi.advanceTimersByTimeAsync(0);
+
+    const title = ui.opened[0].component.render(30).find((line) => line.includes("Runs"));
+    expect({ last: asked.at(-1), title: stripVTControlCharacters(title ?? "") }).toEqual({
+      last: "b2",
+      title: "╭─ Runs · b2 ────────────────╮",
+    });
+  });
+
+  it("opens the chosen PR on enter", async () => {
+    const ui = fakeUi();
+    const opened: string[] = [];
+    const prs = async () => ({ branch: "main", prs: [{ id: "9", title: "SSO", branch: "b9", url: "" }] });
+    const dock = new Dock(ui, { prs, runs: async () => ({ branch: "main", runs: [] }), open: (pr) => opened.push(pr.id) }, options);
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+
+    ui.opened[0].component.handleInput("tui.select.confirm");
+
+    expect(opened).toEqual(["9"]);
+  });
+
+  it("switches to the next PR scope on s, wrapping around, and loads it at once", async () => {
+    const ui = fakeUi();
+    const asked: string[] = [];
+    const prs = async (scope: string) => {
+      asked.push(scope);
+      return { branch: "main", prs: [] };
+    };
+    const dock = new Dock(ui, { ...noPrs, prs, runs: async () => ({ branch: "main", runs: [] }) }, { ...options, everyMs: 60_000 });
+    const title = () => stripVTControlCharacters(ui.opened[0].component.render(30)[0]);
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+
+    ui.opened[0].component.handleInput("s");
+    await vi.advanceTimersByTimeAsync(0);
+    const switched = title();
+    ui.opened[0].component.handleInput("s");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ asked, switched, back: title() }).toEqual({
+      asked: ["mine", "all", "mine"],
+      switched: "╭─ PRs · all ────────────────╮",
+      back: "╭─ PRs · mine ───────────────╮",
+    });
+  });
+
+  it("moves the keyboard to the section clicked", async () => {
+    const ui = fakeUi(tagged);
+    const dock = new Dock(ui, { ...noPrs, runs: async () => ({ branch: "main", runs: [] }) }, options);
+    dock.toggle();
+    await vi.advanceTimersByTimeAsync(0);
+    const { component } = ui.opened[0];
+    const accented = () => component.render(30).filter((line) => line.includes("╰")).map((line) => line.startsWith("<accent>"));
+    const rows = component.render(30).length;
+
+    component.handleMouse({ type: "press", button: "left", x: 5, y: rows - 2 });
+    const onRuns = accented();
+    component.handleMouse({ type: "press", button: "left", x: 5, y: 1 });
+
+    expect([onRuns, accented()]).toEqual([
+      [false, true],
+      [true, false],
+    ]);
+  });
+
+  it("moves the keyboard to the runs on the focus key, choosing a run with j, k and the arrow keys", async () => {
     const ui = fakeUi(selection);
     const runs = ["ci", "lint", "docs"].map((name) => ({ id: name, name, url: "", status: "pass" as const }));
-    const dock = new RunsDock(ui, async () => ({ branch: "main", runs }), options);
+    const dock = new Dock(ui, { ...noPrs, runs: async () => ({ branch: "main", runs }) }, options);
     const selected = () => ui.opened[0].component.render(30).find((line) => line.includes("["))?.match(/✓ (\w+)/)?.[1];
 
     dock.focus();
     await vi.advanceTimersByTimeAsync(0);
+    ui.opened[0].component.handleInput("\x1bn");
     const seen = [selected()];
     for (const key of ["j", "tui.select.down", "k", "tui.select.up"]) {
       ui.opened[0].component.handleInput(key);
@@ -188,19 +285,20 @@ describe("RunsDock", () => {
     expect(seen).toEqual(["ci", "lint", "docs", "lint", "ci"]);
   });
 
-  it("frames itself in the accent color while it has the keyboard", async () => {
+  it("frames the section that has the keyboard in the accent color", async () => {
     const ui = fakeUi(tagged);
-    const dock = new RunsDock(ui, async () => ({ branch: "main", runs: [] }), options);
+    const dock = new Dock(ui, { ...noPrs, runs: async () => ({ branch: "main", runs: [] }) }, options);
 
     dock.focus();
     await vi.advanceTimersByTimeAsync(0);
+    const bottoms = ui.opened[0].component.render(30).filter((line) => line.includes("╰"));
 
-    expect(ui.opened[0].component.render(30).at(-1)).toMatch(/^<accent>╰/);
+    expect(bottoms.map((line) => line.startsWith("<accent>"))).toEqual([true, false]);
   });
 
   it("takes the keyboard on a left click and leaves the wheel to the transcript", async () => {
     const ui = fakeUi();
-    const dock = new RunsDock(ui, async () => ({ branch: "main", runs: [] }), options);
+    const dock = new Dock(ui, { ...noPrs, runs: async () => ({ branch: "main", runs: [] }) }, options);
     dock.toggle();
     await vi.advanceTimersByTimeAsync(0);
     const { component } = ui.opened[0];
@@ -214,8 +312,8 @@ describe("RunsDock", () => {
   it("spins a running run's icon until it is closed", async () => {
     const ui = fakeUi();
     const view: RunsView = { branch: "main", runs: [{ id: "1", name: "ci", url: "", status: "running" }] };
-    const dock = new RunsDock(ui, async () => view, { ...options, everyMs: 60_000 });
-    const icon = () => stripVTControlCharacters(ui.opened[0].component.render(20)[1]).slice(2, 3);
+    const dock = new Dock(ui, { ...noPrs, runs: async () => view }, { ...options, everyMs: 60_000 });
+    const icon = () => stripVTControlCharacters(ui.opened[0].component.render(20).at(-2) ?? "").slice(2, 3);
 
     dock.toggle();
     await vi.advanceTimersByTimeAsync(0);
@@ -233,10 +331,11 @@ describe("RunsDock", () => {
     });
   });
 
-  it("opens on the right at its width without taking the keyboard, framing the branch's runs", async () => {
+  it("opens on the right at its width without taking the keyboard, framing the PRs above the branch's runs", async () => {
     const ui = fakeUi();
     const view: RunsView = { branch: "main", runs: [{ id: "1", name: "ci", url: "", status: "pass" }] };
-    const dock = new RunsDock(ui, async () => view, { ...options, width: 40 });
+    const prs = async () => ({ branch: "main", prs: [{ id: "9", title: "SSO", branch: "main", url: "" }] });
+    const dock = new Dock(ui, { ...noPrs, prs, runs: async () => view }, { ...options, width: 40 });
 
     dock.toggle();
     await vi.advanceTimersByTimeAsync(0);
@@ -244,10 +343,13 @@ describe("RunsDock", () => {
     const [{ options: opened, component }] = ui.opened;
     expect(opened.overlay).toBe(true);
     expect(ui.opened[0].shownWith).toEqual({ anchor: "top-right", width: "40%", nonCapturing: true });
-    expect(component.render(16).map(stripVTControlCharacters)).toEqual([
-      "╭─ Runs · main ╮",
-      "│ ✓ ci         │",
-      "╰──────────────╯",
+    expect(component.render(20).map(stripVTControlCharacters)).toEqual([
+      "╭─ PRs · mine ─────╮",
+      "│ ● #9 SSO         │",
+      "╰──────────────────╯",
+      "╭─ Runs · main ────╮",
+      "│ ✓ ci             │",
+      "╰──────────────────╯",
     ]);
   });
 });

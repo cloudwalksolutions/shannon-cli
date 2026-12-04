@@ -57,8 +57,8 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 | Path | Holds |
 |------|-------|
 | `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), edit guard, `shannon` subagent and `/plan`, `/build` and `/pr` prompts are restored on every start; your settings, permission changes and extra packages are kept. |
-| `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your settings for devloop, the runs panel: `Alt+O` shows it, `Alt+N` or a click moves the keyboard to it (`j`/`k` choose a run, `Esc` goes back), `Alt+,`/`Alt+.` or dragging its left border resize it, and `openOnStart` opens it with every session, over its defaults in `~/.shannon/agent/extensions/devloop/defaults.json`; the project's win, key by key. Runs come from a configured command that prints JSON, GitHub Actions by default. |
-| `~/.shannon/agent/devloop-state.json` | The runs panel's width as you last left it. |
+| `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your settings for devloop, the PR and runs panels: `Alt+O` shows them, `Alt+N` or a click moves the keyboard to them and `Alt+N` again between them (`j`/`k` choose, `Enter` opens a PR, `s` switches between PR scopes such as `mine` and `all`, `Esc` goes back), `Alt+,`/`Alt+.` or dragging their left border resize them, and `openOnStart` opens them with every session, over the defaults in `~/.shannon/agent/extensions/devloop/defaults.json`; the project's win, key by key. The runs follow the chosen PR. PRs and runs come from configured commands that print JSON, GitHub by default. |
+| `~/.shannon/agent/devloop-state.json` | The panels' width as you last left it. |
 | `~/.shannon/agent/models.json` | Providers. `shannon` and `local` are rewritten on every start; providers you add are kept. |
 | `~/.shannon/session.json` | Your Shannon session. |
 | `~/.shannon/bin/` | `cloudflared`. |
