@@ -25,17 +25,21 @@ export default function (pi: ExtensionAPI, folders: Folders = here) {
 
   pi.on("session_shutdown", () => dock?.close());
 
-  pi.registerShortcut(config.keys.toggle as KeyId, {
-    description: "Show or hide the runs panel",
-    handler: async (ctx) => {
-      if (ctx.mode !== "tui") return;
-      dock ??= new RunsDock(ctx.ui, () => loadView(exec, provider), {
-        everyMs: config.poll.idleSeconds * 1000,
-        width: config.dock.width,
-      });
-      dock.toggle();
-    },
-  });
+  const onDock = (key: string, description: string, act: (dock: RunsDock) => void) =>
+    pi.registerShortcut(key as KeyId, {
+      description,
+      handler: async (ctx) => {
+        if (ctx.mode !== "tui") return;
+        dock ??= new RunsDock(ctx.ui, () => loadView(exec, provider), {
+          everyMs: config.poll.idleSeconds * 1000,
+          width: config.dock.width,
+        });
+        act(dock);
+      },
+    });
+
+  onDock(config.keys.toggle, "Show or hide the runs panel", (dock) => dock.toggle());
+  onDock(config.keys.focus, "Move the keyboard to the runs panel", (dock) => dock.focus());
 }
 
 function readLayer(path: string): Layer {

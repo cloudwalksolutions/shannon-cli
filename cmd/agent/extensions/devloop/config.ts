@@ -8,7 +8,7 @@ const ConfigSchema = Type.Object({
   dock: Type.Object({ width: Type.TemplateLiteral("${number}%") }),
   runs: Type.Object({ provider: Type.String() }),
   providers: Type.Record(Type.String(), ProviderSchema),
-  keys: Type.Object({ toggle: Type.String() }),
+  keys: Type.Object({ toggle: Type.String(), focus: Type.String() }),
 });
 
 export type Config = Static<typeof ConfigSchema>;

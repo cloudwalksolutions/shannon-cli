@@ -1,16 +1,14 @@
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
-import { poll } from "./feed.ts";
-import { frame } from "./frame.ts";
-import { RunsPanel, type RunsView } from "./panel.ts";
-
-const SPIN_MS = 80;
+import type { RunsView } from "./panel.ts";
+import { RunsWindow } from "./window.ts";
 
 export type DockUi = Pick<ExtensionUIContext, "custom">;
 
 export type DockOptions = { everyMs: number; width: `${number}%` };
 
 export class RunsDock {
-  private closeOpen?: () => void;
+  private window?: RunsWindow;
+  private done?: () => void;
 
   constructor(
     private readonly ui: DockUi,
@@ -19,43 +17,37 @@ export class RunsDock {
   ) {}
 
   toggle(): void {
-    if (this.closeOpen) this.close();
-    else this.open();
+    if (this.window) this.close();
+    else this.open({ focus: false });
+  }
+
+  focus(): void {
+    if (this.window?.handle) this.window.handle.focus();
+    else this.open({ focus: true });
   }
 
   close(): void {
-    this.closeOpen?.();
-    this.closeOpen = undefined;
+    this.window?.stop();
+    this.done?.();
+    this.window = undefined;
+    this.done = undefined;
   }
 
-  private open(): void {
+  private open({ focus }: { focus: boolean }): void {
     this.ui.custom<void>(
-      (tui, theme, _keybindings, done) => {
-        const panel = new RunsPanel(theme);
-        let title = "Runs";
-        let running = false;
-        const stopPolling = poll(this.load, (view) => {
-          panel.show(view);
-          title = view.branch ? `Runs · ${view.branch}` : "Runs";
-          running = view.runs?.some((run) => run.status === "running") ?? false;
-          tui.requestRender();
-        }, this.options.everyMs);
-        const spinner = setInterval(() => {
-          if (!running) return;
-          panel.tick();
-          tui.requestRender();
-        }, SPIN_MS);
-        this.closeOpen = () => {
-          stopPolling();
-          clearInterval(spinner);
-          done(undefined);
-        };
-        return {
-          render: (width) => frame(theme, title, panel.render(width - 4), width),
-          invalidate: () => panel.invalidate(),
-        };
+      (tui, theme, keybindings, done) => {
+        this.window = new RunsWindow(tui, theme, keybindings, this.load, this.options.everyMs);
+        this.done = () => done(undefined);
+        return this.window;
       },
-      { overlay: true, overlayOptions: { anchor: "top-right", width: this.options.width, nonCapturing: true } },
+      {
+        overlay: true,
+        overlayOptions: { anchor: "top-right", width: this.options.width, nonCapturing: true },
+        onHandle: (handle) => {
+          if (this.window) this.window.handle = handle;
+          if (focus) handle.focus();
+        },
+      },
     );
   }
 }
