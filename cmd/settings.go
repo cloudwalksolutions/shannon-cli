@@ -47,6 +47,9 @@ func settle(dir string, model Model, agent string) error {
 	}
 	settings["packages"] = merged
 	delete(settings, "selfUpdateCommand")
+	if _, chosen := settings["quietStartup"]; !chosen {
+		settings["quietStartup"] = true
+	}
 	if _, chosen := settings["shellPath"]; !chosen {
 		var installed struct{ ShellPath string }
 		data, _ := os.ReadFile(filepath.Join(agent, "settings.json"))

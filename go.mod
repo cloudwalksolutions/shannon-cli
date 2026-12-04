@@ -3,6 +3,7 @@ module github.com/cloudwalksolutions/shannon-cli
 go 1.27.3
 
 require (
+	github.com/creack/pty v1.1.24
 	github.com/onsi/ginkgo/v2 v2.22.0
 	github.com/onsi/gomega v1.36.0
 	golang.org/x/mod v0.35.0

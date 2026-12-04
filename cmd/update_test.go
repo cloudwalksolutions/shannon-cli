@@ -153,14 +153,14 @@ var _ = Describe("shannon update", func() {
 		}
 	})
 
-	It("replaces itself with the latest release, then updates its agent and cloudflared", func() {
+	It("replaces itself with the latest release, then updates its agent with its packages, and cloudflared", func() {
 		publishShannon("v1.2.4", []byte("shannon 1.2.4"))
 
 		Expect(run("update")).To(Succeed())
 
 		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.4")))
 		Expect(stdout.String()).To(ContainSubstring("Updated shannon to 1.2.4\n"))
-		Expect(os.ReadFile(calls)).To(Equal([]byte("update PI_CODING_AGENT_DIR=" + filepath.Join(home, ".shannon", "agent") + "\n")))
+		Expect(os.ReadFile(calls)).To(Equal([]byte("update --all PI_CODING_AGENT_DIR=" + filepath.Join(home, ".shannon", "agent") + "\n")))
 		Expect(os.ReadFile(filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")))).To(Equal([]byte("cloudflared 2026.12.1")))
 	})
 

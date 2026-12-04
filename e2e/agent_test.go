@@ -12,9 +12,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sync"
+	"time"
 
+	"github.com/creack/pty"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -30,6 +33,8 @@ const toolCall = `{"choices":[{"index":0,"delta":{"role":"assistant","reasoning_
 {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"sed -i.bak s/red/green/ notes.txt\"}"}}]}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 
+var escapes = regexp.MustCompile(`\x1b(\[[0-9;?<>=]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][0-9A-Za-z]|[=>78])`)
+
 const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"All done."}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`
 
@@ -37,6 +42,9 @@ var _ = Describe("shannon, with its agent", func() {
 	var (
 		home        string
 		agent       string
+		script      string
+		out         bytes.Buffer
+		env         cmd.Env
 		shannon     *httptest.Server
 		mu          sync.Mutex
 		completions []completion
@@ -66,7 +74,7 @@ var _ = Describe("shannon, with its agent", func() {
 			build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
 			Expect(build.Run()).To(Succeed())
 		}
-		script := filepath.Join(bin, "script.json")
+		script = filepath.Join(bin, "script.json")
 		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
 		GinkgoT().Setenv("FAKE_SCRIPT", script)
 		GinkgoT().Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -95,11 +103,9 @@ var _ = Describe("shannon, with its agent", func() {
 			}
 		}))
 		DeferCleanup(shannon.Close)
-	})
 
-	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
-		var out bytes.Buffer
-		env := cmd.Env{
+		out.Reset()
+		env = cmd.Env{
 			Home:  home,
 			OS:    runtime.GOOS,
 			Agent: agent,
@@ -112,10 +118,101 @@ var _ = Describe("shannon, with its agent", func() {
 			Exec: func(argv0 string, argv, environ []string) error {
 				agent := exec.Command(argv0, argv[1:]...)
 				agent.Env = environ
-				agent.Stdout, agent.Stderr = &out, GinkgoWriter
+				agent.Stdout, agent.Stderr = &out, &out
 				return agent.Run()
 			},
 		}
+	})
+
+	It("tells the user to sign in again when Cloudflare Access lets go of them mid-session", func() {
+		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
+		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Exit": 1}]}`), 0o600)).To(Succeed())
+		out.Reset()
+
+		_ = cmd.Run([]string{"-p", "check the build"}, env)
+
+		Expect(out.String()).To(ContainSubstring("run: shannon login"))
+		Expect(completions).To(BeEmpty())
+	})
+
+	It("docks the runs panel in a terminal on start, resizing it from the editor or the panel, and remembering its width", func() {
+		if runtime.GOOS == "windows" {
+			Skip("no pseudo-terminal to drive on Windows")
+		}
+		agentDir := filepath.Join(home, ".shannon", "agent")
+		Expect(os.MkdirAll(agentDir, 0o700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(`{
+			"openOnStart": true,
+			"runs": {"provider": "fixed"},
+			"providers": {"fixed": {
+				"list": ["printf", "%s", "[{\"id\": \"1\", \"name\": \"ci\", \"status\": \"success\", \"url\": \"\"}]"],
+				"fields": {"id": "id", "name": "name", "url": "url", "status": ["status"]},
+				"status": {"success": "pass"}
+			}}
+		}`), 0o600)).To(Succeed())
+		repo := GinkgoT().TempDir()
+		for _, args := range [][]string{
+			{"init", "-q", "-b", "feature"},
+			{"-c", "user.name=dev", "-c", "user.email=dev@example.com", "commit", "-q", "--allow-empty", "-m", "start"},
+		} {
+			Expect(exec.Command("git", append([]string{"-C", repo}, args...)...).Run()).To(Succeed())
+		}
+		var (
+			screen   bytes.Buffer
+			screenMu sync.Mutex
+			terminal *os.File
+		)
+		env.Exec = func(argv0 string, argv, environ []string) error {
+			agent := exec.Command(argv0, argv[1:]...)
+			agent.Env, agent.Dir = environ, repo
+			var err error
+			terminal, err = pty.StartWithSize(agent, &pty.Winsize{Cols: 120, Rows: 40})
+			if err != nil {
+				return err
+			}
+			DeferCleanup(func() {
+				_ = agent.Process.Kill()
+				_ = agent.Wait()
+				terminal.Close()
+			})
+			go func() {
+				chunk := make([]byte, 4096)
+				for {
+					n, err := terminal.Read(chunk)
+					screenMu.Lock()
+					screen.Write(chunk[:n])
+					screenMu.Unlock()
+					if err != nil {
+						return
+					}
+				}
+			}()
+			return nil
+		}
+		shown := func() string {
+			screenMu.Lock()
+			defer screenMu.Unlock()
+			return escapes.ReplaceAllString(screen.String(), "")
+		}
+		width := func() string {
+			data, _ := os.ReadFile(filepath.Join(agentDir, "devloop-state.json"))
+			return string(data)
+		}
+		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
+
+		Expect(cmd.Run(nil, env)).To(Succeed())
+		Eventually(shown, time.Minute, 100*time.Millisecond).Should(SatisfyAll(
+			ContainSubstring("Runs · feature"),
+			ContainSubstring("✓ ci"),
+		))
+
+		_, _ = terminal.WriteString("\x1b.")
+		Eventually(width, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
+		_, _ = terminal.WriteString("\x1bn\x1b,")
+		Eventually(width, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 35}`))
+	})
+
+	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 		out.Reset()
 
