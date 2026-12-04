@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
 import { plain } from "./themes.ts";
 
@@ -38,7 +38,8 @@ describe("devloop extension", () => {
 
     devloop(pi as never, folders({ keys: { toggle: "alt+r" } }));
 
-    expect(pi.shortcuts).toEqual(["alt+r", "alt+n"]);
+    expect(pi.shortcuts).toContain("alt+r");
+    expect(pi.shortcuts).not.toContain("alt+o");
   });
 
   it("opens the dock already holding the keyboard on the configured focus key", async () => {
@@ -53,6 +54,52 @@ describe("devloop extension", () => {
     await pi.pressed["alt+f"]({ mode: "tui", ui: { custom } });
 
     expect(focused).toBe(true);
+  });
+
+  it("widens on the configured key and opens the next session at the saved width", async () => {
+    const where = folders({ dock: { width: "35%" } });
+    const opened: { width: string }[] = [];
+    const custom = (factory: (...args: unknown[]) => unknown, options: { overlayOptions: { width: string } }) => {
+      factory({ requestRender() {} }, plain, {}, () => {});
+      opened.push(options.overlayOptions);
+    };
+    const first = fakePi();
+    devloop(first as never, where);
+    await first.pressed["alt+o"]({ mode: "tui", ui: { custom } });
+    await first.pressed["alt+."]({ mode: "tui", ui: { custom } });
+
+    const next = fakePi();
+    devloop(next as never, where);
+    await next.pressed["alt+o"]({ mode: "tui", ui: { custom } });
+
+    const [first35, widenedLive, nextSession] = opened.map((options) => options.width);
+    expect({ first35, widenedLive, nextSession }).toEqual({ first35: "35%", widenedLive: "40%", nextSession: "40%" });
+  });
+
+  it("keeps its state in the agent's own folder, never the project", async () => {
+    const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+    const pi = fakePi();
+    const custom = (factory: (...args: unknown[]) => unknown) => factory({ requestRender() {} }, plain, {}, () => {});
+    devloop(pi as never);
+
+    await pi.pressed["alt+o"]({ mode: "tui", ui: { custom } });
+    await pi.pressed["alt+."]({ mode: "tui", ui: { custom } });
+    vi.unstubAllEnvs();
+
+    expect(existsSync(join(agentDir, "devloop-state.json"))).toBe(true);
+  });
+
+  it("opens the dock when the session starts only if the config asks", () => {
+    const opensOnStart = (project: object) => {
+      const pi = fakePi();
+      let opened = false;
+      devloop(pi as never, folders(project));
+      pi.handlers.session_start({}, { mode: "tui", ui: { notify() {}, custom: () => (opened = true) } });
+      return opened;
+    };
+
+    expect([opensOnStart({}), opensOnStart({ openOnStart: true })]).toEqual([false, true]);
   });
 
   it("opens nothing outside the interactive UI", async () => {

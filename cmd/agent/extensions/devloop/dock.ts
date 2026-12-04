@@ -1,20 +1,32 @@
-import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
+import { type KeyId, matchesKey, type TUI } from "@earendil-works/pi-tui";
 import type { RunsView } from "./panel.ts";
 import { RunsWindow } from "./window.ts";
 
+const MIN_WIDTH = 20;
+const MAX_WIDTH = 80;
+const RESIZE_STEP = 5;
+
 export type DockUi = Pick<ExtensionUIContext, "custom">;
 
-export type DockOptions = { everyMs: number; width: `${number}%` };
+export type DockKeys = { toggle: string; narrower: string; wider: string };
+
+export type DockOptions = { everyMs: number; width: number; onWidth(width: number): void; keys: DockKeys };
+
+type MakeWindow = (tui: TUI, theme: Theme, keybindings: KeybindingsManager) => RunsWindow;
 
 export class RunsDock {
   private window?: RunsWindow;
-  private done?: () => void;
+  private hide?: () => void;
+  private width: number;
 
   constructor(
     private readonly ui: DockUi,
     private readonly load: () => Promise<RunsView>,
     private readonly options: DockOptions,
-  ) {}
+  ) {
+    this.width = options.width;
+  }
 
   toggle(): void {
     if (this.window) this.close();
@@ -26,23 +38,61 @@ export class RunsDock {
     else this.open({ focus: true });
   }
 
+  narrower(): void {
+    this.setWidth(this.width - RESIZE_STEP);
+  }
+
+  wider(): void {
+    this.setWidth(this.width + RESIZE_STEP);
+  }
+
+  private answer(data: string): boolean {
+    const { keys } = this.options;
+    if (matchesKey(data, keys.toggle as KeyId)) this.close();
+    else if (matchesKey(data, keys.narrower as KeyId)) this.narrower();
+    else if (matchesKey(data, keys.wider as KeyId)) this.wider();
+    else return false;
+    return true;
+  }
+
+  setWidth(width: number): void {
+    this.width = Math.min(Math.max(Math.round(width), MIN_WIDTH), MAX_WIDTH);
+    this.options.onWidth(this.width);
+    const { window } = this;
+    if (!window) return;
+    const focus = window.handle?.isFocused() ?? false;
+    this.hide?.();
+    this.show(() => window, { focus });
+  }
+
   close(): void {
     this.window?.stop();
-    this.done?.();
+    this.hide?.();
     this.window = undefined;
-    this.done = undefined;
+    this.hide = undefined;
   }
 
   private open({ focus }: { focus: boolean }): void {
+    this.show(
+      (tui, theme, keybindings) =>
+        new RunsWindow(tui, theme, keybindings, this.load, this.options.everyMs, {
+          resizeTo: (width) => this.setWidth(width),
+          answer: (data) => this.answer(data),
+        }),
+      { focus },
+    );
+  }
+
+  private show(makeWindow: MakeWindow, { focus }: { focus: boolean }): void {
     this.ui.custom<void>(
       (tui, theme, keybindings, done) => {
-        this.window = new RunsWindow(tui, theme, keybindings, this.load, this.options.everyMs);
-        this.done = () => done(undefined);
+        this.window = makeWindow(tui, theme, keybindings);
+        this.hide = () => done(undefined);
         return this.window;
       },
       {
         overlay: true,
-        overlayOptions: { anchor: "top-right", width: this.options.width, nonCapturing: true },
+        overlayOptions: { anchor: "top-right", width: `${this.width}%`, nonCapturing: true },
         onHandle: (handle) => {
           if (this.window) this.window.handle = handle;
           if (focus) handle.focus();

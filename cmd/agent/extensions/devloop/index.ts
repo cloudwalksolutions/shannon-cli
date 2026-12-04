@@ -1,26 +1,34 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { type Layer, resolveConfig } from "./config.ts";
-import { RunsDock } from "./dock.ts";
+import { type DockUi, RunsDock } from "./dock.ts";
 import { loadView } from "./feed.ts";
+import { loadState, saveState } from "./state.ts";
 
 export type Folders = { agentDir: string; cwd: string };
 
-const here: Folders = { agentDir: process.env.PI_CODING_AGENT_DIR ?? "", cwd: process.cwd() };
-
-export default function (pi: ExtensionAPI, folders: Folders = here) {
+export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
   const { config, problems } = resolveConfig([
     readLayer(join(folders.agentDir, "devloop.json")),
     readLayer(join(folders.cwd, ".pi", "devloop.json")),
   ]);
   const exec = (command: string, args: string[]) => pi.exec(command, args, { cwd: folders.cwd });
   const provider = config.providers[config.runs.provider];
+  const statePath = join(folders.agentDir, "devloop-state.json");
   let dock: RunsDock | undefined;
+  const dockIn = (ui: DockUi) =>
+    (dock ??= new RunsDock(ui, () => loadView(exec, provider), {
+      everyMs: config.poll.idleSeconds * 1000,
+      width: loadState(statePath).width ?? Number.parseFloat(config.dock.width),
+      onWidth: (width) => saveState(statePath, { width }),
+      keys: config.keys,
+    }));
 
   pi.on("session_start", (_event, ctx) => {
     if (problems.length) ctx.ui.notify(`devloop config: ${problems.join("\n")}`, "warning");
+    if (config.openOnStart && ctx.mode === "tui") dockIn(ctx.ui).toggle();
   });
 
   pi.on("session_shutdown", () => dock?.close());
@@ -29,17 +37,14 @@ export default function (pi: ExtensionAPI, folders: Folders = here) {
     pi.registerShortcut(key as KeyId, {
       description,
       handler: async (ctx) => {
-        if (ctx.mode !== "tui") return;
-        dock ??= new RunsDock(ctx.ui, () => loadView(exec, provider), {
-          everyMs: config.poll.idleSeconds * 1000,
-          width: config.dock.width,
-        });
-        act(dock);
+        if (ctx.mode === "tui") act(dockIn(ctx.ui));
       },
     });
 
   onDock(config.keys.toggle, "Show or hide the runs panel", (dock) => dock.toggle());
   onDock(config.keys.focus, "Move the keyboard to the runs panel", (dock) => dock.focus());
+  onDock(config.keys.narrower, "Make the runs panel narrower", (dock) => dock.narrower());
+  onDock(config.keys.wider, "Make the runs panel wider", (dock) => dock.wider());
 }
 
 function readLayer(path: string): Layer {

@@ -4,11 +4,12 @@ import defaults from "./defaults.json" with { type: "json" };
 import { parseJson, ProviderSchema } from "./runs.ts";
 
 const ConfigSchema = Type.Object({
+  openOnStart: Type.Boolean(),
   poll: Type.Object({ idleSeconds: Type.Number({ minimum: 1 }) }),
   dock: Type.Object({ width: Type.TemplateLiteral("${number}%") }),
   runs: Type.Object({ provider: Type.String() }),
   providers: Type.Record(Type.String(), ProviderSchema),
-  keys: Type.Object({ toggle: Type.String(), focus: Type.String() }),
+  keys: Type.Object({ toggle: Type.String(), focus: Type.String(), narrower: Type.String(), wider: Type.String() }),
 });
 
 export type Config = Static<typeof ConfigSchema>;
