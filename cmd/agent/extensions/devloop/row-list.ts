@@ -31,6 +31,10 @@ export class RowList<T> {
     return this.items[this.index];
   }
 
+  position(): string {
+    return this.items.length ? `${this.index + 1}/${this.items.length}` : "";
+  }
+
   render(
     width: number,
     { focused, rows }: { focused: boolean; rows: number },

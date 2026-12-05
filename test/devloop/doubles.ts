@@ -26,6 +26,7 @@ export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({
 
 export const stubSection = (title: string, given: Partial<Section> = {}): Section => ({
   title: () => title,
+  badge: () => "",
   render: () => [],
   move: () => {},
   keys: () => [],

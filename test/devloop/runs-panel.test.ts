@@ -37,6 +37,29 @@ describe("RunsPanel", () => {
     expect(icons).toEqual([["⠋ ci"], ["⠙ ci"], ["⠋ ci"]]);
   });
 
+  it("shows what each run is for beside its name, and how long ago it started on the right", () => {
+    const noon = Date.parse("2026-12-05T12:00:00Z");
+    const panel = new RunsPanel(stubPaint, () => noon);
+    const started = (minutesAgo: number) => noon - minutesAgo * 60_000;
+    panel.show({
+      branch: "main",
+      runs: [
+        { ...run("ci"), title: "Fix login", started: started(5) },
+        { ...run("lint"), title: "", started: started(125) },
+        { ...run("docs"), started: started(3 * 24 * 60) },
+        { ...run("deploy"), started: noon },
+      ],
+    });
+    const row = (left: string, right: string) => left.padEnd(30 - right.length) + right;
+
+    expect(panel.render(30, idle)).toEqual([
+      row("✓ ci Fix login", "5m"),
+      row("✓ lint", "2h"),
+      row("✓ docs", "3d"),
+      row("✓ deploy", "now"),
+    ]);
+  });
+
   it("cuts a long run name to the width", () => {
     const panel = new RunsPanel(stubPaint);
     panel.show({ branch: "main", runs: [run("release-on-every-merge", "pass")] });

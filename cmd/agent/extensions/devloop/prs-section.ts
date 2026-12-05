@@ -31,8 +31,12 @@ export class PrsSection implements Section {
     return `PRs · ${this.scope}`;
   }
 
+  badge(): string {
+    return this.panel.position();
+  }
+
   render(width: number, look: Look): string[] {
-    return this.panel.render(width, look);
+    return this.panel.render(width, { ...look, marked: this.chose });
   }
 
   move(delta: number): void {
@@ -43,8 +47,8 @@ export class PrsSection implements Section {
 
   keys(): Key[] {
     return [
-      { key: CONFIRM, act: () => this.openChosen() },
-      { key: "s", act: () => this.nextScope() },
+      { key: CONFIRM, hint: "open", act: () => this.openChosen() },
+      { key: "s", hint: "scope", act: () => this.nextScope() },
     ];
   }
 

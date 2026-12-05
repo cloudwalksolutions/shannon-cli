@@ -198,7 +198,7 @@ describe("devloop extension", () => {
 
     window.handleInput(alt("n"));
     window.handleInput(alt("n"));
-    window.handleInput("r");
+    window.handleInput("tui.select.confirm");
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
     expect(pi.sent[0]).toEqual([
@@ -263,22 +263,26 @@ describe("devloop extension", () => {
     await pi.pressed["alt+o"](tui);
     const window = ui.opened[0].component;
 
+    const framed = () =>
+      window
+        .render(50)
+        .map(stripVTControlCharacters)
+        .filter((row) => !row.startsWith("╰"))
+        .map((row) => row.match(/^(?:╭─|│) (.*?)(?: ─.*| *│)$/)?.[1]);
+
     await vi.waitFor(() =>
-      expect(window.render(50).map(stripVTControlCharacters)).toEqual([
-        "╭─ PRs · mine ───────────────────────────────────╮",
-        "│ No open PRs                                    │",
-        "╰────────────────────────────────────────────────╯",
-        "╭─ Runs · main · tell agent ─────────────────────╮",
-        "│ No runs for main                               │",
-        "╰────────────────────────────────────────────────╯",
-        "╭─ Tests · tell agent ───────────────────────────╮",
-        "│ No test runners: add .pi/test-runners.json     │",
-        "╰────────────────────────────────────────────────╯",
+      expect(framed()).toEqual([
+        "PRs · mine",
+        "No open PRs",
+        "Runs · main",
+        "No runs for main",
+        "Tests",
+        "No test runners: add .pi/test-runners.json",
       ]),
     );
   });
 
-  it("shows a failed runner's output over the session on enter", async () => {
+  it("shows a runner's last output over the session on o", async () => {
     const pi = spyPi();
     const { ui, tui } = spySession();
     const where = folders({});
@@ -292,10 +296,10 @@ describe("devloop extension", () => {
     const window = ui.opened[0].component;
     window.handleInput(alt("n"));
     window.handleInput(alt("n"));
-    window.handleInput("r");
+    window.handleInput("tui.select.confirm");
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
-    window.handleInput("tui.select.confirm");
+    window.handleInput("o");
 
     const shown = ui.opened.at(-1)?.component.render(30).map(stripVTControlCharacters);
     expect(shown?.slice(0, 2)).toEqual(["╭─ jest output ────── 1-1/1 ─╮", "│ expected 2 to be 3         │"]);
@@ -318,7 +322,7 @@ describe("devloop extension", () => {
       .at(-1)
       ?.component.render(40)
       .filter((line) => line.includes("╭"));
-    expect(titles?.map((title) => title.includes("tell agent"))).toEqual([false, true, false]);
+    expect(titles?.map((title) => title.includes("tell agent on"))).toEqual([false, true, false]);
   });
 
   it("remembers telling the agent turned off with t into the next session, over the config", async () => {
@@ -337,7 +341,7 @@ describe("devloop extension", () => {
     (await openOnTests()).handleInput("t");
 
     const testsTitle = (await openOnTests()).render(40).find((line) => line.includes("Tests"));
-    expect(testsTitle).toMatch(/─ Tests ─/);
+    expect(testsTitle).toContain("tell agent off");
   });
 
   it("keeps one panel's saved choice about telling the agent when the other panel's is changed", async () => {
@@ -356,7 +360,7 @@ describe("devloop extension", () => {
     (await openOn(2)).handleInput("t");
 
     const titles = (await openOn(0)).render(40).filter((line) => /Runs|Tests/.test(line));
-    expect(titles.map((title) => title.includes("tell agent"))).toEqual([false, false]);
+    expect(titles.map((title) => title.includes("tell agent off"))).toEqual([true, true]);
   });
 
   it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
@@ -385,8 +389,8 @@ describe("devloop extension", () => {
       return ui.opened[0].component.render(60).find((line) => line.includes("Runs"));
     };
 
-    expect(await runsTitle({})).toContain("tell agent");
-    expect(await runsTitle({ runs: { tellAgent: false } })).not.toContain("tell agent");
+    expect(await runsTitle({})).toContain("tell agent on");
+    expect(await runsTitle({ runs: { tellAgent: false } })).toContain("tell agent off");
   });
 
   it("warns at session start about a runners file it cannot use", () => {

@@ -3,6 +3,23 @@ import { resolveConfig } from "../../cmd/agent/extensions/devloop/config.ts";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 
 describe("resolveConfig", () => {
+  it("ships GitHub's fields for a draft PR, and for what a run is for and when it started", () => {
+    const { config } = resolveConfig([]);
+    const asksFor = (list: string[]) => list.at(-1)?.split(",");
+
+    expect({
+      draft: config.prs.fields.draft,
+      prs: asksFor(config.prs.list),
+      run: [config.providers.github.fields.title, config.providers.github.fields.age],
+      runs: asksFor(config.providers.github.list),
+    }).toEqual({
+      draft: "isDraft",
+      prs: expect.arrayContaining(["isDraft"]),
+      run: ["displayTitle", "createdAt"],
+      runs: expect.arrayContaining(["displayTitle", "createdAt"]),
+    });
+  });
+
   it("ships GitHub's command for a run's logs, and takes one for a provider of your own", () => {
     const cloud = {
       list: ["cloud", "runs"],

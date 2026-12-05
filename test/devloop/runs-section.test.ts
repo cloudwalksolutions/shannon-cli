@@ -109,7 +109,11 @@ describe("RunsSection", () => {
     section.follow("b2");
     await vi.advanceTimersByTimeAsync(0);
 
-    expect({ asked, title: section.title() }).toEqual({ asked: [undefined, "b2"], title: "Runs · b2 · tell agent" });
+    expect({ asked, title: section.title(), badge: section.badge() }).toEqual({
+      asked: [undefined, "b2"],
+      title: "Runs · b2",
+      badge: "tell agent on",
+    });
   });
 
   it("is busy while any run is running", async () => {
@@ -247,10 +251,10 @@ describe("RunsSection", () => {
     press(section, "t");
     await failWatched();
 
-    expect({ told, saved, title: section.title() }).toEqual({
+    expect({ told, saved, badge: section.badge() }).toEqual({
       told: ["Pipeline run ci failed on main: u/1"],
       saved: [false],
-      title: "Runs · main",
+      badge: "1/1 · tell agent off",
     });
   });
 });

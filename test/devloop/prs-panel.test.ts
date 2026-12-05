@@ -57,6 +57,35 @@ describe("PrsPanel", () => {
     });
   });
 
+  it("says which PRs are drafts", () => {
+    const panel = new PrsPanel(stubPaint);
+    panel.show({
+      currentBranch: "main",
+      prs: [
+        { ...pr("1"), draft: true },
+        { ...pr("2"), draft: false },
+      ],
+    });
+
+    expect(panel.render(40, idle)).toEqual(["  #1 draft · t1", "  #2 t2"]);
+  });
+
+  it("keeps a quiet mark on the chosen PR while it is not focused, once a PR has been chosen", () => {
+    const panel = new PrsPanel(stubPaint);
+    panel.show({ currentBranch: "main", prs: [pr("1"), pr("2")] });
+    const before = panel.render(40, idle);
+
+    panel.move(1);
+
+    expect([before, panel.render(40, { ...idle, marked: true }), panel.render(40, { ...idle, focused: true })]).toEqual(
+      [
+        ["  #1 t1", "  #2 t2"],
+        ["  #1 t1", "› #2 t2"],
+        ["  #1 t1", "  #2 t2"],
+      ],
+    );
+  });
+
   it("starts on the pinned PR and moves the selection, showing it while focused", () => {
     const panel = new PrsPanel(spyBg);
     panel.show({ currentBranch: "feat/login", prs: [pr("12", "Cache", "perf/cache"), pr("9", "SSO", "feat/login")] });

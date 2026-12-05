@@ -70,6 +70,22 @@ describe("listRuns", () => {
     expect(await listRuns(exec, pageless, "main")).toEqual([{ id: "api-x7", name: "api", url: "", status: "pass" }]);
   });
 
+  it("reads what a run is for and when it started, when the provider names those fields", async () => {
+    const provider: Provider = { ...github, fields: { ...github.fields, title: "displayTitle", age: "createdAt" } };
+    const rows = [
+      { databaseId: 1, name: "ci", displayTitle: "Fix \x1b[31mlogin", createdAt: "2026-12-05T10:00:00Z" },
+      { databaseId: 2, name: "lint", displayTitle: "", createdAt: "yesterday-ish" },
+    ];
+    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+
+    const runs = await listRuns(exec, provider, "main");
+
+    expect(runs.map(({ title, started }) => ({ title, started }))).toEqual([
+      { title: "Fix login", started: Date.parse("2026-12-05T10:00:00Z") },
+      { title: "", started: undefined },
+    ]);
+  });
+
   it("maps a run whose status is still empty through the provider's empty word", async () => {
     const provider: Provider = { ...github, status: { "": "running" } };
     const rows = [{ databaseId: 3, name: "ci", url: "u", status: "", conclusion: "" }];

@@ -12,7 +12,10 @@ type Rendering = { requestRender(): void; terminal: { rows: number } };
 type Docked = {
   resizeTo(widthPercent: number): void;
   handleDockKey(data: string): boolean;
+  focusKey: string;
 };
+
+const hintsFor = (keys: Key[]) => keys.map(({ key, hint }) => `${key === CONFIRM ? "enter" : key} ${hint}`).join(" · ");
 
 export class DevloopWindow implements Component {
   handle?: Pick<OverlayHandle, "focus" | "unfocus" | "isFocused">;
@@ -39,7 +42,9 @@ export class DevloopWindow implements Component {
     const frames = this.sections.map((section, at) => {
       const focused = hasKeyboard && at === this.at;
       const body = section.render(innerWidth(width), { focused, spin: this.spin, rows });
-      return frame(this.theme, { title: section.title(), focused }, body.slice(0, rows), width);
+      const footer = focused ? hintsFor(section.keys()) : `${this.dock.focusKey} focus`;
+      const edges = { title: section.title(), badge: section.badge(), footer, focused };
+      return frame(this.theme, edges, body.slice(0, rows), width);
     });
     let bottom = 0;
     this.bottoms = frames.map((lines) => (bottom += lines.length));

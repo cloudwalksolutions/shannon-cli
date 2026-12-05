@@ -3,7 +3,7 @@ import type { Output } from "./output.ts";
 import { poll } from "./poll.ts";
 import type { Run, RunsView, Status } from "./runs.ts";
 import { RunsPanel } from "./runs-panel.ts";
-import { CONFIRM, type Key, type Look, type Section } from "./section.ts";
+import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.ts";
 import { describeRunFailure } from "./tell-agent.ts";
 import type { Toggle } from "./toggle.ts";
 
@@ -45,7 +45,11 @@ export class RunsSection implements Section {
   }
 
   title(): string {
-    return this.host.tellAgent.isOn() ? `${this.heading} · tell agent` : this.heading;
+    return this.heading;
+  }
+
+  badge(): string {
+    return badgeOf(this.panel.position(), this.host.tellAgent);
   }
 
   render(width: number, look: Look): string[] {
@@ -62,9 +66,9 @@ export class RunsSection implements Section {
 
   keys(): Key[] {
     return [
-      { key: CONFIRM, act: () => this.openLogs() },
-      { key: "w", act: () => this.watchChosen() },
-      { key: "t", act: () => this.host.tellAgent.flip() },
+      { key: CONFIRM, hint: "logs", act: () => this.openLogs() },
+      { key: "w", hint: "watch", act: () => this.watchChosen() },
+      { key: "t", hint: "tell agent", act: () => this.host.tellAgent.flip() },
     ];
   }
 

@@ -4,13 +4,19 @@ import { closed } from "./schema.ts";
 
 export const PrSourceSchema = closed({
   list: Type.Array(Type.String(), { minItems: 1 }),
-  fields: closed({ id: Type.String(), title: Type.String(), branch: Type.String(), url: Type.String() }),
+  fields: closed({
+    id: Type.String(),
+    title: Type.String(),
+    branch: Type.String(),
+    url: Type.String(),
+    draft: Type.Optional(Type.String()),
+  }),
   open: Type.Array(Type.String(), { minItems: 1 }),
 });
 
 export type PrSource = Static<typeof PrSourceSchema>;
 
-export type Pr = { id: string; title: string; branch: string; url: string };
+export type Pr = { id: string; title: string; branch: string; url: string; draft?: boolean };
 
 export type PrsView = { currentBranch: string; prs?: Pr[]; error?: string };
 
@@ -34,5 +40,6 @@ function toPr(row: Row, { fields }: PrSource): Pr {
     title: visibleText(row[fields.title]),
     branch: visibleText(row[fields.branch]),
     url: visibleText(row[fields.url]),
+    draft: fields.draft ? row[fields.draft] === true : undefined,
   };
 }

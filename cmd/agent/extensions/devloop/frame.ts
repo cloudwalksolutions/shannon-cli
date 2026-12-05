@@ -30,6 +30,13 @@ export function frame(theme: Paint, edges: Edges, body: string[], width: number)
   ];
 }
 
+export function spread(left: string, right: string, width: number): string {
+  const room = width - visibleWidth(right) - 1;
+  if (!right || room < 1) return cut(left, width);
+  const kept = cut(left, room);
+  return `${kept}${" ".repeat(width - visibleWidth(kept) - visibleWidth(right))}${right}`;
+}
+
 export function note(theme: Paint, text: string, width: number): string {
   return cut(theme.fg("muted", text), width);
 }

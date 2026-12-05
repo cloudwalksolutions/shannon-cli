@@ -106,7 +106,8 @@ describe("Dock", () => {
 
   it("moves the keyboard to the next section on its focus key", () => {
     const acted: string[] = [];
-    const keyed = (title: string) => stubSection(title, { keys: () => [{ key: "w", act: () => acted.push(title) }] });
+    const keyed = (title: string) =>
+      stubSection(title, { keys: () => [{ key: "w", hint: "watch", act: () => acted.push(title) }] });
     const { press } = openDock("focus", { sections: () => [keyed("PRs"), keyed("Runs")] });
 
     press("w");
@@ -142,10 +143,10 @@ describe("Dock", () => {
     expect(component.render(20).map(stripVTControlCharacters)).toEqual([
       "╭─ PRs ────────────╮",
       "│ PRs row          │",
-      "╰──────────────────╯",
+      "╰─ alt+n focus ────╯",
       "╭─ Runs ───────────╮",
       "│ Runs row         │",
-      "╰──────────────────╯",
+      "╰─ alt+n focus ────╯",
     ]);
   });
 });

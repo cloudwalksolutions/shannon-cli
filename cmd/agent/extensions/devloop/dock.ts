@@ -84,6 +84,7 @@ export class Dock {
     return new DevloopWindow(tui, theme, keybindings, sections, {
       resizeTo: (width) => this.setWidth(width),
       handleDockKey: (data) => this.handleKey(data),
+      focusKey: this.options.keys.focus,
     });
   }
 

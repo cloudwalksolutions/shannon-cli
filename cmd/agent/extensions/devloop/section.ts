@@ -1,13 +1,18 @@
 import type { KeyId } from "@earendil-works/pi-tui";
+import type { Toggle } from "./toggle.ts";
 
 export const CONFIRM = "tui.select.confirm";
 
 export type Look = { focused: boolean; spin: number; rows: number };
 
-export type Key = { key: KeyId | typeof CONFIRM; act(): void };
+export type Key = { key: KeyId | typeof CONFIRM; hint: string; act(): void };
+
+export const badgeOf = (position: string, tellAgent: Toggle) =>
+  [position, `tell agent ${tellAgent.isOn() ? "on" : "off"}`].filter(Boolean).join(" · ");
 
 export type Section = {
   title(): string;
+  badge(): string;
   render(width: number, look: Look): string[];
   move(delta: number): void;
   keys(): Key[];
