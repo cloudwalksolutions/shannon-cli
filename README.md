@@ -108,7 +108,7 @@ project's `.pi/devloop.json`. A file with a mistake is named when the session st
 | `prs.list`, `prs.fields` | `gh pr list` | The command that lists PRs as JSON, run once per search with `{search}`, and which of its fields are the `id`, `title`, `branch` and `url`. |
 | `prs.open` | `gh pr view {id} --web` | The command that opens a PR. It can use `{id}` and `{url}`. |
 | `runs.provider` | `"github"` | Which entry of `providers` lists the runs. |
-| `providers.<name>` | `github` | A `list` command that prints runs as JSON for `{branch}`, the `fields` that are the `id`, `name`, `url` and `status`, and a `status` table from the command's words to `running`, `pass`, `fail` or `skipped`. |
+| `providers.<name>` | `github` | Where runs come from. See [Run providers](#run-providers). |
 | `runs.tellAgent`, `tests.tellAgent` | `true` | Whether failures are told to the agent, until you press `t`. |
 | `lazygit.command` | `["lazygit"]` | The command `Alt+G` runs. |
 | `lazygit.tmux` | `"split"` | In tmux, `"split"` opens it beside the session and `"popup"` over it. |
@@ -116,6 +116,40 @@ project's `.pi/devloop.json`. A file with a mistake is named when the session st
 
 The panels' width and the two `tellAgent` settings are starting points: what you last did in the
 panels is remembered and wins over them.
+
+### Run providers
+
+Runs can come from any tool that prints them as a JSON list: GitHub is the one that ships, and a
+cloud's own CLI works the same way. A provider is three things:
+
+| Part | What it is |
+|------|------------|
+| `list` | The command that prints a branch's runs as a JSON list, newest first. `{branch}` is filled in. |
+| `fields` | Which of each run's fields are its `id`, `name` and `status`, and its `url` if runs have a page to open. `status` is a list: the first field with a value is used. |
+| `status` | What each of the command's status words means: `running`, `pass`, `fail` or `skipped`. The word `""` stands for a run with no status yet. A word left out shows as unknown. |
+
+For example, a project whose CI runs in a cloud reached through `ccloud` (0.0.59 or newer) puts
+this in its `.pi/devloop.json`:
+
+```json
+{
+  "runs": { "provider": "ccloud" },
+  "providers": {
+    "ccloud": {
+      "list": ["ccloud", "workflow", "list", "--branch", "{branch}", "-o", "json"],
+      "fields": { "id": "id", "name": "flow", "status": ["status"] },
+      "status": {
+        "": "running",
+        "pending": "running",
+        "running": "running",
+        "succeeded": "pass",
+        "failed": "fail",
+        "error": "fail"
+      }
+    }
+  }
+}
+```
 
 ### Test runners
 

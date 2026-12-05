@@ -9,7 +9,6 @@ other extensions need.
 
 All of these are true:
 
-- The ccloud preset, the last planned feature, has landed.
 - Its config format has not changed incompatibly for four weeks.
 - No open bug against it.
 
