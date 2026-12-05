@@ -102,6 +102,22 @@ describe("DevloopWindow", () => {
     });
   });
 
+  it("shows the current branch's runs when it has no PR, until a PR is chosen", async () => {
+    const asked: (string | undefined)[] = [];
+    const loadRuns = async (branch?: string) => {
+      asked.push(branch);
+      return { branch: branch ?? "my-feature", runs: [] };
+    };
+    const loadPrs = async () => ({ currentBranch: "my-feature", prs: [pr("7", "Theirs", "their-branch")] });
+    const { press } = await openWindow({ actions: { loadPrs, loadRuns } });
+    const atStart = [...asked];
+
+    press("j");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ atStart, afterChoosing: asked.at(-1) }).toEqual({ atStart: [undefined], afterChoosing: "their-branch" });
+  });
+
   it("opens the chosen PR on enter", async () => {
     const opened: string[] = [];
     const loadPrs = async () => ({ currentBranch: "main", prs: [pr("9")] });

@@ -17,6 +17,7 @@ export type PrsHost = {
 export class PrsSection implements Section {
   private readonly panel: PrsPanel;
   private scopeAt = 0;
+  private chose = false;
   private stopPoll: () => void;
 
   constructor(
@@ -37,7 +38,8 @@ export class PrsSection implements Section {
 
   move(delta: number): void {
     this.panel.move(delta);
-    this.host.onChosen(this.panel.chosen()?.branch);
+    this.chose = true;
+    this.followChosen();
   }
 
   confirm(): void {
@@ -72,7 +74,11 @@ export class PrsSection implements Section {
 
   private show(view: PrsView): void {
     this.panel.show(view);
-    this.host.onChosen(this.panel.chosen()?.branch);
+    this.followChosen();
     this.host.changed();
+  }
+
+  private followChosen(): void {
+    this.host.onChosen(this.chose ? this.panel.chosen()?.branch : undefined);
   }
 }
