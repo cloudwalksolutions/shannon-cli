@@ -115,6 +115,24 @@ describe("Dock", () => {
     });
   });
 
+  it("keeps telling the agent turned off with t after it is closed and opened again", async () => {
+    const { ui, dock, press } = await openDock("focus");
+    press("\x1bn");
+    press("\x1bn");
+    press("t");
+
+    dock.toggle();
+    dock.toggle();
+    await vi.advanceTimersByTimeAsync(0);
+
+    const titles = ui.opened.at(-1)?.component.render(40).filter((line) => line.includes("╭"));
+    expect(titles?.map(stripVTControlCharacters)).toEqual([
+      "╭─ PRs · mine ─────────────────────────╮",
+      "╭─ Runs · main · tell agent ───────────╮",
+      "╭─ Tests ──────────────────────────────╮",
+    ]);
+  });
+
   it("gives the keyboard back to the editor on escape", async () => {
     const { ui, press } = await openDock("focus");
 
