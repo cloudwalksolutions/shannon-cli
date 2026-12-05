@@ -44,6 +44,13 @@ describe("resolveConfig", () => {
     expect(config).toEqual(defaults);
   });
 
+  it("names a lazygit tmux layout other than a split or a popup", () => {
+    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ lazygit: { tmux: "window" } }) }]);
+
+    expect(problems.length).toBeGreaterThan(0);
+    expect(problems[0]).toMatch(/^p: \/lazygit\/tmux /);
+  });
+
   it("lets the project's file win over the user's, key by key, skipping files that don't exist", () => {
     const { config, problems } = resolveConfig([
       { path: "user", text: JSON.stringify({ poll: { idleSeconds: 30 }, dock: { width: "40%" } }) },
