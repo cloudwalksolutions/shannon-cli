@@ -7,12 +7,18 @@ import type { Exec } from "./command.ts";
 import { resolveConfig, scopesInOrder } from "./config.ts";
 import { Dock } from "./dock.ts";
 import { loadPrsView, loadRunsView } from "./feed.ts";
-import type { JsonFile } from "./json.ts";
-import { openLazygit, pauseScreen } from "./lazygit.ts";
+import type { Paint } from "./frame.ts";
+import { showOutput } from "./output.ts";
 import { openPr } from "./prs.ts";
+import { PrsSection } from "./prs-section.ts";
 import { readRunners, runRunner } from "./runners.ts";
+import { RunsSection } from "./runs-section.ts";
+import type { JsonFile } from "./schema.ts";
+import type { Section } from "./section.ts";
 import { loadState, saveState } from "./state.ts";
-import type { Actions } from "./window.ts";
+import { openInTerminal, pauseScreen } from "./terminal.ts";
+import { TestsSection } from "./tests-section.ts";
+import { toggle } from "./toggle.ts";
 
 const QUICK_COMMAND_MS = 30_000;
 
@@ -36,45 +42,70 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const statePath = join(folders.agentDir, "devloop-state.json");
   const saved = loadState(statePath);
   const { prs } = config;
-  const actionsIn = (ui: Ui): Actions => ({
-    loadPrs: (scope, signal) => loadPrsView(quickly(signal), prs, prs.scopes[scope]),
-    loadRuns: (branch, signal) => loadRunsView(quickly(signal), provider, branch),
-    openPr: (pr) =>
-      void openPr(quickly(), prs, pr).catch((error: Error) =>
-        ui.notify(`Couldn't open PR #${pr.id}: ${error.message}`, "error"),
-      ),
-    runTest: (runner, signal) => runRunner(exec, runner, signal),
-    tell: (content) => pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" }),
-    notify: (message, level) => {
-      process.stdout.write("\x07");
-      ui.notify(message, level);
-    },
-  });
+  const idleMs = config.poll.idleSeconds * 1000;
+  const tellAgentAbout = (panel: "tests" | "runs") =>
+    toggle(saved.tellAgent?.[panel] ?? config[panel].tellAgent, (on) =>
+      saveState(statePath, { tellAgent: { [panel]: on } }),
+    );
+  const tellAgent = { tests: tellAgentAbout("tests"), runs: tellAgentAbout("runs") };
+  const tell = (content: string) =>
+    pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
+  const sectionsIn =
+    (ui: Ui) =>
+    (theme: Paint, changed: () => void): Section[] => {
+      const runsSection = new RunsSection(theme, {
+        loadRuns: (branch, signal) => loadRunsView(quickly(signal), provider, branch),
+        notify: (message, level) => {
+          process.stdout.write("\x07");
+          ui.notify(message, level);
+        },
+        tell,
+        idleMs,
+        watchMs: config.poll.watchSeconds * 1000,
+        tellAgent: tellAgent.runs,
+        changed,
+      });
+      const prsSection = new PrsSection(theme, {
+        loadPrs: (scope, signal) => loadPrsView(quickly(signal), prs, prs.scopes[scope]),
+        openPr: (pr) =>
+          void openPr(quickly(), prs, pr).catch((error: Error) =>
+            ui.notify(`Couldn't open PR #${pr.id}: ${error.message}`, "error"),
+          ),
+        scopes: scopesInOrder(prs),
+        idleMs,
+        onChosen: (branch) => runsSection.follow(branch),
+        changed,
+      });
+      const testsSection = new TestsSection(theme, {
+        runTest: (runner, signal) => runRunner(exec, runner, signal),
+        tell,
+        showOutput: (title, text) => showOutput(ui, title, text),
+        runners,
+        tellAgent: tellAgent.tests,
+        changed,
+      });
+      return [prsSection, runsSection, testsSection];
+    };
   const lazygitIn = (ui: Ui) =>
-    openLazygit(config.lazygit, {
-      inTmux: Boolean(process.env.TMUX),
-      cwd: folders.cwd,
-      exec,
-      pause: pauseScreen(ui),
-      spawn: (command, args) => spawnSync(command, args, { cwd: folders.cwd, stdio: "inherit" }).error,
-      notify: (message) => ui.notify(message, "error"),
-    });
+    openInTerminal(
+      { name: "lazygit", ...config.lazygit },
+      {
+        inTmux: Boolean(process.env.TMUX),
+        cwd: folders.cwd,
+        exec,
+        pause: pauseScreen(ui),
+        spawn: (command, args) => spawnSync(command, args, { cwd: folders.cwd, stdio: "inherit" }).error,
+        notify: (message) => ui.notify(message, "error"),
+      },
+    );
   let dock: Dock | undefined;
   const dockIn = (ui: Ui) =>
-    (dock ??= new Dock(ui, actionsIn(ui), {
-      idleMs: config.poll.idleSeconds * 1000,
-      watchMs: config.poll.watchSeconds * 1000,
-      scopes: scopesInOrder(prs),
+    (dock ??= new Dock(ui, {
       width: saved.width ?? Number.parseFloat(config.dock.width),
       onWidth: (width) => saveState(statePath, { width }),
       keys: config.keys,
       lazygit: () => void lazygitIn(ui),
-      runners,
-      tellAgent: {
-        tests: saved.tellAgent?.tests ?? config.tests.tellAgent,
-        runs: saved.tellAgent?.runs ?? config.runs.tellAgent,
-      },
-      onTellAgent: (tellAgent) => saveState(statePath, { tellAgent }),
+      sections: sectionsIn(ui),
     }));
 
   pi.on("session_start", (_event, ctx) => {

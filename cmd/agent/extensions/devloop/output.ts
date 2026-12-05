@@ -1,7 +1,21 @@
-import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
+import type { ExtensionUIContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, matchesKey } from "@earendil-works/pi-tui";
 import { visibleText } from "./command.ts";
 import { frame, type Paint } from "./frame.ts";
+
+const HEIGHT_PERCENT = 80;
+
+const BORDER_ROWS = 2;
+
+export function showOutput(ui: Pick<ExtensionUIContext, "custom">, title: string, text: string): void {
+  ui.custom<void>(
+    (tui, theme, keybindings, done) => {
+      const rows = () => Math.max(Math.floor((tui.terminal.rows * HEIGHT_PERCENT) / 100) - BORDER_ROWS, 1);
+      return new OutputView(theme, keybindings, title, text, rows, () => done(undefined));
+    },
+    { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: `${HEIGHT_PERCENT}%` } },
+  );
+}
 
 export class OutputView implements Component {
   private readonly lines: string[];

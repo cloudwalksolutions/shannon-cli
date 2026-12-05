@@ -2,10 +2,10 @@ import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import defaults from "./defaults.json" with { type: "json" };
-import { closed, type JsonFile, parseJson, problemsIn } from "./json.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
+import { closed, type JsonFile, parseJson, problemsIn } from "./schema.ts";
 
 export const DOCK_WIDTH = { min: 20, max: 80 };
 

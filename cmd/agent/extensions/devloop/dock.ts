@@ -1,50 +1,46 @@
 import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, type TUI } from "@earendil-works/pi-tui";
 import { type Config, DOCK_WIDTH } from "./config.ts";
-import { OutputView } from "./output.ts";
-import { type Actions, DevloopWindow, type TellAgent, type WindowOptions } from "./window.ts";
+import type { Paint } from "./frame.ts";
+import type { Section } from "./section.ts";
+import { DevloopWindow } from "./window.ts";
 
 const RESIZE_STEP = 5;
-const OUTPUT_HEIGHT = 80;
 
 export type DockUi = Pick<ExtensionUIContext, "custom">;
 
-export type DockOptions = WindowOptions & {
+export type DockOptions = {
   width: number;
   onWidth(width: number): void;
   keys: Config["keys"];
   lazygit(): void;
+  sections(theme: Paint, changed: () => void): Section[];
 };
 
 const withinBounds = (width: number) => Math.min(Math.max(Math.round(width), DOCK_WIDTH.min), DOCK_WIDTH.max);
-
-type MakeWindow = (tui: TUI, theme: Theme, keybindings: KeybindingsManager) => DevloopWindow;
 
 export class Dock {
   private window?: DevloopWindow;
   private hide?: () => void;
   private width: number;
-  private tellAgent: TellAgent;
 
   constructor(
     private readonly ui: DockUi,
-    private readonly actions: Actions,
     private readonly options: DockOptions,
   ) {
     this.width = withinBounds(options.width);
-    this.tellAgent = options.tellAgent;
   }
 
   toggle(): void {
     if (this.window) this.close();
-    else this.open(false);
+    else this.show(false);
   }
 
   focus(): void {
     const handle = this.window?.handle;
     if (handle?.isFocused()) this.window?.nextSection();
     else if (handle) handle.focus();
-    else this.open(true);
+    else this.show(true);
   }
 
   narrower(): void {
@@ -62,7 +58,7 @@ export class Dock {
     if (!window) return;
     const focus = window.handle?.isFocused() ?? false;
     this.hide?.();
-    this.show(() => window, focus);
+    this.show(focus, window);
   }
 
   close(): void {
@@ -70,28 +66,6 @@ export class Dock {
     this.hide?.();
     this.window = undefined;
     this.hide = undefined;
-  }
-
-  private open(focus: boolean): void {
-    const options = {
-      ...this.options,
-      tellAgent: this.tellAgent,
-      onTellAgent: (change: Partial<TellAgent>) => this.setTellAgent(change),
-    };
-    this.show(
-      (tui, theme, keybindings) =>
-        new DevloopWindow(tui, theme, keybindings, this.actions, options, {
-          resizeTo: (width) => this.setWidth(width),
-          handleDockKey: (data) => this.handleKey(data),
-          showOutput: (title, text) => this.showOutput(title, text),
-        }),
-      focus,
-    );
-  }
-
-  private setTellAgent(change: Partial<TellAgent>): void {
-    this.tellAgent = { ...this.tellAgent, ...change };
-    this.options.onTellAgent(change);
   }
 
   private handleKey(data: string): boolean {
@@ -105,20 +79,18 @@ export class Dock {
     return true;
   }
 
-  private showOutput(title: string, text: string): void {
-    this.ui.custom<void>(
-      (tui, theme, keybindings, done) => {
-        const rows = () => Math.max(Math.floor((tui.terminal.rows * OUTPUT_HEIGHT) / 100) - 2, 1);
-        return new OutputView(theme, keybindings, title, text, rows, () => done(undefined));
-      },
-      { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: `${OUTPUT_HEIGHT}%` } },
-    );
+  private newWindow(tui: TUI, theme: Theme, keybindings: KeybindingsManager): DevloopWindow {
+    const sections = this.options.sections(theme, () => tui.requestRender());
+    return new DevloopWindow(tui, theme, keybindings, sections, {
+      resizeTo: (width) => this.setWidth(width),
+      handleDockKey: (data) => this.handleKey(data),
+    });
   }
 
-  private show(makeWindow: MakeWindow, focus: boolean): void {
+  private show(focus: boolean, open?: DevloopWindow): void {
     this.ui.custom<void>(
       (tui, theme, keybindings, done) => {
-        this.window = makeWindow(tui, theme, keybindings);
+        this.window = open ?? this.newWindow(tui, theme, keybindings);
         this.hide = () => done(undefined);
         return this.window;
       },

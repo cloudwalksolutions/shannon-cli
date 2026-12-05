@@ -1,40 +1,37 @@
-import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { note, type Paint } from "./frame.ts";
+import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
+import { RowList } from "./row-list.ts";
 import type { Run, RunsView } from "./runs.ts";
-import { Selection } from "./selection.ts";
 
 type Look = { focused: boolean; spin: number; rows: number; watched?: string };
 
 export class RunsPanel {
-  private view: RunsView = { branch: "" };
-  private readonly selection = new Selection<Run>((run) => run.id);
+  private branch = "";
+  private readonly list: RowList<Run>;
 
-  constructor(private readonly theme: Paint) {}
+  constructor(private readonly theme: Paint) {
+    this.list = new RowList(theme, (run) => run.id);
+  }
 
-  show(view: RunsView): void {
-    this.view = view;
-    this.selection.set(view.runs ?? []);
+  show({ branch, runs, error }: RunsView): void {
+    this.branch = branch;
+    this.list.show({ items: runs, error });
   }
 
   move(delta: number): void {
-    this.selection.move(delta);
+    this.list.move(delta);
   }
 
   chosen(): Run | undefined {
-    return this.selection.chosen();
+    return this.list.chosen();
   }
 
-  render(width: number, { focused, spin, rows, watched }: Look): string[] {
-    const { theme } = this;
-    const { branch, runs, error } = this.view;
-    if (error) return wrapTextWithAnsi(theme.fg("error", error), width);
-    if (!runs) return [note(theme, `Loading runs for ${branch}…`, width)];
-    if (runs.length === 0) return [note(theme, `No runs for ${branch}`, width)];
-    return this.selection.inView(rows).map((run) => {
-      const watching = run.id === watched ? theme.fg("muted", " · watching") : "";
-      const line = truncateToWidth(`${statusIcon(theme, run.status, spin)} ${run.name}${watching}`, width);
-      return focused && run === this.chosen() ? theme.bg("selectedBg", line) : line;
+  render(width: number, look: Look): string[] {
+    const { theme, branch } = this;
+    const words = { loading: `Loading runs for ${branch}…`, empty: `No runs for ${branch}` };
+    return this.list.render(width, look, words, (run) => {
+      const watching = run.id === look.watched ? theme.fg("muted", " · watching") : "";
+      return `${statusIcon(theme, run.status, look.spin)} ${run.name}${watching}`;
     });
   }
 }

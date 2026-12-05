@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { poll } from "../../cmd/agent/extensions/devloop/poll.ts";
+
+describe("poll", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("drops a load that finishes after it was stopped", async () => {
+    let finish!: (view: string) => void;
+    const seen: string[] = [];
+    const stop = poll(
+      () => new Promise<string>((resolve) => (finish = resolve)),
+      (view) => seen.push(view),
+      () => 1000,
+    );
+
+    stop();
+    finish("late");
+    await vi.runAllTimersAsync();
+
+    expect(seen).toEqual([]);
+  });
+
+  it("cancels a load that is still going when it is stopped", async () => {
+    let given: AbortSignal | undefined;
+    const stop = poll(
+      (signal) => {
+        given = signal;
+        return new Promise<string>(() => {});
+      },
+      () => {},
+      () => 1000,
+    );
+    const whileLoading = given?.aborted;
+
+    stop();
+
+    expect([whileLoading, given?.aborted]).toEqual([false, true]);
+  });
+
+  it("keeps loading after a load that fails", async () => {
+    let loads = 0;
+    const seen: number[] = [];
+    const load = async () => {
+      if (++loads === 1) throw new Error("spawn gh ENOENT");
+      return loads;
+    };
+    const stop = poll(
+      load,
+      (view) => seen.push(view),
+      () => 1000,
+    );
+
+    await vi.advanceTimersByTimeAsync(2000);
+    stop();
+
+    expect(seen).toEqual([2, 3]);
+  });
+
+  it("loads at once, then again a full interval after each load finishes", async () => {
+    let loads = 0;
+    const seen: number[] = [];
+    const slowLoad = () => new Promise<number>((resolve) => setTimeout(() => resolve(++loads), 5000));
+    const stop = poll(
+      slowLoad,
+      (view) => seen.push(view),
+      () => 1000,
+    );
+
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(999);
+    const beforeInterval = [...seen];
+    await vi.advanceTimersByTimeAsync(1 + 5000);
+    stop();
+
+    expect([beforeInterval, seen]).toEqual([[1], [1, 2]]);
+  });
+});
