@@ -1,11 +1,9 @@
 import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, type TUI } from "@earendil-works/pi-tui";
-import type { Config } from "./config.ts";
+import { type Config, DOCK_WIDTH } from "./config.ts";
 import { OutputView } from "./output.ts";
 import { type Actions, DevloopWindow, type TellAgent, type WindowOptions } from "./window.ts";
 
-const MIN_WIDTH = 20;
-const MAX_WIDTH = 80;
 const RESIZE_STEP = 5;
 
 export type DockUi = Pick<ExtensionUIContext, "custom">;
@@ -55,7 +53,7 @@ export class Dock {
   }
 
   setWidth(width: number): void {
-    this.width = Math.min(Math.max(Math.round(width), MIN_WIDTH), MAX_WIDTH);
+    this.width = Math.min(Math.max(Math.round(width), DOCK_WIDTH.min), DOCK_WIDTH.max);
     this.options.onWidth(this.width);
     const { window } = this;
     if (!window) return;

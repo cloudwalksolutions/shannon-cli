@@ -25,11 +25,14 @@ describe("resolveConfig", () => {
     expect(config).toEqual(defaults);
   });
 
-  it("names a dock width that is not a percentage", () => {
-    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ dock: { width: "wide" } }) }]);
+  it("names a dock width that is not a percentage from 20% to 80%", () => {
+    const problemsWith = (width: string) =>
+      resolveConfig([{ path: "p", text: JSON.stringify({ dock: { width } }) }]).problems;
+    const outside = ["p: /dock/width must be from 20% to 80%"];
 
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/^p: \/dock\/width /);
+    expect(problemsWith("wide")).toHaveLength(1);
+    expect(problemsWith("wide")[0]).toMatch(/^p: \/dock\/width /);
+    expect(["5%", "200%", "20%", "80%"].map(problemsWith)).toEqual([outside, outside, [], []]);
   });
 
   it("names a file that is not JSON, and keeps the defaults", () => {

@@ -7,7 +7,9 @@ import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
 
-const Key = Type.Unsafe<KeyId>(Type.String());
+export const DOCK_WIDTH = { min: 20, max: 80 };
+
+const Key =Type.Unsafe<KeyId>(Type.String());
 
 const ConfigSchema = closed({
   openOnStart: Type.Boolean(),
@@ -41,17 +43,20 @@ export function resolveConfig(layers: JsonFile[]): { config: Config; problems: s
 
 function check(candidate: unknown): Config | string[] {
   if (!Value.Check(ConfigSchema, candidate)) return problemsIn(ConfigSchema, candidate);
-  const dangling = danglingNames(candidate);
-  return dangling.length ? dangling : candidate;
+  const unusable = unusableValues(candidate);
+  return unusable.length ? unusable : candidate;
 }
 
 export function scopesInOrder({ scope, scopes }: Config["prs"]): string[] {
   return [scope, ...Object.keys(scopes).filter((other) => other !== scope)];
 }
 
-function danglingNames({ prs, runs, providers }: Config): string[] {
+function unusableValues({ prs, runs, providers, dock }: Config): string[] {
+  const width = Number.parseFloat(dock.width);
   if (!(runs.provider in providers)) return [`/runs/provider names no provider in providers: ${runs.provider}`];
   if (!(prs.scope in prs.scopes)) return [`/prs/scope names no scope in prs.scopes: ${prs.scope}`];
+  if (width < DOCK_WIDTH.min || width > DOCK_WIDTH.max)
+    return [`/dock/width must be from ${DOCK_WIDTH.min}% to ${DOCK_WIDTH.max}%`];
   return [];
 }
 
