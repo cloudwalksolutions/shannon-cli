@@ -3,6 +3,11 @@ import { configDefaults, defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     unstubEnvs: true,
+    coverage: {
+      include: ["cmd/agent/extensions/**/*.ts"],
+      reporter: ["text"],
+      thresholds: { statements: 94, branches: 86, functions: 90, lines: 95 },
+    },
     projects: [
       {
         test: {

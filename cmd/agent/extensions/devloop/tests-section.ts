@@ -51,7 +51,7 @@ export class TestsSection implements Section {
 
   handleKey(data: string): boolean {
     if (matchesKey(data, "r")) this.runChosen();
-    else if (matchesKey(data, "t")) this.host.onTellAgent((this.tellAgent = !this.tellAgent));
+    else if (matchesKey(data, "t")) this.toggleTellAgent();
     else if (matchesKey(data, "a")) void this.runAll();
     else return false;
     return true;
@@ -63,6 +63,11 @@ export class TestsSection implements Section {
 
   stop(): void {
     this.aborter.abort();
+  }
+
+  private toggleTellAgent(): void {
+    this.tellAgent = !this.tellAgent;
+    this.host.onTellAgent(this.tellAgent);
   }
 
   private runChosen(): void {

@@ -59,7 +59,7 @@ export class RunsSection implements Section {
 
   handleKey(data: string): boolean {
     if (matchesKey(data, "w")) this.watchChosen();
-    else if (matchesKey(data, "t")) this.host.onTellAgent((this.tellAgent = !this.tellAgent));
+    else if (matchesKey(data, "t")) this.toggleTellAgent();
     else return false;
     return true;
   }
@@ -77,6 +77,11 @@ export class RunsSection implements Section {
 
   stop(): void {
     this.stopPoll();
+  }
+
+  private toggleTellAgent(): void {
+    this.tellAgent = !this.tellAgent;
+    this.host.onTellAgent(this.tellAgent);
   }
 
   private watchChosen(): void {

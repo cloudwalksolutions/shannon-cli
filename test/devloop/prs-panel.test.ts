@@ -64,9 +64,9 @@ describe("PrsPanel", () => {
 
     panel.move(1);
 
-    expect({ first, then: panel.chosen()?.id, lines: panel.render(40, { focused: true }) }).toEqual({
+    expect({ first, next: panel.chosen()?.id, lines: panel.render(40, { focused: true }) }).toEqual({
       first: "9",
-      then: "12",
+      next: "12",
       lines: ["● #9 SSO", "[  #12 Cache]"],
     });
   });

@@ -34,8 +34,12 @@ async function openWindow({ theme = plain, actions = {}, options: given = {}, se
     { resizeTo() {}, handleDockKey: () => false, showOutput() {} },
   );
   window.handle = {
-    focus: () => void (focused = true),
-    unfocus: () => void (focused = false),
+    focus: () => {
+      focused = true;
+    },
+    unfocus: () => {
+      focused = false;
+    },
     isFocused: () => focused,
   };
   for (let moves = SECTIONS.indexOf(section); moves > 0; moves--) window.nextSection();
