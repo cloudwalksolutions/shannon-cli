@@ -9,14 +9,18 @@ export type Exec = (
 export type Row = Record<string, unknown>;
 
 export async function runList(exec: Exec, argv: string[], vars: Record<string, string>): Promise<Row[]> {
-  const [command, ...args] = fill(argv, vars);
-  const result = await exec(command, args);
-  if (result.code !== 0) throw new Error(result.stderr.trim());
-  const rows = parseJson(result.stdout);
-  if (!Array.isArray(rows)) throw new Error(`${command} did not print a JSON list`);
+  const rows = parseJson(await runFilled(exec, argv, vars));
+  if (!Array.isArray(rows)) throw new Error(`${argv[0]} did not print a JSON list`);
   return rows;
 }
 
-export function fill(argv: string[], vars: Record<string, string>): string[] {
+export async function runFilled(exec: Exec, argv: string[], vars: Record<string, string>): Promise<string> {
+  const [command, ...args] = fill(argv, vars);
+  const result = await exec(command, args);
+  if (result.code !== 0) throw new Error(result.stderr.trim());
+  return result.stdout;
+}
+
+function fill(argv: string[], vars: Record<string, string>): string[] {
   return argv.map((part) => part.replace(/\{(\w+)\}/g, (placeholder, name: string) => vars[name] ?? placeholder));
 }

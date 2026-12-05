@@ -125,7 +125,10 @@ describe("Dock", () => {
     dock.toggle();
     await vi.advanceTimersByTimeAsync(0);
 
-    const titles = ui.opened.at(-1)?.component.render(40).filter((line) => line.includes("╭"));
+    const titles = ui.opened
+      .at(-1)
+      ?.component.render(40)
+      .filter((line) => line.includes("╭"));
     expect(titles?.map(stripVTControlCharacters)).toEqual([
       "╭─ PRs · mine ─────────────────────────╮",
       "╭─ Runs · main · tell agent ───────────╮",

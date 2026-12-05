@@ -34,7 +34,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const actionsIn = (ui: Ui): Actions => ({
     loadPrs: (scope) => loadPrsView(exec, prs, prs.scopes[scope]),
     loadRuns: (branch) => loadRunsView(exec, provider, branch),
-    openPr: (pr) => void openPr(exec, prs, pr),
+    openPr: (pr) =>
+      void openPr(exec, prs, pr).catch((error: Error) =>
+        ui.notify(`Couldn't open PR #${pr.id}: ${error.message}`, "error"),
+      ),
     runTest: (runner, signal) => runRunner(exec, runner, signal),
     tell: (content) => pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" }),
     notify: (message, level) => {

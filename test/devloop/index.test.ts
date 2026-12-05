@@ -142,6 +142,24 @@ describe("devloop extension", () => {
     expect(ui.opened[0].closed).toBe(true);
   });
 
+  it("says why the chosen PR could not be opened", async () => {
+    const pi = mockPi();
+    const { ui, notes, tui } = spySession();
+    const found = JSON.stringify([{ number: 9, title: "SSO", headRefName: "main", url: "u" }]);
+    pi.exec = async (_command: string, args: string[]) => {
+      if (args.includes("view")) return { stdout: "", stderr: "gh: no browser found\n", code: 1 };
+      return { stdout: args[0] === "pr" ? found : "[]", stderr: "", code: 0 };
+    };
+    devloop(pi as never, folders({}));
+    await pi.pressed["alt+n"](tui);
+    const window = ui.opened[0].component;
+    await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("#9 SSO"));
+
+    window.handleInput("tui.select.confirm");
+
+    await vi.waitFor(() => expect(notes).toEqual([["Couldn't open PR #9: gh: no browser found", "error"]]));
+  });
+
   it("tells the agent on its next turn when a test runner fails", async () => {
     const pi = mockPi();
     const { ui, tui } = spySession();

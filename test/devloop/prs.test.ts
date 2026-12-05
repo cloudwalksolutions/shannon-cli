@@ -9,6 +9,14 @@ const github: PrSource = {
 };
 
 describe("openPr", () => {
+  it("fails with the command's own error when it exits non-zero", async () => {
+    const { exec } = mockExec({ gh: { stderr: "gh: no browser found\n", code: 1 } });
+
+    await expect(openPr(exec, github, { id: "9", title: "SSO", branch: "b", url: "u" })).rejects.toThrow(
+      "gh: no browser found",
+    );
+  });
+
   it("runs the configured command with the PR's id and url filled in", async () => {
     const { exec, calls } = spyExec();
 
