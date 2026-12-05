@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
-import { plain, selection } from "./themes.ts";
+import { plain, selection } from "./fakes.ts";
 
 describe("TestsPanel", () => {
   it("says how to add runners when the project has no runners file", () => {

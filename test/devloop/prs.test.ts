@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { listPrs, openPr, type PrSource } from "../../cmd/agent/extensions/devloop/prs.ts";
+import { fakeExec } from "./fakes.ts";
 
 const github: PrSource = {
   list: ["gh", "pr", "list", "--search", "{search}", "--json", "number,title,headRefName,url"],
@@ -9,11 +10,7 @@ const github: PrSource = {
 
 describe("openPr", () => {
   it("runs the configured command with the PR's id and url filled in", async () => {
-    const calls: string[][] = [];
-    const exec = async (command: string, args: string[]) => {
-      calls.push([command, ...args]);
-      return { stdout: "", stderr: "", code: 0 };
-    };
+    const { exec, calls } = fakeExec();
 
     await openPr(exec, { ...github, open: ["open", "{url}", "--pr={id}"] }, { id: "9", title: "SSO", branch: "b", url: "https://gh/9" });
 
@@ -23,7 +20,7 @@ describe("openPr", () => {
 
 describe("listPrs", () => {
   it("fails with a search's own error", async () => {
-    const exec = async () => ({ stdout: "", stderr: "gh: not logged in", code: 4 });
+    const { exec } = fakeExec({ gh: { stderr: "gh: not logged in", code: 4 } });
 
     await expect(listPrs(exec, github, ["author:@me"])).rejects.toThrow("gh: not logged in");
   });

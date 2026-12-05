@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
 import { loadPrsView, loadView, poll } from "../../cmd/agent/extensions/devloop/feed.ts";
 import type { PrSource } from "../../cmd/agent/extensions/devloop/prs.ts";
 import type { Provider } from "../../cmd/agent/extensions/devloop/runs.ts";
+import { fakeExec } from "./fakes.ts";
 
 const provider: Provider = {
   list: ["gh", "run", "list", "--branch", "{branch}", "--json", "databaseId,name,status,url"],
@@ -16,9 +16,7 @@ const prs: PrSource = {
   open: ["gh", "pr", "view", "{id}", "--web"],
 };
 
-const scripted =
-  (replies: Record<string, { stdout?: string; stderr?: string; code?: number }>): Exec =>
-  async (command) => ({ stdout: "", stderr: "", code: 0, ...replies[command] });
+const notARepo = { git: { stderr: "fatal: not a git repository\n", code: 128 } };
 
 describe("poll", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -54,13 +52,13 @@ describe("poll", () => {
 
 describe("loadPrsView", () => {
   it("shows git's own words when the folder is not a repository", async () => {
-    const exec = scripted({ git: { stderr: "fatal: not a git repository\n", code: 128 } });
+    const { exec } = fakeExec(notARepo);
 
     expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({ branch: "", error: "fatal: not a git repository" });
   });
 
   it("keeps the branch beside the search's error", async () => {
-    const exec = scripted({ git: { stdout: "feat/login\n" }, gh: { stderr: "gh: not logged in\n", code: 4 } });
+    const { exec } = fakeExec({ git: { stdout: "feat/login\n" }, gh: { stderr: "gh: not logged in\n", code: 4 } });
 
     expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({ branch: "feat/login", error: "gh: not logged in" });
   });
@@ -68,18 +66,16 @@ describe("loadPrsView", () => {
 
 describe("loadView", () => {
   it("shows git's own words when the folder is not a repository", async () => {
-    const exec = scripted({ git: { stderr: "fatal: not a git repository\n", code: 128 } });
+    const { exec } = fakeExec(notARepo);
 
     expect(await loadView(exec, provider)).toEqual({ branch: "", error: "fatal: not a git repository" });
   });
 
   it("lists the current branch's runs", async () => {
-    const calls: string[][] = [];
-    const exec: Exec = async (command, args) => {
-      calls.push([command, ...args]);
-      if (command === "git") return { stdout: "feat/login\n", stderr: "", code: 0 };
-      return { stdout: '[{"databaseId":1,"name":"ci","url":"u","status":"success"}]', stderr: "", code: 0 };
-    };
+    const { exec, calls } = fakeExec({
+      git: { stdout: "feat/login\n" },
+      gh: { stdout: '[{"databaseId":1,"name":"ci","url":"u","status":"success"}]' },
+    });
 
     expect(await loadView(exec, provider)).toEqual({
       branch: "feat/login",
@@ -89,20 +85,16 @@ describe("loadView", () => {
   });
 
   it("lists the runs of the branch it is given, without asking git", async () => {
-    const commands: string[] = [];
-    const exec: Exec = async (command) => {
-      commands.push(command);
-      return { stdout: "[]", stderr: "", code: 0 };
-    };
+    const { exec, calls } = fakeExec({ gh: { stdout: "[]" } });
 
-    expect({ view: await loadView(exec, provider, "perf/cache"), commands }).toEqual({
+    expect({ view: await loadView(exec, provider, "perf/cache"), commands: calls.map(([command]) => command) }).toEqual({
       view: { branch: "perf/cache", runs: [] },
       commands: ["gh"],
     });
   });
 
   it("keeps the branch beside the provider's error", async () => {
-    const exec = scripted({
+    const { exec } = fakeExec({
       git: { stdout: "feat/login\n" },
       gh: { stderr: "gh: To get started with GitHub CLI, please run: gh auth login\n", code: 4 },
     });

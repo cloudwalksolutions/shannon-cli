@@ -53,7 +53,7 @@ export type WindowOptions = {
 export type TellAgent = { tests: boolean; runs: boolean };
 
 export class DevloopWindow implements Component {
-  handle?: OverlayHandle;
+  handle?: Pick<OverlayHandle, "focus" | "unfocus" | "isFocused">;
   private readonly prs: PrsPanel;
   private readonly panel: RunsPanel;
   private readonly tests: TestsPanel;

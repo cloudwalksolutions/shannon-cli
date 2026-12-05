@@ -2,11 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { RunsPanel } from "../../cmd/agent/extensions/devloop/panel.ts";
-import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { plain, selection, tagged } from "./themes.ts";
-
-
-const run = (name: string, status: Status): Run => ({ id: name, name, url: "", status });
+import { plain, run, selection, tagged } from "./fakes.ts";
 
 describe("RunsPanel", () => {
   it("shows why runs could not be listed, within the width", () => {

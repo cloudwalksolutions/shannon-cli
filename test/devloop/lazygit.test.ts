@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openLazygit, pauseScreen, type Terminal } from "../../cmd/agent/extensions/devloop/lazygit.ts";
+import { fakeExec } from "./fakes.ts";
 
 const lazygit = { command: ["lazygit"], tmux: "split" as const };
 
@@ -59,14 +60,8 @@ describe("openLazygit", () => {
 
   it("opens beside pi in tmux, in the project, as a split or a popup", async () => {
     const opened = async (tmux: "split" | "popup") => {
-      const calls: string[][] = [];
-      const { terminal } = fakeTerminal({
-        inTmux: true,
-        exec: async (command, args) => {
-          calls.push([command, ...args]);
-          return { stdout: "", stderr: "", code: 0 };
-        },
-      });
+      const { exec, calls } = fakeExec();
+      const { terminal } = fakeTerminal({ inTmux: true, exec });
       await openLazygit({ ...lazygit, tmux }, terminal);
       return calls;
     };

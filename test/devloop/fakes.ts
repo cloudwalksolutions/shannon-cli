@@ -1,0 +1,76 @@
+import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
+import type { DockUi } from "../../cmd/agent/extensions/devloop/dock.ts";
+import type { Paint } from "../../cmd/agent/extensions/devloop/panel.ts";
+import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
+import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
+import type { Feeds } from "../../cmd/agent/extensions/devloop/window.ts";
+
+export const plain: Paint = { fg: (_token, text) => text, bg: (_token, text) => text };
+
+export const tagged: Paint = { fg: (token, text) => `<${token}>${text}`, bg: (_token, text) => text };
+
+export const selection: Paint = { fg: (_token, text) => text, bg: (_token, text) => `[${text}]` };
+
+export const keybindings = { matches: (data: string, action: string) => data === action };
+
+export const run = (name: string, status: Status = "pass", url = ""): Run => ({ id: name, name, url, status });
+
+export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({ id, title, branch, url: `https://gh/${id}` });
+
+export const quiet: Feeds = {
+  prs: async () => ({ branch: "main", prs: [] }),
+  runs: async () => ({ branch: "main", runs: [] }),
+  open: () => {},
+  run: async () => ({ status: "pass", output: "", ms: 0 }),
+  tell: () => {},
+  notify: () => {},
+};
+
+type Reply = { stdout?: string; stderr?: string; code?: number };
+
+export function fakeExec(replies: Record<string, Reply> = {}) {
+  const calls: string[][] = [];
+  const exec: Exec = async (command, args) => {
+    calls.push([command, ...args]);
+    return { stdout: "", stderr: "", code: 0, ...replies[command] };
+  };
+  return { exec, calls };
+}
+
+export type Component = {
+  render(width: number): readonly string[];
+  handleInput(data: string): void;
+  handleMouse(event: { type: string; button: string; x?: number; y?: number; screenX?: number; width?: number }): unknown;
+};
+
+type Shown = { anchor: string; width: string; nonCapturing: boolean };
+
+type Opened = {
+  options: Record<string, unknown>;
+  shownWith: Shown;
+  component: Component;
+  closed: boolean;
+  focused: boolean;
+};
+
+export function fakeUi(theme = plain) {
+  const opened: Opened[] = [];
+  const custom = (factory: (...args: unknown[]) => Component, options: Opened["options"] = {}) =>
+    new Promise<void>((resolve) => {
+      const { overlayOptions } = options as { overlayOptions: Shown | (() => Shown) };
+      const shownWith = typeof overlayOptions === "function" ? overlayOptions() : overlayOptions;
+      const entry = { options, shownWith, closed: false, focused: false } as Opened;
+      const done = () => {
+        entry.closed = true;
+        resolve();
+      };
+      entry.component = factory({ requestRender() {} }, theme, keybindings, done);
+      opened.push(entry);
+      (options.onHandle as ((handle: unknown) => void) | undefined)?.({
+        focus: () => (entry.focused = true),
+        unfocus: () => (entry.focused = false),
+        isFocused: () => entry.focused,
+      });
+    });
+  return { opened, custom: custom as unknown as DockUi["custom"] };
+}

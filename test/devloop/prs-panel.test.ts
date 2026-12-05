@@ -2,10 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
-import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
-import { plain, selection } from "./themes.ts";
-
-const pr = (id: string, title: string, branch: string): Pr => ({ id, title, branch, url: `https://gh/${id}` });
+import { plain, pr, selection } from "./fakes.ts";
 
 describe("PrsPanel", () => {
   it("shows why PRs could not be listed, within the width", () => {
