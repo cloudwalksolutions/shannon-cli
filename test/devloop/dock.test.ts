@@ -25,7 +25,8 @@ const options = {
   everyMs: 1000,
   width: 35,
   onWidth: () => {},
-  keys: { toggle: "alt+o", focus: "alt+n", narrower: "alt+,", wider: "alt+." },
+  keys: { toggle: "alt+o", focus: "alt+n", narrower: "alt+,", wider: "alt+.", lazygit: "alt+g" },
+  lazygit: () => {},
   scopes: ["mine", "all"],
   tellAgent: true,
   onTellAgent: () => {},
@@ -147,12 +148,14 @@ describe("Dock", () => {
     }).toEqual({ beforeClosed: true, width: "40%", sameWindow: true, focused: true, loads: 1 });
   });
 
-  it("answers its own resize and close keys while it holds the keyboard", async () => {
+  it("answers its own resize, lazygit and close keys while it holds the keyboard", async () => {
     const ui = fakeUi();
     const widths: number[] = [];
+    let lazygits = 0;
     const dock = new Dock(ui, { ...noPrs, runs: async () => ({ branch: "main", runs: [] }) }, {
       ...options,
       onWidth: (width) => widths.push(width),
+      lazygit: () => lazygits++,
     });
     dock.focus();
     await vi.advanceTimersByTimeAsync(0);
@@ -161,9 +164,14 @@ describe("Dock", () => {
     await vi.advanceTimersByTimeAsync(0);
     ui.opened.at(-1)?.component.handleInput("\x1b,");
     await vi.advanceTimersByTimeAsync(0);
+    ui.opened.at(-1)?.component.handleInput("\x1bg");
     ui.opened.at(-1)?.component.handleInput("\x1bo");
 
-    expect({ widths, closed: ui.opened.every((entry) => entry.closed) }).toEqual({ widths: [40, 35], closed: true });
+    expect({ widths, lazygits, closed: ui.opened.every((entry) => entry.closed) }).toEqual({
+      widths: [40, 35],
+      lazygits: 1,
+      closed: true,
+    });
   });
 
   it("gives the keyboard back to the editor on escape", async () => {

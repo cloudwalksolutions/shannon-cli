@@ -2,6 +2,7 @@ import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import defaults from "./defaults.json" with { type: "json" };
 import { parseJson } from "./command.ts";
+import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
 
@@ -19,7 +20,14 @@ const ConfigSchema = Type.Object({
   runs: Type.Object({ provider: Type.String() }),
   tests: Type.Object({ tellAgent: Type.Boolean() }),
   providers: Type.Record(Type.String(), ProviderSchema),
-  keys: Type.Object({ toggle: Type.String(), focus: Type.String(), narrower: Type.String(), wider: Type.String() }),
+  lazygit: LazygitSchema,
+  keys: Type.Object({
+    toggle: Type.String(),
+    focus: Type.String(),
+    narrower: Type.String(),
+    wider: Type.String(),
+    lazygit: Type.String(),
+  }),
 });
 
 export type Config = Static<typeof ConfigSchema>;

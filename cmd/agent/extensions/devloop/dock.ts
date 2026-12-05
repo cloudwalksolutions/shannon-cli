@@ -9,9 +9,14 @@ const RESIZE_STEP = 5;
 
 export type DockUi = Pick<ExtensionUIContext, "custom">;
 
-export type DockKeys = { toggle: string; focus: string; narrower: string; wider: string };
+export type DockKeys = { toggle: string; focus: string; narrower: string; wider: string; lazygit: string };
 
-export type DockOptions = WindowOptions & { width: number; onWidth(width: number): void; keys: DockKeys };
+export type DockOptions = WindowOptions & {
+  width: number;
+  onWidth(width: number): void;
+  keys: DockKeys;
+  lazygit(): void;
+};
 
 type MakeWindow = (tui: TUI, theme: Theme, keybindings: KeybindingsManager) => DevloopWindow;
 
@@ -54,6 +59,7 @@ export class Dock {
     else if (matchesKey(data, keys.focus as KeyId)) this.focus();
     else if (matchesKey(data, keys.narrower as KeyId)) this.narrower();
     else if (matchesKey(data, keys.wider as KeyId)) this.wider();
+    else if (matchesKey(data, keys.lazygit as KeyId)) this.options.lazygit();
     else return false;
     return true;
   }

@@ -1,15 +1,19 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { type Layer, resolveConfig } from "./config.ts";
-import { Dock, type DockUi } from "./dock.ts";
+import { Dock } from "./dock.ts";
 import { loadPrsView, loadView } from "./feed.ts";
+import { openLazygit, pauseScreen } from "./lazygit.ts";
 import { openPr, type Pr } from "./prs.ts";
 import { type RunExec, type Runner, readRunners, runRunner } from "./runners.ts";
 import { loadState, saveState } from "./state.ts";
 
 export type Folders = { agentDir: string; cwd: string };
+
+type Ui = Pick<ExtensionUIContext, "custom" | "notify">;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
   const { config, problems: configProblems } = resolveConfig([
@@ -31,14 +35,24 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     run: (runner: Runner, signal: AbortSignal) => runRunner(runExec, runner, signal),
     tell: (content: string) => pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" }),
   };
+  const lazygitIn = (ui: Ui) =>
+    openLazygit(config.lazygit, {
+      inTmux: Boolean(process.env.TMUX),
+      cwd: folders.cwd,
+      exec,
+      pause: pauseScreen(ui),
+      spawn: (command, args) => spawnSync(command, args, { cwd: folders.cwd, stdio: "inherit" }).error,
+      notify: (message) => ui.notify(message, "error"),
+    });
   let dock: Dock | undefined;
-  const dockIn = (ui: DockUi) =>
+  const dockIn = (ui: Ui) =>
     (dock ??= new Dock(ui, feeds, {
       everyMs: config.poll.idleSeconds * 1000,
       scopes: [prs.scope, ...Object.keys(prs.scopes).filter((scope) => scope !== prs.scope)],
       width: loadState(statePath).width ?? Number.parseFloat(config.dock.width),
       onWidth: (width) => saveState(statePath, { width }),
       keys: config.keys,
+      lazygit: () => void lazygitIn(ui),
       runners,
       tellAgent: loadState(statePath).tellAgent?.tests ?? config.tests.tellAgent,
       onTellAgent: (tests) => saveState(statePath, { tellAgent: { tests } }),
@@ -63,6 +77,13 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   onDock(config.keys.focus, "Move the keyboard to devloop's panels, or to the next one", (dock) => dock.focus());
   onDock(config.keys.narrower, "Make devloop's panels narrower", (dock) => dock.narrower());
   onDock(config.keys.wider, "Make devloop's panels wider", (dock) => dock.wider());
+
+  pi.registerShortcut(config.keys.lazygit as KeyId, {
+    description: "Open lazygit in this project",
+    handler: async (ctx) => {
+      if (ctx.mode === "tui") await lazygitIn(ctx.ui);
+    },
+  });
 }
 
 function readLayer(path: string): Layer {

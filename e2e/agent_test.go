@@ -135,7 +135,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(completions).To(BeEmpty())
 	})
 
-	It("docks the PR, runs and tests panels in a terminal on start, resizing them, remembering their width, opening a PR and running the tests", func() {
+	It("docks the PR, runs and tests panels in a terminal on start, resizing them, remembering their width, opening a PR, running the tests and handing the terminal to lazygit and back", func() {
 		if runtime.GOOS == "windows" {
 			Skip("no pseudo-terminal to drive on Windows")
 		}
@@ -152,8 +152,10 @@ var _ = Describe("shannon, with its agent", func() {
 				"list": ["printf", "%s", "[{\"id\": \"1\", \"name\": \"ci\", \"status\": \"success\", \"url\": \"\"}]"],
 				"fields": {"id": "id", "name": "name", "url": "url", "status": ["status"]},
 				"status": {"success": "pass"}
-			}}
+			}},
+			"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-ran"]}
 		}`), 0o600)).To(Succeed())
+		GinkgoT().Setenv("TMUX", "")
 		repo := GinkgoT().TempDir()
 		for _, args := range [][]string{
 			{"init", "-q", "-b", "feature"},
@@ -231,6 +233,14 @@ var _ = Describe("shannon, with its agent", func() {
 			MatchRegexp(`✓ steady +\d+\.\ds`),
 			MatchRegexp(`✗ broken +\d+\.\ds`),
 		))
+
+		_, _ = terminal.WriteString("\x1bg")
+		Eventually(func() string {
+			data, _ := os.ReadFile(filepath.Join(repo, "lazygit-ran"))
+			return string(data)
+		}, 10*time.Second, 100*time.Millisecond).Should(Equal("ran\n"))
+		_, _ = terminal.WriteString("\x1b.")
+		Eventually(width, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
