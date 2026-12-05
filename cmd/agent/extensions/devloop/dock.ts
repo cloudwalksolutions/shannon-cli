@@ -1,11 +1,9 @@
 import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, type TUI } from "@earendil-works/pi-tui";
-import type { Config } from "./config.ts";
+import { type Config, DOCK_WIDTH } from "./config.ts";
 import { OutputView } from "./output.ts";
-import { type Actions, DevloopWindow, type WindowOptions } from "./window.ts";
+import { type Actions, DevloopWindow, type TellAgent, type WindowOptions } from "./window.ts";
 
-const MIN_WIDTH = 20;
-const MAX_WIDTH = 80;
 const RESIZE_STEP = 5;
 
 export type DockUi = Pick<ExtensionUIContext, "custom">;
@@ -23,6 +21,7 @@ export class Dock {
   private window?: DevloopWindow;
   private hide?: () => void;
   private width: number;
+  private tellAgent: TellAgent;
 
   constructor(
     private readonly ui: DockUi,
@@ -30,6 +29,7 @@ export class Dock {
     private readonly options: DockOptions,
   ) {
     this.width = options.width;
+    this.tellAgent = options.tellAgent;
   }
 
   toggle(): void {
@@ -53,7 +53,7 @@ export class Dock {
   }
 
   setWidth(width: number): void {
-    this.width = Math.min(Math.max(Math.round(width), MIN_WIDTH), MAX_WIDTH);
+    this.width = Math.min(Math.max(Math.round(width), DOCK_WIDTH.min), DOCK_WIDTH.max);
     this.options.onWidth(this.width);
     const { window } = this;
     if (!window) return;
@@ -70,15 +70,25 @@ export class Dock {
   }
 
   private open(focus: boolean): void {
+    const options = {
+      ...this.options,
+      tellAgent: this.tellAgent,
+      onTellAgent: (tellAgent: TellAgent) => this.setTellAgent(tellAgent),
+    };
     this.show(
       (tui, theme, keybindings) =>
-        new DevloopWindow(tui, theme, keybindings, this.actions, this.options, {
+        new DevloopWindow(tui, theme, keybindings, this.actions, options, {
           resizeTo: (width) => this.setWidth(width),
           handleDockKey: (data) => this.handleKey(data),
           showOutput: (title, text) => this.showOutput(title, text),
         }),
       focus,
     );
+  }
+
+  private setTellAgent(tellAgent: TellAgent): void {
+    this.tellAgent = tellAgent;
+    this.options.onTellAgent(tellAgent);
   }
 
   private handleKey(data: string): boolean {

@@ -12,11 +12,36 @@ describe("resolveConfig", () => {
     expect(config).toEqual(defaults);
   });
 
-  it("names a dock width that is not a percentage", () => {
-    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ dock: { width: "wide" } }) }]);
+  it("names each setting it does not know, at any depth, and keeps the defaults", () => {
+    const text = JSON.stringify({ openOnstart: true, poll: { idleSecs: 5 }, prs: { fields: { name: "title" } } });
 
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/^p: \/dock\/width /);
+    const { config, problems } = resolveConfig([{ path: "p", text }]);
+
+    expect(problems).toEqual([
+      "p: /openOnstart is not a setting devloop knows",
+      "p: /poll/idleSecs is not a setting devloop knows",
+      "p: /prs/fields/name is not a setting devloop knows",
+    ]);
+    expect(config).toEqual(defaults);
+  });
+
+  it("names a dock width that is not a percentage from 20% to 80%", () => {
+    const problemsWith = (width: string) =>
+      resolveConfig([{ path: "p", text: JSON.stringify({ dock: { width } }) }]).problems;
+    const outside = ["p: /dock/width must be from 20% to 80%"];
+
+    expect(problemsWith("wide")).toHaveLength(1);
+    expect(problemsWith("wide")[0]).toMatch(/^p: \/dock\/width /);
+    expect(["5%", "200%", "20%", "80%"].map(problemsWith)).toEqual([outside, outside, [], []]);
+  });
+
+  it("names each key that is not one the terminal can send, and keeps the defaults", () => {
+    const keys = { toggle: "alt+oo", focus: "meta+n", narrower: "ctrl+shift+,", wider: "f5", lazygit: "alt+pageUp" };
+
+    const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys }) }]);
+
+    expect(problems).toEqual(["p: /keys/toggle is not a key: alt+oo", "p: /keys/focus is not a key: meta+n"]);
+    expect(config).toEqual(defaults);
   });
 
   it("names a file that is not JSON, and keeps the defaults", () => {

@@ -38,6 +38,25 @@ describe("poll", () => {
     expect(seen).toEqual([]);
   });
 
+  it("keeps loading after a load that fails", async () => {
+    let loads = 0;
+    const seen: number[] = [];
+    const load = async () => {
+      if (++loads === 1) throw new Error("spawn gh ENOENT");
+      return loads;
+    };
+    const stop = poll(
+      load,
+      (view) => seen.push(view),
+      () => 1000,
+    );
+
+    await vi.advanceTimersByTimeAsync(2000);
+    stop();
+
+    expect(seen).toEqual([2, 3]);
+  });
+
   it("loads at once, then again a full interval after each load finishes", async () => {
     let loads = 0;
     const seen: number[] = [];
@@ -59,6 +78,17 @@ describe("poll", () => {
 });
 
 describe("loadPrsView", () => {
+  it("shows why git could not be run at all", async () => {
+    const exec = async () => {
+      throw new Error("spawn git ENOENT");
+    };
+
+    expect([await loadPrsView(exec, prs, ["author:@me"]), await loadRunsView(exec, provider)]).toEqual([
+      { currentBranch: "", error: "spawn git ENOENT" },
+      { branch: "", error: "spawn git ENOENT" },
+    ]);
+  });
+
   it("shows git's own words when the folder is not a repository", async () => {
     const { exec } = mockExec(notARepo);
 

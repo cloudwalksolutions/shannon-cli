@@ -3,12 +3,36 @@
 package e2e_test
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
+
+var (
+	shannonBin string
+	mockTool   []byte
+)
+
+var _ = BeforeSuite(func() {
+	shannonBin = GinkgoT().TempDir()
+	built := filepath.Join(shannonBin, nameExecutable("mock"))
+	for target, source := range map[string]string{
+		filepath.Join(shannonBin, nameExecutable("shannon")): "../cmd/shannon",
+		built: "../cmd/testdata/mock",
+	} {
+		build := exec.Command("go", "build", "-o", target, source)
+		build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
+		Expect(build.Run()).To(Succeed())
+	}
+	var err error
+	mockTool, err = os.ReadFile(built)
+	Expect(err).NotTo(HaveOccurred())
+})
 
 func nameExecutable(name string) string {
 	if runtime.GOOS == "windows" {

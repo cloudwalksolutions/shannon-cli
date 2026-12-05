@@ -2,36 +2,44 @@ import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import defaults from "./defaults.json" with { type: "json" };
-import { type JsonFile, parseJson, problemsIn } from "./json.ts";
+import { closed, type JsonFile, parseJson, problemsIn } from "./json.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
 
+export const DOCK_WIDTH = { min: 20, max: 80 };
+
+const NAMED_KEYS =
+  "escape|esc|enter|return|tab|space|backspace|delete|insert|clear|home|end|pageUp|pageDown|up|down|left|right|f1[0-2]?|f[2-9]";
+
+const KEY_NAME = new RegExp(
+  `^((ctrl|shift|alt|super)\\+)*(${NAMED_KEYS}|[a-z0-9\`\\-=[\\]\\\\;',./!@#$%^&*()_+|~{}:<>?])$`,
+);
+
 const Key = Type.Unsafe<KeyId>(Type.String());
 
-const ConfigSchema = Type.Object({
+const ConfigSchema = closed({
   openOnStart: Type.Boolean(),
-  poll: Type.Object({ idleSeconds: Type.Number({ minimum: 1 }), watchSeconds: Type.Number({ minimum: 1 }) }),
-  dock: Type.Object({ width: Type.TemplateLiteral("${number}%") }),
-  prs: Type.Intersect([
-    PrSourceSchema,
-    Type.Object({
-      scope: Type.String(),
-      scopes: Type.Record(Type.String(), Type.Array(Type.String(), { minItems: 1 })),
-    }),
-  ]),
-  runs: Type.Object({ provider: Type.String(), tellAgent: Type.Boolean() }),
-  tests: Type.Object({ tellAgent: Type.Boolean() }),
+  poll: closed({ idleSeconds: Type.Number({ minimum: 1 }), watchSeconds: Type.Number({ minimum: 1 }) }),
+  dock: closed({ width: Type.TemplateLiteral("${number}%") }),
+  prs: closed({
+    ...PrSourceSchema.properties,
+    scope: Type.String(),
+    scopes: Type.Record(Type.String(), Type.Array(Type.String(), { minItems: 1 })),
+  }),
+  runs: closed({ provider: Type.String(), tellAgent: Type.Boolean() }),
+  tests: closed({ tellAgent: Type.Boolean() }),
   providers: Type.Record(Type.String(), ProviderSchema),
   lazygit: LazygitSchema,
-  keys: Type.Object({ toggle: Key, focus: Key, narrower: Key, wider: Key, lazygit: Key }),
+  keys: closed({ toggle: Key, focus: Key, narrower: Key, wider: Key, lazygit: Key }),
 });
 
 export type Config = Static<typeof ConfigSchema>;
 
 export function resolveConfig(layers: JsonFile[]): { config: Config; problems: string[] } {
   const problems: string[] = [];
-  let config = Value.Parse(ConfigSchema, defaults);
+  const { default: _addedBySomeLoaders, ...shipped }: Record<string, unknown> = defaults;
+  let config = Value.Parse(ConfigSchema, shipped);
   for (const { path, text } of layers) {
     if (text === undefined) continue;
     const checked = check(merge(config, parseJson(text)));
@@ -43,18 +51,25 @@ export function resolveConfig(layers: JsonFile[]): { config: Config; problems: s
 
 function check(candidate: unknown): Config | string[] {
   if (!Value.Check(ConfigSchema, candidate)) return problemsIn(ConfigSchema, candidate);
-  const dangling = danglingNames(candidate);
-  return dangling.length ? dangling : candidate;
+  const unusable = unusableValues(candidate);
+  return unusable.length ? unusable : candidate;
 }
 
 export function scopesInOrder({ scope, scopes }: Config["prs"]): string[] {
   return [scope, ...Object.keys(scopes).filter((other) => other !== scope)];
 }
 
-function danglingNames({ prs, runs, providers }: Config): string[] {
-  if (!(runs.provider in providers)) return [`/runs/provider names no provider in providers: ${runs.provider}`];
-  if (!(prs.scope in prs.scopes)) return [`/prs/scope names no scope in prs.scopes: ${prs.scope}`];
-  return [];
+function unusableValues({ prs, runs, providers, dock, keys }: Config): string[] {
+  const width = Number.parseFloat(dock.width);
+  const { min, max } = DOCK_WIDTH;
+  return [
+    runs.provider in providers ? [] : [`/runs/provider names no provider in providers: ${runs.provider}`],
+    prs.scope in prs.scopes ? [] : [`/prs/scope names no scope in prs.scopes: ${prs.scope}`],
+    width >= min && width <= max ? [] : [`/dock/width must be from ${min}% to ${max}%`],
+    Object.entries(keys)
+      .filter(([, key]) => !KEY_NAME.test(key))
+      .map(([action, key]) => `/keys/${action} is not a key: ${key}`),
+  ].flat();
 }
 
 function merge(base: unknown, layer: unknown): unknown {

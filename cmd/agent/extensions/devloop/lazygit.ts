@@ -1,8 +1,9 @@
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import type { Exec } from "./command.ts";
+import { closed } from "./json.ts";
 
-export const LazygitSchema = Type.Object({
+export const LazygitSchema = closed({
   command: Type.Array(Type.String(), { minItems: 1 }),
   tmux: Type.Union([Type.Literal("split"), Type.Literal("popup")]),
 });

@@ -56,14 +56,80 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 
 | Path | Holds |
 |------|-------|
-| `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), edit guard, `shannon` subagent and `/plan`, `/build` and `/pr` prompts are restored on every start; your settings, permission changes and extra packages are kept. |
-| `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your settings for devloop, the PR, runs and tests panels: `Alt+O` shows them, `Alt+N` or a click moves the keyboard to them and `Alt+N` again between them (`j`/`k` choose, `Enter` opens a PR, `s` switches between PR scopes such as `mine` and `all`, `Esc` goes back), `Alt+,`/`Alt+.` or dragging their left border resize them, and `openOnStart` opens them with every session, over the defaults in `~/.shannon/agent/extensions/devloop/defaults.json`; the project's win, key by key. The runs follow the chosen PR; `w` watches a running one, checking it every `poll.watchSeconds` and ringing the bell when it ends. A watched run that fails is told to the agent on its next turn while `runs.tellAgent` is on; `t` on the runs turns that off or on. PRs and runs come from configured commands that print JSON, GitHub by default. `Alt+G` opens `lazygit` (or the `lazygit.command` you set) in the project: in tmux as a split beside the session, or a popup with `"tmux": "popup"`; elsewhere it takes the terminal until you quit it. |
-| A project's `.pi/test-runners.json` | The tests panel's runners, each a `name`, a `command` and an optional `cwd`. `Enter` runs one, or shows its output if it failed; `r` runs it again, `a` runs them all. A failure is told to the agent on its next turn while `tests.tellAgent` is on; `t` turns that off or on. |
-| `~/.shannon/agent/devloop-state.json` | The panels' width, and whether failures are told to the agent, as you last left them. |
+| `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), its edit guard, sign-in and devloop extensions, the `shannon` subagent and the `/plan`, `/build` and `/pr` prompts are restored on every start; your settings, permission changes and extra packages are kept. |
+| `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your [devloop](#devloop) settings. The project's win, key by key. |
+| A project's `.pi/test-runners.json` | The runners of devloop's tests panel. |
+| `~/.shannon/agent/devloop-state.json` | The devloop panels' width, and whether failures are told to the agent, as you last left them. |
 | `~/.shannon/agent/models.json` | Providers. `shannon` and `local` are rewritten on every start; providers you add are kept. |
 | `~/.shannon/session.json` | Your Shannon session. |
 | `~/.shannon/bin/` | `cloudflared`. |
 | `~/.pi/agent/` | The agent's own install, shared with any other use of it. |
+
+## Devloop
+
+Devloop docks three panels on the right of a session: the project's open PRs, the pipeline runs of
+the chosen PR's branch, and the project's test runners. It also puts `lazygit` one key away.
+
+| Key | Setting | What it does |
+|-----|---------|--------------|
+| `Alt+O` | `keys.toggle` | Shows or hides the panels. |
+| `Alt+N` | `keys.focus` | Moves the keyboard to the panels, then on to the next panel. Clicking a panel does the same. |
+| `Alt+,` `Alt+.` | `keys.narrower` `keys.wider` | Make the panels narrower or wider. Dragging their left border does the same. |
+| `Alt+G` | `keys.lazygit` | Opens `lazygit` in the project. In tmux it opens beside the session; elsewhere it takes the terminal until you quit it. |
+
+While a panel has the keyboard, `j`/`k` or the arrow keys choose a row and `Esc` goes back to the
+editor.
+
+| Panel | Key | What it does |
+|-------|-----|--------------|
+| PRs | `Enter` | Opens the chosen PR in the browser. |
+| PRs | `s` | Switches to the next PR scope. |
+| Runs | `w` | Watches the chosen run while it is running: checks it more often, then rings the bell and says how it ended. |
+| Tests | `Enter` | Runs the chosen runner, or shows its output if it last failed. |
+| Tests | `r` `a` | Run the chosen runner again, or all of them one after another. |
+| Runs, Tests | `t` | Turns telling the agent about failures off or on. The panel's title says when it is on. |
+
+A watched run or a runner that fails is told to the agent on its next turn, while telling the agent
+is on for that panel.
+
+### Settings
+
+Set only what you want to change, in `~/.shannon/agent/devloop.json` for every project or in a
+project's `.pi/devloop.json`. A file with a mistake is named when the session starts and left out.
+
+| Setting | Default | What it sets |
+|---------|---------|--------------|
+| `openOnStart` | `false` | Whether the panels open with every session. |
+| `poll.idleSeconds` | `60` | How often PRs and runs are checked. |
+| `poll.watchSeconds` | `5` | How often a watched run is checked. |
+| `dock.width` | `"35%"` | The panels' starting width, from `20%` to `80%`. |
+| `prs.scope` | `"mine"` | The PR scope shown first. |
+| `prs.scopes` | `mine`, `all` | Each scope's searches. A PR found by more than one is listed once. |
+| `prs.list`, `prs.fields` | `gh pr list` | The command that lists PRs as JSON, run once per search with `{search}`, and which of its fields are the `id`, `title`, `branch` and `url`. |
+| `prs.open` | `gh pr view {id} --web` | The command that opens a PR. It can use `{id}` and `{url}`. |
+| `runs.provider` | `"github"` | Which entry of `providers` lists the runs. |
+| `providers.<name>` | `github` | A `list` command that prints runs as JSON for `{branch}`, the `fields` that are the `id`, `name`, `url` and `status`, and a `status` table from the command's words to `running`, `pass`, `fail` or `skipped`. |
+| `runs.tellAgent`, `tests.tellAgent` | `true` | Whether failures are told to the agent, until you press `t`. |
+| `lazygit.command` | `["lazygit"]` | The command `Alt+G` runs. |
+| `lazygit.tmux` | `"split"` | In tmux, `"split"` opens it beside the session and `"popup"` over it. |
+| `keys.*` | above | The keys, such as `"alt+o"` or `"ctrl+shift+p"`. |
+
+The panels' width and the two `tellAgent` settings are starting points: what you last did in the
+panels is remembered and wins over them.
+
+### Test runners
+
+List a project's runners in its `.pi/test-runners.json`. `cwd` is optional and relative to the
+project.
+
+```json
+{
+  "runners": [
+    { "name": "specs", "command": ["go", "test", "./..."] },
+    { "name": "web", "command": ["npm", "test"], "cwd": "web" }
+  ]
+}
+```
 
 ## Environment
 

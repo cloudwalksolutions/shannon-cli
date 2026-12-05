@@ -1,9 +1,10 @@
 import { type Static, Type } from "typebox";
-import { type Exec, fill, type Row, runList } from "./command.ts";
+import { type Exec, type Row, runFilled, runList } from "./command.ts";
+import { closed } from "./json.ts";
 
-export const PrSourceSchema = Type.Object({
+export const PrSourceSchema = closed({
   list: Type.Array(Type.String(), { minItems: 1 }),
-  fields: Type.Object({ id: Type.String(), title: Type.String(), branch: Type.String(), url: Type.String() }),
+  fields: closed({ id: Type.String(), title: Type.String(), branch: Type.String(), url: Type.String() }),
   open: Type.Array(Type.String(), { minItems: 1 }),
 });
 
@@ -24,8 +25,7 @@ export async function listPrs(exec: Exec, source: PrSource, searches: string[]):
 }
 
 export async function openPr(exec: Exec, source: PrSource, pr: Pr): Promise<void> {
-  const [command, ...args] = fill(source.open, { id: pr.id, url: pr.url });
-  await exec(command, args);
+  await runFilled(exec, source.open, { id: pr.id, url: pr.url });
 }
 
 function toPr(row: Row, { fields }: PrSource): Pr {
