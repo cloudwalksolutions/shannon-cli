@@ -18,8 +18,13 @@ const options: DockOptions = {
   onTellAgent: () => {},
 };
 
-async function openDock(how: "toggle" | "focus", actions: Partial<Actions> = {}, given: Partial<DockOptions> = {}) {
-  const ui = fakeUi();
+async function openDock(
+  how: "toggle" | "focus",
+  actions: Partial<Actions> = {},
+  given: Partial<DockOptions> = {},
+  terminalRows?: number,
+) {
+  const ui = fakeUi(undefined, terminalRows);
   const dock = new Dock(ui, { ...stubActions, ...actions }, { ...options, ...given });
   dock[how]();
   await vi.advanceTimersByTimeAsync(0);
@@ -146,6 +151,24 @@ describe("Dock", () => {
       focusedFirst: true,
       focusedAfter: false,
       closed: false,
+    });
+  });
+
+  it("keeps a failed runner's newest output on screen in a short terminal", async () => {
+    const output = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`).join("\n");
+    const runTest = async (): Promise<Result> => ({ status: "fail", output, ms: 10 });
+    const { ui, press } = await openDock("focus", { runTest }, { runners: [{ name: "jest", command: ["jest"] }] }, 20);
+    press("\x1bn");
+    press("\x1bn");
+    press("r");
+    await vi.advanceTimersByTimeAsync(0);
+
+    ui.opened[0].component.handleInput("tui.select.confirm");
+
+    const shown = ui.opened.at(-1)?.component.render(30).map(stripVTControlCharacters) ?? [];
+    expect({ height: shown.length, newest: shown.at(-2) }).toEqual({
+      height: 16,
+      newest: "│ line 100                   │",
     });
   });
 

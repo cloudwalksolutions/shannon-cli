@@ -74,7 +74,7 @@ type Opened = {
   focused: boolean;
 };
 
-export function fakeUi(theme = plain) {
+export function fakeUi(theme = plain, terminalRows = 40) {
   const opened: Opened[] = [];
   const custom = (factory: (...args: unknown[]) => Component, options: Opened["options"] = {}) =>
     new Promise<void>((resolve) => {
@@ -85,7 +85,7 @@ export function fakeUi(theme = plain) {
         entry.closed = true;
         resolve();
       };
-      entry.component = factory({ requestRender() {}, terminal: { rows: 40 } }, theme, keybindings, done);
+      entry.component = factory({ requestRender() {}, terminal: { rows: terminalRows } }, theme, keybindings, done);
       opened.push(entry);
       (options.onHandle as ((handle: unknown) => void) | undefined)?.({
         focus: () => (entry.focused = true),

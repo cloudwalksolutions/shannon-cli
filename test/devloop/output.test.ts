@@ -6,7 +6,14 @@ import { keybindings, plain } from "./doubles.ts";
 describe("OutputView", () => {
   it("starts at the end of a long output, scrolling up with k and down with j", () => {
     const text = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join("\n");
-    const view = new OutputView(plain, keybindings, "jest output", text, () => {});
+    const view = new OutputView(
+      plain,
+      keybindings,
+      "jest output",
+      text,
+      () => 30,
+      () => {},
+    );
     const body = () =>
       view
         .render(20)

@@ -5,6 +5,7 @@ import { OutputView } from "./output.ts";
 import { type Actions, DevloopWindow, type TellAgent, type WindowOptions } from "./window.ts";
 
 const RESIZE_STEP = 5;
+const OUTPUT_HEIGHT = 80;
 
 export type DockUi = Pick<ExtensionUIContext, "custom">;
 
@@ -104,8 +105,11 @@ export class Dock {
 
   private showOutput(title: string, text: string): void {
     this.ui.custom<void>(
-      (_tui, theme, keybindings, done) => new OutputView(theme, keybindings, title, text, () => done(undefined)),
-      { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: "80%" } },
+      (tui, theme, keybindings, done) => {
+        const rows = () => Math.max(Math.floor((tui.terminal.rows * OUTPUT_HEIGHT) / 100) - 2, 1);
+        return new OutputView(theme, keybindings, title, text, rows, () => done(undefined));
+      },
+      { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: `${OUTPUT_HEIGHT}%` } },
     );
   }
 
