@@ -76,6 +76,9 @@ func devloopProject() string {
 		{"name": "steady", "command": ["true"]},
 		{"name": "broken", "command": ["false"]}
 	]}`), 0o600)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(repo, ".pi", "devloop.json"), []byte(
+		`{"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
+	), 0o600)).To(Succeed())
 	return repo
 }
 
@@ -184,7 +187,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(completions).To(BeEmpty())
 	})
 
-	It("docks the PR, runs and tests panels in a terminal on start, resizing them, remembering their width, opening a PR, watching a run end, running the tests and handing the terminal to lazygit and back", func() {
+	It("docks the PR, runs and tests panels in a terminal on start, refusing the project's own command, resizing them, remembering their width, opening a PR, watching a run end, running the tests and handing the terminal to lazygit and back", func() {
 		if runtime.GOOS == "windows" {
 			Skip("no pseudo-terminal to drive on Windows")
 		}
@@ -253,6 +256,8 @@ var _ = Describe("shannon, with its agent", func() {
 			ContainSubstring("● #9 Sign in with SSO"),
 			ContainSubstring("Runs · feature"),
 			MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ci`),
+			ContainSubstring("· steady"),
+			ContainSubstring("/lazygit/command can only be set in your own devloop.json"),
 		))
 
 		By("resizing from the editor, then from the panels")
@@ -286,6 +291,7 @@ var _ = Describe("shannon, with its agent", func() {
 		By("handing the terminal to lazygit and taking it back")
 		press(keyLazygit)
 		soon(fileIn(repo, "lazygit-ran")).Should(Equal("ran\n"))
+		Expect(fileIn(repo, "lazygit-hijacked")()).To(BeEmpty())
 		press(keyWider)
 		soon(state).Should(MatchJSON(`{"width": 40}`))
 	})
