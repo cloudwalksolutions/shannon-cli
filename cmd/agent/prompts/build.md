@@ -7,7 +7,7 @@ Build this behavior: $@
 1. Find the test file and suite that already cover this seam; extend it rather than adding a low-value test.
 2. Write ONE failing test for the smallest next slice of the behavior. Run only that package and show me the red output.
 3. Write the minimal code that makes it pass. Run the package again and show the green output.
-4. Refactor only on green, then run the package once more.
+4. On green, look over what this slice touched: names that no longer fit, duplication, a unit doing two jobs, a spec in the wrong file, setup repeated across specs, a test double named for what it is not. Fix what is worth fixing now, run the package once more, and tell me what you cleaned up or that nothing was worth it.
 5. Repeat from step 2 for the next slice until the behavior is complete, then run the full suite and lint.
 
 Stop and ask if the expected behavior is ambiguous.
