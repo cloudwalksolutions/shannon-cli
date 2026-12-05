@@ -287,6 +287,29 @@ describe("DevloopWindow", () => {
     expect([watching, line(" ci")]).toEqual(["│ ⠋ ci · watching            │", "│ ✓ ci                       │"]);
   });
 
+  it("stops watching a run that is no longer listed, saying so, and loads idly again", async () => {
+    const notes: [string, string][] = [];
+    let listed = [run("ci", "running")];
+    let loads = 0;
+    const loadRuns = async (): Promise<RunsView> => {
+      loads++;
+      return { branch: "main", runs: listed };
+    };
+    const notify = (message: string, level: string) => notes.push([message, level]);
+    const { press } = await openWindow({ actions: { loadRuns, notify }, section: "runs" });
+    press("w");
+    listed = [run("deploy", "running")];
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const whenDropped = loads;
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect({ notes, loadsAfter: loads - whenDropped }).toEqual({
+      notes: [["Stopped watching ci: it is no longer listed on main", "info"]],
+      loadsAfter: 0,
+    });
+  });
+
   it("says how a watched run ended, once", async () => {
     const ended = async (end: Status) => {
       const notes: [string, string][] = [];
