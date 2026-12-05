@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeTestFailure, describeRunFailure } from "../../cmd/agent/extensions/devloop/tell-agent.ts";
+import { describeRunFailure, describeTestFailure } from "../../cmd/agent/extensions/devloop/tell-agent.ts";
 
 describe("describeRunFailure", () => {
   it("names the failed run, its branch and where to read it", () => {

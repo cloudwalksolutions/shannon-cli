@@ -48,6 +48,9 @@ describe("TestsPanel", () => {
 
     panel.started("jest");
 
-    expect({ last: panel.lastResult("jest"), lines: panel.render(20, idle) }).toEqual({ last: failed, lines: ["⠋ jest"] });
+    expect({ last: panel.lastResult("jest"), lines: panel.render(20, idle) }).toEqual({
+      last: failed,
+      lines: ["⠋ jest"],
+    });
   });
 });

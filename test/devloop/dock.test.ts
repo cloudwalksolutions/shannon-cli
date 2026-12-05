@@ -95,7 +95,11 @@ describe("Dock", () => {
   it("answers its own resize, lazygit and close keys while it holds the keyboard", async () => {
     const widths: number[] = [];
     let lazygits = 0;
-    const { ui, press } = await openDock("focus", {}, { onWidth: (width) => widths.push(width), lazygit: () => lazygits++ });
+    const { ui, press } = await openDock(
+      "focus",
+      {},
+      { onWidth: (width) => widths.push(width), lazygit: () => lazygits++ },
+    );
 
     press("\x1b.");
     await vi.advanceTimersByTimeAsync(0);
@@ -125,7 +129,11 @@ describe("Dock", () => {
   });
 
   it("moves to the tests on its focus key, showing a failed runner's output on enter, until escape", async () => {
-    const runTest = async (): Promise<Result> => ({ status: "fail", output: "FAIL fail.test.js\nexpected 2 to be 3\n", ms: 10 });
+    const runTest = async (): Promise<Result> => ({
+      status: "fail",
+      output: "FAIL fail.test.js\nexpected 2 to be 3\n",
+      ms: 10,
+    });
     const { ui, press } = await openDock("focus", { runTest }, { runners: [{ name: "jest", command: ["jest"] }] });
     press("\x1bn");
     press("\x1bn");

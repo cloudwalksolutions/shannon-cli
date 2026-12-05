@@ -25,7 +25,11 @@ describe("poll", () => {
   it("drops a load that finishes after it was stopped", async () => {
     let finish!: (view: string) => void;
     const seen: string[] = [];
-    const stop = poll(() => new Promise<string>((resolve) => (finish = resolve)), (view) => seen.push(view), () => 1000);
+    const stop = poll(
+      () => new Promise<string>((resolve) => (finish = resolve)),
+      (view) => seen.push(view),
+      () => 1000,
+    );
 
     stop();
     finish("late");
@@ -38,7 +42,11 @@ describe("poll", () => {
     let loads = 0;
     const seen: number[] = [];
     const slowLoad = () => new Promise<number>((resolve) => setTimeout(() => resolve(++loads), 5000));
-    const stop = poll(slowLoad, (view) => seen.push(view), () => 1000);
+    const stop = poll(
+      slowLoad,
+      (view) => seen.push(view),
+      () => 1000,
+    );
 
     await vi.advanceTimersByTimeAsync(5000);
     await vi.advanceTimersByTimeAsync(999);
@@ -93,7 +101,10 @@ describe("loadRunsView", () => {
   it("lists the runs of the branch it is given, without asking git", async () => {
     const { exec, calls } = fakeExec({ gh: { stdout: "[]" } });
 
-    expect({ view: await loadRunsView(exec, provider, "perf/cache"), commands: calls.map(([command]) => command) }).toEqual({
+    expect({
+      view: await loadRunsView(exec, provider, "perf/cache"),
+      commands: calls.map(([command]) => command),
+    }).toEqual({
       view: { branch: "perf/cache", runs: [] },
       commands: ["gh"],
     });

@@ -21,10 +21,10 @@ describe("readRunners", () => {
   it("tells a missing file apart from one that lists its runners", () => {
     const runners = [{ name: "specs", command: ["go", "test", "./..."] }];
 
-    expect([readRunners({ path: "r.json" }), readRunners({ path: "r.json", text: JSON.stringify({ runners }) })]).toEqual([
-      { problems: [] },
-      { runners, problems: [] },
-    ]);
+    expect([
+      readRunners({ path: "r.json" }),
+      readRunners({ path: "r.json", text: JSON.stringify({ runners }) }),
+    ]).toEqual([{ problems: [] }, { runners, problems: [] }]);
   });
 });
 

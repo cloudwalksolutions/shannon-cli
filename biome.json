@@ -4,5 +4,5 @@
     "includes": ["cmd/agent/extensions/**/*.ts", "test/**/*.ts", "!test/fixtures", "vitest.config.ts"]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
-  "linter": { "rules": { "recommended": true, "suspicious": { "noTemplateCurlyInString": "off" } } }
+  "linter": { "rules": { "preset": "recommended", "suspicious": { "noTemplateCurlyInString": "off" } } }
 }

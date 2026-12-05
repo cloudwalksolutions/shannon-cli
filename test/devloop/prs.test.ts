@@ -12,7 +12,11 @@ describe("openPr", () => {
   it("runs the configured command with the PR's id and url filled in", async () => {
     const { exec, calls } = fakeExec();
 
-    await openPr(exec, { ...github, open: ["open", "{url}", "--pr={id}"] }, { id: "9", title: "SSO", branch: "b", url: "https://gh/9" });
+    await openPr(
+      exec,
+      { ...github, open: ["open", "{url}", "--pr={id}"] },
+      { id: "9", title: "SSO", branch: "b", url: "https://gh/9" },
+    );
 
     expect(calls).toEqual([["open", "https://gh/9", "--pr=9"]]);
   });
@@ -26,7 +30,12 @@ describe("listPrs", () => {
   });
 
   it("joins its searches, showing a PR found by more than one only once", async () => {
-    const pr = (number: number, title: string) => ({ number, title, headRefName: `b${number}`, url: `https://gh/${number}` });
+    const pr = (number: number, title: string) => ({
+      number,
+      title,
+      headRefName: `b${number}`,
+      url: `https://gh/${number}`,
+    });
     const found: Record<string, unknown[]> = {
       "author:@me": [pr(3, "mine"), pr(2, "both")],
       "review-requested:@me": [pr(2, "both"), pr(1, "theirs")],

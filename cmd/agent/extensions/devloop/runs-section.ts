@@ -1,8 +1,8 @@
 import { matchesKey } from "@earendil-works/pi-tui";
 import { poll } from "./feed.ts";
 import type { Paint } from "./frame.ts";
-import { RunsPanel } from "./runs-panel.ts";
 import type { Run, RunsView, Status } from "./runs.ts";
+import { RunsPanel } from "./runs-panel.ts";
 import type { Look, Section } from "./section.ts";
 import { describeRunFailure } from "./tell-agent.ts";
 
@@ -99,7 +99,11 @@ export class RunsSection implements Section {
   private poll(): () => void {
     const { followed, host } = this;
     const everyMs = () => (this.watched ? host.watchMs : host.idleMs);
-    return poll(() => host.loadRuns(followed), (view) => this.show(view), everyMs);
+    return poll(
+      () => host.loadRuns(followed),
+      (view) => this.show(view),
+      everyMs,
+    );
   }
 
   private show(view: RunsView): void {

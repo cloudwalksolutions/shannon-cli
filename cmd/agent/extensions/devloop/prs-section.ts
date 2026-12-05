@@ -1,8 +1,8 @@
 import { matchesKey } from "@earendil-works/pi-tui";
 import { poll } from "./feed.ts";
 import type { Paint } from "./frame.ts";
-import { PrsPanel } from "./prs-panel.ts";
 import type { Pr, PrsView } from "./prs.ts";
+import { PrsPanel } from "./prs-panel.ts";
 import type { Look, Section } from "./section.ts";
 
 export type PrsHost = {
@@ -63,7 +63,11 @@ export class PrsSection implements Section {
 
   private poll(): () => void {
     const { scope, host } = this;
-    return poll(() => host.loadPrs(scope), (view) => this.show(view), () => host.idleMs);
+    return poll(
+      () => host.loadPrs(scope),
+      (view) => this.show(view),
+      () => host.idleMs,
+    );
   }
 
   private show(view: PrsView): void {

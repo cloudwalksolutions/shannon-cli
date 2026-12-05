@@ -2,7 +2,12 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
 import type { RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { type Actions, DevloopWindow, type TellAgent, type WindowOptions } from "../../cmd/agent/extensions/devloop/window.ts";
+import {
+  type Actions,
+  DevloopWindow,
+  type TellAgent,
+  type WindowOptions,
+} from "../../cmd/agent/extensions/devloop/window.ts";
 import { keybindings, plain, pr, quiet, run, selection, tagged } from "./fakes.ts";
 
 const SECTIONS = ["prs", "runs", "tests"] as const;
@@ -59,7 +64,11 @@ describe("DevloopWindow", () => {
 
   it("starts the keyboard on the PRs, moving their selection with j and k", async () => {
     const { window, press } = await openWindow({ theme: selection, actions: { loadPrs: twoPrs } });
-    const selected = () => window.render(30).find((row) => row.includes("["))?.match(/#(\d+)/)?.[1];
+    const selected = () =>
+      window
+        .render(30)
+        .find((row) => row.includes("["))
+        ?.match(/#(\d+)/)?.[1];
 
     const first = selected();
     press("j");
@@ -119,7 +128,11 @@ describe("DevloopWindow", () => {
 
   it("moves the keyboard to the section clicked, leaving the wheel to the transcript", async () => {
     const { window } = await openWindow({ theme: tagged });
-    const accented = () => window.render(30).filter((row) => row.includes("╰")).map((row) => row.startsWith("<accent>"));
+    const accented = () =>
+      window
+        .render(30)
+        .filter((row) => row.includes("╰"))
+        .map((row) => row.startsWith("<accent>"));
     const rowBelow = (title: string) => window.render(30).findIndex((row) => row.includes(title)) + 1;
     const click = (y: number) => window.handleMouse({ type: "press", button: "left", x: 5, y, screenX: 0, width: 30 });
 
@@ -144,7 +157,11 @@ describe("DevloopWindow", () => {
   it("chooses a run with j, k and the arrow keys", async () => {
     const loadRuns = async () => ({ branch: "main", runs: [run("ci"), run("lint"), run("docs")] });
     const { window, press } = await openWindow({ theme: selection, actions: { loadRuns }, section: "runs" });
-    const selected = () => window.render(30).find((row) => row.includes("["))?.match(/✓ (\w+)/)?.[1];
+    const selected = () =>
+      window
+        .render(30)
+        .find((row) => row.includes("["))
+        ?.match(/✓ (\w+)/)?.[1];
 
     const seen = [selected()];
     for (const key of ["j", "tui.select.down", "k", "tui.select.up"]) {
@@ -333,7 +350,11 @@ describe("DevloopWindow", () => {
       signal = given;
       return new Promise<Result>(() => {});
     };
-    const { window, press } = await openWindow({ actions: { runTest }, options: { runners: [jest] }, section: "tests" });
+    const { window, press } = await openWindow({
+      actions: { runTest },
+      options: { runners: [jest] },
+      section: "tests",
+    });
     press("r");
 
     window.stop();

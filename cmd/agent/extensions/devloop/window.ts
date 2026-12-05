@@ -2,8 +2,8 @@ import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, matchesKey, type OverlayHandle, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { frame, type Paint } from "./frame.ts";
 import { type PrsHost, PrsSection } from "./prs-section.ts";
-import { type RunsHost, RunsSection } from "./runs-section.ts";
 import type { Runner } from "./runners.ts";
+import { type RunsHost, RunsSection } from "./runs-section.ts";
 import type { Section } from "./section.ts";
 import { type TestsHost, TestsSection } from "./tests-section.ts";
 

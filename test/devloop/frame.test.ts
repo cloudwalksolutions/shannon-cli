@@ -20,9 +20,6 @@ describe("frame", () => {
   it("draws its border in the accent color while focused", () => {
     const border = (focused: boolean) => frame(tagged, "Runs", [], 20, focused).at(-1);
 
-    expect([border(false), border(true)]).toEqual([
-      "<border>╰──────────────────╯",
-      "<accent>╰──────────────────╯",
-    ]);
+    expect([border(false), border(true)]).toEqual(["<border>╰──────────────────╯", "<accent>╰──────────────────╯"]);
   });
 });

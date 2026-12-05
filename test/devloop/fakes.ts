@@ -15,7 +15,12 @@ export const keybindings = { matches: (data: string, action: string) => data ===
 
 export const run = (name: string, status: Status = "pass", url = ""): Run => ({ id: name, name, url, status });
 
-export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({ id, title, branch, url: `https://gh/${id}` });
+export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({
+  id,
+  title,
+  branch,
+  url: `https://gh/${id}`,
+});
 
 export const quiet: Actions = {
   loadPrs: async () => ({ currentBranch: "main", prs: [] }),
@@ -40,7 +45,14 @@ export function fakeExec(replies: Record<string, Reply> = {}) {
 export type Component = {
   render(width: number): readonly string[];
   handleInput(data: string): void;
-  handleMouse(event: { type: string; button: string; x?: number; y?: number; screenX?: number; width?: number }): unknown;
+  handleMouse(event: {
+    type: string;
+    button: string;
+    x?: number;
+    y?: number;
+    screenX?: number;
+    width?: number;
+  }): unknown;
 };
 
 type Shown = { anchor: string; width: string; nonCapturing: boolean };

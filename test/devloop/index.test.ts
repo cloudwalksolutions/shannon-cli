@@ -146,7 +146,10 @@ describe("devloop extension", () => {
     const pi = fakePi();
     const { ui, tui } = fakeSession();
     const where = folders({});
-    writeFileSync(join(where.cwd, ".pi", "test-runners.json"), JSON.stringify({ runners: [{ name: "jest", command: ["jest"] }] }));
+    writeFileSync(
+      join(where.cwd, ".pi", "test-runners.json"),
+      JSON.stringify({ runners: [{ name: "jest", command: ["jest"] }] }),
+    );
     pi.exec = async () => ({ stdout: "", stderr: "expected 2 to be 3", code: 1 });
     devloop(pi as never, where);
     await pi.pressed["alt+n"](tui);

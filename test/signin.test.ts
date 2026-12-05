@@ -18,7 +18,8 @@ describe("signin", () => {
   });
 
   it("tells the user to sign in again when Shannon's credentials cannot be had", () => {
-    const lapsed = 'API key auth failed for provider shannon: Failed to resolve provider "shannon" header "cf-access-token"';
+    const lapsed =
+      'API key auth failed for provider shannon: Failed to resolve provider "shannon" header "cf-access-token"';
 
     expect(endMessage({ role: "assistant", errorMessage: lapsed }).errorMessage).toBe(LAPSED);
   });
