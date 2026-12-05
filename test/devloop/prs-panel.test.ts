@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
-import { plain, pr, selection } from "./fakes.ts";
+import { plain, pr, selection } from "./doubles.ts";
 
 const idle = { focused: false };
 

@@ -20,8 +20,8 @@ var _ = Describe("shannon, on a machine without tars", func() {
 	)
 
 	start := func() error {
-		installFakeAgentFor(home, goos)
-		installFakeCloudflaredFor(home, goos)
+		installMockAgentFor(home, goos)
+		installMockCloudflaredFor(home, goos)
 		return cmd.Run(nil, cmd.Env{
 			Home:       home,
 			OS:         goos,
@@ -58,7 +58,7 @@ var _ = Describe("shannon, on a machine without tars", func() {
 
 			Expect(stderr.String()).To(BeEmpty())
 		},
-		Entry("when tars is installed", func() { installFakeTool("tars") }),
+		Entry("when tars is installed", func() { installMockTool("tars") }),
 		Entry("on Windows, where tars doesn't run", func() { goos = "windows" }),
 		Entry("when the deployment has no tars to offer", func() { deployment.TarsInstallCommand = "" }),
 	)

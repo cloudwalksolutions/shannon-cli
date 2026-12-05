@@ -22,7 +22,7 @@ export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({
   url: `https://gh/${id}`,
 });
 
-export const quiet: Actions = {
+export const stubActions: Actions = {
   loadPrs: async () => ({ currentBranch: "main", prs: [] }),
   loadRuns: async () => ({ branch: "main", runs: [] }),
   openPr: () => {},
@@ -33,13 +33,22 @@ export const quiet: Actions = {
 
 type Reply = { stdout?: string; stderr?: string; code?: number };
 
-export function fakeExec(replies: Record<string, Reply> = {}) {
+export const stubExec: Exec = async () => ({ stdout: "", stderr: "", code: 0 });
+
+export function spyExec(exec: Exec = stubExec) {
   const calls: string[][] = [];
-  const exec: Exec = async (command, args) => {
+  const spied: Exec = (command, args, options) => {
     calls.push([command, ...args]);
-    return { stdout: "", stderr: "", code: 0, ...replies[command] };
+    return exec(command, args, options);
   };
-  return { exec, calls };
+  return { exec: spied, calls };
+}
+
+export function mockExec(replies: Record<string, Reply>) {
+  return spyExec(async (command, args, options) => ({
+    ...(await stubExec(command, args, options)),
+    ...replies[command],
+  }));
 }
 
 export type Component = {

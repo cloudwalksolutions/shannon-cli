@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
-import { fakeUi } from "./fakes.ts";
+import { fakeUi } from "./doubles.ts";
 
 type Ctx = Record<string, unknown>;
 
@@ -11,7 +11,7 @@ type Handlers = Record<string, (event: unknown, ctx: unknown) => unknown>;
 
 const started: { handlers: Handlers }[] = [];
 
-function fakePi() {
+function mockPi() {
   const shortcuts: string[] = [];
   const pressed: Record<string, (ctx: Ctx) => unknown> = {};
   const handlers: Handlers = {};
@@ -41,7 +41,7 @@ function folders(project: object) {
   return { agentDir, cwd };
 }
 
-function fakeSession() {
+function spySession() {
   const ui = fakeUi();
   const notes: [string, string][] = [];
   const notify = (text: string, level: string) => notes.push([text, level]);
@@ -54,8 +54,8 @@ describe("devloop extension", () => {
   });
 
   it("toggles the dock on the key the project's config names", async () => {
-    const pi = fakePi();
-    const { ui, tui } = fakeSession();
+    const pi = mockPi();
+    const { ui, tui } = spySession();
     devloop(pi as never, folders({ keys: { toggle: "alt+r" } }));
 
     await pi.pressed["alt+r"](tui);
@@ -67,8 +67,8 @@ describe("devloop extension", () => {
   });
 
   it("opens the dock already holding the keyboard on the configured focus key", async () => {
-    const pi = fakePi();
-    const { ui, tui } = fakeSession();
+    const pi = mockPi();
+    const { ui, tui } = spySession();
     devloop(pi as never, folders({ keys: { focus: "alt+f" } }));
 
     await pi.pressed["alt+f"](tui);
@@ -78,13 +78,13 @@ describe("devloop extension", () => {
 
   it("widens on the configured key and opens the next session at the saved width", async () => {
     const where = folders({ dock: { width: "35%" } });
-    const first = fakePi();
-    const { ui, tui } = fakeSession();
+    const first = mockPi();
+    const { ui, tui } = spySession();
     devloop(first as never, where);
     await first.pressed["alt+o"](tui);
     await first.pressed["alt+."](tui);
 
-    const next = fakePi();
+    const next = mockPi();
     devloop(next as never, where);
     await next.pressed["alt+o"](tui);
 
@@ -95,8 +95,8 @@ describe("devloop extension", () => {
   it("keeps its state in the agent's own folder, never the project", async () => {
     const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
     vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
-    const pi = fakePi();
-    const { tui } = fakeSession();
+    const pi = mockPi();
+    const { tui } = spySession();
     devloop(pi as never);
 
     await pi.pressed["alt+o"](tui);
@@ -111,8 +111,8 @@ describe("devloop extension", () => {
 
   it("opens the dock when the session starts only if the config asks", () => {
     const opensOnStart = (project: object) => {
-      const pi = fakePi();
-      const { ui, tui } = fakeSession();
+      const pi = mockPi();
+      const { ui, tui } = spySession();
       devloop(pi as never, folders(project));
       pi.handlers.session_start({}, tui);
       return ui.opened.length;
@@ -122,8 +122,8 @@ describe("devloop extension", () => {
   });
 
   it("opens nothing outside the interactive UI", async () => {
-    const pi = fakePi();
-    const { ui, tui } = fakeSession();
+    const pi = mockPi();
+    const { ui, tui } = spySession();
     devloop(pi as never, folders({}));
 
     await pi.pressed["alt+o"]({ ...tui, mode: "rpc" });
@@ -132,8 +132,8 @@ describe("devloop extension", () => {
   });
 
   it("closes an open dock when the session shuts down", async () => {
-    const pi = fakePi();
-    const { ui, tui } = fakeSession();
+    const pi = mockPi();
+    const { ui, tui } = spySession();
     devloop(pi as never, folders({}));
 
     await pi.pressed["alt+o"](tui);
@@ -143,8 +143,8 @@ describe("devloop extension", () => {
   });
 
   it("tells the agent on its next turn when a test runner fails", async () => {
-    const pi = fakePi();
-    const { ui, tui } = fakeSession();
+    const pi = mockPi();
+    const { ui, tui } = spySession();
     const where = folders({});
     writeFileSync(
       join(where.cwd, ".pi", "test-runners.json"),
@@ -169,8 +169,8 @@ describe("devloop extension", () => {
   it("remembers telling the agent turned off with t into the next session, over the config", async () => {
     const where = folders({ tests: { tellAgent: true } });
     const openOnTests = async () => {
-      const pi = fakePi();
-      const { ui, tui } = fakeSession();
+      const pi = mockPi();
+      const { ui, tui } = spySession();
       devloop(pi as never, where);
       await pi.pressed["alt+n"](tui);
       const window = ui.opened[0].component;
@@ -187,8 +187,8 @@ describe("devloop extension", () => {
 
   it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
     vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
-    const pi = fakePi();
-    const { tui } = fakeSession();
+    const pi = mockPi();
+    const { tui } = spySession();
     const calls: string[][] = [];
     pi.exec = async (command: string, args: string[]) => {
       calls.push([command, ...args]);
@@ -204,8 +204,8 @@ describe("devloop extension", () => {
 
   it("tells the agent about failed runs only if the config says so", async () => {
     const runsTitle = async (project: object) => {
-      const pi = fakePi();
-      const { ui, tui } = fakeSession();
+      const pi = mockPi();
+      const { ui, tui } = spySession();
       devloop(pi as never, folders(project));
       await pi.pressed["alt+o"](tui);
       return ui.opened[0].component.render(60).find((line) => line.includes("Runs"));
@@ -216,8 +216,8 @@ describe("devloop extension", () => {
   });
 
   it("warns at session start about a runners file it cannot use", () => {
-    const pi = fakePi();
-    const { notes, tui } = fakeSession();
+    const pi = mockPi();
+    const { notes, tui } = spySession();
     const where = folders({});
     writeFileSync(join(where.cwd, ".pi", "test-runners.json"), "{ runners: ");
     devloop(pi as never, where);
@@ -230,8 +230,8 @@ describe("devloop extension", () => {
   });
 
   it("warns once at session start about every config problem", () => {
-    const pi = fakePi();
-    const { notes, tui } = fakeSession();
+    const pi = mockPi();
+    const { notes, tui } = spySession();
     const where = folders({ poll: { idleSeconds: 0 } });
     devloop(pi as never, where);
 

@@ -4,7 +4,7 @@ import { Dock, type DockOptions } from "../../cmd/agent/extensions/devloop/dock.
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
 import type { RunsView } from "../../cmd/agent/extensions/devloop/runs.ts";
 import type { Actions } from "../../cmd/agent/extensions/devloop/window.ts";
-import { fakeUi, pr, quiet, run } from "./fakes.ts";
+import { fakeUi, pr, run, stubActions } from "./doubles.ts";
 
 const options: DockOptions = {
   idleMs: 1000,
@@ -20,7 +20,7 @@ const options: DockOptions = {
 
 async function openDock(how: "toggle" | "focus", actions: Partial<Actions> = {}, given: Partial<DockOptions> = {}) {
   const ui = fakeUi();
-  const dock = new Dock(ui, { ...quiet, ...actions }, { ...options, ...given });
+  const dock = new Dock(ui, { ...stubActions, ...actions }, { ...options, ...given });
   dock[how]();
   await vi.advanceTimersByTimeAsync(0);
   return { ui, dock, press: (key: string) => ui.opened.at(-1)?.component.handleInput(key) };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
-import { plain, selection } from "./fakes.ts";
+import { plain, selection } from "./doubles.ts";
 
 const idle = { focused: false, spin: 0 };
 

@@ -8,7 +8,7 @@ import {
   type TellAgent,
   type WindowOptions,
 } from "../../cmd/agent/extensions/devloop/window.ts";
-import { keybindings, plain, pr, quiet, run, selection, tagged } from "./fakes.ts";
+import { keybindings, plain, pr, run, selection, stubActions, tagged } from "./doubles.ts";
 
 const SECTIONS = ["prs", "runs", "tests"] as const;
 
@@ -34,7 +34,7 @@ async function openWindow({ theme = plain, actions = {}, options: given = {}, se
     { requestRender: () => renders.count++ },
     theme,
     keybindings,
-    { ...quiet, ...actions },
+    { ...stubActions, ...actions },
     { ...options, ...given },
     { resizeTo() {}, handleDockKey: () => false, showOutput() {} },
   );

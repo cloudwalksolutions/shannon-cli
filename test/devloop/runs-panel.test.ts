@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
-import { plain, run, selection, tagged } from "./fakes.ts";
+import { plain, run, selection, tagged } from "./doubles.ts";
 
 const idle = { focused: false, spin: 0 };
 const focused = { focused: true, spin: 0 };

@@ -68,7 +68,7 @@ var _ = Describe("shannon, with its agent", func() {
 
 		for built, source := range map[string]string{
 			filepath.Join(bin, nameExecutable("shannon")):                         "../cmd/shannon",
-			filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")): "../cmd/testdata/fake",
+			filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")): "../cmd/testdata/mock",
 		} {
 			build := exec.Command("go", "build", "-o", built, source)
 			build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
@@ -76,7 +76,7 @@ var _ = Describe("shannon, with its agent", func() {
 		}
 		script = filepath.Join(bin, "script.json")
 		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
-		GinkgoT().Setenv("FAKE_SCRIPT", script)
+		GinkgoT().Setenv("MOCK_SCRIPT", script)
 		GinkgoT().Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		GinkgoT().Setenv("HOME", home)
 		GinkgoT().Setenv("USERPROFILE", home)

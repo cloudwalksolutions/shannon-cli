@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadPrsView, loadRunsView, poll } from "../../cmd/agent/extensions/devloop/feed.ts";
 import type { PrSource } from "../../cmd/agent/extensions/devloop/prs.ts";
 import type { Provider } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { fakeExec } from "./fakes.ts";
+import { mockExec } from "./doubles.ts";
 
 const provider: Provider = {
   list: ["gh", "run", "list", "--branch", "{branch}", "--json", "databaseId,name,status,url"],
@@ -60,7 +60,7 @@ describe("poll", () => {
 
 describe("loadPrsView", () => {
   it("shows git's own words when the folder is not a repository", async () => {
-    const { exec } = fakeExec(notARepo);
+    const { exec } = mockExec(notARepo);
 
     expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({
       currentBranch: "",
@@ -69,7 +69,7 @@ describe("loadPrsView", () => {
   });
 
   it("keeps the branch beside the search's error", async () => {
-    const { exec } = fakeExec({ git: { stdout: "feat/login\n" }, gh: { stderr: "gh: not logged in\n", code: 4 } });
+    const { exec } = mockExec({ git: { stdout: "feat/login\n" }, gh: { stderr: "gh: not logged in\n", code: 4 } });
 
     expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({
       currentBranch: "feat/login",
@@ -80,13 +80,13 @@ describe("loadPrsView", () => {
 
 describe("loadRunsView", () => {
   it("shows git's own words when the folder is not a repository", async () => {
-    const { exec } = fakeExec(notARepo);
+    const { exec } = mockExec(notARepo);
 
     expect(await loadRunsView(exec, provider)).toEqual({ branch: "", error: "fatal: not a git repository" });
   });
 
   it("lists the current branch's runs", async () => {
-    const { exec, calls } = fakeExec({
+    const { exec, calls } = mockExec({
       git: { stdout: "feat/login\n" },
       gh: { stdout: '[{"databaseId":1,"name":"ci","url":"u","status":"success"}]' },
     });
@@ -99,7 +99,7 @@ describe("loadRunsView", () => {
   });
 
   it("lists the runs of the branch it is given, without asking git", async () => {
-    const { exec, calls } = fakeExec({ gh: { stdout: "[]" } });
+    const { exec, calls } = mockExec({ gh: { stdout: "[]" } });
 
     expect({
       view: await loadRunsView(exec, provider, "perf/cache"),
@@ -111,7 +111,7 @@ describe("loadRunsView", () => {
   });
 
   it("keeps the branch beside the provider's error", async () => {
-    const { exec } = fakeExec({
+    const { exec } = mockExec({
       git: { stdout: "feat/login\n" },
       gh: { stderr: "gh: To get started with GitHub CLI, please run: gh auth login\n", code: 4 },
     });

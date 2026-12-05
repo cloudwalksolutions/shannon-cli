@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { frame } from "../../cmd/agent/extensions/devloop/frame.ts";
-import { plain, tagged } from "./fakes.ts";
+import { plain, tagged } from "./doubles.ts";
 
 describe("frame", () => {
   it("boxes the body under its title, every line exactly the width", () => {

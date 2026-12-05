@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
 import { OutputView } from "../../cmd/agent/extensions/devloop/output.ts";
-import { keybindings, plain } from "./fakes.ts";
+import { keybindings, plain } from "./doubles.ts";
 
 describe("OutputView", () => {
   it("starts at the end of a long output, scrolling up with k and down with j", () => {
