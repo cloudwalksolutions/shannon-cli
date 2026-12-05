@@ -1,9 +1,9 @@
 import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
 import type { DockUi } from "../../cmd/agent/extensions/devloop/dock.ts";
-import type { Paint } from "../../cmd/agent/extensions/devloop/panel.ts";
+import type { Paint } from "../../cmd/agent/extensions/devloop/frame.ts";
 import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
 import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
-import type { Feeds } from "../../cmd/agent/extensions/devloop/window.ts";
+import type { Actions } from "../../cmd/agent/extensions/devloop/window.ts";
 
 export const plain: Paint = { fg: (_token, text) => text, bg: (_token, text) => text };
 
@@ -17,11 +17,11 @@ export const run = (name: string, status: Status = "pass", url = ""): Run => ({ 
 
 export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({ id, title, branch, url: `https://gh/${id}` });
 
-export const quiet: Feeds = {
-  prs: async () => ({ branch: "main", prs: [] }),
-  runs: async () => ({ branch: "main", runs: [] }),
-  open: () => {},
-  run: async () => ({ status: "pass", output: "", ms: 0 }),
+export const quiet: Actions = {
+  loadPrs: async () => ({ currentBranch: "main", prs: [] }),
+  loadRuns: async () => ({ branch: "main", runs: [] }),
+  openPr: () => {},
+  runTest: async () => ({ status: "pass", output: "", ms: 0 }),
   tell: () => {},
   notify: () => {},
 };

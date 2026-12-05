@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPrsView, loadView, poll } from "../../cmd/agent/extensions/devloop/feed.ts";
+import { loadPrsView, loadRunsView, poll } from "../../cmd/agent/extensions/devloop/feed.ts";
 import type { PrSource } from "../../cmd/agent/extensions/devloop/prs.ts";
 import type { Provider } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { fakeExec } from "./fakes.ts";
@@ -54,21 +54,27 @@ describe("loadPrsView", () => {
   it("shows git's own words when the folder is not a repository", async () => {
     const { exec } = fakeExec(notARepo);
 
-    expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({ branch: "", error: "fatal: not a git repository" });
+    expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({
+      currentBranch: "",
+      error: "fatal: not a git repository",
+    });
   });
 
   it("keeps the branch beside the search's error", async () => {
     const { exec } = fakeExec({ git: { stdout: "feat/login\n" }, gh: { stderr: "gh: not logged in\n", code: 4 } });
 
-    expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({ branch: "feat/login", error: "gh: not logged in" });
+    expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({
+      currentBranch: "feat/login",
+      error: "gh: not logged in",
+    });
   });
 });
 
-describe("loadView", () => {
+describe("loadRunsView", () => {
   it("shows git's own words when the folder is not a repository", async () => {
     const { exec } = fakeExec(notARepo);
 
-    expect(await loadView(exec, provider)).toEqual({ branch: "", error: "fatal: not a git repository" });
+    expect(await loadRunsView(exec, provider)).toEqual({ branch: "", error: "fatal: not a git repository" });
   });
 
   it("lists the current branch's runs", async () => {
@@ -77,7 +83,7 @@ describe("loadView", () => {
       gh: { stdout: '[{"databaseId":1,"name":"ci","url":"u","status":"success"}]' },
     });
 
-    expect(await loadView(exec, provider)).toEqual({
+    expect(await loadRunsView(exec, provider)).toEqual({
       branch: "feat/login",
       runs: [{ id: "1", name: "ci", url: "u", status: "pass" }],
     });
@@ -87,7 +93,7 @@ describe("loadView", () => {
   it("lists the runs of the branch it is given, without asking git", async () => {
     const { exec, calls } = fakeExec({ gh: { stdout: "[]" } });
 
-    expect({ view: await loadView(exec, provider, "perf/cache"), commands: calls.map(([command]) => command) }).toEqual({
+    expect({ view: await loadRunsView(exec, provider, "perf/cache"), commands: calls.map(([command]) => command) }).toEqual({
       view: { branch: "perf/cache", runs: [] },
       commands: ["gh"],
     });
@@ -99,7 +105,7 @@ describe("loadView", () => {
       gh: { stderr: "gh: To get started with GitHub CLI, please run: gh auth login\n", code: 4 },
     });
 
-    expect(await loadView(exec, provider)).toEqual({
+    expect(await loadRunsView(exec, provider)).toEqual({
       branch: "feat/login",
       error: "gh: To get started with GitHub CLI, please run: gh auth login",
     });

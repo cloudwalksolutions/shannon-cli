@@ -103,7 +103,7 @@ func updateTools(env Env) error {
 	if err != nil {
 		return err
 	}
-	if err := runAttached(env, []string{"PI_CODING_AGENT_DIR=" + filepath.Join(env.Home, ".shannon", "agent")}, agent, "update", "--all"); err != nil {
+	if err := runAttached(env, []string{agentDirVariable(env)}, agent, "update", "--all"); err != nil {
 		return err
 	}
 	if err := installCloudflared(env, locateCloudflared(env)); err != nil {

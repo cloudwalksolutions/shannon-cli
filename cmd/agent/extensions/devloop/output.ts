@@ -1,7 +1,6 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, matchesKey } from "@earendil-works/pi-tui";
-import { frame } from "./frame.ts";
-import type { Paint } from "./panel.ts";
+import { frame, type Paint } from "./frame.ts";
 
 const ROWS = 30;
 

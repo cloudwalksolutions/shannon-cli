@@ -1,0 +1,114 @@
+import { matchesKey } from "@earendil-works/pi-tui";
+import { poll } from "./feed.ts";
+import type { Paint } from "./frame.ts";
+import { RunsPanel } from "./runs-panel.ts";
+import type { Run, RunsView, Status } from "./runs.ts";
+import type { Look, Section } from "./section.ts";
+import { describeRunFailure } from "./tell-agent.ts";
+
+const ENDED: Record<Status, string> = {
+  running: "is running",
+  pass: "passed",
+  fail: "failed",
+  skipped: "was skipped",
+  unknown: "ended",
+};
+
+export type RunsHost = {
+  loadRuns(branch?: string): Promise<RunsView>;
+  notify(message: string, level: "info" | "error"): void;
+  tell(message: string): void;
+  idleMs: number;
+  watchMs: number;
+  tellAgent: boolean;
+  onTellAgent(tellAgent: boolean): void;
+  changed(): void;
+};
+
+export class RunsSection implements Section {
+  private readonly panel: RunsPanel;
+  private heading = "Runs";
+  private anyRunning = false;
+  private tellAgent: boolean;
+  private followed?: string;
+  private watched?: string;
+  private stopPoll: () => void;
+
+  constructor(
+    theme: Paint,
+    private readonly host: RunsHost,
+  ) {
+    this.panel = new RunsPanel(theme);
+    this.tellAgent = host.tellAgent;
+    this.stopPoll = this.poll();
+  }
+
+  title(): string {
+    return this.tellAgent ? `${this.heading} · tell agent` : this.heading;
+  }
+
+  render(width: number, look: Look): string[] {
+    return this.panel.render(width, { ...look, watched: this.watched });
+  }
+
+  move(delta: number): void {
+    this.panel.move(delta);
+  }
+
+  confirm(): void {}
+
+  handleKey(data: string): boolean {
+    if (matchesKey(data, "w")) this.watchChosen();
+    else if (matchesKey(data, "t")) this.host.onTellAgent((this.tellAgent = !this.tellAgent));
+    else return false;
+    return true;
+  }
+
+  busy(): boolean {
+    return this.anyRunning;
+  }
+
+  follow(branch?: string): void {
+    if (branch === this.followed) return;
+    this.followed = branch;
+    this.watched = undefined;
+    this.restartPoll();
+  }
+
+  stop(): void {
+    this.stopPoll();
+  }
+
+  private watchChosen(): void {
+    const run = this.panel.chosen();
+    if (run?.status !== "running") return;
+    this.watched = run.id;
+    this.restartPoll();
+  }
+
+  private restartPoll(): void {
+    this.stopPoll();
+    this.stopPoll = this.poll();
+  }
+
+  private poll(): () => void {
+    const { followed, host } = this;
+    const everyMs = () => (this.watched ? host.watchMs : host.idleMs);
+    return poll(() => host.loadRuns(followed), (view) => this.show(view), everyMs);
+  }
+
+  private show(view: RunsView): void {
+    const watched = view.runs?.find((run) => run.id === this.watched);
+    if (watched && watched.status !== "running") this.ended(watched, view.branch);
+    this.panel.show(view);
+    this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
+    this.anyRunning = view.runs?.some((run) => run.status === "running") ?? false;
+    this.host.changed();
+  }
+
+  private ended(run: Run, branch: string): void {
+    this.watched = undefined;
+    this.host.notify(`Run ${run.name} ${ENDED[run.status]} on ${branch}`, run.status === "fail" ? "error" : "info");
+    if (run.status === "fail" && this.tellAgent) this.host.tell(describeRunFailure(run, branch));
+  }
+}

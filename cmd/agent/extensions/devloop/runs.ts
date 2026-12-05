@@ -1,7 +1,7 @@
 import { type Static, Type } from "typebox";
 import { type Exec, type Row, runList } from "./command.ts";
 
-export const StatusSchema = Type.Union([
+const StatusSchema = Type.Union([
   Type.Literal("running"),
   Type.Literal("pass"),
   Type.Literal("fail"),
@@ -26,8 +26,10 @@ export type Provider = Static<typeof ProviderSchema>;
 
 export type Run = { id: string; name: string; url: string; status: Status };
 
-export async function listRuns(exec: Exec, provider: Provider, vars: Record<string, string>): Promise<Run[]> {
-  return (await runList(exec, provider.list, vars)).map((row) => toRun(row, provider));
+export type RunsView = { branch: string; runs?: Run[]; error?: string };
+
+export async function listRuns(exec: Exec, provider: Provider, branch: string): Promise<Run[]> {
+  return (await runList(exec, provider.list, { branch })).map((row) => toRun(row, provider));
 }
 
 function toRun(row: Row, { fields, status }: Provider): Run {

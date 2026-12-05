@@ -1,15 +1,14 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RunsView } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
-import type { Status } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { DevloopWindow, type Feeds, type TellAgent, type WindowOptions } from "../../cmd/agent/extensions/devloop/window.ts";
+import type { RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
+import { type Actions, DevloopWindow, type TellAgent, type WindowOptions } from "../../cmd/agent/extensions/devloop/window.ts";
 import { keybindings, plain, pr, quiet, run, selection, tagged } from "./fakes.ts";
 
 const SECTIONS = ["prs", "runs", "tests"] as const;
 
 const options: WindowOptions = {
-  everyMs: 60_000,
+  idleMs: 60_000,
   watchMs: 1000,
   scopes: ["mine", "all"],
   tellAgent: { tests: true, runs: true },
@@ -18,21 +17,21 @@ const options: WindowOptions = {
 
 type Opening = {
   theme?: typeof plain;
-  feeds?: Partial<Feeds>;
+  actions?: Partial<Actions>;
   options?: Partial<WindowOptions>;
   section?: (typeof SECTIONS)[number];
 };
 
-async function openWindow({ theme = plain, feeds = {}, options: given = {}, section = "prs" }: Opening = {}) {
+async function openWindow({ theme = plain, actions = {}, options: given = {}, section = "prs" }: Opening = {}) {
   const renders = { count: 0 };
   let focused = true;
   const window = new DevloopWindow(
     { requestRender: () => renders.count++ },
     theme,
     keybindings,
-    { ...quiet, ...feeds },
+    { ...quiet, ...actions },
     { ...options, ...given },
-    { resizeTo() {}, answer: () => false, showOutput() {} },
+    { resizeTo() {}, handleDockKey: () => false, showOutput() {} },
   );
   window.handle = {
     focus: () => void (focused = true),
@@ -46,7 +45,7 @@ async function openWindow({ theme = plain, feeds = {}, options: given = {}, sect
   return { window, renders, line, press: (key: string) => window.handleInput(key) };
 }
 
-const twoPrs = async () => ({ branch: "b1", prs: [pr("1"), pr("2")] });
+const twoPrs = async () => ({ currentBranch: "b1", prs: [pr("1"), pr("2")] });
 
 const jest = { name: "jest", command: ["npx", "jest"] };
 
@@ -55,7 +54,7 @@ describe("DevloopWindow", () => {
   afterEach(() => vi.useRealTimers());
 
   it("starts the keyboard on the PRs, moving their selection with j and k", async () => {
-    const { window, press } = await openWindow({ theme: selection, feeds: { prs: twoPrs } });
+    const { window, press } = await openWindow({ theme: selection, actions: { loadPrs: twoPrs } });
     const selected = () => window.render(30).find((row) => row.includes("["))?.match(/#(\d+)/)?.[1];
 
     const first = selected();
@@ -68,11 +67,11 @@ describe("DevloopWindow", () => {
 
   it("shows the chosen PR's runs, loading them as soon as the choice changes", async () => {
     const asked: (string | undefined)[] = [];
-    const runs = async (branch?: string) => {
+    const loadRuns = async (branch?: string) => {
       asked.push(branch);
       return { branch: branch ?? "b1", runs: [] };
     };
-    const { line, press } = await openWindow({ feeds: { prs: twoPrs, runs } });
+    const { line, press } = await openWindow({ actions: { loadPrs: twoPrs, loadRuns } });
 
     press("j");
     await vi.advanceTimersByTimeAsync(0);
@@ -85,8 +84,8 @@ describe("DevloopWindow", () => {
 
   it("opens the chosen PR on enter", async () => {
     const opened: string[] = [];
-    const prs = async () => ({ branch: "main", prs: [pr("9")] });
-    const { press } = await openWindow({ feeds: { prs, open: (chosen) => opened.push(chosen.id) } });
+    const loadPrs = async () => ({ currentBranch: "main", prs: [pr("9")] });
+    const { press } = await openWindow({ actions: { loadPrs, openPr: (chosen) => opened.push(chosen.id) } });
 
     press("tui.select.confirm");
 
@@ -95,11 +94,11 @@ describe("DevloopWindow", () => {
 
   it("switches to the next PR scope on s, wrapping around, and loads it at once", async () => {
     const asked: string[] = [];
-    const prs = async (scope: string) => {
+    const loadPrs = async (scope: string) => {
       asked.push(scope);
-      return { branch: "main", prs: [] };
+      return { currentBranch: "main", prs: [] };
     };
-    const { line, press } = await openWindow({ feeds: { prs } });
+    const { line, press } = await openWindow({ actions: { loadPrs } });
 
     press("s");
     await vi.advanceTimersByTimeAsync(0);
@@ -139,8 +138,8 @@ describe("DevloopWindow", () => {
   });
 
   it("chooses a run with j, k and the arrow keys", async () => {
-    const runs = async () => ({ branch: "main", runs: [run("ci"), run("lint"), run("docs")] });
-    const { window, press } = await openWindow({ theme: selection, feeds: { runs }, section: "runs" });
+    const loadRuns = async () => ({ branch: "main", runs: [run("ci"), run("lint"), run("docs")] });
+    const { window, press } = await openWindow({ theme: selection, actions: { loadRuns }, section: "runs" });
     const selected = () => window.render(30).find((row) => row.includes("["))?.match(/✓ (\w+)/)?.[1];
 
     const seen = [selected()];
@@ -154,11 +153,11 @@ describe("DevloopWindow", () => {
 
   it("watches nothing on w when the chosen run has already finished", async () => {
     let loads = 0;
-    const runs = async (): Promise<RunsView> => {
+    const loadRuns = async (): Promise<RunsView> => {
       loads++;
       return { branch: "main", runs: [run("ci", "pass")] };
     };
-    const { press } = await openWindow({ feeds: { runs }, section: "runs" });
+    const { press } = await openWindow({ actions: { loadRuns }, section: "runs" });
 
     press("w");
     await vi.advanceTimersByTimeAsync(5000);
@@ -169,11 +168,11 @@ describe("DevloopWindow", () => {
   it("watches the chosen running run on w, loading every watch interval until it ends, then idly again", async () => {
     let loads = 0;
     let status: Status = "running";
-    const runs = async (): Promise<RunsView> => {
+    const loadRuns = async (): Promise<RunsView> => {
       loads++;
       return { branch: "main", runs: [run("ci", status)] };
     };
-    const { press } = await openWindow({ feeds: { runs }, section: "runs" });
+    const { press } = await openWindow({ actions: { loadRuns }, section: "runs" });
 
     press("w");
     await vi.advanceTimersByTimeAsync(3000);
@@ -187,11 +186,11 @@ describe("DevloopWindow", () => {
 
   it("stops watching when the runs follow another PR", async () => {
     let loads = 0;
-    const runs = async (branch = "b1"): Promise<RunsView> => {
+    const loadRuns = async (branch = "b1"): Promise<RunsView> => {
       loads++;
       return { branch, runs: [{ ...run("ci", "running"), id: branch }] };
     };
-    const { window, press } = await openWindow({ feeds: { prs: twoPrs, runs }, section: "runs" });
+    const { window, press } = await openWindow({ actions: { loadPrs: twoPrs, loadRuns }, section: "runs" });
     press("w");
     await vi.advanceTimersByTimeAsync(0);
     window.nextSection();
@@ -207,8 +206,8 @@ describe("DevloopWindow", () => {
 
   it("marks the watched run until it ends", async () => {
     let status: Status = "running";
-    const runs = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status)] });
-    const { line, press } = await openWindow({ feeds: { runs }, section: "runs" });
+    const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status)] });
+    const { line, press } = await openWindow({ actions: { loadRuns }, section: "runs" });
 
     press("w");
     const watching = line(" ci");
@@ -222,9 +221,9 @@ describe("DevloopWindow", () => {
     const ended = async (end: Status) => {
       const notes: [string, string][] = [];
       let status: Status = "running";
-      const runs = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status)] });
+      const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status)] });
       const notify = (message: string, level: string) => notes.push([message, level]);
-      const { press } = await openWindow({ feeds: { runs, notify }, section: "runs" });
+      const { press } = await openWindow({ actions: { loadRuns, notify }, section: "runs" });
       press("w");
       status = end;
       await vi.advanceTimersByTimeAsync(3000);
@@ -242,10 +241,10 @@ describe("DevloopWindow", () => {
     const told: string[] = [];
     const saved: TellAgent[] = [];
     let status: Status = "running";
-    const runs = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status, "u/1")] });
+    const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status, "u/1")] });
     const { line, press } = await openWindow({
-      feeds: { runs, tell: (message) => told.push(message) },
-      options: { everyMs: 1000, onTellAgent: (tellAgent) => saved.push(tellAgent) },
+      actions: { loadRuns, tell: (message) => told.push(message) },
+      options: { idleMs: 1000, onTellAgent: (tellAgent) => saved.push(tellAgent) },
       section: "runs",
     });
     const failWatched = async () => {
@@ -268,8 +267,8 @@ describe("DevloopWindow", () => {
   });
 
   it("spins a running run's icon until it is stopped", async () => {
-    const runs = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", "running")] });
-    const { window, renders, line } = await openWindow({ feeds: { runs } });
+    const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", "running")] });
+    const { window, renders, line } = await openWindow({ actions: { loadRuns } });
     const icon = () => line(" ci", 20).slice(2, 3);
 
     const first = icon();
@@ -287,9 +286,9 @@ describe("DevloopWindow", () => {
   });
 
   it("runs the chosen test runner on enter, spinning until it reports how it went", async () => {
-    const run = () =>
+    const runTest = () =>
       new Promise<Result>((resolve) => setTimeout(() => resolve({ status: "pass", output: "", ms: 1200 }), 1000));
-    const { line, press } = await openWindow({ feeds: { run }, options: { runners: [jest] }, section: "tests" });
+    const { line, press } = await openWindow({ actions: { runTest }, options: { runners: [jest] }, section: "tests" });
 
     press("tui.select.confirm");
     const whileRunning = line("jest", 40);
@@ -304,9 +303,9 @@ describe("DevloopWindow", () => {
   it("tells the agent about a failed runner, and stops telling it on t, saying so", async () => {
     const told: string[] = [];
     const saved: TellAgent[] = [];
-    const run = async (): Promise<Result> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
+    const runTest = async (): Promise<Result> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
     const { line, press } = await openWindow({
-      feeds: { run, tell: (message) => told.push(message) },
+      actions: { runTest, tell: (message) => told.push(message) },
       options: { runners: [jest], onTellAgent: (tellAgent) => saved.push(tellAgent) },
       section: "tests",
     });
@@ -326,11 +325,11 @@ describe("DevloopWindow", () => {
 
   it("stops a runner that is still going when it is stopped", async () => {
     let signal: AbortSignal | undefined;
-    const run = (_runner: unknown, given: AbortSignal) => {
+    const runTest = (_runner: unknown, given: AbortSignal) => {
       signal = given;
       return new Promise<Result>(() => {});
     };
-    const { window, press } = await openWindow({ feeds: { run }, options: { runners: [jest] }, section: "tests" });
+    const { window, press } = await openWindow({ actions: { runTest }, options: { runners: [jest] }, section: "tests" });
     press("r");
 
     window.stop();
@@ -340,14 +339,14 @@ describe("DevloopWindow", () => {
 
   it("runs every runner on a, one after another", async () => {
     const events: string[] = [];
-    const run = async (runner: { name: string }): Promise<Result> => {
+    const runTest = async (runner: { name: string }): Promise<Result> => {
       events.push(`start ${runner.name}`);
       await new Promise((resolve) => setTimeout(resolve, 100));
       events.push(`end ${runner.name}`);
       return { status: "pass", output: "", ms: 100 };
     };
     const runners = ["jest", "go"].map((name) => ({ name, command: [name] }));
-    const { press } = await openWindow({ feeds: { run }, options: { runners }, section: "tests" });
+    const { press } = await openWindow({ actions: { runTest }, options: { runners }, section: "tests" });
 
     press("a");
     await vi.advanceTimersByTimeAsync(200);

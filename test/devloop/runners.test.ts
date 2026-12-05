@@ -61,8 +61,8 @@ describe("runRunner", () => {
   it("runs the command in the runner's folder, timing it", async () => {
     vi.useFakeTimers();
     const calls: unknown[] = [];
-    const exec = async (command: string, args: string[], options: { cwd?: string }) => {
-      calls.push([command, args, options.cwd]);
+    const exec = async (command: string, args: string[], options?: { cwd?: string }) => {
+      calls.push([command, args, options?.cwd]);
       await new Promise((resolve) => setTimeout(resolve, 1500));
       return { stdout: "ok\n", stderr: "", code: 0 };
     };

@@ -1,15 +1,12 @@
 import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import type { Paint } from "./panel.ts";
-import type { Pr } from "./prs.ts";
+import { note, type Paint } from "./frame.ts";
+import type { Pr, PrsView } from "./prs.ts";
 import { Selection } from "./selection.ts";
 
 const MAX_ROWS = 8;
 
-export type PrsView = { branch: string; prs?: Pr[]; error?: string };
-
 export class PrsPanel {
-  focused = false;
-  private view: PrsView = { branch: "" };
+  private view: PrsView = { currentBranch: "" };
   private readonly selection = new Selection<Pr>((pr) => pr.id);
   private top = 0;
 
@@ -28,19 +25,18 @@ export class PrsPanel {
     this.selection.move(delta);
   }
 
-  render(width: number): string[] {
-    const { prs, error } = this.view;
-    if (error) return wrapTextWithAnsi(this.theme.fg("error", error), width);
-    if (!prs) return [this.note("Loading PRs…", width)];
-    if (prs.length === 0) return [this.note("No open PRs", width)];
+  render(width: number, { focused }: { focused: boolean }): string[] {
+    const { theme } = this;
+    const { prs, error, currentBranch } = this.view;
+    if (error) return wrapTextWithAnsi(theme.fg("error", error), width);
+    if (!prs) return [note(theme, "Loading PRs…", width)];
+    if (prs.length === 0) return [note(theme, "No open PRs", width)];
     return this.inView().map((pr) => {
-      const mark = pr.branch === this.view.branch ? this.theme.fg("accent", "●") : " ";
+      const mark = pr.branch === currentBranch ? theme.fg("accent", "●") : " ";
       const line = truncateToWidth(`${mark} #${pr.id} ${pr.title}`, width);
-      return this.focused && pr === this.chosen() ? this.theme.bg("selectedBg", line) : line;
+      return focused && pr === this.chosen() ? theme.bg("selectedBg", line) : line;
     });
   }
-
-  invalidate(): void {}
 
   private inView(): Pr[] {
     const rows = this.pinned();
@@ -51,11 +47,7 @@ export class PrsPanel {
   }
 
   private pinned(): Pr[] {
-    const { branch, prs = [] } = this.view;
-    return [...prs.filter((pr) => pr.branch === branch), ...prs.filter((pr) => pr.branch !== branch)];
-  }
-
-  private note(text: string, width: number): string {
-    return truncateToWidth(this.theme.fg("muted", text), width);
+    const { currentBranch, prs = [] } = this.view;
+    return [...prs.filter((pr) => pr.branch === currentBranch), ...prs.filter((pr) => pr.branch !== currentBranch)];
   }
 }

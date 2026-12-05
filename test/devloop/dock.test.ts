@@ -1,13 +1,13 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dock, type DockOptions } from "../../cmd/agent/extensions/devloop/dock.ts";
-import type { RunsView } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
-import type { Feeds } from "../../cmd/agent/extensions/devloop/window.ts";
+import type { RunsView } from "../../cmd/agent/extensions/devloop/runs.ts";
+import type { Actions } from "../../cmd/agent/extensions/devloop/window.ts";
 import { fakeUi, pr, quiet, run } from "./fakes.ts";
 
 const options: DockOptions = {
-  everyMs: 1000,
+  idleMs: 1000,
   watchMs: 1000,
   width: 35,
   onWidth: () => {},
@@ -18,9 +18,9 @@ const options: DockOptions = {
   onTellAgent: () => {},
 };
 
-async function openDock(how: "toggle" | "focus", feeds: Partial<Feeds> = {}, given: Partial<DockOptions> = {}) {
+async function openDock(how: "toggle" | "focus", actions: Partial<Actions> = {}, given: Partial<DockOptions> = {}) {
   const ui = fakeUi();
-  const dock = new Dock(ui, { ...quiet, ...feeds }, { ...options, ...given });
+  const dock = new Dock(ui, { ...quiet, ...actions }, { ...options, ...given });
   dock[how]();
   await vi.advanceTimersByTimeAsync(0);
   return { ui, dock, press: (key: string) => ui.opened.at(-1)?.component.handleInput(key) };
@@ -32,8 +32,8 @@ describe("Dock", () => {
 
   it("stops loading once it is closed", async () => {
     let loads = 0;
-    const runs = async (): Promise<RunsView> => ({ branch: `b${++loads}`, runs: [] });
-    const { ui, dock } = await openDock("toggle", { runs });
+    const loadRuns = async (): Promise<RunsView> => ({ branch: `b${++loads}`, runs: [] });
+    const { ui, dock } = await openDock("toggle", { loadRuns });
 
     dock.toggle();
     await vi.advanceTimersByTimeAsync(10_000);
@@ -76,8 +76,8 @@ describe("Dock", () => {
 
   it("shows itself again at the new width, keeping its window, focus and polling", async () => {
     let loads = 0;
-    const runs = async (): Promise<RunsView> => ({ branch: `b${++loads}`, runs: [] });
-    const { ui, dock } = await openDock("focus", { runs });
+    const loadRuns = async (): Promise<RunsView> => ({ branch: `b${++loads}`, runs: [] });
+    const { ui, dock } = await openDock("focus", { loadRuns });
 
     dock.wider();
     await vi.advanceTimersByTimeAsync(0);
@@ -125,8 +125,8 @@ describe("Dock", () => {
   });
 
   it("moves to the tests on its focus key, showing a failed runner's output on enter, until escape", async () => {
-    const run = async (): Promise<Result> => ({ status: "fail", output: "FAIL fail.test.js\nexpected 2 to be 3\n", ms: 10 });
-    const { ui, press } = await openDock("focus", { run }, { runners: [{ name: "jest", command: ["jest"] }] });
+    const runTest = async (): Promise<Result> => ({ status: "fail", output: "FAIL fail.test.js\nexpected 2 to be 3\n", ms: 10 });
+    const { ui, press } = await openDock("focus", { runTest }, { runners: [{ name: "jest", command: ["jest"] }] });
     press("\x1bn");
     press("\x1bn");
     press("r");
@@ -150,11 +150,11 @@ describe("Dock", () => {
   });
 
   it("opens on the right at its width without taking the keyboard, framing the PRs over the branch's runs over the tests", async () => {
-    const feeds = {
-      prs: async () => ({ branch: "main", prs: [pr("9", "SSO", "main")] }),
-      runs: async () => ({ branch: "main", runs: [run("ci")] }),
+    const actions = {
+      loadPrs: async () => ({ currentBranch: "main", prs: [pr("9", "SSO", "main")] }),
+      loadRuns: async () => ({ branch: "main", runs: [run("ci")] }),
     };
-    const { ui } = await openDock("toggle", feeds, { width: 40 });
+    const { ui } = await openDock("toggle", actions, { width: 40 });
 
     const [{ options: opened, shownWith, focused, component }] = ui.opened;
     expect({ overlay: opened.overlay, shownWith, focused }).toEqual({

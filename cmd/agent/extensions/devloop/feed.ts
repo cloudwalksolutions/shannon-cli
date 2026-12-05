@@ -1,8 +1,8 @@
-import type { RunsView } from "./panel.ts";
 import type { Exec } from "./command.ts";
-import type { PrsView } from "./prs-panel.ts";
-import { listPrs, type PrSource } from "./prs.ts";
-import { listRuns, type Provider } from "./runs.ts";
+import { listPrs, type PrSource, type PrsView } from "./prs.ts";
+import { listRuns, type Provider, type RunsView } from "./runs.ts";
+
+type Branch = { name: string } | { error: string };
 
 export function poll<T>(load: () => Promise<T>, onView: (view: T) => void, everyMs: () => number): () => void {
   let stopped = false;
@@ -21,26 +21,29 @@ export function poll<T>(load: () => Promise<T>, onView: (view: T) => void, every
 }
 
 export async function loadPrsView(exec: Exec, source: PrSource, searches: string[]): Promise<PrsView> {
-  const branch = await currentBranch(exec);
+  const { branch, rows, error } = await listOn(await currentBranch(exec), () => listPrs(exec, source, searches));
+  return { currentBranch: branch, prs: rows, error };
+}
+
+export async function loadRunsView(exec: Exec, provider: Provider, chosen?: string): Promise<RunsView> {
+  const asked = chosen === undefined ? await currentBranch(exec) : { name: chosen };
+  const { branch, rows, error } = await listOn(asked, (name) => listRuns(exec, provider, name));
+  return { branch, runs: rows, error };
+}
+
+async function listOn<T>(
+  branch: Branch,
+  list: (name: string) => Promise<T[]>,
+): Promise<{ branch: string; rows?: T[]; error?: string }> {
   if ("error" in branch) return { branch: "", error: branch.error };
   try {
-    return { branch: branch.name, prs: await listPrs(exec, source, searches) };
+    return { branch: branch.name, rows: await list(branch.name) };
   } catch (error) {
     return { branch: branch.name, error: (error as Error).message };
   }
 }
 
-export async function loadView(exec: Exec, provider: Provider, chosen?: string): Promise<RunsView> {
-  const branch = chosen === undefined ? await currentBranch(exec) : { name: chosen };
-  if ("error" in branch) return { branch: "", error: branch.error };
-  try {
-    return { branch: branch.name, runs: await listRuns(exec, provider, { branch: branch.name }) };
-  } catch (error) {
-    return { branch: branch.name, error: (error as Error).message };
-  }
-}
-
-async function currentBranch(exec: Exec): Promise<{ name: string } | { error: string }> {
+async function currentBranch(exec: Exec): Promise<Branch> {
   const git = await exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
   return git.code === 0 ? { name: git.stdout.trim() } : { error: git.stderr.trim() };
 }

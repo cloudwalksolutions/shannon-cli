@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeFailure, describeRunFailure } from "../../cmd/agent/extensions/devloop/tell-agent.ts";
+import { describeTestFailure, describeRunFailure } from "../../cmd/agent/extensions/devloop/tell-agent.ts";
 
 describe("describeRunFailure", () => {
   it("names the failed run, its branch and where to read it", () => {
@@ -9,11 +9,11 @@ describe("describeRunFailure", () => {
   });
 });
 
-describe("describeFailure", () => {
+describe("describeTestFailure", () => {
   it("names the failed runner and its command, with the last 40 lines it printed", () => {
     const output = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join("\n");
 
-    const message = describeFailure({ name: "jest", command: ["npx", "jest", "fail.test.js"] }, output);
+    const message = describeTestFailure({ name: "jest", command: ["npx", "jest", "fail.test.js"] }, output);
 
     expect(message.split("\n")).toEqual([
       "Test runner jest failed: npx jest fail.test.js",
