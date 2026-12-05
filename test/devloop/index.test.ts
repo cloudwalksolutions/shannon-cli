@@ -11,10 +11,13 @@ function fakePi() {
   const shortcuts: string[] = [];
   const pressed: Record<string, (ctx: Ctx) => unknown> = {};
   const handlers: Record<string, (event: unknown, ctx: unknown) => unknown> = {};
+  const sent: unknown[][] = [];
   return {
     shortcuts,
     pressed,
     handlers,
+    sent,
+    sendMessage: (...args: unknown[]) => sent.push(args),
     registerShortcut: (key: string, options: { handler: (ctx: Ctx) => unknown }) => {
       shortcuts.push(key);
       pressed[key] = options.handler;
@@ -123,6 +126,65 @@ describe("devloop extension", () => {
     pi.handlers.session_shutdown({}, {});
 
     expect(closed).toBe(true);
+  });
+
+  it("tells the agent on its next turn when a test runner fails", async () => {
+    const pi = fakePi();
+    const where = folders({});
+    writeFileSync(join(where.cwd, ".pi", "test-runners.json"), JSON.stringify({ runners: [{ name: "jest", command: ["jest"] }] }));
+    let window: { handleInput(data: string): void } | undefined;
+    const custom = (factory: (...args: unknown[]) => typeof window, options: { onHandle(handle: object): void }) => {
+      window = factory({ requestRender() {} }, plain, { matches: () => false }, () => {});
+      options.onHandle({ focus() {}, isFocused: () => true });
+    };
+    pi.exec = async () => ({ stdout: "", stderr: "expected 2 to be 3", code: 1 });
+    devloop(pi as never, where);
+    await pi.pressed["alt+n"]({ mode: "tui", ui: { custom } });
+
+    window?.handleInput("\x1bn");
+    window?.handleInput("\x1bn");
+    window?.handleInput("r");
+    await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
+
+    expect(pi.sent[0]).toEqual([
+      { customType: "devloop", content: "Test runner jest failed: jest\n\nexpected 2 to be 3", display: true },
+      { deliverAs: "nextTurn" },
+    ]);
+  });
+
+  it("remembers telling the agent turned off with t into the next session, over the config", async () => {
+    const where = folders({ tests: { tellAgent: true } });
+    type Window = { handleInput(data: string): void; render(width: number): string[] };
+    const openWindow = async () => {
+      const pi = fakePi();
+      let window: Window | undefined;
+      const custom = (factory: (...args: unknown[]) => Window, options: { onHandle(handle: object): void }) => {
+        window = factory({ requestRender() {} }, plain, { matches: () => false }, () => {});
+        options.onHandle({ focus() {}, isFocused: () => true });
+      };
+      devloop(pi as never, where);
+      await pi.pressed["alt+n"]({ mode: "tui", ui: { custom } });
+      window?.handleInput("\x1bn");
+      window?.handleInput("\x1bn");
+      return window as Window;
+    };
+    const testsTitle = (window: Window) => window.render(40).find((line) => line.includes("Tests"));
+
+    (await openWindow()).handleInput("t");
+
+    expect(testsTitle(await openWindow())).toMatch(/─ Tests ─/);
+  });
+
+  it("warns at session start about a runners file it cannot use", () => {
+    const pi = fakePi();
+    const notes: string[] = [];
+    const where = folders({});
+    writeFileSync(join(where.cwd, ".pi", "test-runners.json"), "{ runners: ");
+    devloop(pi as never, where);
+
+    pi.handlers.session_start({}, { ui: { notify: (text: string) => notes.push(text) } });
+
+    expect(notes).toEqual([`devloop config: ${join(where.cwd, ".pi", "test-runners.json")}: is not valid JSON`]);
   });
 
   it("warns once at session start about every config problem", () => {

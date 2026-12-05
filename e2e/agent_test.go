@@ -135,7 +135,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(completions).To(BeEmpty())
 	})
 
-	It("docks the PR and runs panels in a terminal on start, resizing them from the editor or the panel, remembering their width, and opening a PR", func() {
+	It("docks the PR, runs and tests panels in a terminal on start, resizing them, remembering their width, opening a PR and running the tests", func() {
 		if runtime.GOOS == "windows" {
 			Skip("no pseudo-terminal to drive on Windows")
 		}
@@ -161,6 +161,11 @@ var _ = Describe("shannon, with its agent", func() {
 		} {
 			Expect(exec.Command("git", append([]string{"-C", repo}, args...)...).Run()).To(Succeed())
 		}
+		Expect(os.MkdirAll(filepath.Join(repo, ".pi"), 0o700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(repo, ".pi", "test-runners.json"), []byte(`{"runners": [
+			{"name": "steady", "command": ["true"]},
+			{"name": "broken", "command": ["false"]}
+		]}`), 0o600)).To(Succeed())
 		var (
 			screen   bytes.Buffer
 			screenMu sync.Mutex
@@ -220,6 +225,12 @@ var _ = Describe("shannon, with its agent", func() {
 			data, _ := os.ReadFile(filepath.Join(repo, "opened"))
 			return string(data)
 		}, 10*time.Second, 100*time.Millisecond).Should(Equal("9\n"))
+
+		_, _ = terminal.WriteString("\x1bn\x1bna")
+		Eventually(shown, 10*time.Second, 100*time.Millisecond).Should(SatisfyAll(
+			MatchRegexp(`✓ steady +\d+\.\ds`),
+			MatchRegexp(`✗ broken +\d+\.\ds`),
+		))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {

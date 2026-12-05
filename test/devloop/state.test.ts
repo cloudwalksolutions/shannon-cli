@@ -23,4 +23,13 @@ describe("devloop state", () => {
 
     expect([before, loadState(path)]).toEqual([{}, { width: 45 }]);
   });
+
+  it("keeps what it saved before when it saves something else", () => {
+    const path = stateFile();
+
+    saveState(path, { width: 45 });
+    saveState(path, { tellAgent: { tests: false } });
+
+    expect(loadState(path)).toEqual({ width: 45, tellAgent: { tests: false } });
+  });
 });

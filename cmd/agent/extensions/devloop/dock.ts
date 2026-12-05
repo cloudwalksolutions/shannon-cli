@@ -1,5 +1,6 @@
 import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { type KeyId, matchesKey, type TUI } from "@earendil-works/pi-tui";
+import { OutputView } from "./output.ts";
 import { DevloopWindow, type Feeds, type WindowOptions } from "./window.ts";
 
 const MIN_WIDTH = 20;
@@ -80,8 +81,16 @@ export class Dock {
         new DevloopWindow(tui, theme, keybindings, this.feeds, this.options, {
           resizeTo: (width) => this.setWidth(width),
           answer: (data) => this.answer(data),
+          showOutput: (title, text) => this.showOutput(title, text),
         }),
       { focus },
+    );
+  }
+
+  private showOutput(title: string, text: string): void {
+    this.ui.custom<void>(
+      (_tui, theme, keybindings, done) => new OutputView(theme, keybindings, title, text, () => done(undefined)),
+      { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: "80%" } },
     );
   }
 

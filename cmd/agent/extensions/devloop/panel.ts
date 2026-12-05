@@ -1,18 +1,10 @@
-import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
+import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { SPINNER, statusIcon } from "./icons.ts";
 import type { Run, Status } from "./runs.ts";
 import { Selection } from "./selection.ts";
 
 export type Paint = Pick<Theme, "fg" | "bg">;
-
-const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-
-const ICONS: Record<Exclude<Status, "running">, [token: ThemeColor, glyph: string]> = {
-  pass: ["success", "✓"],
-  fail: ["error", "✗"],
-  skipped: ["muted", "⊘"],
-  unknown: ["warning", "?"],
-};
 
 export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
@@ -20,7 +12,7 @@ export class RunsPanel {
   focused = false;
   private view: RunsView = { branch: "" };
   private frame = 0;
-  private readonly selection = new Selection<Run>();
+  private readonly selection = new Selection<Run>((run) => run.id);
 
   constructor(private readonly theme: Paint) {}
 
@@ -49,9 +41,7 @@ export class RunsPanel {
   }
 
   private icon(status: Status): string {
-    if (status === "running") return this.theme.fg("accent", SPINNER[this.frame]);
-    const [token, glyph] = ICONS[status];
-    return this.theme.fg(token, glyph);
+    return statusIcon(this.theme, status, this.frame);
   }
 
   private note(text: string, width: number): string {
