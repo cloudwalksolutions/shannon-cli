@@ -203,6 +203,15 @@ describe("DevloopWindow", () => {
     }).toEqual({ height: 18, firstRuns: 4, tests: 4, scrolledTo: "│ [✓ ci10]                   │" });
   });
 
+  it("takes a new click as a click when a drag's release never arrived", async () => {
+    const { window } = await openWindow();
+    const press = (x: number) => window.handleMouse({ type: "press", button: "left", x, y: 1, screenX: x, width: 30 });
+
+    const dragStart = press(0);
+
+    expect([dragStart, press(5)]).toEqual([{ capture: true }, { focus: true }]);
+  });
+
   it("chooses a run with j, k and the arrow keys", async () => {
     const loadRuns = async () => ({ branch: "main", runs: [run("ci"), run("lint"), run("docs")] });
     const { window, press } = await openWindow({ theme: selection, actions: { loadRuns }, section: "runs" });

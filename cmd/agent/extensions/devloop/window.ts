@@ -51,7 +51,7 @@ export class DevloopWindow implements Component {
     private readonly theme: Paint,
     private readonly keybindings: Pick<KeybindingsManager, "matches">,
     actions: Actions,
-    private readonly options: WindowOptions,
+    options: WindowOptions,
     private readonly dock: Docked,
   ) {
     const shared = { ...actions, ...options, changed: () => tui.requestRender() };
@@ -97,7 +97,9 @@ export class DevloopWindow implements Component {
   }
 
   handleMouse(event: Pick<TuiMouseEvent, "type" | "button" | "x" | "y" | "screenX" | "width">) {
-    if (this.dragging) return this.drag(event);
+    if (this.dragging && event.type !== "press") return this.drag(event);
+    this.dragging = false;
+    this.draggedTo = undefined;
     if (event.type !== "press" || event.button !== "left") return undefined;
     if (event.x === 0) {
       this.dragging = true;

@@ -63,6 +63,12 @@ describe("Dock", () => {
     });
   });
 
+  it("opens within 20% to 80% even when the width it is given is not", async () => {
+    const opensAt = async (width: number) => (await openDock("toggle", {}, { width })).ui.opened[0].shownWith.width;
+
+    expect([await opensAt(500), await opensAt(3), await opensAt(35.5)]).toEqual(["80%", "20%", "36%"]);
+  });
+
   it("resizes by dragging its left border", async () => {
     const widths: number[] = [];
     const { ui } = await openDock("toggle", {}, { onWidth: (width) => widths.push(width) });

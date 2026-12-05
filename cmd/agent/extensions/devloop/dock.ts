@@ -16,6 +16,8 @@ export type DockOptions = WindowOptions & {
   lazygit(): void;
 };
 
+const withinBounds = (width: number) => Math.min(Math.max(Math.round(width), DOCK_WIDTH.min), DOCK_WIDTH.max);
+
 type MakeWindow = (tui: TUI, theme: Theme, keybindings: KeybindingsManager) => DevloopWindow;
 
 export class Dock {
@@ -29,7 +31,7 @@ export class Dock {
     private readonly actions: Actions,
     private readonly options: DockOptions,
   ) {
-    this.width = options.width;
+    this.width = withinBounds(options.width);
     this.tellAgent = options.tellAgent;
   }
 
@@ -54,7 +56,7 @@ export class Dock {
   }
 
   setWidth(width: number): void {
-    this.width = Math.min(Math.max(Math.round(width), DOCK_WIDTH.min), DOCK_WIDTH.max);
+    this.width = withinBounds(width);
     this.options.onWidth(this.width);
     const { window } = this;
     if (!window) return;

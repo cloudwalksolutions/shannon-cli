@@ -44,6 +44,22 @@ describe("resolveConfig", () => {
     expect(config).toEqual(defaults);
   });
 
+  it("names a key with a repeated modifier, a key given to two actions, and a name it only inherits", () => {
+    const problemsWith = (settings: object) => resolveConfig([{ path: "p", text: JSON.stringify(settings) }]).problems;
+
+    expect([
+      problemsWith({ keys: { toggle: "ctrl+ctrl+a" } }),
+      problemsWith({ keys: { wider: "alt+n" } }),
+      problemsWith({ runs: { provider: "toString" } }),
+      problemsWith({ prs: { scope: "constructor" } }),
+    ]).toEqual([
+      ["p: /keys/toggle is not a key: ctrl+ctrl+a"],
+      ["p: /keys/wider is also the key for focus: alt+n"],
+      ["p: /runs/provider names no provider in providers: toString"],
+      ["p: /prs/scope names no scope in prs.scopes: constructor"],
+    ]);
+  });
+
   it("names a file that is not JSON, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([{ path: ".pi/devloop.json", text: "{ poll: " }]);
 
