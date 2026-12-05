@@ -270,6 +270,7 @@ var _ = Describe("shannon, with its agent", func() {
 		soon(state).Should(MatchJSON(`{"width": 40}`))
 		press(keyNextPanel, keyNarrower)
 		soon(state).Should(MatchJSON(`{"width": 35}`))
+		soon(shownSince(0)).Should(ContainSubstring("enter open · s scope"))
 
 		By("opening the chosen PR")
 		press(keyEnter)
