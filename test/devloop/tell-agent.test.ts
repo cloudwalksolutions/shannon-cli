@@ -7,6 +7,12 @@ describe("describeRunFailure", () => {
 
     expect(describeRunFailure(run, "feature")).toBe("Pipeline run ci failed on feature: https://example.com/runs/7");
   });
+
+  it("names only the run and its branch when the run has no page to read", () => {
+    const run = { id: "7", name: "ci", url: "", status: "fail" as const };
+
+    expect(describeRunFailure(run, "feature")).toBe("Pipeline run ci failed on feature");
+  });
 });
 
 describe("describeTestFailure", () => {

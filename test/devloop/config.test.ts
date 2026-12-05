@@ -60,6 +60,20 @@ describe("resolveConfig", () => {
     expect(config).toEqual(defaults);
   });
 
+  it("takes a provider of the project's own whose runs have no url and whose status can be empty", () => {
+    const cloud = {
+      list: ["cloud", "runs", "--branch", "{branch}", "-o", "json"],
+      fields: { id: "id", name: "flow", status: ["status"] },
+      status: { "": "running", succeeded: "pass", failed: "fail" },
+    };
+    const text = JSON.stringify({ runs: { provider: "cloud" }, providers: { cloud } });
+
+    const { config, problems } = resolveConfig([{ path: ".pi/devloop.json", text }]);
+
+    expect(problems).toEqual([]);
+    expect(config.providers[config.runs.provider]).toEqual(cloud);
+  });
+
   it("names a PR scope that no file defines, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([
       { path: ".pi/devloop.json", text: JSON.stringify({ prs: { scope: "team" } }) },

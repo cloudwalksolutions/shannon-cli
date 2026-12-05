@@ -30,6 +30,29 @@ describe("listRuns", () => {
     expect(run.status).toBe("unknown");
   });
 
+  it("lists runs from a provider that has no page to open for a run", async () => {
+    const pageless: Provider = {
+      list: ["cloud", "runs", "--branch", "{branch}"],
+      fields: { id: "id", name: "flow", status: ["status"] },
+      status: { succeeded: "pass" },
+    };
+    const { exec } = mockExec({
+      cloud: { stdout: JSON.stringify([{ id: "api-x7", flow: "api", status: "succeeded" }]) },
+    });
+
+    expect(await listRuns(exec, pageless, "main")).toEqual([{ id: "api-x7", name: "api", url: "", status: "pass" }]);
+  });
+
+  it("maps a run whose status is still empty through the provider's empty word", async () => {
+    const provider: Provider = { ...github, status: { "": "running" } };
+    const rows = [{ databaseId: 3, name: "ci", url: "u", status: "", conclusion: "" }];
+    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+
+    const [run] = await listRuns(exec, provider, "main");
+
+    expect(run.status).toBe("running");
+  });
+
   it("maps each row to a run, reading the first status field that is set", async () => {
     const rows = [
       { databaseId: 2, name: "lint", url: "https://gh/2", status: "in_progress", conclusion: "" },

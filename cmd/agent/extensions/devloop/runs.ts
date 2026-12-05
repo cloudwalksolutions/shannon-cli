@@ -15,7 +15,7 @@ export const ProviderSchema = closed({
   fields: closed({
     id: Type.String(),
     name: Type.String(),
-    url: Type.String(),
+    url: Type.Optional(Type.String()),
     status: Type.Array(Type.String(), { minItems: 1 }),
   }),
   status: Type.Record(Type.String(), StatusSchema),
@@ -38,7 +38,7 @@ function toRun(row: Row, { fields, status }: Provider): Run {
   return {
     id: String(row[fields.id]),
     name: String(row[fields.name]),
-    url: String(row[fields.url]),
-    status: status[String(raw)] ?? "unknown",
+    url: fields.url ? String(row[fields.url]) : "",
+    status: status[String(raw ?? "")] ?? "unknown",
   };
 }
