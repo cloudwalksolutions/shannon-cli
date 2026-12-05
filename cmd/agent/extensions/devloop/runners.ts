@@ -1,7 +1,7 @@
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import type { Exec } from "./command.ts";
-import { type JsonFile, parseJson, problemsIn } from "./json.ts";
+import { type JsonFile, parseJson, problemsIn } from "./schema.ts";
 
 const MAX_OUTPUT = 64 * 1024;
 

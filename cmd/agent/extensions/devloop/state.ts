@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
-import { parseJson } from "./json.ts";
+import { parseJson } from "./schema.ts";
 
 const StateSchema = Type.Object({
   width: Type.Optional(Type.Number()),

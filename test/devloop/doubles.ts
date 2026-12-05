@@ -3,15 +3,17 @@ import type { DockUi } from "../../cmd/agent/extensions/devloop/dock.ts";
 import type { Paint } from "../../cmd/agent/extensions/devloop/frame.ts";
 import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
 import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
-import type { Actions } from "../../cmd/agent/extensions/devloop/window.ts";
+import type { Section } from "../../cmd/agent/extensions/devloop/section.ts";
 
-export const plain: Paint = { fg: (_token, text) => text, bg: (_token, text) => text };
+export const stubPaint: Paint = { fg: (_token, text) => text, bg: (_token, text) => text };
 
-export const tagged: Paint = { fg: (token, text) => `<${token}>${text}`, bg: (_token, text) => text };
+export const spyFg: Paint = { ...stubPaint, fg: (token, text) => `<${token}>${text}` };
 
-export const selection: Paint = { fg: (_token, text) => text, bg: (_token, text) => `[${text}]` };
+export const spyBg: Paint = { ...stubPaint, bg: (_token, text) => `[${text}]` };
 
-export const keybindings = { matches: (data: string, action: string) => data === action };
+export const mockKeybindings = { matches: (data: string, action: string) => data === action };
+
+export const alt = (key: string) => `\x1b${key}`;
 
 export const run = (name: string, status: Status = "pass", url = ""): Run => ({ id: name, name, url, status });
 
@@ -22,14 +24,21 @@ export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({
   url: `https://gh/${id}`,
 });
 
-export const stubActions: Actions = {
-  loadPrs: async () => ({ currentBranch: "main", prs: [] }),
-  loadRuns: async () => ({ branch: "main", runs: [] }),
-  openPr: () => {},
-  runTest: async () => ({ status: "pass", output: "", ms: 0 }),
-  tell: () => {},
-  notify: () => {},
-};
+export const stubSection = (title: string, given: Partial<Section> = {}): Section => ({
+  title: () => title,
+  render: () => [],
+  move: () => {},
+  keys: () => [],
+  busy: () => false,
+  stop: () => {},
+  ...given,
+});
+
+export const press = (section: Pick<Section, "keys">, key: string) =>
+  section
+    .keys()
+    .find((entry) => entry.key === key)
+    ?.act();
 
 type Reply = { stdout?: string; stderr?: string; code?: number };
 
@@ -74,7 +83,7 @@ type Opened = {
   focused: boolean;
 };
 
-export function fakeUi(theme = plain, terminalRows = 40) {
+export function fakeUi(theme = stubPaint, terminalRows = 40) {
   const opened: Opened[] = [];
   const custom = (factory: (...args: unknown[]) => Component, options: Opened["options"] = {}) =>
     new Promise<void>((resolve) => {
@@ -85,7 +94,7 @@ export function fakeUi(theme = plain, terminalRows = 40) {
         entry.closed = true;
         resolve();
       };
-      entry.component = factory({ requestRender() {}, terminal: { rows: terminalRows } }, theme, keybindings, done);
+      entry.component = factory({ requestRender() {}, terminal: { rows: terminalRows } }, theme, mockKeybindings, done);
       opened.push(entry);
       (options.onHandle as ((handle: unknown) => void) | undefined)?.({
         focus: () => (entry.focused = true),

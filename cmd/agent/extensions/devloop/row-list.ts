@@ -1,0 +1,59 @@
+import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { note, type Paint } from "./frame.ts";
+
+type Listed<T> = { items?: T[]; error?: string };
+
+type Words = { loading: string; empty?: string };
+
+export class RowList<T> {
+  private listed: Listed<T> = {};
+  private index = 0;
+  private top = 0;
+
+  constructor(
+    private readonly theme: Paint,
+    private readonly key: (item: T) => string,
+  ) {}
+
+  show(listed: Listed<T>): void {
+    const chosen = this.chosen();
+    this.listed = listed;
+    const kept = chosen === undefined ? -1 : this.items.findIndex((item) => this.key(item) === this.key(chosen));
+    if (kept >= 0) this.index = kept;
+    else this.move(0);
+  }
+
+  move(delta: number): void {
+    this.index = Math.min(Math.max(this.index + delta, 0), Math.max(this.items.length - 1, 0));
+  }
+
+  chosen(): T | undefined {
+    return this.items[this.index];
+  }
+
+  render(
+    width: number,
+    { focused, rows }: { focused: boolean; rows: number },
+    words: Words,
+    draw: (item: T) => string,
+  ): string[] {
+    const { theme } = this;
+    const { items, error } = this.listed;
+    if (error) return wrapTextWithAnsi(theme.fg("error", error), width);
+    if (!items) return [note(theme, words.loading, width)];
+    if (items.length === 0) return words.empty ? [note(theme, words.empty, width)] : [];
+    return this.inView(rows).map((item) => {
+      const line = truncateToWidth(draw(item), width);
+      return focused && item === this.chosen() ? theme.bg("selectedBg", line) : line;
+    });
+  }
+
+  private get items(): T[] {
+    return this.listed.items ?? [];
+  }
+
+  private inView(rows: number): T[] {
+    this.top = Math.min(Math.max(this.top, this.index - rows + 1), this.index);
+    return this.items.slice(this.top, this.top + rows);
+  }
+}

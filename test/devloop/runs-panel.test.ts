@@ -2,14 +2,14 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
-import { plain, run, selection, tagged } from "./doubles.ts";
+import { run, spyBg, spyFg, stubPaint } from "./doubles.ts";
 
 const idle = { focused: false, spin: 0, rows: 8 };
 const focused = { focused: true, spin: 0, rows: 8 };
 
 describe("RunsPanel", () => {
   it("shows why runs could not be listed, within the width", () => {
-    const panel = new RunsPanel(plain);
+    const panel = new RunsPanel(stubPaint);
     panel.show({ branch: "main", error: "gh: not logged in to any hosts. Run gh auth login to authenticate." });
 
     const lines = panel.render(30, idle);
@@ -19,7 +19,7 @@ describe("RunsPanel", () => {
   });
 
   it("lists each run with its status icon in the theme's color", () => {
-    const panel = new RunsPanel(tagged);
+    const panel = new RunsPanel(spyFg);
     panel.show({
       branch: "main",
       runs: [run("ci", "pass"), run("lint", "fail"), run("docs", "skipped"), run("deploy", "unknown")],
@@ -29,7 +29,7 @@ describe("RunsPanel", () => {
   });
 
   it("spins the icon of a running run, starting over after the last frame", () => {
-    const panel = new RunsPanel(plain);
+    const panel = new RunsPanel(stubPaint);
     panel.show({ branch: "main", runs: [run("ci", "running")] });
 
     const icons = [0, 1, 10].map((spin) => panel.render(80, { ...idle, spin }));
@@ -38,14 +38,14 @@ describe("RunsPanel", () => {
   });
 
   it("cuts a long run name to the width", () => {
-    const panel = new RunsPanel(plain);
+    const panel = new RunsPanel(stubPaint);
     panel.show({ branch: "main", runs: [run("release-on-every-merge", "pass")] });
 
     expect(panel.render(12, idle).map(stripVTControlCharacters)).toEqual(["✓ release..."]);
   });
 
   it("stops the selection at the first and last run", () => {
-    const panel = new RunsPanel(selection);
+    const panel = new RunsPanel(spyBg);
     panel.show({ branch: "main", runs: [run("ci", "pass"), run("lint", "pass")] });
 
     panel.move(-1);
@@ -59,7 +59,7 @@ describe("RunsPanel", () => {
   });
 
   it("keeps the chosen run selected when a refresh adds a newer one above it", () => {
-    const panel = new RunsPanel(selection);
+    const panel = new RunsPanel(spyBg);
     panel.show({ branch: "main", runs: [run("ci", "pass"), run("lint", "pass")] });
     panel.move(1);
 
@@ -69,7 +69,7 @@ describe("RunsPanel", () => {
   });
 
   it("falls back to the last run when the chosen one is gone", () => {
-    const panel = new RunsPanel(selection);
+    const panel = new RunsPanel(spyBg);
     panel.show({ branch: "main", runs: [run("ci", "pass"), run("lint", "pass"), run("docs", "pass")] });
     panel.move(2);
 
@@ -79,21 +79,21 @@ describe("RunsPanel", () => {
   });
 
   it("shows no selection while it is not focused", () => {
-    const panel = new RunsPanel(selection);
+    const panel = new RunsPanel(spyBg);
     panel.show({ branch: "main", runs: [run("ci", "pass")] });
 
     expect(panel.render(80, idle)).toEqual(["✓ ci"]);
   });
 
   it("says it is loading before the first answer", () => {
-    const panel = new RunsPanel(plain);
+    const panel = new RunsPanel(stubPaint);
     panel.show({ branch: "main" });
 
     expect(panel.render(40, idle)).toContain("Loading runs for main…");
   });
 
   it("says there are no runs for the branch", () => {
-    const panel = new RunsPanel(plain);
+    const panel = new RunsPanel(stubPaint);
     panel.show({ branch: "feat/login", runs: [] });
 
     expect(panel.render(40, idle)).toContain("No runs for feat/login");

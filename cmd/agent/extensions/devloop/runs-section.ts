@@ -1,10 +1,10 @@
-import { matchesKey } from "@earendil-works/pi-tui";
-import { poll } from "./feed.ts";
 import type { Paint } from "./frame.ts";
+import { poll } from "./poll.ts";
 import type { Run, RunsView, Status } from "./runs.ts";
 import { RunsPanel } from "./runs-panel.ts";
-import type { Look, Section } from "./section.ts";
+import type { Key, Look, Section } from "./section.ts";
 import { describeRunFailure } from "./tell-agent.ts";
+import type { Toggle } from "./toggle.ts";
 
 const ENDED: Record<Status, string> = {
   running: "is running",
@@ -20,8 +20,7 @@ export type RunsHost = {
   tell(message: string): void;
   idleMs: number;
   watchMs: number;
-  tellAgent: boolean;
-  onTellAgent(tellAgent: boolean): void;
+  tellAgent: Toggle;
   changed(): void;
 };
 
@@ -29,7 +28,6 @@ export class RunsSection implements Section {
   private readonly panel: RunsPanel;
   private heading = "Runs";
   private anyRunning = false;
-  private tellAgent: boolean;
   private followed?: string;
   private watched?: Run;
   private stopPoll: () => void;
@@ -39,12 +37,11 @@ export class RunsSection implements Section {
     private readonly host: RunsHost,
   ) {
     this.panel = new RunsPanel(theme);
-    this.tellAgent = host.tellAgent;
     this.stopPoll = this.poll();
   }
 
   title(): string {
-    return this.tellAgent ? `${this.heading} · tell agent` : this.heading;
+    return this.host.tellAgent.isOn() ? `${this.heading} · tell agent` : this.heading;
   }
 
   render(width: number, look: Look): string[] {
@@ -55,13 +52,11 @@ export class RunsSection implements Section {
     this.panel.move(delta);
   }
 
-  confirm(): void {}
-
-  handleKey(data: string): boolean {
-    if (matchesKey(data, "w")) this.watchChosen();
-    else if (matchesKey(data, "t")) this.toggleTellAgent();
-    else return false;
-    return true;
+  keys(): Key[] {
+    return [
+      { key: "w", act: () => this.watchChosen() },
+      { key: "t", act: () => this.host.tellAgent.flip() },
+    ];
   }
 
   busy(): boolean {
@@ -77,11 +72,6 @@ export class RunsSection implements Section {
 
   stop(): void {
     this.stopPoll();
-  }
-
-  private toggleTellAgent(): void {
-    this.tellAgent = !this.tellAgent;
-    this.host.onTellAgent(this.tellAgent);
   }
 
   private watchChosen(): void {
@@ -124,6 +114,6 @@ export class RunsSection implements Section {
 
   private ended(run: Run, branch: string): void {
     this.host.notify(`Run ${run.name} ${ENDED[run.status]} on ${branch}`, run.status === "fail" ? "error" : "info");
-    if (run.status === "fail" && this.tellAgent) this.host.tell(describeRunFailure(run, branch));
+    if (run.status === "fail" && this.host.tellAgent.isOn()) this.host.tell(describeRunFailure(run, branch));
   }
 }

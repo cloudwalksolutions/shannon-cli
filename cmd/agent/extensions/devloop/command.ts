@@ -1,5 +1,5 @@
 import { replaceControlCharacters, stripTerminalSequences } from "@earendil-works/pi-tui";
-import { parseJson } from "./json.ts";
+import { parseJson } from "./schema.ts";
 
 export type Exec = (
   command: string,

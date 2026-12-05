@@ -1,42 +1,35 @@
-import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { note, type Paint } from "./frame.ts";
+import type { Paint } from "./frame.ts";
 import type { Pr, PrsView } from "./prs.ts";
-import { Selection } from "./selection.ts";
+import { RowList } from "./row-list.ts";
+
+const WORDS = { loading: "Loading PRs…", empty: "No open PRs" };
 
 export class PrsPanel {
-  private view: PrsView = { currentBranch: "" };
-  private readonly selection = new Selection<Pr>((pr) => pr.id);
+  private currentBranch = "";
+  private readonly list: RowList<Pr>;
 
-  constructor(private readonly theme: Paint) {}
+  constructor(private readonly theme: Paint) {
+    this.list = new RowList(theme, (pr) => pr.id);
+  }
 
-  show(view: PrsView): void {
-    this.view = view;
-    this.selection.set(this.pinned());
+  show({ currentBranch, prs, error }: PrsView): void {
+    this.currentBranch = currentBranch;
+    const here = (pr: Pr) => pr.branch === currentBranch;
+    this.list.show({ items: prs && [...prs.filter(here), ...prs.filter((pr) => !here(pr))], error });
   }
 
   chosen(): Pr | undefined {
-    return this.selection.chosen();
+    return this.list.chosen();
   }
 
   move(delta: number): void {
-    this.selection.move(delta);
+    this.list.move(delta);
   }
 
-  render(width: number, { focused, rows }: { focused: boolean; rows: number }): string[] {
-    const { theme } = this;
-    const { prs, error, currentBranch } = this.view;
-    if (error) return wrapTextWithAnsi(theme.fg("error", error), width);
-    if (!prs) return [note(theme, "Loading PRs…", width)];
-    if (prs.length === 0) return [note(theme, "No open PRs", width)];
-    return this.selection.inView(rows).map((pr) => {
-      const mark = pr.branch === currentBranch ? theme.fg("accent", "●") : " ";
-      const line = truncateToWidth(`${mark} #${pr.id} ${pr.title}`, width);
-      return focused && pr === this.chosen() ? theme.bg("selectedBg", line) : line;
+  render(width: number, look: { focused: boolean; rows: number }): string[] {
+    return this.list.render(width, look, WORDS, (pr) => {
+      const mark = pr.branch === this.currentBranch ? this.theme.fg("accent", "●") : " ";
+      return `${mark} #${pr.id} ${pr.title}`;
     });
-  }
-
-  private pinned(): Pr[] {
-    const { currentBranch, prs = [] } = this.view;
-    return [...prs.filter((pr) => pr.branch === currentBranch), ...prs.filter((pr) => pr.branch !== currentBranch)];
   }
 }

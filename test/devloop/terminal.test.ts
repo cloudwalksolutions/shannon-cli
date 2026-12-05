@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { openLazygit, pauseScreen, type Terminal } from "../../cmd/agent/extensions/devloop/lazygit.ts";
+import { openInTerminal, pauseScreen, type Terminal } from "../../cmd/agent/extensions/devloop/terminal.ts";
 import { spyExec } from "./doubles.ts";
 
-const lazygit = { command: ["lazygit"], tmux: "split" as const };
+const lazygit = { name: "lazygit", command: ["lazygit"], tmux: "split" as const };
 
 function spyTerminal(overrides: Partial<Terminal> = {}) {
   const notes: string[] = [];
@@ -18,11 +18,11 @@ function spyTerminal(overrides: Partial<Terminal> = {}) {
   return { terminal, notes };
 }
 
-describe("openLazygit", () => {
-  it("says why when lazygit can't start", async () => {
+describe("openInTerminal", () => {
+  it("says why when the tool can't start, by its name", async () => {
     const { terminal, notes } = spyTerminal({ spawn: () => new Error("spawn lazygit ENOENT") });
 
-    await openLazygit(lazygit, terminal);
+    await openInTerminal(lazygit, terminal);
 
     expect(notes).toEqual(["Couldn't start lazygit: spawn lazygit ENOENT"]);
   });
@@ -42,7 +42,7 @@ describe("openLazygit", () => {
       },
     });
 
-    await openLazygit({ ...lazygit, command: ["lazygit", "-p", "."] }, terminal);
+    await openInTerminal({ ...lazygit, command: ["lazygit", "-p", "."] }, terminal);
 
     expect(steps).toEqual(["pause", "lazygit -p .", "resume"]);
   });
@@ -53,7 +53,7 @@ describe("openLazygit", () => {
       exec: async () => ({ stdout: "", stderr: "no space for new pane\n", code: 1 }),
     });
 
-    await openLazygit(lazygit, terminal);
+    await openInTerminal(lazygit, terminal);
 
     expect(notes).toEqual(["Couldn't start lazygit: no space for new pane"]);
   });
@@ -64,7 +64,7 @@ describe("openLazygit", () => {
       exec: async () => ({ stdout: "", stderr: "", code: 1 }),
     });
 
-    await openLazygit(lazygit, terminal);
+    await openInTerminal(lazygit, terminal);
 
     expect(notes).toEqual(["Couldn't start lazygit: tmux exited with 1"]);
   });
@@ -73,7 +73,7 @@ describe("openLazygit", () => {
     const opened = async (tmux: "split" | "popup") => {
       const { exec, calls } = spyExec();
       const { terminal } = spyTerminal({ inTmux: true, exec });
-      await openLazygit({ ...lazygit, tmux }, terminal);
+      await openInTerminal({ ...lazygit, tmux }, terminal);
       return calls;
     };
 

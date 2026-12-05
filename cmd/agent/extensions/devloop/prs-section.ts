@@ -1,9 +1,8 @@
-import { matchesKey } from "@earendil-works/pi-tui";
-import { poll } from "./feed.ts";
 import type { Paint } from "./frame.ts";
+import { poll } from "./poll.ts";
 import type { Pr, PrsView } from "./prs.ts";
 import { PrsPanel } from "./prs-panel.ts";
-import type { Look, Section } from "./section.ts";
+import { CONFIRM, type Key, type Look, type Section } from "./section.ts";
 
 export type PrsHost = {
   loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;
@@ -42,17 +41,15 @@ export class PrsSection implements Section {
     this.followChosen();
   }
 
-  confirm(): void {
-    const pr = this.panel.chosen();
-    if (pr) this.host.openPr(pr);
+  keys(): Key[] {
+    return [
+      { key: CONFIRM, act: () => this.openChosen() },
+      { key: "s", act: () => this.nextScope() },
+    ];
   }
 
-  handleKey(data: string): boolean {
-    if (!matchesKey(data, "s")) return false;
-    this.scopeAt = (this.scopeAt + 1) % this.host.scopes.length;
-    this.stopPoll();
-    this.stopPoll = this.poll();
-    return true;
+  busy(): boolean {
+    return false;
   }
 
   stop(): void {
@@ -61,6 +58,17 @@ export class PrsSection implements Section {
 
   private get scope(): string {
     return this.host.scopes[this.scopeAt];
+  }
+
+  private openChosen(): void {
+    const pr = this.panel.chosen();
+    if (pr) this.host.openPr(pr);
+  }
+
+  private nextScope(): void {
+    this.scopeAt = (this.scopeAt + 1) % this.host.scopes.length;
+    this.stopPoll();
+    this.stopPoll = this.poll();
   }
 
   private poll(): () => void {

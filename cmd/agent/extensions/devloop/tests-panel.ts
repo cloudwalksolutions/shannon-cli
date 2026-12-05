@@ -1,19 +1,22 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { note, type Paint } from "./frame.ts";
+import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
+import { RowList } from "./row-list.ts";
 import type { Result, Runner } from "./runners.ts";
-import { Selection } from "./selection.ts";
+
+const WORDS = { loading: "No test runners: add .pi/test-runners.json" };
 
 export class TestsPanel {
   private readonly running = new Set<string>();
   private readonly results = new Map<string, Result>();
-  private readonly selection = new Selection<Runner>((runner) => runner.name);
+  private readonly list: RowList<Runner>;
 
   constructor(
     private readonly theme: Paint,
-    private readonly runners?: Runner[],
+    runners?: Runner[],
   ) {
-    this.selection.set(runners ?? []);
+    this.list = new RowList(theme, (runner) => runner.name);
+    this.list.show({ items: runners });
   }
 
   started(name: string): void {
@@ -38,19 +41,15 @@ export class TestsPanel {
   }
 
   move(delta: number): void {
-    this.selection.move(delta);
+    this.list.move(delta);
   }
 
   chosen(): Runner | undefined {
-    return this.selection.chosen();
+    return this.list.chosen();
   }
 
-  render(width: number, { focused, spin, rows }: { focused: boolean; spin: number; rows: number }): string[] {
-    if (!this.runners) return [note(this.theme, "No test runners: add .pi/test-runners.json", width)];
-    return this.selection.inView(rows).map((runner) => {
-      const line = this.row(runner, width, spin);
-      return focused && runner === this.chosen() ? this.theme.bg("selectedBg", line) : line;
-    });
+  render(width: number, look: { focused: boolean; spin: number; rows: number }): string[] {
+    return this.list.render(width, look, WORDS, (runner) => this.row(runner, width, look.spin));
   }
 
   private row({ name }: Runner, width: number, spin: number): string {

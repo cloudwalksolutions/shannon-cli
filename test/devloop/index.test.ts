@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
-import { fakeUi } from "./doubles.ts";
+import { alt, fakeUi } from "./doubles.ts";
 
 type Ctx = Record<string, unknown>;
 
@@ -13,7 +14,7 @@ const started: { handlers: Handlers }[] = [];
 
 type ExecOptions = { timeout?: number; signal?: AbortSignal };
 
-function mockPi() {
+function spyPi() {
   const shortcuts: string[] = [];
   const pressed: Record<string, (ctx: Ctx) => unknown> = {};
   const handlers: Handlers = {};
@@ -57,7 +58,7 @@ describe("devloop extension", () => {
   });
 
   it("toggles the dock on the key the project's config names", async () => {
-    const pi = mockPi();
+    const pi = spyPi();
     const { ui, tui } = spySession();
     devloop(pi as never, folders({ keys: { toggle: "alt+r" } }));
 
@@ -70,7 +71,7 @@ describe("devloop extension", () => {
   });
 
   it("opens the dock already holding the keyboard on the configured focus key", async () => {
-    const pi = mockPi();
+    const pi = spyPi();
     const { ui, tui } = spySession();
     devloop(pi as never, folders({ keys: { focus: "alt+f" } }));
 
@@ -81,13 +82,13 @@ describe("devloop extension", () => {
 
   it("widens on the configured key and opens the next session at the saved width", async () => {
     const where = folders({ dock: { width: "35%" } });
-    const first = mockPi();
+    const first = spyPi();
     const { ui, tui } = spySession();
     devloop(first as never, where);
     await first.pressed["alt+o"](tui);
     await first.pressed["alt+."](tui);
 
-    const next = mockPi();
+    const next = spyPi();
     devloop(next as never, where);
     await next.pressed["alt+o"](tui);
 
@@ -98,7 +99,7 @@ describe("devloop extension", () => {
   it("keeps its state in the agent's own folder, never the project", async () => {
     const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
     vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
-    const pi = mockPi();
+    const pi = spyPi();
     const { tui } = spySession();
     devloop(pi as never);
 
@@ -114,7 +115,7 @@ describe("devloop extension", () => {
 
   it("opens the dock when the session starts only if the config asks", () => {
     const opensOnStart = (project: object) => {
-      const pi = mockPi();
+      const pi = spyPi();
       const { ui, tui } = spySession();
       devloop(pi as never, folders(project));
       pi.handlers.session_start({}, tui);
@@ -125,7 +126,7 @@ describe("devloop extension", () => {
   });
 
   it("opens nothing outside the interactive UI", async () => {
-    const pi = mockPi();
+    const pi = spyPi();
     const { ui, tui } = spySession();
     devloop(pi as never, folders({}));
 
@@ -135,7 +136,7 @@ describe("devloop extension", () => {
   });
 
   it("limits how long a polled command may take, and cancels the ones still going at shutdown", async () => {
-    const pi = mockPi();
+    const pi = spyPi();
     const { tui } = spySession();
     const given: ExecOptions[] = [];
     pi.exec = (_command, _args, options = {}) => {
@@ -154,7 +155,7 @@ describe("devloop extension", () => {
   });
 
   it("closes an open dock when the session shuts down", async () => {
-    const pi = mockPi();
+    const pi = spyPi();
     const { ui, tui } = spySession();
     devloop(pi as never, folders({}));
 
@@ -165,7 +166,7 @@ describe("devloop extension", () => {
   });
 
   it("says why the chosen PR could not be opened", async () => {
-    const pi = mockPi();
+    const pi = spyPi();
     const { ui, notes, tui } = spySession();
     const found = JSON.stringify([{ number: 9, title: "SSO", headRefName: "main", url: "u" }]);
     pi.exec = async (_command: string, args: string[]) => {
@@ -183,7 +184,7 @@ describe("devloop extension", () => {
   });
 
   it("tells the agent on its next turn when a test runner fails", async () => {
-    const pi = mockPi();
+    const pi = spyPi();
     const { ui, tui } = spySession();
     const where = folders({});
     writeFileSync(
@@ -195,8 +196,8 @@ describe("devloop extension", () => {
     await pi.pressed["alt+n"](tui);
     const window = ui.opened[0].component;
 
-    window.handleInput("\x1bn");
-    window.handleInput("\x1bn");
+    window.handleInput(alt("n"));
+    window.handleInput(alt("n"));
     window.handleInput("r");
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
@@ -206,16 +207,107 @@ describe("devloop extension", () => {
     ]);
   });
 
+  it("lists the runs of the PR chosen in the PRs panel", async () => {
+    const pi = spyPi();
+    const { ui, tui } = spySession();
+    const found = JSON.stringify([
+      { number: 1, title: "Cache", headRefName: "perf/cache", url: "u" },
+      { number: 2, title: "SSO", headRefName: "feat/login", url: "u" },
+    ]);
+    const listedFor: string[] = [];
+    pi.exec = async (_command: string, args: string[]) => {
+      if (args[0] === "run") listedFor.push(args[args.indexOf("--branch") + 1]);
+      return { stdout: args[0] === "pr" ? found : "[]", stderr: "", code: 0 };
+    };
+    devloop(pi as never, folders({}));
+    await pi.pressed["alt+n"](tui);
+    const window = ui.opened[0].component;
+    await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("#2 SSO"));
+
+    window.handleInput("j");
+
+    await vi.waitFor(() => expect(listedFor.at(-1)).toBe("feat/login"));
+  });
+
+  it("frames the PRs over the runs over the tests", async () => {
+    const pi = spyPi();
+    const { ui, tui } = spySession();
+    pi.exec = async (command: string) => ({ stdout: command === "git" ? "main\n" : "[]", stderr: "", code: 0 });
+    devloop(pi as never, folders({}));
+    await pi.pressed["alt+o"](tui);
+    const window = ui.opened[0].component;
+
+    await vi.waitFor(() =>
+      expect(window.render(50).map(stripVTControlCharacters)).toEqual([
+        "╭─ PRs · mine ───────────────────────────────────╮",
+        "│ No open PRs                                    │",
+        "╰────────────────────────────────────────────────╯",
+        "╭─ Runs · main · tell agent ─────────────────────╮",
+        "│ No runs for main                               │",
+        "╰────────────────────────────────────────────────╯",
+        "╭─ Tests · tell agent ───────────────────────────╮",
+        "│ No test runners: add .pi/test-runners.json     │",
+        "╰────────────────────────────────────────────────╯",
+      ]),
+    );
+  });
+
+  it("shows a failed runner's output over the session on enter", async () => {
+    const pi = spyPi();
+    const { ui, tui } = spySession();
+    const where = folders({});
+    writeFileSync(
+      join(where.cwd, ".pi", "test-runners.json"),
+      JSON.stringify({ runners: [{ name: "jest", command: ["jest"] }] }),
+    );
+    pi.exec = async () => ({ stdout: "", stderr: "expected 2 to be 3", code: 1 });
+    devloop(pi as never, where);
+    await pi.pressed["alt+n"](tui);
+    const window = ui.opened[0].component;
+    window.handleInput(alt("n"));
+    window.handleInput(alt("n"));
+    window.handleInput("r");
+    await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
+
+    window.handleInput("tui.select.confirm");
+
+    expect(ui.opened.at(-1)?.component.render(30).map(stripVTControlCharacters)).toEqual([
+      "╭─ jest output ──────────────╮",
+      "│ expected 2 to be 3         │",
+      "╰────────────────────────────╯",
+    ]);
+  });
+
+  it("keeps telling the agent turned off with t after the panels are closed and opened again", async () => {
+    const pi = spyPi();
+    const { ui, tui } = spySession();
+    devloop(pi as never, folders({}));
+    await pi.pressed["alt+n"](tui);
+    const window = ui.opened[0].component;
+    window.handleInput(alt("n"));
+    window.handleInput(alt("n"));
+    window.handleInput("t");
+
+    await pi.pressed["alt+o"](tui);
+    await pi.pressed["alt+o"](tui);
+
+    const titles = ui.opened
+      .at(-1)
+      ?.component.render(40)
+      .filter((line) => line.includes("╭"));
+    expect(titles?.map((title) => title.includes("tell agent"))).toEqual([false, true, false]);
+  });
+
   it("remembers telling the agent turned off with t into the next session, over the config", async () => {
     const where = folders({ tests: { tellAgent: true } });
     const openOnTests = async () => {
-      const pi = mockPi();
+      const pi = spyPi();
       const { ui, tui } = spySession();
       devloop(pi as never, where);
       await pi.pressed["alt+n"](tui);
       const window = ui.opened[0].component;
-      window.handleInput("\x1bn");
-      window.handleInput("\x1bn");
+      window.handleInput(alt("n"));
+      window.handleInput(alt("n"));
       return window;
     };
 
@@ -228,12 +320,12 @@ describe("devloop extension", () => {
   it("keeps one panel's saved choice about telling the agent when the other panel's is changed", async () => {
     const where = folders({});
     const openOn = async (panelsAlong: number) => {
-      const pi = mockPi();
+      const pi = spyPi();
       const { ui, tui } = spySession();
       devloop(pi as never, where);
       await pi.pressed["alt+n"](tui);
       const window = ui.opened[0].component;
-      for (let moves = 0; moves < panelsAlong; moves++) window.handleInput("\x1bn");
+      for (let moves = 0; moves < panelsAlong; moves++) window.handleInput(alt("n"));
       return window;
     };
 
@@ -246,7 +338,7 @@ describe("devloop extension", () => {
 
   it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
     vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
-    const pi = mockPi();
+    const pi = spyPi();
     const { tui } = spySession();
     const calls: string[][] = [];
     pi.exec = async (command: string, args: string[]) => {
@@ -263,7 +355,7 @@ describe("devloop extension", () => {
 
   it("tells the agent about failed runs only if the config says so", async () => {
     const runsTitle = async (project: object) => {
-      const pi = mockPi();
+      const pi = spyPi();
       const { ui, tui } = spySession();
       devloop(pi as never, folders(project));
       await pi.pressed["alt+o"](tui);
@@ -275,7 +367,7 @@ describe("devloop extension", () => {
   });
 
   it("warns at session start about a runners file it cannot use", () => {
-    const pi = mockPi();
+    const pi = spyPi();
     const { notes, tui } = spySession();
     const where = folders({});
     writeFileSync(join(where.cwd, ".pi", "test-runners.json"), "{ runners: ");
@@ -289,7 +381,7 @@ describe("devloop extension", () => {
   });
 
   it("warns once at session start about every config problem", () => {
-    const pi = mockPi();
+    const pi = spyPi();
     const { notes, tui } = spySession();
     const where = folders({ poll: { idleSeconds: 0 } });
     devloop(pi as never, where);
