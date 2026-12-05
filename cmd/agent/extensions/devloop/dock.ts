@@ -7,6 +7,8 @@ import { DevloopWindow } from "./window.ts";
 
 const RESIZE_STEP = 5;
 
+const MIN_COLUMNS = 28;
+
 export type DockUi = Pick<ExtensionUIContext, "custom">;
 
 export type DockOptions = {
@@ -97,7 +99,7 @@ export class Dock {
       },
       {
         overlay: true,
-        overlayOptions: { anchor: "top-right", width: `${this.width}%`, nonCapturing: true },
+        overlayOptions: { anchor: "top-right", width: `${this.width}%`, minWidth: MIN_COLUMNS, nonCapturing: true },
         onHandle: (handle) => {
           if (this.window) this.window.handle = handle;
           if (focus) handle.focus();
