@@ -1,3 +1,4 @@
+import { replaceControlCharacters, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { parseJson } from "./json.ts";
 
 export type Exec = (
@@ -7,6 +8,10 @@ export type Exec = (
 ) => Promise<{ stdout: string; stderr: string; code: number }>;
 
 export type Row = Record<string, unknown>;
+
+export function visibleText(value: unknown): string {
+  return replaceControlCharacters(stripTerminalSequences(String(value)));
+}
 
 export async function runList(exec: Exec, argv: string[], vars: Record<string, string>): Promise<Row[]> {
   const rows = parseJson(await runFilled(exec, argv, vars));

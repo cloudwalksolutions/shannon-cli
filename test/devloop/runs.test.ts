@@ -59,6 +59,15 @@ describe("listRuns", () => {
     expect(run.status).toBe("running");
   });
 
+  it("keeps only the visible text of a run's name", async () => {
+    const rows = [{ databaseId: 5, name: "\x1b[2Jc\x1b[31mi", url: "u", status: "completed", conclusion: "success" }];
+    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+
+    const [run] = await listRuns(exec, github, "main");
+
+    expect(run.name).toBe("ci");
+  });
+
   it("maps each row to a run, reading the first status field that is set", async () => {
     const rows = [
       { databaseId: 2, name: "lint", url: "https://gh/2", status: "in_progress", conclusion: "" },

@@ -1,5 +1,5 @@
 import { type Static, Type } from "typebox";
-import { type Exec, type Row, runList } from "./command.ts";
+import { type Exec, type Row, runList, visibleText } from "./command.ts";
 import { closed } from "./json.ts";
 
 const StatusSchema = Type.Union([
@@ -36,9 +36,9 @@ export async function listRuns(exec: Exec, provider: Provider, branch: string): 
 function toRun(row: Row, { fields, status }: Provider): Run {
   const raw = fields.status.map((field) => row[field]).find((value) => value);
   return {
-    id: String(row[fields.id]),
-    name: String(row[fields.name]),
-    url: fields.url ? String(row[fields.url]) : "",
+    id: visibleText(row[fields.id]),
+    name: visibleText(row[fields.name]),
+    url: fields.url ? visibleText(row[fields.url]) : "",
     status: status[String(raw ?? "")] ?? "unknown",
   };
 }

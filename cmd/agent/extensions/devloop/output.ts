@@ -1,5 +1,6 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, matchesKey } from "@earendil-works/pi-tui";
+import { visibleText } from "./command.ts";
 import { frame, type Paint } from "./frame.ts";
 
 export class OutputView implements Component {
@@ -14,7 +15,7 @@ export class OutputView implements Component {
     private readonly rows: () => number,
     private readonly close: () => void,
   ) {
-    this.lines = text.trimEnd().split("\n");
+    this.lines = text.trimEnd().split(/\r?\n/).map(visibleText);
     this.top = this.lastTop;
   }
 

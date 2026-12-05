@@ -4,6 +4,23 @@ import { OutputView } from "../../cmd/agent/extensions/devloop/output.ts";
 import { keybindings, plain } from "./doubles.ts";
 
 describe("OutputView", () => {
+  it("shows only the visible text of each line, so output cannot steer the terminal", () => {
+    const view = new OutputView(
+      plain,
+      keybindings,
+      "jest output",
+      "\x1b[2Jwiped\n50%\r100%\n\x1b[32mok\x1b[0m\r\n",
+      () => 30,
+      () => {},
+    );
+
+    expect(view.render(20).slice(1, -1)).toEqual([
+      "│ wiped            │",
+      "│ 50% 100%         │",
+      "│ ok               │",
+    ]);
+  });
+
   it("starts at the end of a long output, scrolling up with k and down with j", () => {
     const text = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join("\n");
     const view = new OutputView(

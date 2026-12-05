@@ -37,6 +37,20 @@ describe("listPrs", () => {
     await expect(listPrs(exec, github, ["author:@me"])).rejects.toThrow("gh: not logged in");
   });
 
+  it("keeps only the visible text of a PR, dropping what would steer the terminal", async () => {
+    const row = {
+      number: 4,
+      title: "\x1b[2JClear\rthe \x1b]52;c;c2VjcmV0\x07screen",
+      headRefName: "feat/\x1b[31mred",
+      url: "u",
+    };
+    const { exec } = mockExec({ gh: { stdout: JSON.stringify([row]) } });
+
+    expect(await listPrs(exec, github, ["author:@me"])).toEqual([
+      { id: "4", title: "Clear the screen", branch: "feat/red", url: "u" },
+    ]);
+  });
+
   it("joins its searches, showing a PR found by more than one only once", async () => {
     const pr = (number: number, title: string) => ({
       number,

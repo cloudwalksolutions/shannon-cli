@@ -1,5 +1,5 @@
 import { type Static, Type } from "typebox";
-import { type Exec, type Row, runFilled, runList } from "./command.ts";
+import { type Exec, type Row, runFilled, runList, visibleText } from "./command.ts";
 import { closed } from "./json.ts";
 
 export const PrSourceSchema = closed({
@@ -30,9 +30,9 @@ export async function openPr(exec: Exec, source: PrSource, pr: Pr): Promise<void
 
 function toPr(row: Row, { fields }: PrSource): Pr {
   return {
-    id: String(row[fields.id]),
-    title: String(row[fields.title]),
-    branch: String(row[fields.branch]),
-    url: String(row[fields.url]),
+    id: visibleText(row[fields.id]),
+    title: visibleText(row[fields.title]),
+    branch: visibleText(row[fields.branch]),
+    url: visibleText(row[fields.url]),
   };
 }
