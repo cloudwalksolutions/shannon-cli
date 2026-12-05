@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +38,60 @@ var escapes = regexp.MustCompile(`\x1b(\[[0-9;?<>=]*[ -/]*[@-~]|\][^\x07\x1b]*(\
 
 const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"All done."}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`
+
+const (
+	keyWider     = "\x1b."
+	keyNarrower  = "\x1b,"
+	keyNextPanel = "\x1bn"
+	keyLazygit   = "\x1bg"
+	keyEnter     = "\r"
+)
+
+const devloopConfig = `{
+	"openOnStart": true,
+	"poll": {"watchSeconds": 1},
+	"prs": {
+		"list": ["printf", "%s", "[{\"number\": 9, \"title\": \"Sign in with SSO\", \"headRefName\": \"feature\", \"url\": \"\"}]"],
+		"open": ["sh", "-c", "echo {id} > opened"]
+	},
+	"runs": {"provider": "fixed"},
+	"providers": {"fixed": {
+		"list": ["cat", "runs.json"],
+		"fields": {"id": "id", "name": "name", "url": "url", "status": ["status"]},
+		"status": {"in_progress": "running", "success": "pass"}
+	}},
+	"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-ran"]}
+}`
+
+func devloopProject() string {
+	repo := GinkgoT().TempDir()
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "feature"},
+		{"-c", "user.name=dev", "-c", "user.email=dev@example.com", "commit", "-q", "--allow-empty", "-m", "start"},
+	} {
+		Expect(exec.Command("git", append([]string{"-C", repo}, args...)...).Run()).To(Succeed())
+	}
+	Expect(os.MkdirAll(filepath.Join(repo, ".pi"), 0o700)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(repo, ".pi", "test-runners.json"), []byte(`{"runners": [
+		{"name": "steady", "command": ["true"]},
+		{"name": "broken", "command": ["false"]}
+	]}`), 0o600)).To(Succeed())
+	return repo
+}
+
+func setCi(repo, status string) {
+	run := fmt.Sprintf(`[{"id": "1", "name": "ci", "status": %q, "url": ""}]`, status)
+	written := filepath.Join(repo, "runs.json.new")
+	Expect(os.WriteFile(written, []byte(run), 0o600)).To(Succeed())
+	Expect(os.Rename(written, filepath.Join(repo, "runs.json"))).To(Succeed())
+}
+
+func fileIn(dir, name string) func() string {
+	return func() string {
+		data, _ := os.ReadFile(filepath.Join(dir, name))
+		return string(data)
+	}
+}
 
 var _ = Describe("shannon, with its agent", func() {
 	var (
@@ -63,21 +118,15 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(err).NotTo(HaveOccurred())
 		agent = filepath.Join(realHome, ".pi", "agent")
 		home = GinkgoT().TempDir()
-		bin := GinkgoT().TempDir()
 		completions = nil
 
-		for built, source := range map[string]string{
-			filepath.Join(bin, nameExecutable("shannon")):                         "../cmd/shannon",
-			filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")): "../cmd/testdata/mock",
-		} {
-			build := exec.Command("go", "build", "-o", built, source)
-			build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
-			Expect(build.Run()).To(Succeed())
-		}
-		script = filepath.Join(bin, "script.json")
+		cloudflared := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
+		Expect(os.MkdirAll(filepath.Dir(cloudflared), 0o700)).To(Succeed())
+		Expect(os.WriteFile(cloudflared, mockTool, 0o755)).To(Succeed())
+		script = filepath.Join(GinkgoT().TempDir(), "script.json")
 		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
 		GinkgoT().Setenv("MOCK_SCRIPT", script)
-		GinkgoT().Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		GinkgoT().Setenv("PATH", shannonBin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		GinkgoT().Setenv("HOME", home)
 		GinkgoT().Setenv("USERPROFILE", home)
 
@@ -141,39 +190,10 @@ var _ = Describe("shannon, with its agent", func() {
 		}
 		agentDir := filepath.Join(home, ".shannon", "agent")
 		Expect(os.MkdirAll(agentDir, 0o700)).To(Succeed())
-		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(`{
-			"openOnStart": true,
-			"poll": {"watchSeconds": 1},
-			"prs": {
-				"list": ["printf", "%s", "[{\"number\": 9, \"title\": \"Sign in with SSO\", \"headRefName\": \"feature\", \"url\": \"\"}]"],
-				"open": ["sh", "-c", "echo {id} > opened"]
-			},
-			"runs": {"provider": "fixed"},
-			"providers": {"fixed": {
-				"list": ["cat", "runs.json"],
-				"fields": {"id": "id", "name": "name", "url": "url", "status": ["status"]},
-				"status": {"in_progress": "running", "success": "pass"}
-			}},
-			"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-ran"]}
-		}`), 0o600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(devloopConfig), 0o600)).To(Succeed())
 		GinkgoT().Setenv("TMUX", "")
-		repo := GinkgoT().TempDir()
-		for _, args := range [][]string{
-			{"init", "-q", "-b", "feature"},
-			{"-c", "user.name=dev", "-c", "user.email=dev@example.com", "commit", "-q", "--allow-empty", "-m", "start"},
-		} {
-			Expect(exec.Command("git", append([]string{"-C", repo}, args...)...).Run()).To(Succeed())
-		}
-		Expect(os.MkdirAll(filepath.Join(repo, ".pi"), 0o700)).To(Succeed())
-		Expect(os.WriteFile(filepath.Join(repo, ".pi", "test-runners.json"), []byte(`{"runners": [
-			{"name": "steady", "command": ["true"]},
-			{"name": "broken", "command": ["false"]}
-		]}`), 0o600)).To(Succeed())
-		ci := func(status string) {
-			run := fmt.Sprintf(`[{"id": "1", "name": "ci", "status": %q, "url": ""}]`, status)
-			Expect(os.WriteFile(filepath.Join(repo, "runs.json"), []byte(run), 0o600)).To(Succeed())
-		}
-		ci("in_progress")
+		repo := devloopProject()
+		setCi(repo, "in_progress")
 		var (
 			screen   bytes.Buffer
 			screenMu sync.Mutex
@@ -206,55 +226,68 @@ var _ = Describe("shannon, with its agent", func() {
 			}()
 			return nil
 		}
-		shown := func() string {
+		shownSince := func(start int) func() string {
+			return func() string {
+				screenMu.Lock()
+				defer screenMu.Unlock()
+				return escapes.ReplaceAllString(screen.String()[start:], "")
+			}
+		}
+		shownSoFar := func() int {
 			screenMu.Lock()
 			defer screenMu.Unlock()
-			return escapes.ReplaceAllString(screen.String(), "")
+			return screen.Len()
 		}
-		state := func() string {
-			data, _ := os.ReadFile(filepath.Join(agentDir, "devloop-state.json"))
-			return string(data)
+		press := func(keys ...string) {
+			_, _ = terminal.WriteString(strings.Join(keys, ""))
 		}
+		soon := func(actual func() string) AsyncAssertion {
+			return Eventually(actual, 10*time.Second, 100*time.Millisecond)
+		}
+		state := fileIn(agentDir, "devloop-state.json")
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 
+		By("opening the panels when the session starts")
 		Expect(cmd.Run(nil, env)).To(Succeed())
-		Eventually(shown, time.Minute, 100*time.Millisecond).Should(SatisfyAll(
+		Eventually(shownSince(0), time.Minute, 100*time.Millisecond).Should(SatisfyAll(
 			ContainSubstring("● #9 Sign in with SSO"),
 			ContainSubstring("Runs · feature"),
 			MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ci`),
 		))
 
-		_, _ = terminal.WriteString("\x1b.")
-		Eventually(state, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
-		_, _ = terminal.WriteString("\x1bn\x1b,")
-		Eventually(state, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 35}`))
-		_, _ = terminal.WriteString("\r")
-		Eventually(func() string {
-			data, _ := os.ReadFile(filepath.Join(repo, "opened"))
-			return string(data)
-		}, 10*time.Second, 100*time.Millisecond).Should(Equal("9\n"))
+		By("resizing from the editor, then from the panels")
+		press(keyWider)
+		soon(state).Should(MatchJSON(`{"width": 40}`))
+		press(keyNextPanel, keyNarrower)
+		soon(state).Should(MatchJSON(`{"width": 35}`))
 
-		_, _ = terminal.WriteString("\x1bnw")
-		ci("success")
-		Eventually(shown, 10*time.Second, 100*time.Millisecond).Should(SatisfyAll(
+		By("opening the chosen PR")
+		press(keyEnter)
+		soon(fileIn(repo, "opened")).Should(Equal("9\n"))
+
+		By("watching the running run until it ends")
+		press(keyNextPanel, "w")
+		soon(shownSince(0)).Should(ContainSubstring("ci · watching"))
+		beforeItEnded := shownSoFar()
+		setCi(repo, "success")
+		soon(shownSince(beforeItEnded)).Should(SatisfyAll(
 			ContainSubstring("✓ ci"),
 			ContainSubstring("Run ci passed on feature"),
 			ContainSubstring("\x07"),
 		))
 
-		_, _ = terminal.WriteString("\x1bna")
-		Eventually(shown, 10*time.Second, 100*time.Millisecond).Should(SatisfyAll(
+		By("running every test runner")
+		press(keyNextPanel, "a")
+		soon(shownSince(0)).Should(SatisfyAll(
 			MatchRegexp(`✓ steady +\d+\.\ds`),
 			MatchRegexp(`✗ broken +\d+\.\ds`),
 		))
 
-		_, _ = terminal.WriteString("\x1bg")
-		Eventually(func() string {
-			data, _ := os.ReadFile(filepath.Join(repo, "lazygit-ran"))
-			return string(data)
-		}, 10*time.Second, 100*time.Millisecond).Should(Equal("ran\n"))
-		_, _ = terminal.WriteString("\x1b.")
-		Eventually(state, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
+		By("handing the terminal to lazygit and taking it back")
+		press(keyLazygit)
+		soon(fileIn(repo, "lazygit-ran")).Should(Equal("ran\n"))
+		press(keyWider)
+		soon(state).Should(MatchJSON(`{"width": 40}`))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {

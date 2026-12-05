@@ -38,7 +38,8 @@ export type Config = Static<typeof ConfigSchema>;
 
 export function resolveConfig(layers: JsonFile[]): { config: Config; problems: string[] } {
   const problems: string[] = [];
-  let config = Value.Parse(ConfigSchema, defaults);
+  const { default: _addedBySomeLoaders, ...shipped }: Record<string, unknown> = defaults;
+  let config = Value.Parse(ConfigSchema, shipped);
   for (const { path, text } of layers) {
     if (text === undefined) continue;
     const checked = check(merge(config, parseJson(text)));
