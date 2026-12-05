@@ -9,7 +9,14 @@ import { ProviderSchema } from "./runs.ts";
 
 export const DOCK_WIDTH = { min: 20, max: 80 };
 
-const Key =Type.Unsafe<KeyId>(Type.String());
+const NAMED_KEYS =
+  "escape|esc|enter|return|tab|space|backspace|delete|insert|clear|home|end|pageUp|pageDown|up|down|left|right|f1[0-2]?|f[2-9]";
+
+const KEY_NAME = new RegExp(
+  `^((ctrl|shift|alt|super)\\+)*(${NAMED_KEYS}|[a-z0-9\`\\-=[\\]\\\\;',./!@#$%^&*()_+|~{}:<>?])$`,
+);
+
+const Key = Type.Unsafe<KeyId>(Type.String());
 
 const ConfigSchema = closed({
   openOnStart: Type.Boolean(),
@@ -51,13 +58,17 @@ export function scopesInOrder({ scope, scopes }: Config["prs"]): string[] {
   return [scope, ...Object.keys(scopes).filter((other) => other !== scope)];
 }
 
-function unusableValues({ prs, runs, providers, dock }: Config): string[] {
+function unusableValues({ prs, runs, providers, dock, keys }: Config): string[] {
   const width = Number.parseFloat(dock.width);
-  if (!(runs.provider in providers)) return [`/runs/provider names no provider in providers: ${runs.provider}`];
-  if (!(prs.scope in prs.scopes)) return [`/prs/scope names no scope in prs.scopes: ${prs.scope}`];
-  if (width < DOCK_WIDTH.min || width > DOCK_WIDTH.max)
-    return [`/dock/width must be from ${DOCK_WIDTH.min}% to ${DOCK_WIDTH.max}%`];
-  return [];
+  const { min, max } = DOCK_WIDTH;
+  return [
+    runs.provider in providers ? [] : [`/runs/provider names no provider in providers: ${runs.provider}`],
+    prs.scope in prs.scopes ? [] : [`/prs/scope names no scope in prs.scopes: ${prs.scope}`],
+    width >= min && width <= max ? [] : [`/dock/width must be from ${min}% to ${max}%`],
+    Object.entries(keys)
+      .filter(([, key]) => !KEY_NAME.test(key))
+      .map(([action, key]) => `/keys/${action} is not a key: ${key}`),
+  ].flat();
 }
 
 function merge(base: unknown, layer: unknown): unknown {

@@ -35,6 +35,15 @@ describe("resolveConfig", () => {
     expect(["5%", "200%", "20%", "80%"].map(problemsWith)).toEqual([outside, outside, [], []]);
   });
 
+  it("names each key that is not one the terminal can send, and keeps the defaults", () => {
+    const keys = { toggle: "alt+oo", focus: "meta+n", narrower: "ctrl+shift+,", wider: "f5", lazygit: "alt+pageUp" };
+
+    const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys }) }]);
+
+    expect(problems).toEqual(["p: /keys/toggle is not a key: alt+oo", "p: /keys/focus is not a key: meta+n"]);
+    expect(config).toEqual(defaults);
+  });
+
   it("names a file that is not JSON, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([{ path: ".pi/devloop.json", text: "{ poll: " }]);
 
