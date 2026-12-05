@@ -22,7 +22,7 @@ type script struct {
 func main() {
 	args := strings.Join(os.Args[1:], " ")
 	var s script
-	if data, err := os.ReadFile(os.Getenv("FAKE_SCRIPT")); err == nil {
+	if data, err := os.ReadFile(os.Getenv("MOCK_SCRIPT")); err == nil {
 		_ = json.Unmarshal(data, &s)
 	}
 	if s.Log != "" {

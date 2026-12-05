@@ -1,15 +1,17 @@
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
 import { OutputView } from "../../cmd/agent/extensions/devloop/output.ts";
-import { plain } from "./themes.ts";
-
-const keybindings = { matches: (data: string, action: string) => data === action };
+import { keybindings, plain } from "./doubles.ts";
 
 describe("OutputView", () => {
   it("starts at the end of a long output, scrolling up with k and down with j", () => {
     const text = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join("\n");
     const view = new OutputView(plain, keybindings, "jest output", text, () => {});
-    const body = () => view.render(20).slice(1, -1).map((line) => stripVTControlCharacters(line).slice(2, -2).trim());
+    const body = () =>
+      view
+        .render(20)
+        .slice(1, -1)
+        .map((line) => stripVTControlCharacters(line).slice(2, -2).trim());
 
     const atEnd = body();
     view.handleInput("k");

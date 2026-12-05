@@ -10,5 +10,5 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["cmd/agent/extensions/**/*.ts", "test/**/*.ts"]
+  "include": ["cmd/agent/extensions/**/*.ts", "test/**/*.ts", "vitest.config.ts"]
 }

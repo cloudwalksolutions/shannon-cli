@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -49,7 +48,7 @@ func Run(args []string, env Env) error {
 			return nil
 		}
 	}
-	dir := filepath.Join(env.Home, ".shannon", "agent")
+	dir := agentDir(env)
 	if err := restore(dir); err != nil {
 		return err
 	}
@@ -80,7 +79,7 @@ func Run(args []string, env Env) error {
 		args = append([]string{"--model", "local/" + fallback}, args...)
 	}
 	environ := append(os.Environ(),
-		"PI_CODING_AGENT_DIR="+dir,
+		agentDirVariable(env),
 		"PI_SKIP_VERSION_CHECK=1",
 	)
 	return env.Exec(agent, append([]string{"pi"}, args...), environ)

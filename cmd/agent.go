@@ -14,6 +14,14 @@ var content embed.FS
 
 var usersAfterFirstStart = []string{"extensions/pi-permission-system/config.json"}
 
+func agentDir(env Env) string {
+	return filepath.Join(env.Home, ".shannon", "agent")
+}
+
+func agentDirVariable(env Env) string {
+	return "PI_CODING_AGENT_DIR=" + agentDir(env)
+}
+
 func restore(dir string) error {
 	return fs.WalkDir(content, "agent", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {

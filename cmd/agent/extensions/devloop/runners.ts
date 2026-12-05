@@ -1,11 +1,11 @@
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
-import { parseJson } from "./command.ts";
-import type { Layer } from "./config.ts";
+import type { Exec } from "./command.ts";
+import { type JsonFile, parseJson, problemsIn } from "./json.ts";
 
 const MAX_OUTPUT = 64 * 1024;
 
-export const RunnerSchema = Type.Object({
+const RunnerSchema = Type.Object({
   name: Type.String({ minLength: 1 }),
   command: Type.Array(Type.String(), { minItems: 1 }),
   cwd: Type.Optional(Type.String()),
@@ -15,24 +15,16 @@ const RunnersFileSchema = Type.Object({ runners: Type.Array(RunnerSchema) });
 
 export type Runner = Static<typeof RunnerSchema>;
 
-export type RunExec = (
-  command: string,
-  args: string[],
-  options: { cwd?: string; signal?: AbortSignal },
-) => Promise<{ stdout: string; stderr: string; code: number }>;
-
 export type Result = { status: "pass" | "fail"; output: string; ms: number };
 
-export function readRunners({ path, text }: Layer): { runners?: Runner[]; problems: string[] } {
+export function readRunners({ path, text }: JsonFile): { runners?: Runner[]; problems: string[] } {
   if (text === undefined) return { problems: [] };
   const parsed = parseJson(text);
-  if (parsed === undefined) return { runners: [], problems: [`${path}: is not valid JSON`] };
-  const errors = [...Value.Errors(RunnersFileSchema, parsed)];
-  if (errors.length) return { runners: [], problems: errors.map((e) => `${path}: ${e.instancePath} ${e.message}`) };
-  return { runners: (parsed as Static<typeof RunnersFileSchema>).runners, problems: [] };
+  if (Value.Check(RunnersFileSchema, parsed)) return { runners: parsed.runners, problems: [] };
+  return { runners: [], problems: problemsIn(RunnersFileSchema, parsed).map((problem) => `${path}: ${problem}`) };
 }
 
-export async function runRunner(exec: RunExec, runner: Runner, signal?: AbortSignal): Promise<Result> {
+export async function runRunner(exec: Exec, runner: Runner, signal?: AbortSignal): Promise<Result> {
   const [command, ...args] = runner.command;
   const started = Date.now();
   try {

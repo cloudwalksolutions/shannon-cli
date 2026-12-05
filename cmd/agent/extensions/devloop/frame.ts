@@ -1,5 +1,7 @@
+import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import type { Paint } from "./panel.ts";
+
+export type Paint = Pick<Theme, "fg" | "bg">;
 
 export function frame(theme: Paint, title: string, body: string[], width: number, focused = false): string[] {
   const border = (text: string) => theme.fg(focused ? "accent" : "border", text);
@@ -11,4 +13,8 @@ export function frame(theme: Paint, title: string, body: string[], width: number
     ...body.map((line) => `${border("│")} ${truncateToWidth(line, inner, "...", true)} ${border("│")}`),
     border(`╰${"─".repeat(width - 2)}╯`),
   ];
+}
+
+export function note(theme: Paint, text: string, width: number): string {
+  return truncateToWidth(theme.fg("muted", text), width);
 }

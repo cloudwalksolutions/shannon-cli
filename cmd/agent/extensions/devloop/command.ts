@@ -1,6 +1,9 @@
+import { parseJson } from "./json.ts";
+
 export type Exec = (
   command: string,
   args: string[],
+  options?: { cwd?: string; signal?: AbortSignal },
 ) => Promise<{ stdout: string; stderr: string; code: number }>;
 
 export type Row = Record<string, unknown>;
@@ -16,12 +19,4 @@ export async function runList(exec: Exec, argv: string[], vars: Record<string, s
 
 export function fill(argv: string[], vars: Record<string, string>): string[] {
   return argv.map((part) => part.replace(/\{(\w+)\}/g, (placeholder, name: string) => vars[name] ?? placeholder));
-}
-
-export function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
 }

@@ -1,13 +1,13 @@
+import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import type { Exec } from "./command.ts";
-import type { DockUi } from "./dock.ts";
 
 export const LazygitSchema = Type.Object({
   command: Type.Array(Type.String(), { minItems: 1 }),
   tmux: Type.Union([Type.Literal("split"), Type.Literal("popup")]),
 });
 
-export type Lazygit = Static<typeof LazygitSchema>;
+type Lazygit = Static<typeof LazygitSchema>;
 
 export type Terminal = {
   inTmux: boolean;
@@ -38,7 +38,7 @@ async function pausing(lazygit: Lazygit, terminal: Terminal): Promise<string | u
   return (await terminal.pause(() => terminal.spawn(command, args)))?.message;
 }
 
-export function pauseScreen(ui: DockUi): Terminal["pause"] {
+export function pauseScreen(ui: Pick<ExtensionUIContext, "custom">): Terminal["pause"] {
   return (run) =>
     ui.custom<Error | undefined>((tui, _theme, _keybindings, done) => {
       tui.stop();

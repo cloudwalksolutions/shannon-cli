@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { listPrs, openPr, type PrSource } from "../../cmd/agent/extensions/devloop/prs.ts";
+import { mockExec, spyExec } from "./doubles.ts";
 
 const github: PrSource = {
   list: ["gh", "pr", "list", "--search", "{search}", "--json", "number,title,headRefName,url"],
@@ -9,13 +10,13 @@ const github: PrSource = {
 
 describe("openPr", () => {
   it("runs the configured command with the PR's id and url filled in", async () => {
-    const calls: string[][] = [];
-    const exec = async (command: string, args: string[]) => {
-      calls.push([command, ...args]);
-      return { stdout: "", stderr: "", code: 0 };
-    };
+    const { exec, calls } = spyExec();
 
-    await openPr(exec, { ...github, open: ["open", "{url}", "--pr={id}"] }, { id: "9", title: "SSO", branch: "b", url: "https://gh/9" });
+    await openPr(
+      exec,
+      { ...github, open: ["open", "{url}", "--pr={id}"] },
+      { id: "9", title: "SSO", branch: "b", url: "https://gh/9" },
+    );
 
     expect(calls).toEqual([["open", "https://gh/9", "--pr=9"]]);
   });
@@ -23,13 +24,18 @@ describe("openPr", () => {
 
 describe("listPrs", () => {
   it("fails with a search's own error", async () => {
-    const exec = async () => ({ stdout: "", stderr: "gh: not logged in", code: 4 });
+    const { exec } = mockExec({ gh: { stderr: "gh: not logged in", code: 4 } });
 
     await expect(listPrs(exec, github, ["author:@me"])).rejects.toThrow("gh: not logged in");
   });
 
   it("joins its searches, showing a PR found by more than one only once", async () => {
-    const pr = (number: number, title: string) => ({ number, title, headRefName: `b${number}`, url: `https://gh/${number}` });
+    const pr = (number: number, title: string) => ({
+      number,
+      title,
+      headRefName: `b${number}`,
+      url: `https://gh/${number}`,
+    });
     const found: Record<string, unknown[]> = {
       "author:@me": [pr(3, "mine"), pr(2, "both")],
       "review-requested:@me": [pr(2, "both"), pr(1, "theirs")],

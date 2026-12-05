@@ -2,11 +2,12 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type RunExec, readRunners, runRunner } from "../../cmd/agent/extensions/devloop/runners.ts";
+import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
+import { readRunners, runRunner } from "../../cmd/agent/extensions/devloop/runners.ts";
 
 const repo = resolve(import.meta.dirname, "../..");
 
-const exec: RunExec = (command, args, { cwd = "." }) =>
+const exec: Exec = (command, args, { cwd = "." } = {}) =>
   new Promise((done, fail) => {
     const child = spawn(command, args, { cwd: resolve(repo, cwd), env: { ...process.env, CI: "1" } });
     let stdout = "";

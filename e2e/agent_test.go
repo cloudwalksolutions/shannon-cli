@@ -68,7 +68,7 @@ var _ = Describe("shannon, with its agent", func() {
 
 		for built, source := range map[string]string{
 			filepath.Join(bin, nameExecutable("shannon")):                         "../cmd/shannon",
-			filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")): "../cmd/testdata/fake",
+			filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")): "../cmd/testdata/mock",
 		} {
 			build := exec.Command("go", "build", "-o", built, source)
 			build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
@@ -76,7 +76,7 @@ var _ = Describe("shannon, with its agent", func() {
 		}
 		script = filepath.Join(bin, "script.json")
 		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
-		GinkgoT().Setenv("FAKE_SCRIPT", script)
+		GinkgoT().Setenv("MOCK_SCRIPT", script)
 		GinkgoT().Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		GinkgoT().Setenv("HOME", home)
 		GinkgoT().Setenv("USERPROFILE", home)
@@ -211,7 +211,7 @@ var _ = Describe("shannon, with its agent", func() {
 			defer screenMu.Unlock()
 			return escapes.ReplaceAllString(screen.String(), "")
 		}
-		width := func() string {
+		state := func() string {
 			data, _ := os.ReadFile(filepath.Join(agentDir, "devloop-state.json"))
 			return string(data)
 		}
@@ -225,9 +225,9 @@ var _ = Describe("shannon, with its agent", func() {
 		))
 
 		_, _ = terminal.WriteString("\x1b.")
-		Eventually(width, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
+		Eventually(state, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
 		_, _ = terminal.WriteString("\x1bn\x1b,")
-		Eventually(width, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 35}`))
+		Eventually(state, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 35}`))
 		_, _ = terminal.WriteString("\r")
 		Eventually(func() string {
 			data, _ := os.ReadFile(filepath.Join(repo, "opened"))
@@ -254,7 +254,7 @@ var _ = Describe("shannon, with its agent", func() {
 			return string(data)
 		}, 10*time.Second, 100*time.Millisecond).Should(Equal("ran\n"))
 		_, _ = terminal.WriteString("\x1b.")
-		Eventually(width, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
+		Eventually(state, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {

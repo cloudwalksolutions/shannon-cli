@@ -1,18 +1,22 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
-import { plain } from "./themes.ts";
+import { fakeUi } from "./doubles.ts";
 
 type Ctx = Record<string, unknown>;
 
-function fakePi() {
+type Handlers = Record<string, (event: unknown, ctx: unknown) => unknown>;
+
+const started: { handlers: Handlers }[] = [];
+
+function mockPi() {
   const shortcuts: string[] = [];
   const pressed: Record<string, (ctx: Ctx) => unknown> = {};
-  const handlers: Record<string, (event: unknown, ctx: unknown) => unknown> = {};
+  const handlers: Handlers = {};
   const sent: unknown[][] = [];
-  return {
+  const pi = {
     shortcuts,
     pressed,
     handlers,
@@ -22,9 +26,11 @@ function fakePi() {
       shortcuts.push(key);
       pressed[key] = options.handler;
     },
-    on: (event: string, handler: (event: unknown, ctx: unknown) => unknown) => (handlers[event] = handler),
+    on: (event: string, handler: Handlers[string]) => (handlers[event] = handler),
     exec: async (_command: string, _args: string[]) => ({ stdout: "", stderr: "", code: 0 }),
   };
+  started.push(pi);
+  return pi;
 }
 
 function folders(project: object) {
@@ -35,115 +41,123 @@ function folders(project: object) {
   return { agentDir, cwd };
 }
 
-describe("devloop extension", () => {
-  it("toggles the dock on the key the project's config names", () => {
-    const pi = fakePi();
+function spySession() {
+  const ui = fakeUi();
+  const notes: [string, string][] = [];
+  const notify = (text: string, level: string) => notes.push([text, level]);
+  return { ui, notes, tui: { mode: "tui", ui: { custom: ui.custom, notify } } };
+}
 
+describe("devloop extension", () => {
+  afterEach(() => {
+    for (const pi of started.splice(0)) pi.handlers.session_shutdown({}, {});
+  });
+
+  it("toggles the dock on the key the project's config names", async () => {
+    const pi = mockPi();
+    const { ui, tui } = spySession();
     devloop(pi as never, folders({ keys: { toggle: "alt+r" } }));
 
-    expect(pi.shortcuts).toContain("alt+r");
-    expect(pi.shortcuts).not.toContain("alt+o");
+    await pi.pressed["alt+r"](tui);
+
+    expect({ opened: ui.opened.length, shortcuts: pi.shortcuts }).toEqual({
+      opened: 1,
+      shortcuts: ["alt+r", "alt+n", "alt+,", "alt+.", "alt+g"],
+    });
   });
 
   it("opens the dock already holding the keyboard on the configured focus key", async () => {
-    const pi = fakePi();
-    let focused = false;
-    const custom = (factory: (...args: unknown[]) => unknown, options: { onHandle(handle: object): void }) => {
-      factory({ requestRender() {} }, plain, {}, () => {});
-      options.onHandle({ focus: () => (focused = true) });
-    };
+    const pi = mockPi();
+    const { ui, tui } = spySession();
     devloop(pi as never, folders({ keys: { focus: "alt+f" } }));
 
-    await pi.pressed["alt+f"]({ mode: "tui", ui: { custom } });
+    await pi.pressed["alt+f"](tui);
 
-    expect(focused).toBe(true);
+    expect(ui.opened[0].focused).toBe(true);
   });
 
   it("widens on the configured key and opens the next session at the saved width", async () => {
     const where = folders({ dock: { width: "35%" } });
-    const opened: { width: string }[] = [];
-    const custom = (factory: (...args: unknown[]) => unknown, options: { overlayOptions: { width: string } }) => {
-      factory({ requestRender() {} }, plain, {}, () => {});
-      opened.push(options.overlayOptions);
-    };
-    const first = fakePi();
+    const first = mockPi();
+    const { ui, tui } = spySession();
     devloop(first as never, where);
-    await first.pressed["alt+o"]({ mode: "tui", ui: { custom } });
-    await first.pressed["alt+."]({ mode: "tui", ui: { custom } });
+    await first.pressed["alt+o"](tui);
+    await first.pressed["alt+."](tui);
 
-    const next = fakePi();
+    const next = mockPi();
     devloop(next as never, where);
-    await next.pressed["alt+o"]({ mode: "tui", ui: { custom } });
+    await next.pressed["alt+o"](tui);
 
-    const [first35, widenedLive, nextSession] = opened.map((options) => options.width);
+    const [first35, widenedLive, nextSession] = ui.opened.map((entry) => entry.shownWith.width);
     expect({ first35, widenedLive, nextSession }).toEqual({ first35: "35%", widenedLive: "40%", nextSession: "40%" });
   });
 
   it("keeps its state in the agent's own folder, never the project", async () => {
     const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
     vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
-    const pi = fakePi();
-    const custom = (factory: (...args: unknown[]) => unknown) => factory({ requestRender() {} }, plain, {}, () => {});
+    const pi = mockPi();
+    const { tui } = spySession();
     devloop(pi as never);
 
-    await pi.pressed["alt+o"]({ mode: "tui", ui: { custom } });
-    await pi.pressed["alt+."]({ mode: "tui", ui: { custom } });
-    vi.unstubAllEnvs();
+    await pi.pressed["alt+o"](tui);
+    await pi.pressed["alt+."](tui);
 
-    expect(existsSync(join(agentDir, "devloop-state.json"))).toBe(true);
+    const kept = (folder: string) => existsSync(join(folder, "devloop-state.json"));
+    expect({ agent: kept(agentDir), project: kept(process.cwd()) || kept(join(process.cwd(), ".pi")) }).toEqual({
+      agent: true,
+      project: false,
+    });
   });
 
   it("opens the dock when the session starts only if the config asks", () => {
     const opensOnStart = (project: object) => {
-      const pi = fakePi();
-      let opened = false;
+      const pi = mockPi();
+      const { ui, tui } = spySession();
       devloop(pi as never, folders(project));
-      pi.handlers.session_start({}, { mode: "tui", ui: { notify() {}, custom: () => (opened = true) } });
-      return opened;
+      pi.handlers.session_start({}, tui);
+      return ui.opened.length;
     };
 
-    expect([opensOnStart({}), opensOnStart({ openOnStart: true })]).toEqual([false, true]);
+    expect([opensOnStart({}), opensOnStart({ openOnStart: true })]).toEqual([0, 1]);
   });
 
   it("opens nothing outside the interactive UI", async () => {
-    const pi = fakePi();
-    let opened = false;
+    const pi = mockPi();
+    const { ui, tui } = spySession();
     devloop(pi as never, folders({}));
 
-    await pi.pressed["alt+o"]({ mode: "rpc", ui: { custom: () => (opened = true) } });
+    await pi.pressed["alt+o"]({ ...tui, mode: "rpc" });
 
-    expect(opened).toBe(false);
+    expect(ui.opened).toEqual([]);
   });
 
   it("closes an open dock when the session shuts down", async () => {
-    const pi = fakePi();
-    let closed = false;
-    const custom = (factory: (...args: unknown[]) => unknown) =>
-      factory({ requestRender() {} }, plain, {}, () => (closed = true));
+    const pi = mockPi();
+    const { ui, tui } = spySession();
     devloop(pi as never, folders({}));
 
-    await pi.pressed["alt+o"]({ mode: "tui", ui: { custom } });
+    await pi.pressed["alt+o"](tui);
     pi.handlers.session_shutdown({}, {});
 
-    expect(closed).toBe(true);
+    expect(ui.opened[0].closed).toBe(true);
   });
 
   it("tells the agent on its next turn when a test runner fails", async () => {
-    const pi = fakePi();
+    const pi = mockPi();
+    const { ui, tui } = spySession();
     const where = folders({});
-    writeFileSync(join(where.cwd, ".pi", "test-runners.json"), JSON.stringify({ runners: [{ name: "jest", command: ["jest"] }] }));
-    let window: { handleInput(data: string): void } | undefined;
-    const custom = (factory: (...args: unknown[]) => typeof window, options: { onHandle(handle: object): void }) => {
-      window = factory({ requestRender() {} }, plain, { matches: () => false }, () => {});
-      options.onHandle({ focus() {}, isFocused: () => true });
-    };
+    writeFileSync(
+      join(where.cwd, ".pi", "test-runners.json"),
+      JSON.stringify({ runners: [{ name: "jest", command: ["jest"] }] }),
+    );
     pi.exec = async () => ({ stdout: "", stderr: "expected 2 to be 3", code: 1 });
     devloop(pi as never, where);
-    await pi.pressed["alt+n"]({ mode: "tui", ui: { custom } });
+    await pi.pressed["alt+n"](tui);
+    const window = ui.opened[0].component;
 
-    window?.handleInput("\x1bn");
-    window?.handleInput("\x1bn");
-    window?.handleInput("r");
+    window.handleInput("\x1bn");
+    window.handleInput("\x1bn");
+    window.handleInput("r");
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
     expect(pi.sent[0]).toEqual([
@@ -154,30 +168,27 @@ describe("devloop extension", () => {
 
   it("remembers telling the agent turned off with t into the next session, over the config", async () => {
     const where = folders({ tests: { tellAgent: true } });
-    type Window = { handleInput(data: string): void; render(width: number): string[] };
-    const openWindow = async () => {
-      const pi = fakePi();
-      let window: Window | undefined;
-      const custom = (factory: (...args: unknown[]) => Window, options: { onHandle(handle: object): void }) => {
-        window = factory({ requestRender() {} }, plain, { matches: () => false }, () => {});
-        options.onHandle({ focus() {}, isFocused: () => true });
-      };
+    const openOnTests = async () => {
+      const pi = mockPi();
+      const { ui, tui } = spySession();
       devloop(pi as never, where);
-      await pi.pressed["alt+n"]({ mode: "tui", ui: { custom } });
-      window?.handleInput("\x1bn");
-      window?.handleInput("\x1bn");
-      return window as Window;
+      await pi.pressed["alt+n"](tui);
+      const window = ui.opened[0].component;
+      window.handleInput("\x1bn");
+      window.handleInput("\x1bn");
+      return window;
     };
-    const testsTitle = (window: Window) => window.render(40).find((line) => line.includes("Tests"));
 
-    (await openWindow()).handleInput("t");
+    (await openOnTests()).handleInput("t");
 
-    expect(testsTitle(await openWindow())).toMatch(/─ Tests ─/);
+    const testsTitle = (await openOnTests()).render(40).find((line) => line.includes("Tests"));
+    expect(testsTitle).toMatch(/─ Tests ─/);
   });
 
   it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
     vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
-    const pi = fakePi();
+    const pi = mockPi();
+    const { tui } = spySession();
     const calls: string[][] = [];
     pi.exec = async (command: string, args: string[]) => {
       calls.push([command, ...args]);
@@ -186,22 +197,18 @@ describe("devloop extension", () => {
     const where = folders({ keys: { lazygit: "alt+l" }, lazygit: { command: ["gitui"], tmux: "split" } });
     devloop(pi as never, where);
 
-    await pi.pressed["alt+l"]({ mode: "tui", ui: { notify() {} } });
-    vi.unstubAllEnvs();
+    await pi.pressed["alt+l"](tui);
 
     expect(calls).toEqual([["tmux", "split-window", "-h", "-c", where.cwd, "gitui"]]);
   });
 
   it("tells the agent about failed runs only if the config says so", async () => {
     const runsTitle = async (project: object) => {
-      const pi = fakePi();
-      let window: { render(width: number): string[] } | undefined;
-      const custom = (factory: (...args: unknown[]) => typeof window) => {
-        window = factory({ requestRender() {} }, plain, {}, () => {});
-      };
+      const pi = mockPi();
+      const { ui, tui } = spySession();
       devloop(pi as never, folders(project));
-      await pi.pressed["alt+o"]({ mode: "tui", ui: { custom } });
-      return window?.render(60).find((line) => line.includes("Runs"));
+      await pi.pressed["alt+o"](tui);
+      return ui.opened[0].component.render(60).find((line) => line.includes("Runs"));
     };
 
     expect(await runsTitle({})).toContain("tell agent");
@@ -209,24 +216,26 @@ describe("devloop extension", () => {
   });
 
   it("warns at session start about a runners file it cannot use", () => {
-    const pi = fakePi();
-    const notes: string[] = [];
+    const pi = mockPi();
+    const { notes, tui } = spySession();
     const where = folders({});
     writeFileSync(join(where.cwd, ".pi", "test-runners.json"), "{ runners: ");
     devloop(pi as never, where);
 
-    pi.handlers.session_start({}, { ui: { notify: (text: string) => notes.push(text) } });
+    pi.handlers.session_start({}, tui);
 
-    expect(notes).toEqual([`devloop config: ${join(where.cwd, ".pi", "test-runners.json")}: is not valid JSON`]);
+    expect(notes).toEqual([
+      [`devloop config: ${join(where.cwd, ".pi", "test-runners.json")}: is not valid JSON`, "warning"],
+    ]);
   });
 
   it("warns once at session start about every config problem", () => {
-    const pi = fakePi();
-    const notes: [string, string][] = [];
+    const pi = mockPi();
+    const { notes, tui } = spySession();
     const where = folders({ poll: { idleSeconds: 0 } });
     devloop(pi as never, where);
 
-    pi.handlers.session_start({}, { ui: { notify: (text: string, level: string) => notes.push([text, level]) } });
+    pi.handlers.session_start({}, tui);
 
     expect(notes).toEqual([
       [`devloop config: ${join(where.cwd, ".pi", "devloop.json")}: /poll/idleSeconds must be >= 1`, "warning"],

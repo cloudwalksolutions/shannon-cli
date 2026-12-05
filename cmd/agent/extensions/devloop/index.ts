@@ -3,38 +3,45 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
-import { type Layer, resolveConfig } from "./config.ts";
+import type { Exec } from "./command.ts";
+import { resolveConfig, scopesInOrder } from "./config.ts";
 import { Dock } from "./dock.ts";
-import { loadPrsView, loadView } from "./feed.ts";
+import { loadPrsView, loadRunsView } from "./feed.ts";
+import type { JsonFile } from "./json.ts";
 import { openLazygit, pauseScreen } from "./lazygit.ts";
-import { openPr, type Pr } from "./prs.ts";
-import { type RunExec, type Runner, readRunners, runRunner } from "./runners.ts";
+import { openPr } from "./prs.ts";
+import { readRunners, runRunner } from "./runners.ts";
 import { loadState, saveState } from "./state.ts";
+import type { Actions } from "./window.ts";
 
-export type Folders = { agentDir: string; cwd: string };
+type Folders = { agentDir: string; cwd: string };
 
 type Ui = Pick<ExtensionUIContext, "custom" | "notify">;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
   const { config, problems: configProblems } = resolveConfig([
-    readLayer(join(folders.agentDir, "devloop.json")),
-    readLayer(join(folders.cwd, ".pi", "devloop.json")),
+    readFile(join(folders.agentDir, "devloop.json")),
+    readFile(join(folders.cwd, ".pi", "devloop.json")),
   ]);
-  const { runners, problems: runnerProblems } = readRunners(readLayer(join(folders.cwd, ".pi", "test-runners.json")));
+  const { runners, problems: runnerProblems } = readRunners(readFile(join(folders.cwd, ".pi", "test-runners.json")));
   const problems = [...configProblems, ...runnerProblems];
-  const exec = (command: string, args: string[]) => pi.exec(command, args, { cwd: folders.cwd });
-  const runExec: RunExec = (command, args, { cwd = ".", signal }) =>
+  const exec: Exec = (command, args, { cwd = ".", signal } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal });
   const provider = config.providers[config.runs.provider];
   const statePath = join(folders.agentDir, "devloop-state.json");
+  const saved = loadState(statePath);
   const { prs } = config;
-  const feeds = {
-    prs: (scope: string) => loadPrsView(exec, prs, prs.scopes[scope]),
-    runs: (branch?: string) => loadView(exec, provider, branch),
-    open: (pr: Pr) => void openPr(exec, prs, pr),
-    run: (runner: Runner, signal: AbortSignal) => runRunner(runExec, runner, signal),
-    tell: (content: string) => pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" }),
-  };
+  const actionsIn = (ui: Ui): Actions => ({
+    loadPrs: (scope) => loadPrsView(exec, prs, prs.scopes[scope]),
+    loadRuns: (branch) => loadRunsView(exec, provider, branch),
+    openPr: (pr) => void openPr(exec, prs, pr),
+    runTest: (runner, signal) => runRunner(exec, runner, signal),
+    tell: (content) => pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" }),
+    notify: (message, level) => {
+      process.stdout.write("\x07");
+      ui.notify(message, level);
+    },
+  });
   const lazygitIn = (ui: Ui) =>
     openLazygit(config.lazygit, {
       inTmux: Boolean(process.env.TMUX),
@@ -45,20 +52,19 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       notify: (message) => ui.notify(message, "error"),
     });
   let dock: Dock | undefined;
-  const saved = loadState(statePath).tellAgent;
   const dockIn = (ui: Ui) =>
-    (dock ??= new Dock(ui, { ...feeds, notify: (message, level) => ring(ui, message, level) }, {
-      everyMs: config.poll.idleSeconds * 1000,
+    (dock ??= new Dock(ui, actionsIn(ui), {
+      idleMs: config.poll.idleSeconds * 1000,
       watchMs: config.poll.watchSeconds * 1000,
-      scopes: [prs.scope, ...Object.keys(prs.scopes).filter((scope) => scope !== prs.scope)],
-      width: loadState(statePath).width ?? Number.parseFloat(config.dock.width),
+      scopes: scopesInOrder(prs),
+      width: saved.width ?? Number.parseFloat(config.dock.width),
       onWidth: (width) => saveState(statePath, { width }),
       keys: config.keys,
       lazygit: () => void lazygitIn(ui),
       runners,
       tellAgent: {
-        tests: saved?.tests ?? config.tests.tellAgent,
-        runs: saved?.runs ?? config.runs.tellAgent,
+        tests: saved.tellAgent?.tests ?? config.tests.tellAgent,
+        runs: saved.tellAgent?.runs ?? config.runs.tellAgent,
       },
       onTellAgent: (tellAgent) => saveState(statePath, { tellAgent }),
     }));
@@ -70,8 +76,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
 
   pi.on("session_shutdown", () => dock?.close());
 
-  const onDock = (key: string, description: string, act: (dock: Dock) => void) =>
-    pi.registerShortcut(key as KeyId, {
+  const onDock = (key: KeyId, description: string, act: (dock: Dock) => void) =>
+    pi.registerShortcut(key, {
       description,
       handler: async (ctx) => {
         if (ctx.mode === "tui") act(dockIn(ctx.ui));
@@ -83,7 +89,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   onDock(config.keys.narrower, "Make devloop's panels narrower", (dock) => dock.narrower());
   onDock(config.keys.wider, "Make devloop's panels wider", (dock) => dock.wider());
 
-  pi.registerShortcut(config.keys.lazygit as KeyId, {
+  pi.registerShortcut(config.keys.lazygit, {
     description: "Open lazygit in this project",
     handler: async (ctx) => {
       if (ctx.mode === "tui") await lazygitIn(ctx.ui);
@@ -91,11 +97,6 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   });
 }
 
-function ring(ui: Ui, message: string, level: "info" | "error"): void {
-  process.stdout.write("\x07");
-  ui.notify(message, level);
-}
-
-function readLayer(path: string): Layer {
+function readFile(path: string): JsonFile {
   return { path, text: existsSync(path) ? readFileSync(path, "utf8") : undefined };
 }

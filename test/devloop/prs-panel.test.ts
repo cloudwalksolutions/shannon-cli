@@ -2,17 +2,16 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
-import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
-import { plain, selection } from "./themes.ts";
+import { plain, pr, selection } from "./doubles.ts";
 
-const pr = (id: string, title: string, branch: string): Pr => ({ id, title, branch, url: `https://gh/${id}` });
+const idle = { focused: false };
 
 describe("PrsPanel", () => {
   it("shows why PRs could not be listed, within the width", () => {
     const panel = new PrsPanel(plain);
-    panel.show({ branch: "main", error: "gh: not logged in to any hosts. Run gh auth login to authenticate." });
+    panel.show({ currentBranch: "main", error: "gh: not logged in to any hosts. Run gh auth login to authenticate." });
 
-    const lines = panel.render(30);
+    const lines = panel.render(30, idle);
 
     expect(lines.join("\n")).toContain("gh: not logged in");
     expect(lines.every((line) => visibleWidth(line) <= 30)).toBe(true);
@@ -21,33 +20,36 @@ describe("PrsPanel", () => {
   it("says it is loading before the first answer", () => {
     const panel = new PrsPanel(plain);
 
-    expect(panel.render(40)).toEqual(["Loading PRs…"]);
+    expect(panel.render(40, idle)).toEqual(["Loading PRs…"]);
   });
 
   it("says when there are no PRs to show", () => {
     const panel = new PrsPanel(plain);
-    panel.show({ branch: "main", prs: [] });
+    panel.show({ currentBranch: "main", prs: [] });
 
-    expect(panel.render(40)).toEqual(["No open PRs"]);
+    expect(panel.render(40, idle)).toEqual(["No open PRs"]);
   });
 
   it("pins the current branch's PR on top, marked, above the rest cut to the width", () => {
     const panel = new PrsPanel(plain);
     panel.show({
-      branch: "feat/login",
+      currentBranch: "feat/login",
       prs: [pr("12", "Speed up the build cache", "perf/cache"), pr("9", "Sign in with SSO", "feat/login")],
     });
 
-    expect(panel.render(24).map(stripVTControlCharacters)).toEqual(["● #9 Sign in with SSO", "  #12 Speed up the bu..."]);
+    expect(panel.render(24, idle).map(stripVTControlCharacters)).toEqual([
+      "● #9 Sign in with SSO",
+      "  #12 Speed up the bu...",
+    ]);
   });
 
   it("shows at most eight PRs, scrolling to keep the chosen one in view", () => {
     const panel = new PrsPanel(plain);
-    panel.show({ branch: "main", prs: Array.from({ length: 12 }, (_, i) => pr(String(i + 1), "t", `b${i + 1}`)) });
-    const first = panel.render(40);
+    panel.show({ currentBranch: "main", prs: Array.from({ length: 12 }, (_, i) => pr(String(i + 1), "t")) });
+    const first = panel.render(40, idle);
 
     panel.move(9);
-    const lines = panel.render(40);
+    const lines = panel.render(40, idle);
 
     expect({ first: [first.length, first[0]], scrolled: [lines.length, lines[0], lines.at(-1)] }).toEqual({
       first: [8, "  #1 t"],
@@ -57,15 +59,14 @@ describe("PrsPanel", () => {
 
   it("starts on the pinned PR and moves the selection, showing it while focused", () => {
     const panel = new PrsPanel(selection);
-    panel.show({ branch: "feat/login", prs: [pr("12", "Cache", "perf/cache"), pr("9", "SSO", "feat/login")] });
-    panel.focused = true;
+    panel.show({ currentBranch: "feat/login", prs: [pr("12", "Cache", "perf/cache"), pr("9", "SSO", "feat/login")] });
     const first = panel.chosen()?.id;
 
     panel.move(1);
 
-    expect({ first, then: panel.chosen()?.id, lines: panel.render(40) }).toEqual({
+    expect({ first, next: panel.chosen()?.id, lines: panel.render(40, { focused: true }) }).toEqual({
       first: "9",
-      then: "12",
+      next: "12",
       lines: ["● #9 SSO", "[  #12 Cache]"],
     });
   });

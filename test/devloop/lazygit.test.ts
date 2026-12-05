@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { openLazygit, pauseScreen, type Terminal } from "../../cmd/agent/extensions/devloop/lazygit.ts";
+import { spyExec } from "./doubles.ts";
 
 const lazygit = { command: ["lazygit"], tmux: "split" as const };
 
-function fakeTerminal(overrides: Partial<Terminal> = {}) {
+function spyTerminal(overrides: Partial<Terminal> = {}) {
   const notes: string[] = [];
   const terminal: Terminal = {
     inTmux: false,
@@ -19,7 +20,7 @@ function fakeTerminal(overrides: Partial<Terminal> = {}) {
 
 describe("openLazygit", () => {
   it("says why when lazygit can't start", async () => {
-    const { terminal, notes } = fakeTerminal({ spawn: () => new Error("spawn lazygit ENOENT") });
+    const { terminal, notes } = spyTerminal({ spawn: () => new Error("spawn lazygit ENOENT") });
 
     await openLazygit(lazygit, terminal);
 
@@ -28,7 +29,7 @@ describe("openLazygit", () => {
 
   it("runs the configured command while pi's screen is paused, outside tmux", async () => {
     const steps: string[] = [];
-    const { terminal } = fakeTerminal({
+    const { terminal } = spyTerminal({
       pause: async (run) => {
         steps.push("pause");
         const error = run();
@@ -47,7 +48,7 @@ describe("openLazygit", () => {
   });
 
   it("says why when tmux won't open it", async () => {
-    const { terminal, notes } = fakeTerminal({
+    const { terminal, notes } = spyTerminal({
       inTmux: true,
       exec: async () => ({ stdout: "", stderr: "no space for new pane\n", code: 1 }),
     });
@@ -59,14 +60,8 @@ describe("openLazygit", () => {
 
   it("opens beside pi in tmux, in the project, as a split or a popup", async () => {
     const opened = async (tmux: "split" | "popup") => {
-      const calls: string[][] = [];
-      const { terminal } = fakeTerminal({
-        inTmux: true,
-        exec: async (command, args) => {
-          calls.push([command, ...args]);
-          return { stdout: "", stderr: "", code: 0 };
-        },
-      });
+      const { exec, calls } = spyExec();
+      const { terminal } = spyTerminal({ inTmux: true, exec });
       await openLazygit({ ...lazygit, tmux }, terminal);
       return calls;
     };

@@ -28,12 +28,12 @@ type asset struct {
 	url    string
 }
 
-type fakeRelease struct {
+type mockRelease struct {
 	tag    string
 	assets map[string]asset
 }
 
-func serveReleases(releases map[string]fakeRelease) *httptest.Server {
+func serveReleases(releases map[string]mockRelease) *httptest.Server {
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for repository, published := range releases {
@@ -61,7 +61,7 @@ func serveReleases(releases map[string]fakeRelease) *httptest.Server {
 }
 
 func serveRelease(assets map[string]asset) *httptest.Server {
-	return serveReleases(map[string]fakeRelease{"cloudflare/cloudflared": {assets: assets}})
+	return serveReleases(map[string]mockRelease{"cloudflare/cloudflared": {assets: assets}})
 }
 
 func digestOf(data []byte) string {
@@ -114,8 +114,8 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
 		bin = GinkgoT().TempDir()
-		installFakeAgent(home)
-		scriptFakeTools(bin, reply{Prefix: "access token", Out: "cf-token"})
+		installMockAgent(home)
+		scriptMockTools(bin, reply{Prefix: "access token", Out: "cf-token"})
 		shannon = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, `{"token":"shannon-session","expires_at":4102444800,"email":"dev@example.com"}`)
 		}))
@@ -124,10 +124,10 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 
 	It("installs it on login, then signs in with it", func() {
 		name := "cloudflared-" + runtime.GOOS + "-" + runtime.GOARCH
-		data := fake
+		data := mock
 		switch runtime.GOOS {
 		case "darwin":
-			name, data = name+".tgz", packTgz("cloudflared", fake)
+			name, data = name+".tgz", packTgz("cloudflared", mock)
 		case "windows":
 			name = "cloudflared-windows-amd64.exe"
 		}
@@ -141,14 +141,14 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 	DescribeTable("installs the release built for each machine",
 		func(goos, goarch, name string, pack func([]byte) []byte) {
 			releases = serveRelease(map[string]asset{
-				name:                      {data: pack(fake), digest: digestOf(pack(fake))},
+				name:                      {data: pack(mock), digest: digestOf(pack(mock))},
 				"cloudflared-plan9-amd64": {data: []byte("wrong machine"), digest: digestOf([]byte("wrong machine"))},
 			})
-			installFakeAgentFor(home, goos)
+			installMockAgentFor(home, goos)
 
 			Expect(run(goos, goarch)).To(Succeed())
 
-			Expect(os.ReadFile(installed(goos))).To(Equal(fake))
+			Expect(os.ReadFile(installed(goos))).To(Equal(mock))
 		},
 		Entry("macOS, from its archive", "darwin", runtime.GOARCH, "cloudflared-darwin-"+runtime.GOARCH+".tgz",
 			func(data []byte) []byte { return packTgz("cloudflared", data) }),
@@ -160,14 +160,14 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 	It("does not download it again once it is installed", func() {
 		releases = serveRelease(map[string]asset{})
 		Expect(os.MkdirAll(filepath.Dir(installed(runtime.GOOS)), 0o700)).To(Succeed())
-		Expect(os.WriteFile(installed(runtime.GOOS), fake, 0o755)).To(Succeed())
+		Expect(os.WriteFile(installed(runtime.GOOS), mock, 0o755)).To(Succeed())
 
 		Expect(run(runtime.GOOS, runtime.GOARCH, "login")).To(Succeed())
 	})
 
 	DescribeTable("says why it could not install cloudflared, and neither starts nor signs in",
 		func(arrange func(), reason types.GomegaMatcher) {
-			installFakeAgentFor(home, "darwin")
+			installMockAgentFor(home, "darwin")
 			arrange()
 
 			Expect(run("darwin", "arm64")).To(MatchError(reason))
@@ -188,7 +188,7 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {url: gone.URL + "/cloudflared"}})
 		}, ContainSubstring("cloudflared")),
 		Entry("when the download does not match its checksum", func() {
-			packed := packTgz("cloudflared", fake)
+			packed := packTgz("cloudflared", mock)
 			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {data: packed, digest: digestOf([]byte("other"))}})
 		}, ContainSubstring("checksum")),
 		Entry("when the macOS archive is damaged", func() {
@@ -202,7 +202,7 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {data: empty.Bytes(), digest: digestOf(empty.Bytes())}})
 		}, ContainSubstring("the archive has no cloudflared")),
 		Entry("when a file sits where its tools belong", func() {
-			packed := packTgz("cloudflared", fake)
+			packed := packTgz("cloudflared", mock)
 			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {data: packed, digest: digestOf(packed)}})
 			Expect(os.MkdirAll(filepath.Join(home, ".shannon"), 0o700)).To(Succeed())
 			Expect(os.WriteFile(filepath.Join(home, ".shannon", "bin"), nil, 0o600)).To(Succeed())

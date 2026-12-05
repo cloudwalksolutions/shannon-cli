@@ -1,19 +1,18 @@
 import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
-import { RunsPanel } from "../../cmd/agent/extensions/devloop/panel.ts";
-import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { plain, selection, tagged } from "./themes.ts";
+import { RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
+import { plain, run, selection, tagged } from "./doubles.ts";
 
-
-const run = (name: string, status: Status): Run => ({ id: name, name, url: "", status });
+const idle = { focused: false, spin: 0 };
+const focused = { focused: true, spin: 0 };
 
 describe("RunsPanel", () => {
   it("shows why runs could not be listed, within the width", () => {
     const panel = new RunsPanel(plain);
     panel.show({ branch: "main", error: "gh: not logged in to any hosts. Run gh auth login to authenticate." });
 
-    const lines = panel.render(30);
+    const lines = panel.render(30, idle);
 
     expect(lines.join("\n")).toContain("gh: not logged in");
     expect(lines.every((line) => visibleWidth(line) <= 30)).toBe(true);
@@ -26,36 +25,34 @@ describe("RunsPanel", () => {
       runs: [run("ci", "pass"), run("lint", "fail"), run("docs", "skipped"), run("deploy", "unknown")],
     });
 
-    expect(panel.render(80)).toEqual(["<success>✓ ci", "<error>✗ lint", "<muted>⊘ docs", "<warning>? deploy"]);
+    expect(panel.render(80, idle)).toEqual(["<success>✓ ci", "<error>✗ lint", "<muted>⊘ docs", "<warning>? deploy"]);
   });
 
-  it("spins the icon of a running run on each tick", () => {
+  it("spins the icon of a running run, starting over after the last frame", () => {
     const panel = new RunsPanel(plain);
     panel.show({ branch: "main", runs: [run("ci", "running")] });
-    const first = panel.render(80);
 
-    panel.tick();
+    const icons = [0, 1, 10].map((spin) => panel.render(80, { focused: false, spin }));
 
-    expect([first, panel.render(80)]).toEqual([["⠋ ci"], ["⠙ ci"]]);
+    expect(icons).toEqual([["⠋ ci"], ["⠙ ci"], ["⠋ ci"]]);
   });
 
   it("cuts a long run name to the width", () => {
     const panel = new RunsPanel(plain);
     panel.show({ branch: "main", runs: [run("release-on-every-merge", "pass")] });
 
-    expect(panel.render(12).map(stripVTControlCharacters)).toEqual(["✓ release..."]);
+    expect(panel.render(12, idle).map(stripVTControlCharacters)).toEqual(["✓ release..."]);
   });
 
   it("stops the selection at the first and last run", () => {
     const panel = new RunsPanel(selection);
     panel.show({ branch: "main", runs: [run("ci", "pass"), run("lint", "pass")] });
-    panel.focused = true;
 
     panel.move(-1);
-    const atTop = panel.render(80);
+    const atTop = panel.render(80, focused);
     panel.move(5);
 
-    expect([atTop, panel.render(80)]).toEqual([
+    expect([atTop, panel.render(80, focused)]).toEqual([
       ["[✓ ci]", "✓ lint"],
       ["✓ ci", "[✓ lint]"],
     ]);
@@ -64,43 +61,41 @@ describe("RunsPanel", () => {
   it("keeps the chosen run selected when a refresh adds a newer one above it", () => {
     const panel = new RunsPanel(selection);
     panel.show({ branch: "main", runs: [run("ci", "pass"), run("lint", "pass")] });
-    panel.focused = true;
     panel.move(1);
 
     panel.show({ branch: "main", runs: [run("deploy", "running"), run("ci", "pass"), run("lint", "pass")] });
 
-    expect(panel.render(80).at(-1)).toBe("[✓ lint]");
+    expect(panel.render(80, focused).at(-1)).toBe("[✓ lint]");
   });
 
   it("falls back to the last run when the chosen one is gone", () => {
     const panel = new RunsPanel(selection);
     panel.show({ branch: "main", runs: [run("ci", "pass"), run("lint", "pass"), run("docs", "pass")] });
-    panel.focused = true;
     panel.move(2);
 
     panel.show({ branch: "main", runs: [run("deploy", "pass")] });
 
-    expect(panel.render(80)).toEqual(["[✓ deploy]"]);
+    expect(panel.render(80, focused)).toEqual(["[✓ deploy]"]);
   });
 
   it("shows no selection while it is not focused", () => {
     const panel = new RunsPanel(selection);
     panel.show({ branch: "main", runs: [run("ci", "pass")] });
 
-    expect(panel.render(80)).toEqual(["✓ ci"]);
+    expect(panel.render(80, idle)).toEqual(["✓ ci"]);
   });
 
   it("says it is loading before the first answer", () => {
     const panel = new RunsPanel(plain);
     panel.show({ branch: "main" });
 
-    expect(panel.render(40)).toContain("Loading runs for main…");
+    expect(panel.render(40, idle)).toContain("Loading runs for main…");
   });
 
   it("says there are no runs for the branch", () => {
     const panel = new RunsPanel(plain);
     panel.show({ branch: "feat/login", runs: [] });
 
-    expect(panel.render(40)).toContain("No runs for feat/login");
+    expect(panel.render(40, idle)).toContain("No runs for feat/login");
   });
 });

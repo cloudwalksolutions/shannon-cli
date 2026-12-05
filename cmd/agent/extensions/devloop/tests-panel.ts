@@ -1,27 +1,32 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { SPINNER, statusIcon } from "./icons.ts";
-import type { Paint } from "./panel.ts";
-import type { Runner } from "./runners.ts";
+import { note, type Paint } from "./frame.ts";
+import { statusIcon } from "./icons.ts";
+import type { Result, Runner } from "./runners.ts";
 import { Selection } from "./selection.ts";
 
-export type Mark = { status: "running" } | { status: "pass" | "fail"; ms: number };
-
 export class TestsPanel {
-  focused = false;
-  private runners?: Runner[];
-  private readonly marks = new Map<string, Mark>();
-  private frame = 0;
+  private readonly running = new Set<string>();
+  private readonly results = new Map<string, Result>();
   private readonly selection = new Selection<Runner>((runner) => runner.name);
 
-  constructor(private readonly theme: Paint) {}
-
-  show(runners: Runner[]): void {
-    this.runners = runners;
-    this.selection.set(runners);
+  constructor(
+    private readonly theme: Paint,
+    private readonly runners?: Runner[],
+  ) {
+    this.selection.set(runners ?? []);
   }
 
-  mark(name: string, mark: Mark): void {
-    this.marks.set(name, mark);
+  started(name: string): void {
+    this.running.add(name);
+  }
+
+  finished(name: string, result: Result): void {
+    this.running.delete(name);
+    this.results.set(name, result);
+  }
+
+  lastResult(name: string): Result | undefined {
+    return this.results.get(name);
   }
 
   move(delta: number): void {
@@ -32,30 +37,22 @@ export class TestsPanel {
     return this.selection.chosen();
   }
 
-  tick(): void {
-    this.frame = (this.frame + 1) % SPINNER.length;
-  }
-
-  render(width: number): string[] {
-    if (!this.runners) return [this.note("No test runners: add .pi/test-runners.json", width)];
+  render(width: number, { focused, spin }: { focused: boolean; spin: number }): string[] {
+    if (!this.runners) return [note(this.theme, "No test runners: add .pi/test-runners.json", width)];
     return this.runners.map((runner) => {
-      const line = this.row(runner, width);
-      return this.focused && runner === this.chosen() ? this.theme.bg("selectedBg", line) : line;
+      const line = this.row(runner, width, spin);
+      return focused && runner === this.chosen() ? this.theme.bg("selectedBg", line) : line;
     });
   }
 
-  invalidate(): void {}
-
-  private row({ name }: Runner, width: number): string {
-    const mark = this.marks.get(name);
-    const left = truncateToWidth(`${statusIcon(this.theme, mark?.status ?? "idle", this.frame)} ${name}`, width);
-    if (!mark || mark.status === "running") return left;
-    const took = `${(mark.ms / 1000).toFixed(1)}s`;
+  private row({ name }: Runner, width: number, spin: number): string {
+    const running = this.running.has(name);
+    const result = this.results.get(name);
+    const status = running ? "running" : (result?.status ?? "idle");
+    const left = truncateToWidth(`${statusIcon(this.theme, status, spin)} ${name}`, width);
+    if (running || !result) return left;
+    const took = `${(result.ms / 1000).toFixed(1)}s`;
     const gap = width - visibleWidth(left) - visibleWidth(took);
     return gap > 0 ? `${left}${" ".repeat(gap)}${took}` : left;
-  }
-
-  private note(text: string, width: number): string {
-    return truncateToWidth(this.theme.fg("muted", text), width);
   }
 }

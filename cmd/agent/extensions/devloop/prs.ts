@@ -11,6 +11,8 @@ export type PrSource = Static<typeof PrSourceSchema>;
 
 export type Pr = { id: string; title: string; branch: string; url: string };
 
+export type PrsView = { currentBranch: string; prs?: Pr[]; error?: string };
+
 export async function listPrs(exec: Exec, source: PrSource, searches: string[]): Promise<Pr[]> {
   const found = await Promise.all(searches.map((search) => runList(exec, source.list, { search })));
   const prs = new Map<string, Pr>();
