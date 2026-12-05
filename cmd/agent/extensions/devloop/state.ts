@@ -5,7 +5,9 @@ import { parseJson } from "./command.ts";
 
 const StateSchema = Type.Object({
   width: Type.Optional(Type.Number()),
-  tellAgent: Type.Optional(Type.Object({ tests: Type.Optional(Type.Boolean()) })),
+  tellAgent: Type.Optional(
+    Type.Object({ tests: Type.Optional(Type.Boolean()), runs: Type.Optional(Type.Boolean()) }),
+  ),
 });
 
 export type State = Static<typeof StateSchema>;

@@ -1,6 +1,6 @@
 {
   "openOnStart": false,
-  "poll": { "idleSeconds": 60 },
+  "poll": { "idleSeconds": 60, "watchSeconds": 5 },
   "dock": { "width": "35%" },
   "prs": {
     "scope": "mine",
@@ -9,7 +9,7 @@
     "fields": { "id": "number", "title": "title", "branch": "headRefName", "url": "url" },
     "open": ["gh", "pr", "view", "{id}", "--web"]
   },
-  "runs": { "provider": "github" },
+  "runs": { "provider": "github", "tellAgent": true },
   "tests": { "tellAgent": true },
   "providers": {
     "github": {

@@ -4,14 +4,14 @@ import type { PrsView } from "./prs-panel.ts";
 import { listPrs, type PrSource } from "./prs.ts";
 import { listRuns, type Provider } from "./runs.ts";
 
-export function poll<T>(load: () => Promise<T>, onView: (view: T) => void, everyMs: number): () => void {
+export function poll<T>(load: () => Promise<T>, onView: (view: T) => void, everyMs: () => number): () => void {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const next = async () => {
     const view = await load();
     if (stopped) return;
     onView(view);
-    timer = setTimeout(next, everyMs);
+    timer = setTimeout(next, everyMs());
   };
   next();
   return () => {

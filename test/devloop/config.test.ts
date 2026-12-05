@@ -44,6 +44,12 @@ describe("resolveConfig", () => {
     expect(config).toEqual(defaults);
   });
 
+  it("names a watch interval under a second", () => {
+    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ poll: { watchSeconds: 0 } }) }]);
+
+    expect(problems).toEqual(["p: /poll/watchSeconds must be >= 1"]);
+  });
+
   it("names a lazygit tmux layout other than a split or a popup", () => {
     const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ lazygit: { tmux: "window" } }) }]);
 
@@ -59,6 +65,6 @@ describe("resolveConfig", () => {
     ]);
 
     expect(problems).toEqual([]);
-    expect(config).toEqual({ ...defaults, poll: { idleSeconds: 30 }, dock: { width: "25%" } });
+    expect(config).toEqual({ ...defaults, poll: { ...defaults.poll, idleSeconds: 30 }, dock: { width: "25%" } });
   });
 });
