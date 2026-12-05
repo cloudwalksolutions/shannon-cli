@@ -21,7 +21,7 @@ type Ui = Pick<ExtensionUIContext, "custom" | "notify">;
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
   const { config, problems: configProblems } = resolveConfig([
     readFile(join(folders.agentDir, "devloop.json")),
-    readFile(join(folders.cwd, ".pi", "devloop.json")),
+    { ...readFile(join(folders.cwd, ".pi", "devloop.json")), fromProject: true },
   ]);
   const { runners, problems: runnerProblems } = readRunners(readFile(join(folders.cwd, ".pi", "test-runners.json")));
   const problems = [...configProblems, ...runnerProblems];

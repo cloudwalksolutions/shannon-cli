@@ -33,11 +33,12 @@ function mockPi() {
   return pi;
 }
 
-function folders(project: object) {
+function folders(project: object, own: object = {}) {
   const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
   const cwd = mkdtempSync(join(tmpdir(), "repo-"));
   mkdirSync(join(cwd, ".pi"));
   writeFileSync(join(cwd, ".pi", "devloop.json"), JSON.stringify(project));
+  writeFileSync(join(agentDir, "devloop.json"), JSON.stringify(own));
   return { agentDir, cwd };
 }
 
@@ -212,7 +213,7 @@ describe("devloop extension", () => {
       calls.push([command, ...args]);
       return { stdout: "", stderr: "", code: 0 };
     };
-    const where = folders({ keys: { lazygit: "alt+l" }, lazygit: { command: ["gitui"], tmux: "split" } });
+    const where = folders({ keys: { lazygit: "alt+l" } }, { lazygit: { command: ["gitui"], tmux: "split" } });
     devloop(pi as never, where);
 
     await pi.pressed["alt+l"](tui);

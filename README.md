@@ -97,6 +97,10 @@ is on for that panel.
 Set only what you want to change, in `~/.shannon/agent/devloop.json` for every project or in a
 project's `.pi/devloop.json`. A file with a mistake is named when the session starts and left out.
 
+Commands run as you, so only your own file can set them: `prs.list`, `prs.open`, `providers` and
+`lazygit.command`. A project's file that sets one is left out, so a repository you clone cannot
+make devloop run something. A project can still choose among the providers you defined.
+
 | Setting | Default | What it sets |
 |---------|---------|--------------|
 | `openOnStart` | `false` | Whether the panels open with every session. |
@@ -128,12 +132,11 @@ cloud's own CLI works the same way. A provider is three things:
 | `fields` | Which of each run's fields are its `id`, `name` and `status`, and its `url` if runs have a page to open. `status` is a list: the first field with a value is used. |
 | `status` | What each of the command's status words means: `running`, `pass`, `fail` or `skipped`. The word `""` stands for a run with no status yet. A word left out shows as unknown. |
 
-For example, a project whose CI runs in a cloud reached through `ccloud` (0.0.59 or newer) puts
-this in its `.pi/devloop.json`:
+For example, to read runs from a cloud reached through `ccloud` (0.0.59 or newer), define the
+provider in your own `~/.shannon/agent/devloop.json`:
 
 ```json
 {
-  "runs": { "provider": "ccloud" },
   "providers": {
     "ccloud": {
       "list": ["ccloud", "workflow", "list", "--branch", "{branch}", "-o", "json"],
@@ -149,6 +152,12 @@ this in its `.pi/devloop.json`:
     }
   }
 }
+```
+
+A project whose CI runs there then chooses it in its `.pi/devloop.json`:
+
+```json
+{ "runs": { "provider": "ccloud" } }
 ```
 
 ### Test runners

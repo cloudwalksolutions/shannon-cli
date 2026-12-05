@@ -36,17 +36,31 @@ const ConfigSchema = closed({
 
 export type Config = Static<typeof ConfigSchema>;
 
-export function resolveConfig(layers: JsonFile[]): { config: Config; problems: string[] } {
+type Layer = JsonFile & { fromProject?: boolean };
+
+const COMMANDS = [["prs", "list"], ["prs", "open"], ["providers"], ["lazygit", "command"]];
+
+export function resolveConfig(layers: Layer[]): { config: Config; problems: string[] } {
   const problems: string[] = [];
   const { default: _addedBySomeLoaders, ...shipped }: Record<string, unknown> = defaults;
   let config = Value.Parse(ConfigSchema, shipped);
-  for (const { path, text } of layers) {
+  for (const { path, text, fromProject } of layers) {
     if (text === undefined) continue;
-    const checked = check(merge(config, parseJson(text)));
+    const parsed = parseJson(text);
+    const refused = fromProject ? commandsSetBy(parsed) : [];
+    const checked = refused.length ? refused : check(merge(config, parsed));
     if (Array.isArray(checked)) problems.push(...checked.map((problem) => `${path}: ${problem}`));
     else config = checked;
   }
   return { config, problems };
+}
+
+function commandsSetBy(layer: unknown): string[] {
+  const at = (path: string[]) =>
+    path.reduce<unknown>((value, key) => (isPlainObject(value) ? value[key] : undefined), layer);
+  return COMMANDS.filter((path) => at(path) !== undefined).map(
+    (path) => `/${path.join("/")} can only be set in your own devloop.json, not a project's`,
+  );
 }
 
 function check(candidate: unknown): Config | string[] {
