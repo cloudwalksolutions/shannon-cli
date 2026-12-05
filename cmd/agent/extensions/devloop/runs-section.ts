@@ -15,7 +15,7 @@ const ENDED: Record<Status, string> = {
 };
 
 export type RunsHost = {
-  loadRuns(branch?: string): Promise<RunsView>;
+  loadRuns(branch: string | undefined, signal: AbortSignal): Promise<RunsView>;
   notify(message: string, level: "info" | "error"): void;
   tell(message: string): void;
   idleMs: number;
@@ -31,7 +31,7 @@ export class RunsSection implements Section {
   private anyRunning = false;
   private tellAgent: boolean;
   private followed?: string;
-  private watched?: string;
+  private watched?: Run;
   private stopPoll: () => void;
 
   constructor(
@@ -48,7 +48,7 @@ export class RunsSection implements Section {
   }
 
   render(width: number, look: Look): string[] {
-    return this.panel.render(width, { ...look, watched: this.watched });
+    return this.panel.render(width, { ...look, watched: this.watched?.id });
   }
 
   move(delta: number): void {
@@ -87,7 +87,7 @@ export class RunsSection implements Section {
   private watchChosen(): void {
     const run = this.panel.chosen();
     if (run?.status !== "running") return;
-    this.watched = run.id;
+    this.watched = run;
     this.restartPoll();
   }
 
@@ -100,23 +100,29 @@ export class RunsSection implements Section {
     const { followed, host } = this;
     const everyMs = () => (this.watched ? host.watchMs : host.idleMs);
     return poll(
-      () => host.loadRuns(followed),
+      (signal) => host.loadRuns(followed, signal),
       (view) => this.show(view),
       everyMs,
     );
   }
 
   private show(view: RunsView): void {
-    const watched = view.runs?.find((run) => run.id === this.watched);
-    if (watched && watched.status !== "running") this.ended(watched, view.branch);
+    if (this.watched && view.runs) this.checkWatched(this.watched, view.runs, view.branch);
     this.panel.show(view);
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
     this.anyRunning = view.runs?.some((run) => run.status === "running") ?? false;
     this.host.changed();
   }
 
-  private ended(run: Run, branch: string): void {
+  private checkWatched(watched: Run, runs: Run[], branch: string): void {
+    const now = runs.find((run) => run.id === watched.id);
+    if (now?.status === "running") return;
     this.watched = undefined;
+    if (now) this.ended(now, branch);
+    else this.host.notify(`Stopped watching ${watched.name}: it is no longer listed on ${branch}`, "info");
+  }
+
+  private ended(run: Run, branch: string): void {
     this.host.notify(`Run ${run.name} ${ENDED[run.status]} on ${branch}`, run.status === "fail" ? "error" : "info");
     if (run.status === "fail" && this.tellAgent) this.host.tell(describeRunFailure(run, branch));
   }

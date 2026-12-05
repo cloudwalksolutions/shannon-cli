@@ -16,5 +16,7 @@ export function loadState(path: string): State {
 }
 
 export function saveState(path: string, change: State): void {
-  writeFileSync(path, `${JSON.stringify({ ...loadState(path), ...change })}\n`);
+  const saved = loadState(path);
+  const tellAgent = change.tellAgent && { ...saved.tellAgent, ...change.tellAgent };
+  writeFileSync(path, `${JSON.stringify({ ...saved, ...change, ...(tellAgent && { tellAgent }) })}\n`);
 }

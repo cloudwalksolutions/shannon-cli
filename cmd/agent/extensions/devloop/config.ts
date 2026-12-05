@@ -36,17 +36,31 @@ const ConfigSchema = closed({
 
 export type Config = Static<typeof ConfigSchema>;
 
-export function resolveConfig(layers: JsonFile[]): { config: Config; problems: string[] } {
+type Layer = JsonFile & { fromProject?: boolean };
+
+const COMMANDS = [["prs", "list"], ["prs", "open"], ["providers"], ["lazygit", "command"]];
+
+export function resolveConfig(layers: Layer[]): { config: Config; problems: string[] } {
   const problems: string[] = [];
   const { default: _addedBySomeLoaders, ...shipped }: Record<string, unknown> = defaults;
   let config = Value.Parse(ConfigSchema, shipped);
-  for (const { path, text } of layers) {
+  for (const { path, text, fromProject } of layers) {
     if (text === undefined) continue;
-    const checked = check(merge(config, parseJson(text)));
+    const parsed = parseJson(text);
+    const refused = fromProject ? commandsSetBy(parsed) : [];
+    const checked = refused.length ? refused : check(merge(config, parsed));
     if (Array.isArray(checked)) problems.push(...checked.map((problem) => `${path}: ${problem}`));
     else config = checked;
   }
   return { config, problems };
+}
+
+function commandsSetBy(layer: unknown): string[] {
+  const at = (path: string[]) =>
+    path.reduce<unknown>((value, key) => (isPlainObject(value) ? value[key] : undefined), layer);
+  return COMMANDS.filter((path) => at(path) !== undefined).map(
+    (path) => `/${path.join("/")} can only be set in your own devloop.json, not a project's`,
+  );
 }
 
 function check(candidate: unknown): Config | string[] {
@@ -63,13 +77,19 @@ function unusableValues({ prs, runs, providers, dock, keys }: Config): string[] 
   const width = Number.parseFloat(dock.width);
   const { min, max } = DOCK_WIDTH;
   return [
-    runs.provider in providers ? [] : [`/runs/provider names no provider in providers: ${runs.provider}`],
-    prs.scope in prs.scopes ? [] : [`/prs/scope names no scope in prs.scopes: ${prs.scope}`],
+    Object.hasOwn(providers, runs.provider) ? [] : [`/runs/provider names no provider in providers: ${runs.provider}`],
+    Object.hasOwn(prs.scopes, prs.scope) ? [] : [`/prs/scope names no scope in prs.scopes: ${prs.scope}`],
     width >= min && width <= max ? [] : [`/dock/width must be from ${min}% to ${max}%`],
-    Object.entries(keys)
-      .filter(([, key]) => !KEY_NAME.test(key))
-      .map(([action, key]) => `/keys/${action} is not a key: ${key}`),
+    Object.entries(keys).flatMap(([action, key], at, all) => keyProblems(action, key, all.slice(0, at))),
   ].flat();
+}
+
+function keyProblems(action: string, key: string, earlier: [action: string, key: string][]): string[] {
+  const modifiers = key.split("+").slice(0, -1);
+  if (!KEY_NAME.test(key) || new Set(modifiers).size < modifiers.length)
+    return [`/keys/${action} is not a key: ${key}`];
+  const twin = earlier.find(([, taken]) => taken === key);
+  return twin ? [`/keys/${action} is also the key for ${twin[0]}: ${key}`] : [];
 }
 
 function merge(base: unknown, layer: unknown): unknown {

@@ -9,7 +9,9 @@ import { type TestsHost, TestsSection } from "./tests-section.ts";
 
 const SPIN_MS = 80;
 
-type Rendering = { requestRender(): void };
+const MAX_ROWS_EACH = 8;
+
+type Rendering = { requestRender(): void; terminal: { rows: number } };
 
 type Docked = {
   resizeTo(widthPercent: number): void;
@@ -29,7 +31,7 @@ export type WindowOptions = {
   scopes: string[];
   runners?: Runner[];
   tellAgent: TellAgent;
-  onTellAgent(tellAgent: TellAgent): void;
+  onTellAgent(change: Partial<TellAgent>): void;
 };
 
 export class DevloopWindow implements Component {
@@ -37,7 +39,6 @@ export class DevloopWindow implements Component {
   private readonly runs: RunsSection;
   private readonly tests: TestsSection;
   private readonly sections: Section[];
-  private tellAgent: TellAgent;
   private at = 0;
   private bottoms: number[] = [];
   private spin = 0;
@@ -50,22 +51,21 @@ export class DevloopWindow implements Component {
     private readonly theme: Paint,
     private readonly keybindings: Pick<KeybindingsManager, "matches">,
     actions: Actions,
-    private readonly options: WindowOptions,
+    options: WindowOptions,
     private readonly dock: Docked,
   ) {
     const shared = { ...actions, ...options, changed: () => tui.requestRender() };
-    this.tellAgent = options.tellAgent;
     const prs = new PrsSection(theme, { ...shared, onChosen: (branch) => this.runs.follow(branch) });
     this.runs = new RunsSection(theme, {
       ...shared,
       tellAgent: options.tellAgent.runs,
-      onTellAgent: (runs) => this.rememberTellAgent({ runs }),
+      onTellAgent: (runs) => options.onTellAgent({ runs }),
     });
     this.tests = new TestsSection(theme, {
       ...shared,
       showOutput: (title, text) => dock.showOutput(title, text),
       tellAgent: options.tellAgent.tests,
-      onTellAgent: (tests) => this.rememberTellAgent({ tests }),
+      onTellAgent: (tests) => options.onTellAgent({ tests }),
     });
     this.sections = [prs, this.runs, this.tests];
     this.spinner = setInterval(() => this.tick(), SPIN_MS);
@@ -73,10 +73,11 @@ export class DevloopWindow implements Component {
 
   render(width: number): string[] {
     const hasKeyboard = this.handle?.isFocused() ?? false;
+    const rows = this.rowsEach();
     const frames = this.sections.map((section, at) => {
       const focused = hasKeyboard && at === this.at;
-      const body = section.render(width - 4, { focused, spin: this.spin });
-      return frame(this.theme, section.title(), body, width, focused);
+      const body = section.render(width - 4, { focused, spin: this.spin, rows });
+      return frame(this.theme, section.title(), body.slice(0, rows), width, focused);
     });
     let bottom = 0;
     this.bottoms = frames.map((lines) => (bottom += lines.length));
@@ -96,7 +97,9 @@ export class DevloopWindow implements Component {
   }
 
   handleMouse(event: Pick<TuiMouseEvent, "type" | "button" | "x" | "y" | "screenX" | "width">) {
-    if (this.dragging) return this.drag(event);
+    if (this.dragging && event.type !== "press") return this.drag(event);
+    this.dragging = false;
+    this.draggedTo = undefined;
     if (event.type !== "press" || event.button !== "left") return undefined;
     if (event.x === 0) {
       this.dragging = true;
@@ -120,9 +123,10 @@ export class DevloopWindow implements Component {
     clearInterval(this.spinner);
   }
 
-  private rememberTellAgent(change: Partial<TellAgent>): void {
-    this.tellAgent = { ...this.tellAgent, ...change };
-    this.options.onTellAgent(this.tellAgent);
+  private rowsEach(): number {
+    const borders = 2 * this.sections.length;
+    const share = Math.floor((this.tui.terminal.rows - borders) / this.sections.length);
+    return Math.min(Math.max(share, 1), MAX_ROWS_EACH);
   }
 
   private drag({ type, x, screenX, width }: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {

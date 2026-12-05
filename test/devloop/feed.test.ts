@@ -38,6 +38,23 @@ describe("poll", () => {
     expect(seen).toEqual([]);
   });
 
+  it("cancels a load that is still going when it is stopped", async () => {
+    let given: AbortSignal | undefined;
+    const stop = poll(
+      (signal) => {
+        given = signal;
+        return new Promise<string>(() => {});
+      },
+      () => {},
+      () => 1000,
+    );
+    const whileLoading = given?.aborted;
+
+    stop();
+
+    expect([whileLoading, given?.aborted]).toEqual([false, true]);
+  });
+
   it("keeps loading after a load that fails", async () => {
     let loads = 0;
     const seen: number[] = [];
@@ -87,6 +104,12 @@ describe("loadPrsView", () => {
       { currentBranch: "", error: "spawn git ENOENT" },
       { branch: "", error: "spawn git ENOENT" },
     ]);
+  });
+
+  it("says git failed, with its exit code, when git says nothing about why", async () => {
+    const { exec } = mockExec({ git: { code: 128 } });
+
+    expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({ currentBranch: "", error: "git exited with 128" });
   });
 
   it("shows git's own words when the folder is not a repository", async () => {

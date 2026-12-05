@@ -1,6 +1,6 @@
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
-import type { Exec } from "./command.ts";
+import { type Exec, whyItFailed } from "./command.ts";
 import { closed } from "./json.ts";
 
 export const LazygitSchema = closed({
@@ -31,7 +31,7 @@ const TMUX = {
 
 async function inTmux(lazygit: Lazygit, terminal: Terminal): Promise<string | undefined> {
   const result = await terminal.exec("tmux", [...TMUX[lazygit.tmux](terminal.cwd), ...lazygit.command]);
-  return result.code === 0 ? undefined : result.stderr.trim();
+  return result.code === 0 ? undefined : whyItFailed("tmux", result);
 }
 
 async function pausing(lazygit: Lazygit, terminal: Terminal): Promise<string | undefined> {

@@ -5,13 +5,13 @@ export type Paint = Pick<Theme, "fg" | "bg">;
 
 export function frame(theme: Paint, title: string, body: string[], width: number, focused = false): string[] {
   const border = (text: string) => theme.fg(focused ? "accent" : "border", text);
-  const inner = width - 4;
-  const heading = truncateToWidth(title, inner - 1);
-  const fill = "─".repeat(width - 5 - visibleWidth(heading));
+  const dashes = (count: number) => "─".repeat(Math.max(count, 0));
+  const inner = Math.max(width - 4, 0);
+  const heading = truncateToWidth(title, Math.max(inner - 1, 0));
   return [
-    `${border("╭─ ")}${theme.fg("accent", heading)} ${border(`${fill}╮`)}`,
+    `${border("╭─ ")}${theme.fg("accent", heading)} ${border(`${dashes(width - 5 - visibleWidth(heading))}╮`)}`,
     ...body.map((line) => `${border("│")} ${truncateToWidth(line, inner, "...", true)} ${border("│")}`),
-    border(`╰${"─".repeat(width - 2)}╯`),
+    border(`╰${dashes(width - 2)}╯`),
   ];
 }
 

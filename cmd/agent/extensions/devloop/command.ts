@@ -1,12 +1,17 @@
+import { replaceControlCharacters, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { parseJson } from "./json.ts";
 
 export type Exec = (
   command: string,
   args: string[],
-  options?: { cwd?: string; signal?: AbortSignal },
+  options?: { cwd?: string; signal?: AbortSignal; timeout?: number },
 ) => Promise<{ stdout: string; stderr: string; code: number }>;
 
 export type Row = Record<string, unknown>;
+
+export function visibleText(value: unknown): string {
+  return replaceControlCharacters(stripTerminalSequences(String(value)));
+}
 
 export async function runList(exec: Exec, argv: string[], vars: Record<string, string>): Promise<Row[]> {
   const rows = parseJson(await runFilled(exec, argv, vars));
@@ -17,8 +22,12 @@ export async function runList(exec: Exec, argv: string[], vars: Record<string, s
 export async function runFilled(exec: Exec, argv: string[], vars: Record<string, string>): Promise<string> {
   const [command, ...args] = fill(argv, vars);
   const result = await exec(command, args);
-  if (result.code !== 0) throw new Error(result.stderr.trim());
+  if (result.code !== 0) throw new Error(whyItFailed(command, result));
   return result.stdout;
+}
+
+export function whyItFailed(command: string, { stderr, code }: { stderr: string; code: number }): string {
+  return stderr.trim() || `${command} exited with ${code}`;
 }
 
 function fill(argv: string[], vars: Record<string, string>): string[] {

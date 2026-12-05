@@ -17,6 +17,10 @@ describe("frame", () => {
     expect(lines.every((line) => visibleWidth(line) === 20)).toBe(true);
   });
 
+  it("still draws a box when it is given almost no width", () => {
+    expect([2, 3, 4, 5].map((width) => frame(plain, "Runs", [], width).length)).toEqual([2, 2, 2, 2]);
+  });
+
   it("draws its border in the accent color while focused", () => {
     const border = (focused: boolean) => frame(tagged, "Runs", [], 20, focused).at(-1);
 

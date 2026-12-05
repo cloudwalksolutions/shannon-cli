@@ -15,6 +15,12 @@ describe("listRuns", () => {
     await expect(listRuns(exec, github, "main")).rejects.toThrow("gh: not logged in");
   });
 
+  it("fails naming the command and its exit code when it says nothing about why", async () => {
+    const { exec } = mockExec({ gh: { code: 1 } });
+
+    await expect(listRuns(exec, github, "main")).rejects.toThrow("gh exited with 1");
+  });
+
   it("fails naming the command when its output is not a JSON list", async () => {
     const { exec } = mockExec({ gh: { stdout: "STATUS  NAME\n✓ ci" } });
 
@@ -51,6 +57,15 @@ describe("listRuns", () => {
     const [run] = await listRuns(exec, provider, "main");
 
     expect(run.status).toBe("running");
+  });
+
+  it("keeps only the visible text of a run's name", async () => {
+    const rows = [{ databaseId: 5, name: "\x1b[2Jc\x1b[31mi", url: "u", status: "completed", conclusion: "success" }];
+    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+
+    const [run] = await listRuns(exec, github, "main");
+
+    expect(run.name).toBe("ci");
   });
 
   it("maps each row to a run, reading the first status field that is set", async () => {

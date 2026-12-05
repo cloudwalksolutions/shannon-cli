@@ -25,6 +25,14 @@ export class TestsPanel {
     this.results.set(name, result);
   }
 
+  isRunning(name: string): boolean {
+    return this.running.has(name);
+  }
+
+  anyRunning(): boolean {
+    return this.running.size > 0;
+  }
+
   lastResult(name: string): Result | undefined {
     return this.results.get(name);
   }
@@ -37,9 +45,9 @@ export class TestsPanel {
     return this.selection.chosen();
   }
 
-  render(width: number, { focused, spin }: { focused: boolean; spin: number }): string[] {
+  render(width: number, { focused, spin, rows }: { focused: boolean; spin: number; rows: number }): string[] {
     if (!this.runners) return [note(this.theme, "No test runners: add .pi/test-runners.json", width)];
-    return this.runners.map((runner) => {
+    return this.selection.inView(rows).map((runner) => {
       const line = this.row(runner, width, spin);
       return focused && runner === this.chosen() ? this.theme.bg("selectedBg", line) : line;
     });

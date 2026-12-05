@@ -21,17 +21,24 @@ const options: WindowOptions = {
 };
 
 type Opening = {
+  terminalRows?: number;
   theme?: typeof plain;
   actions?: Partial<Actions>;
   options?: Partial<WindowOptions>;
   section?: (typeof SECTIONS)[number];
 };
 
-async function openWindow({ theme = plain, actions = {}, options: given = {}, section = "prs" }: Opening = {}) {
+async function openWindow({
+  terminalRows = 60,
+  theme = plain,
+  actions = {},
+  options: given = {},
+  section = "prs",
+}: Opening = {}) {
   const renders = { count: 0 };
   let focused = true;
   const window = new DevloopWindow(
-    { requestRender: () => renders.count++ },
+    { requestRender: () => renders.count++, terminal: { rows: terminalRows } },
     theme,
     keybindings,
     { ...stubActions, ...actions },
@@ -95,6 +102,22 @@ describe("DevloopWindow", () => {
     });
   });
 
+  it("shows the current branch's runs when it has no PR, until a PR is chosen", async () => {
+    const asked: (string | undefined)[] = [];
+    const loadRuns = async (branch?: string) => {
+      asked.push(branch);
+      return { branch: branch ?? "my-feature", runs: [] };
+    };
+    const loadPrs = async () => ({ currentBranch: "my-feature", prs: [pr("7", "Theirs", "their-branch")] });
+    const { press } = await openWindow({ actions: { loadPrs, loadRuns } });
+    const atStart = [...asked];
+
+    press("j");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ atStart, afterChoosing: asked.at(-1) }).toEqual({ atStart: [undefined], afterChoosing: "their-branch" });
+  });
+
   it("opens the chosen PR on enter", async () => {
     const opened: string[] = [];
     const loadPrs = async () => ({ currentBranch: "main", prs: [pr("9")] });
@@ -152,6 +175,41 @@ describe("DevloopWindow", () => {
         [true, false, false],
       ],
     });
+  });
+
+  it("fits the terminal's height, scrolling each panel to keep its chosen row in view", async () => {
+    const many = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1));
+    const { window, press } = await openWindow({
+      terminalRows: 20,
+      theme: selection,
+      actions: {
+        loadPrs: async () => ({ currentBranch: "b1", prs: many(12).map((id) => pr(id)) }),
+        loadRuns: async () => ({ branch: "b1", runs: many(20).map((id) => run(`ci${id}`)) }),
+      },
+      options: { runners: many(6).map((name) => ({ name: `unit${name}`, command: ["true"] })) },
+      section: "runs",
+    });
+    const rows = () => window.render(30).map(stripVTControlCharacters);
+    const chosenRun = () => rows().find((row) => row.includes("["));
+
+    const atStart = rows();
+    for (let moves = 0; moves < 9; moves++) press("j");
+
+    expect({
+      height: atStart.length,
+      firstRuns: atStart.filter((row) => row.includes(" ci")).length,
+      tests: atStart.filter((row) => row.includes(" unit")).length,
+      scrolledTo: chosenRun(),
+    }).toEqual({ height: 18, firstRuns: 4, tests: 4, scrolledTo: "│ [✓ ci10]                   │" });
+  });
+
+  it("takes a new click as a click when a drag's release never arrived", async () => {
+    const { window } = await openWindow();
+    const press = (x: number) => window.handleMouse({ type: "press", button: "left", x, y: 1, screenX: x, width: 30 });
+
+    const dragStart = press(0);
+
+    expect([dragStart, press(5)]).toEqual([{ capture: true }, { focus: true }]);
   });
 
   it("chooses a run with j, k and the arrow keys", async () => {
@@ -238,6 +296,29 @@ describe("DevloopWindow", () => {
     expect([watching, line(" ci")]).toEqual(["│ ⠋ ci · watching            │", "│ ✓ ci                       │"]);
   });
 
+  it("stops watching a run that is no longer listed, saying so, and loads idly again", async () => {
+    const notes: [string, string][] = [];
+    let listed = [run("ci", "running")];
+    let loads = 0;
+    const loadRuns = async (): Promise<RunsView> => {
+      loads++;
+      return { branch: "main", runs: listed };
+    };
+    const notify = (message: string, level: string) => notes.push([message, level]);
+    const { press } = await openWindow({ actions: { loadRuns, notify }, section: "runs" });
+    press("w");
+    listed = [run("deploy", "running")];
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const whenDropped = loads;
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect({ notes, loadsAfter: loads - whenDropped }).toEqual({
+      notes: [["Stopped watching ci: it is no longer listed on main", "info"]],
+      loadsAfter: 0,
+    });
+  });
+
   it("says how a watched run ended, once", async () => {
     const ended = async (end: Status) => {
       const notes: [string, string][] = [];
@@ -260,7 +341,7 @@ describe("DevloopWindow", () => {
 
   it("tells the agent about a failed watched run, and stops telling it on t, saying so", async () => {
     const told: string[] = [];
-    const saved: TellAgent[] = [];
+    const saved: Partial<TellAgent>[] = [];
     let status: Status = "running";
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status, "u/1")] });
     const { line, press } = await openWindow({
@@ -282,7 +363,7 @@ describe("DevloopWindow", () => {
 
     expect({ told, saved, title: line("Runs") }).toEqual({
       told: ["Pipeline run ci failed on main: u/1"],
-      saved: [{ tests: true, runs: false }],
+      saved: [{ runs: false }],
       title: "╭─ Runs · main ──────────────╮",
     });
   });
@@ -323,7 +404,7 @@ describe("DevloopWindow", () => {
 
   it("tells the agent about a failed runner, and stops telling it on t, saying so", async () => {
     const told: string[] = [];
-    const saved: TellAgent[] = [];
+    const saved: Partial<TellAgent>[] = [];
     const runTest = async (): Promise<Result> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
     const { line, press } = await openWindow({
       actions: { runTest, tell: (message) => told.push(message) },
@@ -339,9 +420,48 @@ describe("DevloopWindow", () => {
 
     expect({ told, saved, title: line("Tests") }).toEqual({
       told: ["Test runner jest failed: npx jest\n\nexpected 2 to be 3"],
-      saved: [{ tests: false, runs: true }],
+      saved: [{ tests: false }],
       title: "╭─ Tests ────────────────────╮",
     });
+  });
+
+  it("tells the agent nothing about a runner it stopped, and starts none of the rest of a run-all", async () => {
+    const told: string[] = [];
+    const started: string[] = [];
+    const runTest = (runner: { name: string }, signal: AbortSignal) => {
+      started.push(runner.name);
+      return new Promise<Result>((resolve) =>
+        signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
+      );
+    };
+    const runners = ["jest", "go"].map((name) => ({ name, command: [name] }));
+    const { window, press } = await openWindow({
+      actions: { runTest, tell: (message) => told.push(message) },
+      options: { runners },
+      section: "tests",
+    });
+    press("a");
+
+    window.stop();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ told, started }).toEqual({ told: [], started: ["jest"] });
+  });
+
+  it("ignores a start for a runner that is already running", async () => {
+    let starts = 0;
+    const runTest = () => {
+      starts++;
+      return new Promise<Result>(() => {});
+    };
+    const { press } = await openWindow({ actions: { runTest }, options: { runners: [jest] }, section: "tests" });
+
+    press("r");
+    press("r");
+    press("tui.select.confirm");
+    press("a");
+
+    expect(starts).toBe(1);
   });
 
   it("stops a runner that is still going when it is stopped", async () => {

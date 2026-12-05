@@ -11,6 +11,8 @@ type Handlers = Record<string, (event: unknown, ctx: unknown) => unknown>;
 
 const started: { handlers: Handlers }[] = [];
 
+type ExecOptions = { timeout?: number; signal?: AbortSignal };
+
 function mockPi() {
   const shortcuts: string[] = [];
   const pressed: Record<string, (ctx: Ctx) => unknown> = {};
@@ -27,17 +29,18 @@ function mockPi() {
       pressed[key] = options.handler;
     },
     on: (event: string, handler: Handlers[string]) => (handlers[event] = handler),
-    exec: async (_command: string, _args: string[]) => ({ stdout: "", stderr: "", code: 0 }),
+    exec: async (_command: string, _args: string[], _options?: ExecOptions) => ({ stdout: "", stderr: "", code: 0 }),
   };
   started.push(pi);
   return pi;
 }
 
-function folders(project: object) {
+function folders(project: object, own: object = {}) {
   const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
   const cwd = mkdtempSync(join(tmpdir(), "repo-"));
   mkdirSync(join(cwd, ".pi"));
   writeFileSync(join(cwd, ".pi", "devloop.json"), JSON.stringify(project));
+  writeFileSync(join(agentDir, "devloop.json"), JSON.stringify(own));
   return { agentDir, cwd };
 }
 
@@ -131,6 +134,25 @@ describe("devloop extension", () => {
     expect(ui.opened).toEqual([]);
   });
 
+  it("limits how long a polled command may take, and cancels the ones still going at shutdown", async () => {
+    const pi = mockPi();
+    const { tui } = spySession();
+    const given: ExecOptions[] = [];
+    pi.exec = (_command, _args, options = {}) => {
+      given.push(options);
+      return new Promise(() => {});
+    };
+    devloop(pi as never, folders({}));
+    await pi.pressed["alt+o"](tui);
+
+    pi.handlers.session_shutdown({}, {});
+
+    expect(given.map(({ timeout, signal }) => ({ timeout, cancelled: signal?.aborted }))).toEqual([
+      { timeout: 30_000, cancelled: true },
+      { timeout: 30_000, cancelled: true },
+    ]);
+  });
+
   it("closes an open dock when the session shuts down", async () => {
     const pi = mockPi();
     const { ui, tui } = spySession();
@@ -203,6 +225,25 @@ describe("devloop extension", () => {
     expect(testsTitle).toMatch(/─ Tests ─/);
   });
 
+  it("keeps one panel's saved choice about telling the agent when the other panel's is changed", async () => {
+    const where = folders({});
+    const openOn = async (panelsAlong: number) => {
+      const pi = mockPi();
+      const { ui, tui } = spySession();
+      devloop(pi as never, where);
+      await pi.pressed["alt+n"](tui);
+      const window = ui.opened[0].component;
+      for (let moves = 0; moves < panelsAlong; moves++) window.handleInput("\x1bn");
+      return window;
+    };
+
+    (await openOn(1)).handleInput("t");
+    (await openOn(2)).handleInput("t");
+
+    const titles = (await openOn(0)).render(40).filter((line) => /Runs|Tests/.test(line));
+    expect(titles.map((title) => title.includes("tell agent"))).toEqual([false, false]);
+  });
+
   it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
     vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
     const pi = mockPi();
@@ -212,7 +253,7 @@ describe("devloop extension", () => {
       calls.push([command, ...args]);
       return { stdout: "", stderr: "", code: 0 };
     };
-    const where = folders({ keys: { lazygit: "alt+l" }, lazygit: { command: ["gitui"], tmux: "split" } });
+    const where = folders({ keys: { lazygit: "alt+l" } }, { lazygit: { command: ["gitui"], tmux: "split" } });
     devloop(pi as never, where);
 
     await pi.pressed["alt+l"](tui);

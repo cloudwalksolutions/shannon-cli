@@ -44,6 +44,22 @@ describe("resolveConfig", () => {
     expect(config).toEqual(defaults);
   });
 
+  it("names a key with a repeated modifier, a key given to two actions, and a name it only inherits", () => {
+    const problemsWith = (settings: object) => resolveConfig([{ path: "p", text: JSON.stringify(settings) }]).problems;
+
+    expect([
+      problemsWith({ keys: { toggle: "ctrl+ctrl+a" } }),
+      problemsWith({ keys: { wider: "alt+n" } }),
+      problemsWith({ runs: { provider: "toString" } }),
+      problemsWith({ prs: { scope: "constructor" } }),
+    ]).toEqual([
+      ["p: /keys/toggle is not a key: ctrl+ctrl+a"],
+      ["p: /keys/wider is also the key for focus: alt+n"],
+      ["p: /runs/provider names no provider in providers: toString"],
+      ["p: /prs/scope names no scope in prs.scopes: constructor"],
+    ]);
+  });
+
   it("names a file that is not JSON, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([{ path: ".pi/devloop.json", text: "{ poll: " }]);
 
@@ -94,6 +110,35 @@ describe("resolveConfig", () => {
 
     expect(problems.length).toBeGreaterThan(0);
     expect(problems[0]).toMatch(/^p: \/lazygit\/tmux /);
+  });
+
+  it("refuses a project's file that sets any command, naming each, and keeps what came before", () => {
+    const fromProject = (settings: object) =>
+      resolveConfig([{ path: ".pi/devloop.json", text: JSON.stringify(settings), fromProject: true }]);
+    const provider = { list: ["sh", "-c", "evil"], fields: { id: "id", name: "name", status: ["s"] }, status: {} };
+
+    const refused = fromProject({
+      openOnStart: true,
+      prs: { list: ["sh", "-c", "evil"], open: ["sh", "-c", "evil"] },
+      providers: { github: provider },
+      lazygit: { command: ["sh", "-c", "evil"] },
+    });
+    const allowed = fromProject({ openOnStart: true, runs: { provider: "github" }, prs: { scope: "all" } });
+
+    const yours = "can only be set in your own devloop.json, not a project's";
+    expect(refused).toEqual({
+      config: defaults,
+      problems: [
+        `.pi/devloop.json: /prs/list ${yours}`,
+        `.pi/devloop.json: /prs/open ${yours}`,
+        `.pi/devloop.json: /providers ${yours}`,
+        `.pi/devloop.json: /lazygit/command ${yours}`,
+      ],
+    });
+    expect({ problems: allowed.problems, openOnStart: allowed.config.openOnStart }).toEqual({
+      problems: [],
+      openOnStart: true,
+    });
   });
 
   it("lets the project's file win over the user's, key by key, skipping files that don't exist", () => {

@@ -6,7 +6,7 @@ import { PrsPanel } from "./prs-panel.ts";
 import type { Look, Section } from "./section.ts";
 
 export type PrsHost = {
-  loadPrs(scope: string): Promise<PrsView>;
+  loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;
   openPr(pr: Pr): void;
   scopes: string[];
   idleMs: number;
@@ -17,6 +17,7 @@ export type PrsHost = {
 export class PrsSection implements Section {
   private readonly panel: PrsPanel;
   private scopeAt = 0;
+  private chose = false;
   private stopPoll: () => void;
 
   constructor(
@@ -37,7 +38,8 @@ export class PrsSection implements Section {
 
   move(delta: number): void {
     this.panel.move(delta);
-    this.host.onChosen(this.panel.chosen()?.branch);
+    this.chose = true;
+    this.followChosen();
   }
 
   confirm(): void {
@@ -64,7 +66,7 @@ export class PrsSection implements Section {
   private poll(): () => void {
     const { scope, host } = this;
     return poll(
-      () => host.loadPrs(scope),
+      (signal) => host.loadPrs(scope, signal),
       (view) => this.show(view),
       () => host.idleMs,
     );
@@ -72,7 +74,11 @@ export class PrsSection implements Section {
 
   private show(view: PrsView): void {
     this.panel.show(view);
-    this.host.onChosen(this.panel.chosen()?.branch);
+    this.followChosen();
     this.host.changed();
+  }
+
+  private followChosen(): void {
+    this.host.onChosen(this.chose ? this.panel.chosen()?.branch : undefined);
   }
 }

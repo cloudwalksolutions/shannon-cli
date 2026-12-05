@@ -1,4 +1,4 @@
-export type Look = { focused: boolean; spin: number };
+export type Look = { focused: boolean; spin: number; rows: number };
 
 export type Section = {
   title(): string;

@@ -6,7 +6,7 @@ export default defineConfig({
     coverage: {
       include: ["cmd/agent/extensions/**/*.ts"],
       reporter: ["text"],
-      thresholds: { statements: 94, branches: 86, functions: 90, lines: 95 },
+      thresholds: { statements: 97, branches: 93, functions: 94, lines: 98 },
     },
     projects: [
       {

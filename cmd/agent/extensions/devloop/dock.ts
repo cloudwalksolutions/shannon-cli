@@ -5,6 +5,7 @@ import { OutputView } from "./output.ts";
 import { type Actions, DevloopWindow, type TellAgent, type WindowOptions } from "./window.ts";
 
 const RESIZE_STEP = 5;
+const OUTPUT_HEIGHT = 80;
 
 export type DockUi = Pick<ExtensionUIContext, "custom">;
 
@@ -14,6 +15,8 @@ export type DockOptions = WindowOptions & {
   keys: Config["keys"];
   lazygit(): void;
 };
+
+const withinBounds = (width: number) => Math.min(Math.max(Math.round(width), DOCK_WIDTH.min), DOCK_WIDTH.max);
 
 type MakeWindow = (tui: TUI, theme: Theme, keybindings: KeybindingsManager) => DevloopWindow;
 
@@ -28,7 +31,7 @@ export class Dock {
     private readonly actions: Actions,
     private readonly options: DockOptions,
   ) {
-    this.width = options.width;
+    this.width = withinBounds(options.width);
     this.tellAgent = options.tellAgent;
   }
 
@@ -53,7 +56,7 @@ export class Dock {
   }
 
   setWidth(width: number): void {
-    this.width = Math.min(Math.max(Math.round(width), DOCK_WIDTH.min), DOCK_WIDTH.max);
+    this.width = withinBounds(width);
     this.options.onWidth(this.width);
     const { window } = this;
     if (!window) return;
@@ -73,7 +76,7 @@ export class Dock {
     const options = {
       ...this.options,
       tellAgent: this.tellAgent,
-      onTellAgent: (tellAgent: TellAgent) => this.setTellAgent(tellAgent),
+      onTellAgent: (change: Partial<TellAgent>) => this.setTellAgent(change),
     };
     this.show(
       (tui, theme, keybindings) =>
@@ -86,9 +89,9 @@ export class Dock {
     );
   }
 
-  private setTellAgent(tellAgent: TellAgent): void {
-    this.tellAgent = tellAgent;
-    this.options.onTellAgent(tellAgent);
+  private setTellAgent(change: Partial<TellAgent>): void {
+    this.tellAgent = { ...this.tellAgent, ...change };
+    this.options.onTellAgent(change);
   }
 
   private handleKey(data: string): boolean {
@@ -104,8 +107,11 @@ export class Dock {
 
   private showOutput(title: string, text: string): void {
     this.ui.custom<void>(
-      (_tui, theme, keybindings, done) => new OutputView(theme, keybindings, title, text, () => done(undefined)),
-      { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: "80%" } },
+      (tui, theme, keybindings, done) => {
+        const rows = () => Math.max(Math.floor((tui.terminal.rows * OUTPUT_HEIGHT) / 100) - 2, 1);
+        return new OutputView(theme, keybindings, title, text, rows, () => done(undefined));
+      },
+      { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: `${OUTPUT_HEIGHT}%` } },
     );
   }
 

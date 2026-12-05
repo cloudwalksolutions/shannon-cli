@@ -1,8 +1,7 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, matchesKey } from "@earendil-works/pi-tui";
+import { visibleText } from "./command.ts";
 import { frame, type Paint } from "./frame.ts";
-
-const ROWS = 30;
 
 export class OutputView implements Component {
   private readonly lines: string[];
@@ -13,14 +12,15 @@ export class OutputView implements Component {
     private readonly keybindings: Pick<KeybindingsManager, "matches">,
     private readonly title: string,
     text: string,
+    private readonly rows: () => number,
     private readonly close: () => void,
   ) {
-    this.lines = text.trimEnd().split("\n");
+    this.lines = text.trimEnd().split(/\r?\n/).map(visibleText);
     this.top = this.lastTop;
   }
 
   render(width: number): string[] {
-    return frame(this.theme, this.title, this.lines.slice(this.top, this.top + ROWS), width, true);
+    return frame(this.theme, this.title, this.lines.slice(this.top, this.top + this.rows()), width, true);
   }
 
   handleInput(data: string): void {
@@ -33,7 +33,7 @@ export class OutputView implements Component {
   invalidate(): void {}
 
   private get lastTop(): number {
-    return Math.max(this.lines.length - ROWS, 0);
+    return Math.max(this.lines.length - this.rows(), 0);
   }
 
   private scroll(delta: number): void {
