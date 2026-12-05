@@ -225,9 +225,9 @@ var _ = Describe("shannon, with its agent", func() {
 		))
 
 		_, _ = terminal.WriteString("\x1b.")
-		Eventually(state,10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
+		Eventually(state, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
 		_, _ = terminal.WriteString("\x1bn\x1b,")
-		Eventually(state,10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 35}`))
+		Eventually(state, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 35}`))
 		_, _ = terminal.WriteString("\r")
 		Eventually(func() string {
 			data, _ := os.ReadFile(filepath.Join(repo, "opened"))
@@ -254,7 +254,7 @@ var _ = Describe("shannon, with its agent", func() {
 			return string(data)
 		}, 10*time.Second, 100*time.Millisecond).Should(Equal("ran\n"))
 		_, _ = terminal.WriteString("\x1b.")
-		Eventually(state,10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
+		Eventually(state, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
