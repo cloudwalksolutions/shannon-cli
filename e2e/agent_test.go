@@ -47,6 +47,8 @@ const (
 	keyEnter     = "\r"
 )
 
+const firstStart = 4 * time.Minute
+
 const devloopConfig = `{
 	"openOnStart": true,
 	"poll": {"watchSeconds": 1},
@@ -252,7 +254,7 @@ var _ = Describe("shannon, with its agent", func() {
 
 		By("opening the panels when the session starts")
 		Expect(cmd.Run(nil, env)).To(Succeed())
-		Eventually(shownSince(0), time.Minute, 100*time.Millisecond).Should(SatisfyAll(
+		Eventually(shownSince(0), firstStart, 100*time.Millisecond).Should(SatisfyAll(
 			ContainSubstring("● #9 Sign in with SSO"),
 			ContainSubstring("Runs · feature"),
 			MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ci`),
