@@ -1,5 +1,5 @@
-import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { note, type Paint } from "./frame.ts";
+import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { cut, note, type Paint } from "./frame.ts";
 
 type Listed<T> = { items?: T[]; error?: string };
 
@@ -43,7 +43,7 @@ export class RowList<T> {
     if (!items) return [note(theme, words.loading, width)];
     if (items.length === 0) return words.empty ? [note(theme, words.empty, width)] : [];
     return this.inView(rows).map((item) => {
-      const line = truncateToWidth(draw(item), width);
+      const line = cut(draw(item), width);
       return focused && item === this.chosen() ? theme.bg("selectedBg", line) : line;
     });
   }

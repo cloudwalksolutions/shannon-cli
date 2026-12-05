@@ -39,7 +39,7 @@ describe("PrsPanel", () => {
 
     expect(panel.render(24, idle).map(stripVTControlCharacters)).toEqual([
       "● #9 Sign in with SSO",
-      "  #12 Speed up the bu...",
+      "  #12 Speed up the buil…",
     ]);
   });
 

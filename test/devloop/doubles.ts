@@ -85,6 +85,8 @@ type Opened = {
 
 export function fakeUi(theme = stubPaint, terminalRows = 40) {
   const opened: Opened[] = [];
+  const renders = { count: 0 };
+  const tui = { requestRender: () => renders.count++, terminal: { rows: terminalRows } };
   const custom = (factory: (...args: unknown[]) => Component, options: Opened["options"] = {}) =>
     new Promise<void>((resolve) => {
       const { overlayOptions } = options as { overlayOptions: Shown | (() => Shown) };
@@ -94,7 +96,7 @@ export function fakeUi(theme = stubPaint, terminalRows = 40) {
         entry.closed = true;
         resolve();
       };
-      entry.component = factory({ requestRender() {}, terminal: { rows: terminalRows } }, theme, mockKeybindings, done);
+      entry.component = factory(tui, theme, mockKeybindings, done);
       opened.push(entry);
       (options.onHandle as ((handle: unknown) => void) | undefined)?.({
         focus: () => (entry.focused = true),
@@ -102,5 +104,5 @@ export function fakeUi(theme = stubPaint, terminalRows = 40) {
         isFocused: () => entry.focused,
       });
     });
-  return { opened, custom: custom as unknown as DockUi["custom"] };
+  return { opened, renders, custom: custom as unknown as DockUi["custom"] };
 }

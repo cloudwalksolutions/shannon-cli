@@ -3,6 +3,23 @@ import { resolveConfig } from "../../cmd/agent/extensions/devloop/config.ts";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 
 describe("resolveConfig", () => {
+  it("ships GitHub's command for a run's logs, and takes one for a provider of your own", () => {
+    const cloud = {
+      list: ["cloud", "runs"],
+      logs: ["cloud", "logs", "{id}"],
+      fields: { id: "id", name: "flow", status: ["status"] },
+      status: {},
+    };
+
+    const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ providers: { cloud } }) }]);
+
+    expect({ github: config.providers.github.logs, cloud: config.providers.cloud?.logs, problems }).toEqual({
+      github: ["gh", "run", "view", "{id}", "--log"],
+      cloud: ["cloud", "logs", "{id}"],
+      problems: [],
+    });
+  });
+
   it("names the file and field that is wrong, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([
       { path: "~/.shannon/agent/devloop.json", text: JSON.stringify({ poll: { idleSeconds: "soon" } }) },

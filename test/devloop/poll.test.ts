@@ -38,6 +38,19 @@ describe("poll", () => {
     expect([whileLoading, given?.aborted]).toEqual([false, true]);
   });
 
+  it("loads no more once it is stopped from inside its own view", async () => {
+    let loads = 0;
+    const stop = poll(
+      async () => ++loads,
+      () => stop(),
+      () => 1000,
+    );
+
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(loads).toBe(1);
+  });
+
   it("keeps loading after a load that fails", async () => {
     let loads = 0;
     const seen: number[] = [];

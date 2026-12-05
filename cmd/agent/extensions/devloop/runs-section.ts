@@ -1,8 +1,9 @@
-import type { Paint } from "./frame.ts";
+import { note, type Paint } from "./frame.ts";
+import type { Output } from "./output.ts";
 import { poll } from "./poll.ts";
 import type { Run, RunsView, Status } from "./runs.ts";
 import { RunsPanel } from "./runs-panel.ts";
-import type { Key, Look, Section } from "./section.ts";
+import { CONFIRM, type Key, type Look, type Section } from "./section.ts";
 import { describeRunFailure } from "./tell-agent.ts";
 import type { Toggle } from "./toggle.ts";
 
@@ -21,19 +22,22 @@ export type RunsHost = {
   idleMs: number;
   watchMs: number;
   tellAgent: Toggle;
+  loadLogs?(run: Run, signal: AbortSignal): Promise<string>;
+  showOutput(title: string, text: string, onClose: () => void): Output;
   changed(): void;
 };
 
 export class RunsSection implements Section {
   private readonly panel: RunsPanel;
   private heading = "Runs";
-  private anyRunning = false;
+  private running = new Set<string>();
   private followed?: string;
   private watched?: Run;
+  private notice?: string;
   private stopPoll: () => void;
 
   constructor(
-    theme: Paint,
+    private readonly theme: Paint,
     private readonly host: RunsHost,
   ) {
     this.panel = new RunsPanel(theme);
@@ -45,22 +49,27 @@ export class RunsSection implements Section {
   }
 
   render(width: number, look: Look): string[] {
-    return this.panel.render(width, { ...look, watched: this.watched?.id });
+    const { notice } = this;
+    const rows = notice ? look.rows - 1 : look.rows;
+    const listed = this.panel.render(width, { ...look, rows, watched: this.watched?.id });
+    return notice ? [...listed, note(this.theme, notice, width)] : listed;
   }
 
   move(delta: number): void {
+    this.notice = undefined;
     this.panel.move(delta);
   }
 
   keys(): Key[] {
     return [
+      { key: CONFIRM, act: () => this.openLogs() },
       { key: "w", act: () => this.watchChosen() },
       { key: "t", act: () => this.host.tellAgent.flip() },
     ];
   }
 
   busy(): boolean {
-    return this.anyRunning;
+    return this.running.size > 0;
   }
 
   follow(branch?: string): void {
@@ -72,6 +81,27 @@ export class RunsSection implements Section {
 
   stop(): void {
     this.stopPoll();
+  }
+
+  private openLogs(): void {
+    const { host } = this;
+    const run = this.panel.chosen();
+    const { loadLogs } = host;
+    if (!run) return;
+    if (!loadLogs) {
+      this.notice = "This provider has no logs command";
+      return;
+    }
+    let stop = () => {};
+    const output = host.showOutput(`${run.name} logs`, "Loading logs…", () => stop());
+    stop = poll(
+      (signal) => loadLogs(run, signal),
+      (logs) => {
+        output.setText(logs);
+        if (!this.running.has(run.id)) stop();
+      },
+      () => host.watchMs,
+    );
   }
 
   private watchChosen(): void {
@@ -100,7 +130,8 @@ export class RunsSection implements Section {
     if (this.watched && view.runs) this.checkWatched(this.watched, view.runs, view.branch);
     this.panel.show(view);
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
-    this.anyRunning = view.runs?.some((run) => run.status === "running") ?? false;
+    const running = view.runs?.filter((run) => run.status === "running") ?? [];
+    this.running = new Set(running.map((run) => run.id));
     this.host.changed();
   }
 

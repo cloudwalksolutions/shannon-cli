@@ -229,6 +229,32 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(listedFor.at(-1)).toBe("feat/login"));
   });
 
+  it("shows the chosen run's logs from the provider's logs command, or why they could not be read", async () => {
+    const logsShownWhen = async (logs: { stdout: string; stderr: string; code: number }) => {
+      const pi = spyPi();
+      const { ui, tui } = spySession();
+      const listed = JSON.stringify([{ databaseId: 7, name: "ci", status: "completed", conclusion: "failure" }]);
+      pi.exec = async (_command: string, args: string[]) => {
+        if (args.join(" ") === "run view 7 --log") return logs;
+        return { stdout: args[0] === "run" ? listed : "[]", stderr: "", code: 0 };
+      };
+      devloop(pi as never, folders({}));
+      await pi.pressed["alt+n"](tui);
+      const window = ui.opened[0].component;
+      window.handleInput(alt("n"));
+      await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("ci"));
+      window.handleInput("tui.select.confirm");
+      const output = () => ui.opened.at(-1)?.component.render(40).map(stripVTControlCharacters)[1];
+      await vi.waitFor(() => expect(output()).not.toContain("Loading logs"));
+      return output();
+    };
+
+    expect([
+      await logsShownWhen({ stdout: "build\tstep 1 failed\n", stderr: "", code: 0 }),
+      await logsShownWhen({ stdout: "", stderr: "run 7 has no logs yet\n", code: 1 }),
+    ]).toEqual(["│ build step 1 failed                  │", "│ run 7 has no logs yet                │"]);
+  });
+
   it("frames the PRs over the runs over the tests", async () => {
     const pi = spyPi();
     const { ui, tui } = spySession();
@@ -271,11 +297,8 @@ describe("devloop extension", () => {
 
     window.handleInput("tui.select.confirm");
 
-    expect(ui.opened.at(-1)?.component.render(30).map(stripVTControlCharacters)).toEqual([
-      "╭─ jest output ──────────────╮",
-      "│ expected 2 to be 3         │",
-      "╰────────────────────────────╯",
-    ]);
+    const shown = ui.opened.at(-1)?.component.render(30).map(stripVTControlCharacters);
+    expect(shown?.slice(0, 2)).toEqual(["╭─ jest output ────── 1-1/1 ─╮", "│ expected 2 to be 3         │"]);
   });
 
   it("keeps telling the agent turned off with t after the panels are closed and opened again", async () => {

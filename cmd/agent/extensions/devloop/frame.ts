@@ -3,20 +3,33 @@ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 export type Paint = Pick<Theme, "fg" | "bg">;
 
+export type Edges = { title: string; badge?: string; footer?: string; focused?: boolean };
+
 export const innerWidth = (width: number) => Math.max(width - 4, 0);
 
-export function frame(theme: Paint, title: string, body: string[], width: number, focused = false): string[] {
+export const cut = (text: string, width: number, pad = false) => truncateToWidth(text, width, "…", pad);
+
+const dashes = (count: number) => "─".repeat(Math.max(count, 0));
+
+export function frame(theme: Paint, edges: Edges, body: string[], width: number): string[] {
+  const { title, badge, footer, focused = false } = edges;
   const border = (text: string) => theme.fg(focused ? "accent" : "border", text);
-  const dashes = (count: number) => "─".repeat(Math.max(count, 0));
   const inner = innerWidth(width);
-  const heading = truncateToWidth(title, Math.max(inner - 1, 0));
+  const badgeWidth = badge ? visibleWidth(badge) + 4 : 0;
+  const heading = cut(title, Math.max(inner - 1 - badgeWidth, 0));
+  const afterTitle = dashes(width - 5 - visibleWidth(heading) - badgeWidth);
+  const corner = badge ? `${border("─ ")}${theme.fg("muted", badge)}${border(" ─╮")}` : border("╮");
+  const hints = cut(footer ?? "", Math.max(inner - 1, 0));
+  const bottom = footer
+    ? `${border("╰─ ")}${theme.fg("muted", hints)} ${border(`${dashes(width - 5 - visibleWidth(hints))}╯`)}`
+    : border(`╰${dashes(width - 2)}╯`);
   return [
-    `${border("╭─ ")}${theme.fg("accent", heading)} ${border(`${dashes(width - 5 - visibleWidth(heading))}╮`)}`,
-    ...body.map((line) => `${border("│")} ${truncateToWidth(line, inner, "...", true)} ${border("│")}`),
-    border(`╰${dashes(width - 2)}╯`),
+    `${border("╭─ ")}${theme.fg("accent", heading)} ${border(afterTitle)}${corner}`,
+    ...body.map((line) => `${border("│")} ${cut(line, inner, true)} ${border("│")}`),
+    bottom,
   ];
 }
 
 export function note(theme: Paint, text: string, width: number): string {
-  return truncateToWidth(theme.fg("muted", text), width);
+  return cut(theme.fg("muted", text), width);
 }

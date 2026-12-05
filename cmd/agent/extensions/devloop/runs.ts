@@ -1,5 +1,5 @@
 import { type Static, Type } from "typebox";
-import { type Exec, type Row, runList, visibleText } from "./command.ts";
+import { type Exec, newest, type Row, runFilled, runList, visibleText } from "./command.ts";
 import { closed } from "./schema.ts";
 
 const StatusSchema = Type.Union([
@@ -12,6 +12,7 @@ const StatusSchema = Type.Union([
 
 export const ProviderSchema = closed({
   list: Type.Array(Type.String(), { minItems: 1 }),
+  logs: Type.Optional(Type.Array(Type.String(), { minItems: 1 })),
   fields: closed({
     id: Type.String(),
     name: Type.String(),
@@ -31,6 +32,10 @@ export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
 export async function listRuns(exec: Exec, provider: Provider, branch: string): Promise<Run[]> {
   return (await runList(exec, provider.list, { branch })).map((row) => toRun(row, provider));
+}
+
+export async function runLogs(exec: Exec, logs: string[], id: string): Promise<string> {
+  return newest(await runFilled(exec, logs, { id }));
 }
 
 function toRun(row: Row, { fields, status }: Provider): Run {

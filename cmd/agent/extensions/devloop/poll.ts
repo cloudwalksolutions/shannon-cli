@@ -12,7 +12,7 @@ export function poll<T>(
     );
     if (stopping.signal.aborted) return;
     if (loaded) onView(loaded.view);
-    timer = setTimeout(next, everyMs());
+    if (!stopping.signal.aborted) timer = setTimeout(next, everyMs());
   };
   next();
   return () => {

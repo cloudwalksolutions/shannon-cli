@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { type RunsHost, RunsSection } from "../../cmd/agent/extensions/devloop/runs-section.ts";
+import { CONFIRM } from "../../cmd/agent/extensions/devloop/section.ts";
 import { toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
 import { press, run, stubPaint } from "./doubles.ts";
 
@@ -14,6 +15,7 @@ async function openRuns(given: Partial<RunsHost> = {}) {
     idleMs: 60_000,
     watchMs: 1000,
     tellAgent: toggle(true, () => {}),
+    showOutput: () => ({ setText: () => {} }),
     changed: () => {},
     ...given,
   });
@@ -21,9 +23,80 @@ async function openRuns(given: Partial<RunsHost> = {}) {
   return section;
 }
 
+function spyOutput() {
+  const shown: string[] = [];
+  const closing = { close: () => {} };
+  const showOutput: RunsHost["showOutput"] = (title, text, onClose) => {
+    shown.push(`${title}: ${text}`);
+    closing.close = onClose;
+    return { setText: (newer) => shown.push(newer) };
+  };
+  return { shown, showOutput, closing };
+}
+
 describe("RunsSection", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it("opens the chosen run's logs on enter, saying it is loading until they arrive, once for a finished run", async () => {
+    const { shown, showOutput } = spyOutput();
+    const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", "fail")] });
+    const loadLogs = async (failed: { id: string }) => `logs of ${failed.id}`;
+    const section = await openRuns({ loadRuns, loadLogs, showOutput });
+
+    press(section, CONFIRM);
+    const atOnce = [...shown];
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect({ atOnce, shown }).toEqual({
+      atOnce: ["ci logs: Loading logs…"],
+      shown: ["ci logs: Loading logs…", "logs of ci"],
+    });
+  });
+
+  it("loads a running run's logs again every watch interval until it ends, or until the logs are closed", async () => {
+    const loadsUntil = async (end: "the run ends" | "closed") => {
+      const { showOutput, closing } = spyOutput();
+      let status: Status = "running";
+      let loads = 0;
+      const signals: AbortSignal[] = [];
+      const section = await openRuns({
+        loadRuns: async () => ({ branch: "main", runs: [run("ci", status)] }),
+        loadLogs: async (_run, signal) => {
+          signals.push(signal);
+          return `load ${++loads}`;
+        },
+        showOutput,
+        idleMs: 1000,
+      });
+      press(section, CONFIRM);
+      await vi.advanceTimersByTimeAsync(2000);
+      const whileRunning = loads;
+      if (end === "closed") closing.close();
+      else status = "pass";
+      await vi.advanceTimersByTimeAsync(10_000);
+      return { whileRunning, after: loads - whileRunning, cancelled: signals.at(-1)?.aborted };
+    };
+
+    expect([await loadsUntil("the run ends"), await loadsUntil("closed")]).toEqual([
+      { whileRunning: 3, after: 1, cancelled: true },
+      { whileRunning: 3, after: 0, cancelled: true },
+    ]);
+  });
+
+  it("says the provider has no logs command on enter, within its rows, until the next move", async () => {
+    const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci"), run("lint"), run("docs")] });
+    const section = await openRuns({ loadRuns });
+
+    press(section, CONFIRM);
+    const said = section.render(40, { ...idle, rows: 3 });
+    section.move(1);
+
+    expect([said, section.render(40, { ...idle, rows: 3 })]).toEqual([
+      ["✓ ci", "✓ lint", "This provider has no logs command"],
+      ["✓ ci", "✓ lint", "✓ docs"],
+    ]);
+  });
 
   it("loads the current branch's runs, then those of the branch it is told to follow, naming it", async () => {
     const asked: (string | undefined)[] = [];

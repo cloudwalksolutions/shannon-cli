@@ -1,5 +1,5 @@
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import type { Paint } from "./frame.ts";
+import { visibleWidth } from "@earendil-works/pi-tui";
+import { cut, type Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
 import { RowList } from "./row-list.ts";
 import type { Result, Runner } from "./runners.ts";
@@ -56,7 +56,7 @@ export class TestsPanel {
     const running = this.running.has(name);
     const result = this.results.get(name);
     const status = running ? "running" : (result?.status ?? "idle");
-    const left = truncateToWidth(`${statusIcon(this.theme, status, spin)} ${name}`, width);
+    const left = cut(`${statusIcon(this.theme, status, spin)} ${name}`, width);
     if (running || !result) return left;
     const took = `${(result.ms / 1000).toFixed(1)}s`;
     const gap = width - visibleWidth(left) - visibleWidth(took);

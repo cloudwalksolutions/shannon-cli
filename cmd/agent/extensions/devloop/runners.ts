@@ -1,9 +1,7 @@
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
-import type { Exec } from "./command.ts";
+import { type Exec, newest } from "./command.ts";
 import { type JsonFile, parseJson, problemsIn } from "./schema.ts";
-
-const MAX_OUTPUT = 64 * 1024;
 
 const RunnerSchema = Type.Object({
   name: Type.String({ minLength: 1 }),
@@ -29,7 +27,7 @@ export async function runRunner(exec: Exec, runner: Runner, signal?: AbortSignal
   const started = Date.now();
   try {
     const result = await exec(command, args, { cwd: runner.cwd, signal });
-    const output = (result.stdout + result.stderr).slice(-MAX_OUTPUT);
+    const output = newest(result.stdout + result.stderr);
     return { status: result.code === 0 ? "pass" : "fail", output, ms: Date.now() - started };
   } catch (error) {
     return { status: "fail", output: (error as Error).message, ms: Date.now() - started };

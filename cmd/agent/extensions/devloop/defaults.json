@@ -14,6 +14,7 @@
   "providers": {
     "github": {
       "list": ["gh", "run", "list", "--branch", "{branch}", "-L", "20", "--json", "databaseId,name,status,conclusion,url"],
+      "logs": ["gh", "run", "view", "{id}", "--log"],
       "fields": { "id": "databaseId", "name": "name", "url": "url", "status": ["conclusion", "status"] },
       "status": {
         "in_progress": "running",

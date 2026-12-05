@@ -9,6 +9,10 @@ export type Exec = (
 
 export type Row = Record<string, unknown>;
 
+const MAX_OUTPUT = 64 * 1024;
+
+export const newest = (output: string) => output.slice(-MAX_OUTPUT);
+
 export function visibleText(value: unknown): string {
   return replaceControlCharacters(stripTerminalSequences(String(value)));
 }

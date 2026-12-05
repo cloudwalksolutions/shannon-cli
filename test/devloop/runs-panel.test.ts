@@ -41,7 +41,7 @@ describe("RunsPanel", () => {
     const panel = new RunsPanel(stubPaint);
     panel.show({ branch: "main", runs: [run("release-on-every-merge", "pass")] });
 
-    expect(panel.render(12, idle).map(stripVTControlCharacters)).toEqual(["✓ release..."]);
+    expect(panel.render(12, idle).map(stripVTControlCharacters)).toEqual(["✓ release-o…"]);
   });
 
   it("stops the selection at the first and last run", () => {

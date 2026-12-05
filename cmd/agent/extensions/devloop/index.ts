@@ -12,6 +12,7 @@ import { showOutput } from "./output.ts";
 import { openPr } from "./prs.ts";
 import { PrsSection } from "./prs-section.ts";
 import { readRunners, runRunner } from "./runners.ts";
+import { runLogs } from "./runs.ts";
 import { RunsSection } from "./runs-section.ts";
 import type { JsonFile } from "./schema.ts";
 import type { Section } from "./section.ts";
@@ -39,6 +40,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
   };
   const provider = config.providers[config.runs.provider];
+  const { logs } = provider;
+  const whyNot = (error: Error) => error.message;
   const statePath = join(folders.agentDir, "devloop-state.json");
   const saved = loadState(statePath);
   const { prs } = config;
@@ -63,6 +66,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         idleMs,
         watchMs: config.poll.watchSeconds * 1000,
         tellAgent: tellAgent.runs,
+        loadLogs: logs && ((run, signal) => runLogs(quickly(signal), logs, run.id).catch(whyNot)),
+        showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
         changed,
       });
       const prsSection = new PrsSection(theme, {

@@ -39,7 +39,7 @@ export class DevloopWindow implements Component {
     const frames = this.sections.map((section, at) => {
       const focused = hasKeyboard && at === this.at;
       const body = section.render(innerWidth(width), { focused, spin: this.spin, rows });
-      return frame(this.theme, section.title(), body.slice(0, rows), width, focused);
+      return frame(this.theme, { title: section.title(), focused }, body.slice(0, rows), width);
     });
     let bottom = 0;
     this.bottoms = frames.map((lines) => (bottom += lines.length));
