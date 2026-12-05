@@ -10,6 +10,7 @@ export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
 export class RunsPanel {
   focused = false;
+  watched?: string;
   private view: RunsView = { branch: "" };
   private frame = 0;
   private readonly selection = new Selection<Run>((run) => run.id);
@@ -25,6 +26,10 @@ export class RunsPanel {
     this.selection.move(delta);
   }
 
+  chosen(): Run | undefined {
+    return this.selection.chosen();
+  }
+
   tick(): void {
     this.frame = (this.frame + 1) % SPINNER.length;
   }
@@ -35,7 +40,8 @@ export class RunsPanel {
     if (!runs) return [this.note(`Loading runs for ${branch}…`, width)];
     if (runs.length === 0) return [this.note(`No runs for ${branch}`, width)];
     return runs.map((run) => {
-      const line = truncateToWidth(`${this.icon(run.status)} ${run.name}`, width);
+      const watching = run.id === this.watched ? this.theme.fg("muted", " · watching") : "";
+      const line = truncateToWidth(`${this.icon(run.status)} ${run.name}${watching}`, width);
       return this.focused && run === this.selection.chosen() ? this.theme.bg("selectedBg", line) : line;
     });
   }

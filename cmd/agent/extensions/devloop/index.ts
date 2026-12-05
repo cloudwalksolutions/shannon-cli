@@ -45,17 +45,22 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       notify: (message) => ui.notify(message, "error"),
     });
   let dock: Dock | undefined;
+  const saved = loadState(statePath).tellAgent;
   const dockIn = (ui: Ui) =>
-    (dock ??= new Dock(ui, feeds, {
+    (dock ??= new Dock(ui, { ...feeds, notify: (message, level) => ring(ui, message, level) }, {
       everyMs: config.poll.idleSeconds * 1000,
+      watchMs: config.poll.watchSeconds * 1000,
       scopes: [prs.scope, ...Object.keys(prs.scopes).filter((scope) => scope !== prs.scope)],
       width: loadState(statePath).width ?? Number.parseFloat(config.dock.width),
       onWidth: (width) => saveState(statePath, { width }),
       keys: config.keys,
       lazygit: () => void lazygitIn(ui),
       runners,
-      tellAgent: loadState(statePath).tellAgent?.tests ?? config.tests.tellAgent,
-      onTellAgent: (tests) => saveState(statePath, { tellAgent: { tests } }),
+      tellAgent: {
+        tests: saved?.tests ?? config.tests.tellAgent,
+        runs: saved?.runs ?? config.runs.tellAgent,
+      },
+      onTellAgent: (tellAgent) => saveState(statePath, { tellAgent }),
     }));
 
   pi.on("session_start", (_event, ctx) => {
@@ -84,6 +89,11 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       if (ctx.mode === "tui") await lazygitIn(ctx.ui);
     },
   });
+}
+
+function ring(ui: Ui, message: string, level: "info" | "error"): void {
+  process.stdout.write("\x07");
+  ui.notify(message, level);
 }
 
 function readLayer(path: string): Layer {

@@ -135,7 +135,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(completions).To(BeEmpty())
 	})
 
-	It("docks the PR, runs and tests panels in a terminal on start, resizing them, remembering their width, opening a PR, running the tests and handing the terminal to lazygit and back", func() {
+	It("docks the PR, runs and tests panels in a terminal on start, resizing them, remembering their width, opening a PR, watching a run end, running the tests and handing the terminal to lazygit and back", func() {
 		if runtime.GOOS == "windows" {
 			Skip("no pseudo-terminal to drive on Windows")
 		}
@@ -143,15 +143,16 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(os.MkdirAll(agentDir, 0o700)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(`{
 			"openOnStart": true,
+			"poll": {"watchSeconds": 1},
 			"prs": {
 				"list": ["printf", "%s", "[{\"number\": 9, \"title\": \"Sign in with SSO\", \"headRefName\": \"feature\", \"url\": \"\"}]"],
 				"open": ["sh", "-c", "echo {id} > opened"]
 			},
 			"runs": {"provider": "fixed"},
 			"providers": {"fixed": {
-				"list": ["printf", "%s", "[{\"id\": \"1\", \"name\": \"ci\", \"status\": \"success\", \"url\": \"\"}]"],
+				"list": ["cat", "runs.json"],
 				"fields": {"id": "id", "name": "name", "url": "url", "status": ["status"]},
-				"status": {"success": "pass"}
+				"status": {"in_progress": "running", "success": "pass"}
 			}},
 			"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-ran"]}
 		}`), 0o600)).To(Succeed())
@@ -168,6 +169,11 @@ var _ = Describe("shannon, with its agent", func() {
 			{"name": "steady", "command": ["true"]},
 			{"name": "broken", "command": ["false"]}
 		]}`), 0o600)).To(Succeed())
+		ci := func(status string) {
+			run := fmt.Sprintf(`[{"id": "1", "name": "ci", "status": %q, "url": ""}]`, status)
+			Expect(os.WriteFile(filepath.Join(repo, "runs.json"), []byte(run), 0o600)).To(Succeed())
+		}
+		ci("in_progress")
 		var (
 			screen   bytes.Buffer
 			screenMu sync.Mutex
@@ -215,7 +221,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(shown, time.Minute, 100*time.Millisecond).Should(SatisfyAll(
 			ContainSubstring("● #9 Sign in with SSO"),
 			ContainSubstring("Runs · feature"),
-			ContainSubstring("✓ ci"),
+			MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ci`),
 		))
 
 		_, _ = terminal.WriteString("\x1b.")
@@ -228,7 +234,15 @@ var _ = Describe("shannon, with its agent", func() {
 			return string(data)
 		}, 10*time.Second, 100*time.Millisecond).Should(Equal("9\n"))
 
-		_, _ = terminal.WriteString("\x1bn\x1bna")
+		_, _ = terminal.WriteString("\x1bnw")
+		ci("success")
+		Eventually(shown, 10*time.Second, 100*time.Millisecond).Should(SatisfyAll(
+			ContainSubstring("✓ ci"),
+			ContainSubstring("Run ci passed on feature"),
+			ContainSubstring("\x07"),
+		))
+
+		_, _ = terminal.WriteString("\x1bna")
 		Eventually(shown, 10*time.Second, 100*time.Millisecond).Should(SatisfyAll(
 			MatchRegexp(`✓ steady +\d+\.\ds`),
 			MatchRegexp(`✗ broken +\d+\.\ds`),

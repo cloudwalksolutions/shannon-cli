@@ -1,4 +1,9 @@
 import type { Runner } from "./runners.ts";
+import type { Run } from "./runs.ts";
+
+export function describeRunFailure(run: Run, branch: string): string {
+  return `Pipeline run ${run.name} failed on ${branch}: ${run.url}`;
+}
 
 const TAIL_LINES = 40;
 

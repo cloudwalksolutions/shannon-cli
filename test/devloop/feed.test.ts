@@ -27,7 +27,7 @@ describe("poll", () => {
   it("drops a load that finishes after it was stopped", async () => {
     let finish!: (view: string) => void;
     const seen: string[] = [];
-    const stop = poll(() => new Promise<string>((resolve) => (finish = resolve)), (view) => seen.push(view), 1000);
+    const stop = poll(() => new Promise<string>((resolve) => (finish = resolve)), (view) => seen.push(view), () => 1000);
 
     stop();
     finish("late");
@@ -40,7 +40,7 @@ describe("poll", () => {
     let loads = 0;
     const seen: number[] = [];
     const slowLoad = () => new Promise<number>((resolve) => setTimeout(() => resolve(++loads), 5000));
-    const stop = poll(slowLoad, (view) => seen.push(view), 1000);
+    const stop = poll(slowLoad, (view) => seen.push(view), () => 1000);
 
     await vi.advanceTimersByTimeAsync(5000);
     await vi.advanceTimersByTimeAsync(999);

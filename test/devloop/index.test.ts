@@ -192,6 +192,22 @@ describe("devloop extension", () => {
     expect(calls).toEqual([["tmux", "split-window", "-h", "-c", where.cwd, "gitui"]]);
   });
 
+  it("tells the agent about failed runs only if the config says so", async () => {
+    const runsTitle = async (project: object) => {
+      const pi = fakePi();
+      let window: { render(width: number): string[] } | undefined;
+      const custom = (factory: (...args: unknown[]) => typeof window) => {
+        window = factory({ requestRender() {} }, plain, {}, () => {});
+      };
+      devloop(pi as never, folders(project));
+      await pi.pressed["alt+o"]({ mode: "tui", ui: { custom } });
+      return window?.render(60).find((line) => line.includes("Runs"));
+    };
+
+    expect(await runsTitle({})).toContain("tell agent");
+    expect(await runsTitle({ runs: { tellAgent: false } })).not.toContain("tell agent");
+  });
+
   it("warns at session start about a runners file it cannot use", () => {
     const pi = fakePi();
     const notes: string[] = [];

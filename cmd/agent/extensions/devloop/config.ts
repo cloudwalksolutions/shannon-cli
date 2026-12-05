@@ -8,7 +8,7 @@ import { ProviderSchema } from "./runs.ts";
 
 const ConfigSchema = Type.Object({
   openOnStart: Type.Boolean(),
-  poll: Type.Object({ idleSeconds: Type.Number({ minimum: 1 }) }),
+  poll: Type.Object({ idleSeconds: Type.Number({ minimum: 1 }), watchSeconds: Type.Number({ minimum: 1 }) }),
   dock: Type.Object({ width: Type.TemplateLiteral("${number}%") }),
   prs: Type.Intersect([
     PrSourceSchema,
@@ -17,7 +17,7 @@ const ConfigSchema = Type.Object({
       scopes: Type.Record(Type.String(), Type.Array(Type.String(), { minItems: 1 })),
     }),
   ]),
-  runs: Type.Object({ provider: Type.String() }),
+  runs: Type.Object({ provider: Type.String(), tellAgent: Type.Boolean() }),
   tests: Type.Object({ tellAgent: Type.Boolean() }),
   providers: Type.Record(Type.String(), ProviderSchema),
   lazygit: LazygitSchema,

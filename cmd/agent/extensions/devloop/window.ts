@@ -6,12 +6,21 @@ import { type Paint, RunsPanel, type RunsView } from "./panel.ts";
 import { PrsPanel, type PrsView } from "./prs-panel.ts";
 import type { Pr } from "./prs.ts";
 import type { Result, Runner } from "./runners.ts";
-import { describeFailure } from "./tell-agent.ts";
+import type { Run, Status } from "./runs.ts";
+import { describeFailure, describeRunFailure } from "./tell-agent.ts";
 import { TestsPanel } from "./tests-panel.ts";
 
 const SPIN_MS = 80;
 
 const SECTIONS = ["prs", "runs", "tests"] as const;
+
+const ENDED: Record<Status, string> = {
+  running: "is running",
+  pass: "passed",
+  fail: "failed",
+  skipped: "was skipped",
+  unknown: "ended",
+};
 
 type Section = (typeof SECTIONS)[number];
 
@@ -29,22 +38,26 @@ export type Feeds = {
   open(pr: Pr): void;
   run(runner: Runner, signal: AbortSignal): Promise<Result>;
   tell(message: string): void;
+  notify(message: string, level: "info" | "error"): void;
 };
 
 export type WindowOptions = {
   everyMs: number;
+  watchMs: number;
   scopes: string[];
   runners?: Runner[];
-  tellAgent: boolean;
-  onTellAgent(on: boolean): void;
+  tellAgent: TellAgent;
+  onTellAgent(tellAgent: TellAgent): void;
 };
+
+export type TellAgent = { tests: boolean; runs: boolean };
 
 export class DevloopWindow implements Component {
   handle?: OverlayHandle;
   private readonly prs: PrsPanel;
   private readonly panel: RunsPanel;
   private readonly tests: TestsPanel;
-  private tellAgent: boolean;
+  private tellAgent: TellAgent;
   private testsRunning = 0;
   private readonly results = new Map<string, Result>();
   private readonly aborter = new AbortController();
@@ -58,6 +71,7 @@ export class DevloopWindow implements Component {
   private scopeIndex = 0;
   private stopRuns: () => void;
   private followed?: string;
+  private watched?: string;
   private readonly spinner: ReturnType<typeof setInterval>;
 
   constructor(
@@ -86,12 +100,13 @@ export class DevloopWindow implements Component {
     const focused = this.handle?.isFocused() ?? false;
     this.prs.focused = focused && this.section === "prs";
     this.panel.focused = focused && this.section === "runs";
+    this.panel.watched = this.watched;
     this.tests.focused = focused && this.section === "tests";
     const inner = width - 4;
     const frames = [
       frame(this.theme, `PRs · ${this.scope}`, this.prs.render(inner), width, this.prs.focused),
-      frame(this.theme, this.title, this.panel.render(inner), width, this.panel.focused),
-      frame(this.theme, this.tellAgent ? "Tests · tell agent" : "Tests", this.tests.render(inner), width, this.tests.focused),
+      frame(this.theme, this.tellAgent.runs ? `${this.title} · tell agent` : this.title, this.panel.render(inner), width, this.panel.focused),
+      frame(this.theme, this.tellAgent.tests ? "Tests · tell agent" : "Tests", this.tests.render(inner), width, this.tests.focused),
     ];
     let end = 0;
     this.ends = frames.map((lines) => (end += lines.length));
@@ -107,9 +122,11 @@ export class DevloopWindow implements Component {
     else if (matchesKey(data, "k") || keybindings.matches(data, "tui.select.up")) chosen.move(-1);
     else if (this.section === "prs" && keybindings.matches(data, "tui.select.confirm")) this.openChosen();
     else if (this.section === "prs" && matchesKey(data, "s")) this.nextScope();
+    else if (this.section === "runs" && matchesKey(data, "w")) this.watchChosen();
+    else if (this.section === "runs" && matchesKey(data, "t")) this.toggleTellAgent("runs");
     else if (this.section === "tests" && keybindings.matches(data, "tui.select.confirm")) this.runOrShowChosen();
     else if (this.section === "tests" && matchesKey(data, "r")) this.runChosen();
-    else if (this.section === "tests" && matchesKey(data, "t")) this.toggleTellAgent();
+    else if (this.section === "tests" && matchesKey(data, "t")) this.toggleTellAgent("tests");
     else if (this.section === "tests" && matchesKey(data, "a")) void this.runAll();
     else return;
     this.follow();
@@ -161,7 +178,7 @@ export class DevloopWindow implements Component {
 
   private pollPrs(): () => void {
     const { scope } = this;
-    return poll(() => this.feeds.prs(scope), (view) => this.showPrs(view), this.options.everyMs);
+    return poll(() => this.feeds.prs(scope), (view) => this.showPrs(view), () => this.options.everyMs);
   }
 
   private runChosen(): void {
@@ -184,7 +201,7 @@ export class DevloopWindow implements Component {
     this.testsRunning--;
     this.results.set(runner.name, result);
     this.tests.mark(runner.name, result);
-    if (result.status === "fail" && this.tellAgent) this.feeds.tell(describeFailure(runner, result.output));
+    if (result.status === "fail" && this.tellAgent.tests) this.feeds.tell(describeFailure(runner, result.output));
     this.tui.requestRender();
   }
 
@@ -192,8 +209,8 @@ export class DevloopWindow implements Component {
     for (const runner of this.options.runners ?? []) await this.runTest(runner);
   }
 
-  private toggleTellAgent(): void {
-    this.tellAgent = !this.tellAgent;
+  private toggleTellAgent(about: keyof TellAgent): void {
+    this.tellAgent = { ...this.tellAgent, [about]: !this.tellAgent[about] };
     this.options.onTellAgent(this.tellAgent);
   }
 
@@ -206,20 +223,39 @@ export class DevloopWindow implements Component {
     const branch = this.prs.chosen()?.branch;
     if (branch === this.followed) return;
     this.followed = branch;
+    this.watched = undefined;
     this.stopRuns();
     this.stopRuns = this.pollRuns();
   }
 
   private pollRuns(): () => void {
     const branch = this.followed;
-    return poll(() => this.feeds.runs(branch), (view) => this.show(view), this.options.everyMs);
+    const everyMs = () => (this.watched ? this.options.watchMs : this.options.everyMs);
+    return poll(() => this.feeds.runs(branch), (view) => this.show(view), everyMs);
+  }
+
+  private watchChosen(): void {
+    const run = this.panel.chosen();
+    if (run?.status !== "running") return;
+    this.watched = run.id;
+    this.stopRuns();
+    this.stopRuns = this.pollRuns();
   }
 
   private show(view: RunsView): void {
+    const watched = view.runs?.find((run) => run.id === this.watched);
+    if (watched && watched.status !== "running") this.ended(watched, view.branch);
     this.panel.show(view);
     this.title = view.branch ? `Runs · ${view.branch}` : "Runs";
     this.running = view.runs?.some((run) => run.status === "running") ?? false;
     this.tui.requestRender();
+  }
+
+  private ended(run: Run, branch: string): void {
+    this.watched = undefined;
+    const level = run.status === "fail" ? "error" : "info";
+    this.feeds.notify(`Run ${run.name} ${ENDED[run.status]} on ${branch}`, level);
+    if (run.status === "fail" && this.tellAgent.runs) this.feeds.tell(describeRunFailure(run, branch));
   }
 
   private drag({ type, x, screenX, width }: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {

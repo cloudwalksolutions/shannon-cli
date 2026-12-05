@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { describeFailure } from "../../cmd/agent/extensions/devloop/tell-agent.ts";
+import { describeFailure, describeRunFailure } from "../../cmd/agent/extensions/devloop/tell-agent.ts";
+
+describe("describeRunFailure", () => {
+  it("names the failed run, its branch and where to read it", () => {
+    const run = { id: "7", name: "ci", url: "https://example.com/runs/7", status: "fail" as const };
+
+    expect(describeRunFailure(run, "feature")).toBe("Pipeline run ci failed on feature: https://example.com/runs/7");
+  });
+});
 
 describe("describeFailure", () => {
   it("names the failed runner and its command, with the last 40 lines it printed", () => {
