@@ -58,6 +58,17 @@ describe("openLazygit", () => {
     expect(notes).toEqual(["Couldn't start lazygit: no space for new pane"]);
   });
 
+  it("says tmux failed, with its exit code, when tmux says nothing about why", async () => {
+    const { terminal, notes } = spyTerminal({
+      inTmux: true,
+      exec: async () => ({ stdout: "", stderr: "", code: 1 }),
+    });
+
+    await openLazygit(lazygit, terminal);
+
+    expect(notes).toEqual(["Couldn't start lazygit: tmux exited with 1"]);
+  });
+
   it("opens beside pi in tmux, in the project, as a split or a popup", async () => {
     const opened = async (tmux: "split" | "popup") => {
       const { exec, calls } = spyExec();

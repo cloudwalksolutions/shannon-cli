@@ -17,8 +17,12 @@ export async function runList(exec: Exec, argv: string[], vars: Record<string, s
 export async function runFilled(exec: Exec, argv: string[], vars: Record<string, string>): Promise<string> {
   const [command, ...args] = fill(argv, vars);
   const result = await exec(command, args);
-  if (result.code !== 0) throw new Error(result.stderr.trim());
+  if (result.code !== 0) throw new Error(whyItFailed(command, result));
   return result.stdout;
+}
+
+export function whyItFailed(command: string, { stderr, code }: { stderr: string; code: number }): string {
+  return stderr.trim() || `${command} exited with ${code}`;
 }
 
 function fill(argv: string[], vars: Record<string, string>): string[] {

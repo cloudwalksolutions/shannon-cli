@@ -15,6 +15,12 @@ describe("listRuns", () => {
     await expect(listRuns(exec, github, "main")).rejects.toThrow("gh: not logged in");
   });
 
+  it("fails naming the command and its exit code when it says nothing about why", async () => {
+    const { exec } = mockExec({ gh: { code: 1 } });
+
+    await expect(listRuns(exec, github, "main")).rejects.toThrow("gh exited with 1");
+  });
+
   it("fails naming the command when its output is not a JSON list", async () => {
     const { exec } = mockExec({ gh: { stdout: "STATUS  NAME\n✓ ci" } });
 

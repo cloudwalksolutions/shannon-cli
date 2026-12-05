@@ -89,6 +89,12 @@ describe("loadPrsView", () => {
     ]);
   });
 
+  it("says git failed, with its exit code, when git says nothing about why", async () => {
+    const { exec } = mockExec({ git: { code: 128 } });
+
+    expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({ currentBranch: "", error: "git exited with 128" });
+  });
+
   it("shows git's own words when the folder is not a repository", async () => {
     const { exec } = mockExec(notARepo);
 
