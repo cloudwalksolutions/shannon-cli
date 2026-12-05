@@ -16,6 +16,7 @@ async function openRuns(given: Partial<RunsHost> = {}) {
     watchMs: 1000,
     tellAgent: toggle(true, () => {}),
     showOutput: () => ({ setText: () => {} }),
+    refresh: () => {},
     changed: () => {},
     ...given,
   });
@@ -107,7 +108,7 @@ describe("RunsSection", () => {
     const section = await openRuns({ loadRuns });
 
     section.follow("b2");
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(250);
 
     expect({ asked, title: section.title(), badge: section.badge() }).toEqual({
       asked: [undefined, "b2"],
@@ -156,6 +157,55 @@ describe("RunsSection", () => {
     expect({ whileWatching, afterItEnded: loads }).toEqual({ whileWatching: 5, afterItEnded: 6 });
   });
 
+  it("stops watching the watched run on a second w, loading idly again", async () => {
+    let loads = 0;
+    const loadRuns = async (): Promise<RunsView> => {
+      loads++;
+      return { branch: "main", runs: [run("ci", "running")] };
+    };
+    const section = await openRuns({ loadRuns });
+    press(section, "w");
+    await vi.advanceTimersByTimeAsync(2000);
+
+    press(section, "w");
+    const unmarked = section.render(30, idle);
+    await vi.advanceTimersByTimeAsync(0);
+    const whenStopped = loads;
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect({ unmarked, loadsAfter: loads - whenStopped }).toEqual({ unmarked: ["⠋ ci"], loadsAfter: 0 });
+  });
+
+  it("loads the runs again at once on r, asking its host to refresh", async () => {
+    let refreshes = 0;
+    let loads = 0;
+    const loadRuns = async (): Promise<RunsView> => ({ branch: `b${++loads}`, runs: [] });
+    const section = await openRuns({ loadRuns, refresh: () => refreshes++ });
+
+    press(section, "r");
+    section.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ refreshes, loads }).toEqual({ refreshes: 1, loads: 2 });
+  });
+
+  it("waits a moment before following a branch, so passing over PRs loads only the one stopped on", async () => {
+    const asked: (string | undefined)[] = [];
+    const loadRuns = async (branch?: string) => {
+      asked.push(branch);
+      return { branch: branch ?? "b1", runs: [] };
+    };
+    const section = await openRuns({ loadRuns });
+
+    section.follow("b2");
+    section.follow("b3");
+    await vi.advanceTimersByTimeAsync(249);
+    const before = [...asked];
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect({ before, asked }).toEqual({ before: [undefined], asked: [undefined, "b3"] });
+  });
+
   it("stops watching when it follows another branch", async () => {
     let loads = 0;
     const loadRuns = async (branch = "b1"): Promise<RunsView> => {
@@ -167,7 +217,7 @@ describe("RunsSection", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     section.follow("b2");
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(250);
     const followed = loads;
     await vi.advanceTimersByTimeAsync(5000);
 

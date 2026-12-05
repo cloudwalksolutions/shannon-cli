@@ -5,7 +5,7 @@ describe("readRunners", () => {
   it("names a file that is not JSON, listing no runners", () => {
     expect(readRunners({ path: ".pi/test-runners.json", text: "{ runners: " })).toEqual({
       runners: [],
-      problems: [".pi/test-runners.json: is not valid JSON"],
+      problems: ["The file is not valid JSON (.pi/test-runners.json)"],
     });
   });
 
@@ -14,7 +14,7 @@ describe("readRunners", () => {
 
     expect(readRunners({ path: "r.json", text })).toEqual({
       runners: [],
-      problems: ["r.json: /runners/0/command must be array"],
+      problems: ["runners.0.command must be array (r.json)"],
     });
   });
 

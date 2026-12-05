@@ -56,6 +56,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const sectionsIn =
     (ui: Ui) =>
     (theme: Paint, changed: () => void): Section[] => {
+      const refresh = () => {
+        prsSection.refresh();
+        runsSection.refresh();
+      };
       const runsSection = new RunsSection(theme, {
         loadRuns: (branch, signal) => loadRunsView(quickly(signal), provider, branch),
         notify: (message, level) => {
@@ -68,6 +72,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         tellAgent: tellAgent.runs,
         loadLogs: logs && ((run, signal) => runLogs(quickly(signal), logs, run.id).catch(whyNot)),
         showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
+        refresh,
         changed,
       });
       const prsSection = new PrsSection(theme, {
@@ -79,6 +84,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         scopes: scopesInOrder(prs),
         idleMs,
         onChosen: (branch) => runsSection.follow(branch),
+        refresh,
         changed,
       });
       const testsSection = new TestsSection(theme, {
@@ -114,7 +120,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     }));
 
   pi.on("session_start", (_event, ctx) => {
-    if (problems.length) ctx.ui.notify(`devloop config: ${problems.join("\n")}`, "warning");
+    if (problems.length) ctx.ui.notify(["devloop config:", ...problems].join("\n"), "warning");
     if (config.openOnStart && ctx.mode === "tui") dockIn(ctx.ui).toggle();
   });
 

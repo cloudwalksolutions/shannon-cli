@@ -17,6 +17,16 @@ describe("PrsPanel", () => {
     expect(lines.every((line) => visibleWidth(line) <= 30)).toBe(true);
   });
 
+  it("shows at most three lines of a long error, marking where it was cut", () => {
+    const panel = new PrsPanel(stubPaint);
+    panel.show({ currentBranch: "main", error: "one two three four five six seven eight nine ten" });
+
+    expect([panel.render(10, idle), panel.render(20, idle)]).toEqual([
+      ["one two", "three four", "five six…"],
+      ["one two three four", "five six seven eight", "nine ten"],
+    ]);
+  });
+
   it("says it is loading before the first answer", () => {
     const panel = new PrsPanel(stubPaint);
 

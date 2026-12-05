@@ -7,6 +7,8 @@ import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.t
 import { describeRunFailure } from "./tell-agent.ts";
 import type { Toggle } from "./toggle.ts";
 
+const SETTLE_MS = 250;
+
 const ENDED: Record<Status, string> = {
   running: "is running",
   pass: "passed",
@@ -24,6 +26,7 @@ export type RunsHost = {
   tellAgent: Toggle;
   loadLogs?(run: Run, signal: AbortSignal): Promise<string>;
   showOutput(title: string, text: string, onClose: () => void): Output;
+  refresh(): void;
   changed(): void;
 };
 
@@ -34,6 +37,7 @@ export class RunsSection implements Section {
   private followed?: string;
   private watched?: Run;
   private notice?: string;
+  private settling?: ReturnType<typeof setTimeout>;
   private stopPoll: () => void;
 
   constructor(
@@ -69,6 +73,7 @@ export class RunsSection implements Section {
       { key: CONFIRM, hint: "logs", act: () => this.openLogs() },
       { key: "w", hint: "watch", act: () => this.watchChosen() },
       { key: "t", hint: "tell agent", act: () => this.host.tellAgent.flip() },
+      { key: "r", hint: "refresh", act: () => this.host.refresh() },
     ];
   }
 
@@ -77,14 +82,24 @@ export class RunsSection implements Section {
   }
 
   follow(branch?: string): void {
-    if (branch === this.followed) return;
-    this.followed = branch;
-    this.watched = undefined;
+    clearTimeout(this.settling);
+    this.settling = setTimeout(() => this.followNow(branch), SETTLE_MS);
+  }
+
+  refresh(): void {
     this.restartPoll();
   }
 
   stop(): void {
+    clearTimeout(this.settling);
     this.stopPoll();
+  }
+
+  private followNow(branch?: string): void {
+    if (branch === this.followed) return;
+    this.followed = branch;
+    this.watched = undefined;
+    this.restartPoll();
   }
 
   private openLogs(): void {
@@ -110,8 +125,9 @@ export class RunsSection implements Section {
 
   private watchChosen(): void {
     const run = this.panel.chosen();
-    if (run?.status !== "running") return;
-    this.watched = run;
+    const watchedAlready = run !== undefined && run.id === this.watched?.id;
+    if (!watchedAlready && run?.status !== "running") return;
+    this.watched = watchedAlready ? undefined : run;
     this.restartPoll();
   }
 

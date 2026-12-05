@@ -255,6 +255,27 @@ describe("devloop extension", () => {
     ]).toEqual(["│ build step 1 failed                  │", "│ run 7 has no logs yet                │"]);
   });
 
+  it("lists both the PRs and the runs again on r, from either panel", async () => {
+    const pi = spyPi();
+    const { ui, tui } = spySession();
+    const listed: string[] = [];
+    pi.exec = async (_command: string, args: string[]) => {
+      if (args[1] === "list") listed.push(args[0]);
+      return { stdout: "[]", stderr: "", code: 0 };
+    };
+    devloop(pi as never, folders({ prs: { scopes: { mine: ["author:@me"] } } }));
+    await pi.pressed["alt+n"](tui);
+    const window = ui.opened[0].component;
+    await vi.waitFor(() => expect(listed).toHaveLength(2));
+
+    window.handleInput("r");
+    await vi.waitFor(() => expect(listed).toHaveLength(4));
+    window.handleInput(alt("n"));
+    window.handleInput("r");
+
+    await vi.waitFor(() => expect(listed.toSorted()).toEqual(["pr", "pr", "pr", "run", "run", "run"]));
+  });
+
   it("frames the PRs over the runs over the tests", async () => {
     const pi = spyPi();
     const { ui, tui } = spySession();
@@ -403,20 +424,21 @@ describe("devloop extension", () => {
     pi.handlers.session_start({}, tui);
 
     expect(notes).toEqual([
-      [`devloop config: ${join(where.cwd, ".pi", "test-runners.json")}: is not valid JSON`, "warning"],
+      [`devloop config:\nThe file is not valid JSON (${join(where.cwd, ".pi", "test-runners.json")})`, "warning"],
     ]);
   });
 
-  it("warns once at session start about every config problem", () => {
+  it("warns once at session start about every config problem, each on its own line with its file last", () => {
     const pi = spyPi();
     const { notes, tui } = spySession();
-    const where = folders({ poll: { idleSeconds: 0 } });
+    const where = folders({ poll: { idleSeconds: 0, watchSeconds: 0 } });
     devloop(pi as never, where);
 
     pi.handlers.session_start({}, tui);
 
+    const file = join(where.cwd, ".pi", "devloop.json");
     expect(notes).toEqual([
-      [`devloop config: ${join(where.cwd, ".pi", "devloop.json")}: /poll/idleSeconds must be >= 1`, "warning"],
+      [`devloop config:\npoll.idleSeconds must be >= 1 (${file})\npoll.watchSeconds must be >= 1 (${file})`, "warning"],
     ]);
   });
 });

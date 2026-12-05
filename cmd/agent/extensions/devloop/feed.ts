@@ -30,7 +30,8 @@ async function listOn<T>(
 async function currentBranch(exec: Exec): Promise<Branch> {
   try {
     const git = await exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
-    return git.code === 0 ? { name: git.stdout.trim() } : { error: whyItFailed("git", git) };
+    if (git.code === 0) return { name: git.stdout.trim() };
+    return { error: /not a git repository/i.test(git.stderr) ? "Not a git repository" : whyItFailed("git", git) };
   } catch (error) {
     return { error: (error as Error).message };
   }

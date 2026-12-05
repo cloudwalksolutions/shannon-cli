@@ -10,6 +10,7 @@ async function openPrs(given: Partial<PrsHost> = {}) {
     scopes: ["mine", "all"],
     idleMs: 60_000,
     onChosen: () => {},
+    refresh: () => {},
     changed: () => {},
     ...given,
   });
@@ -82,6 +83,19 @@ describe("PrsSection", () => {
       switched: "PRs · all",
       back: "PRs · mine",
     });
+  });
+
+  it("loads the PRs again at once on r, asking its host to refresh", async () => {
+    let refreshes = 0;
+    let loads = 0;
+    const loadPrs = async () => ({ currentBranch: `b${++loads}`, prs: [] });
+    const section = await openPrs({ loadPrs, refresh: () => refreshes++ });
+
+    press(section, "r");
+    section.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ refreshes, loads }).toEqual({ refreshes: 1, loads: 2 });
   });
 
   it("stops loading once it is stopped", async () => {

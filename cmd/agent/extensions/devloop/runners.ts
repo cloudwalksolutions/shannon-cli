@@ -1,7 +1,7 @@
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { type Exec, newest } from "./command.ts";
-import { type JsonFile, parseJson, problemsIn } from "./schema.ts";
+import { inFile, type JsonFile, parseJson, problemsIn } from "./schema.ts";
 
 const RunnerSchema = Type.Object({
   name: Type.String({ minLength: 1 }),
@@ -19,7 +19,7 @@ export function readRunners({ path, text }: JsonFile): { runners?: Runner[]; pro
   if (text === undefined) return { problems: [] };
   const parsed = parseJson(text);
   if (Value.Check(RunnersFileSchema, parsed)) return { runners: parsed.runners, problems: [] };
-  return { runners: [], problems: problemsIn(RunnersFileSchema, parsed).map((problem) => `${path}: ${problem}`) };
+  return { runners: [], problems: problemsIn(RunnersFileSchema, parsed).map(inFile(path)) };
 }
 
 export async function runRunner(exec: Exec, runner: Runner, signal?: AbortSignal): Promise<Result> {
