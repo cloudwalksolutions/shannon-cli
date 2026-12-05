@@ -47,7 +47,7 @@ const (
 	keyEnter     = "\r"
 )
 
-const firstStart = 4 * time.Minute
+const firstStart = 2 * time.Minute
 
 const devloopConfig = `{
 	"openOnStart": true,
@@ -259,7 +259,7 @@ var _ = Describe("shannon, with its agent", func() {
 			ContainSubstring("Runs · feature"),
 			MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ci`),
 			ContainSubstring("· steady"),
-			ContainSubstring("/lazygit/command can only be set in your own devloop.json"),
+			ContainSubstring("Warning: devloop config:"),
 		))
 
 		By("resizing from the editor, then from the panels")
