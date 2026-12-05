@@ -25,6 +25,14 @@ export class TestsPanel {
     this.results.set(name, result);
   }
 
+  isRunning(name: string): boolean {
+    return this.running.has(name);
+  }
+
+  anyRunning(): boolean {
+    return this.running.size > 0;
+  }
+
   lastResult(name: string): Result | undefined {
     return this.results.get(name);
   }

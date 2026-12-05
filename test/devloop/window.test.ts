@@ -344,6 +344,45 @@ describe("DevloopWindow", () => {
     });
   });
 
+  it("tells the agent nothing about a runner it stopped, and starts none of the rest of a run-all", async () => {
+    const told: string[] = [];
+    const started: string[] = [];
+    const runTest = (runner: { name: string }, signal: AbortSignal) => {
+      started.push(runner.name);
+      return new Promise<Result>((resolve) =>
+        signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
+      );
+    };
+    const runners = ["jest", "go"].map((name) => ({ name, command: [name] }));
+    const { window, press } = await openWindow({
+      actions: { runTest, tell: (message) => told.push(message) },
+      options: { runners },
+      section: "tests",
+    });
+    press("a");
+
+    window.stop();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ told, started }).toEqual({ told: [], started: ["jest"] });
+  });
+
+  it("ignores a start for a runner that is already running", async () => {
+    let starts = 0;
+    const runTest = () => {
+      starts++;
+      return new Promise<Result>(() => {});
+    };
+    const { press } = await openWindow({ actions: { runTest }, options: { runners: [jest] }, section: "tests" });
+
+    press("r");
+    press("r");
+    press("tui.select.confirm");
+    press("a");
+
+    expect(starts).toBe(1);
+  });
+
   it("stops a runner that is still going when it is stopped", async () => {
     let signal: AbortSignal | undefined;
     const runTest = (_runner: unknown, given: AbortSignal) => {

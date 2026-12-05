@@ -19,7 +19,6 @@ export class TestsSection implements Section {
   private readonly panel: TestsPanel;
   private readonly aborter = new AbortController();
   private tellAgent: boolean;
-  private running = 0;
 
   constructor(
     theme: Paint,
@@ -58,7 +57,7 @@ export class TestsSection implements Section {
   }
 
   busy(): boolean {
-    return this.running > 0;
+    return this.panel.anyRunning();
   }
 
   stop(): void {
@@ -76,14 +75,17 @@ export class TestsSection implements Section {
   }
 
   private async runAll(): Promise<void> {
-    for (const runner of this.host.runners ?? []) await this.run(runner);
+    for (const runner of this.host.runners ?? []) {
+      if (this.aborter.signal.aborted) return;
+      await this.run(runner);
+    }
   }
 
   private async run(runner: Runner): Promise<void> {
+    if (this.panel.isRunning(runner.name)) return;
     this.panel.started(runner.name);
-    this.running++;
     const result = await this.host.runTest(runner, this.aborter.signal);
-    this.running--;
+    if (this.aborter.signal.aborted) return;
     this.panel.finished(runner.name, result);
     if (result.status === "fail" && this.tellAgent) this.host.tell(describeTestFailure(runner, result.output));
     this.host.changed();
