@@ -8,9 +8,12 @@ export function poll<T>(load: () => Promise<T>, onView: (view: T) => void, every
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const next = async () => {
-    const view = await load();
+    const loaded = await load().then(
+      (view) => ({ view }),
+      () => undefined,
+    );
     if (stopped) return;
-    onView(view);
+    if (loaded) onView(loaded.view);
     timer = setTimeout(next, everyMs());
   };
   next();
@@ -44,6 +47,10 @@ async function listOn<T>(
 }
 
 async function currentBranch(exec: Exec): Promise<Branch> {
-  const git = await exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
-  return git.code === 0 ? { name: git.stdout.trim() } : { error: git.stderr.trim() };
+  try {
+    const git = await exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
+    return git.code === 0 ? { name: git.stdout.trim() } : { error: git.stderr.trim() };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
 }
