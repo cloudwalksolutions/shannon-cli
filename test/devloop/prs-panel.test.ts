@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import { plain, pr, selection } from "./doubles.ts";
 
-const idle = { focused: false };
+const idle = { focused: false, rows: 8 };
 
 describe("PrsPanel", () => {
   it("shows why PRs could not be listed, within the width", () => {
@@ -64,7 +64,7 @@ describe("PrsPanel", () => {
 
     panel.move(1);
 
-    expect({ first, next: panel.chosen()?.id, lines: panel.render(40, { focused: true }) }).toEqual({
+    expect({ first, next: panel.chosen()?.id, lines: panel.render(40, { ...idle, focused: true }) }).toEqual({
       first: "9",
       next: "12",
       lines: ["● #9 SSO", "[  #12 Cache]"],

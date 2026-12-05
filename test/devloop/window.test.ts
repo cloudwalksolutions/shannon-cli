@@ -21,17 +21,24 @@ const options: WindowOptions = {
 };
 
 type Opening = {
+  terminalRows?: number;
   theme?: typeof plain;
   actions?: Partial<Actions>;
   options?: Partial<WindowOptions>;
   section?: (typeof SECTIONS)[number];
 };
 
-async function openWindow({ theme = plain, actions = {}, options: given = {}, section = "prs" }: Opening = {}) {
+async function openWindow({
+  terminalRows = 60,
+  theme = plain,
+  actions = {},
+  options: given = {},
+  section = "prs",
+}: Opening = {}) {
   const renders = { count: 0 };
   let focused = true;
   const window = new DevloopWindow(
-    { requestRender: () => renders.count++ },
+    { requestRender: () => renders.count++, terminal: { rows: terminalRows } },
     theme,
     keybindings,
     { ...stubActions, ...actions },
@@ -152,6 +159,32 @@ describe("DevloopWindow", () => {
         [true, false, false],
       ],
     });
+  });
+
+  it("fits the terminal's height, scrolling each panel to keep its chosen row in view", async () => {
+    const many = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1));
+    const { window, press } = await openWindow({
+      terminalRows: 20,
+      theme: selection,
+      actions: {
+        loadPrs: async () => ({ currentBranch: "b1", prs: many(12).map((id) => pr(id)) }),
+        loadRuns: async () => ({ branch: "b1", runs: many(20).map((id) => run(`ci${id}`)) }),
+      },
+      options: { runners: many(6).map((name) => ({ name: `unit${name}`, command: ["true"] })) },
+      section: "runs",
+    });
+    const rows = () => window.render(30).map(stripVTControlCharacters);
+    const chosenRun = () => rows().find((row) => row.includes("["));
+
+    const atStart = rows();
+    for (let moves = 0; moves < 9; moves++) press("j");
+
+    expect({
+      height: atStart.length,
+      firstRuns: atStart.filter((row) => row.includes(" ci")).length,
+      tests: atStart.filter((row) => row.includes(" unit")).length,
+      scrolledTo: chosenRun(),
+    }).toEqual({ height: 18, firstRuns: 4, tests: 4, scrolledTo: "│ [✓ ci10]                   │" });
   });
 
   it("chooses a run with j, k and the arrow keys", async () => {

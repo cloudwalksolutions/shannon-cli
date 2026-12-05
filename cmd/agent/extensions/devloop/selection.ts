@@ -1,6 +1,7 @@
 export class Selection<T> {
   private items: T[] = [];
   private index = 0;
+  private top = 0;
 
   constructor(private readonly key: (item: T) => string) {}
 
@@ -14,6 +15,11 @@ export class Selection<T> {
 
   move(delta: number): void {
     this.index = Math.min(Math.max(this.index + delta, 0), Math.max(this.items.length - 1, 0));
+  }
+
+  inView(rows: number): T[] {
+    this.top = Math.min(Math.max(this.top, this.index - rows + 1), this.index);
+    return this.items.slice(this.top, this.top + rows);
   }
 
   chosen(): T | undefined {

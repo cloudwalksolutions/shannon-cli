@@ -9,7 +9,9 @@ import { type TestsHost, TestsSection } from "./tests-section.ts";
 
 const SPIN_MS = 80;
 
-type Rendering = { requestRender(): void };
+const MAX_ROWS_EACH = 8;
+
+type Rendering = { requestRender(): void; terminal: { rows: number } };
 
 type Docked = {
   resizeTo(widthPercent: number): void;
@@ -73,10 +75,11 @@ export class DevloopWindow implements Component {
 
   render(width: number): string[] {
     const hasKeyboard = this.handle?.isFocused() ?? false;
+    const rows = this.rowsEach();
     const frames = this.sections.map((section, at) => {
       const focused = hasKeyboard && at === this.at;
-      const body = section.render(width - 4, { focused, spin: this.spin });
-      return frame(this.theme, section.title(), body, width, focused);
+      const body = section.render(width - 4, { focused, spin: this.spin, rows });
+      return frame(this.theme, section.title(), body.slice(0, rows), width, focused);
     });
     let bottom = 0;
     this.bottoms = frames.map((lines) => (bottom += lines.length));
@@ -118,6 +121,12 @@ export class DevloopWindow implements Component {
   stop(): void {
     for (const section of this.sections) section.stop();
     clearInterval(this.spinner);
+  }
+
+  private rowsEach(): number {
+    const borders = 2 * this.sections.length;
+    const share = Math.floor((this.tui.terminal.rows - borders) / this.sections.length);
+    return Math.min(Math.max(share, 1), MAX_ROWS_EACH);
   }
 
   private rememberTellAgent(change: Partial<TellAgent>): void {

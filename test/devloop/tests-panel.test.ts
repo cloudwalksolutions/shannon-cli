@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { plain, selection } from "./doubles.ts";
 
-const idle = { focused: false, spin: 0 };
+const idle = { focused: false, spin: 0, rows: 8 };
 
 const runners = (...names: string[]) => names.map((name) => ({ name, command: [name] }));
 
@@ -28,7 +28,7 @@ describe("TestsPanel", () => {
 
     panel.move(1);
 
-    expect({ chosen: panel.chosen()?.name, lines: panel.render(20, { focused: true, spin: 0 }) }).toEqual({
+    expect({ chosen: panel.chosen()?.name, lines: panel.render(20, { ...idle, focused: true }) }).toEqual({
       chosen: "go",
       lines: ["· jest", "[· go]"],
     });
@@ -38,7 +38,7 @@ describe("TestsPanel", () => {
     const panel = new TestsPanel(plain, runners("jest"));
     panel.started("jest");
 
-    expect(panel.render(20, { focused: false, spin: 1 })).toEqual(["⠙ jest"]);
+    expect(panel.render(20, { ...idle, spin: 1 })).toEqual(["⠙ jest"]);
   });
 
   it("keeps a runner's last result while it runs again", () => {

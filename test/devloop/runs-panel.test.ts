@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { plain, run, selection, tagged } from "./doubles.ts";
 
-const idle = { focused: false, spin: 0 };
-const focused = { focused: true, spin: 0 };
+const idle = { focused: false, spin: 0, rows: 8 };
+const focused = { focused: true, spin: 0, rows: 8 };
 
 describe("RunsPanel", () => {
   it("shows why runs could not be listed, within the width", () => {
@@ -32,7 +32,7 @@ describe("RunsPanel", () => {
     const panel = new RunsPanel(plain);
     panel.show({ branch: "main", runs: [run("ci", "running")] });
 
-    const icons = [0, 1, 10].map((spin) => panel.render(80, { focused: false, spin }));
+    const icons = [0, 1, 10].map((spin) => panel.render(80, { ...idle, spin }));
 
     expect(icons).toEqual([["⠋ ci"], ["⠙ ci"], ["⠋ ci"]]);
   });
