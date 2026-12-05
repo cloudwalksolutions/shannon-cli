@@ -4,21 +4,25 @@ import { listRuns, type Provider, type RunsView } from "./runs.ts";
 
 type Branch = { name: string } | { error: string };
 
-export function poll<T>(load: () => Promise<T>, onView: (view: T) => void, everyMs: () => number): () => void {
-  let stopped = false;
+export function poll<T>(
+  load: (signal: AbortSignal) => Promise<T>,
+  onView: (view: T) => void,
+  everyMs: () => number,
+): () => void {
+  const stopping = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const next = async () => {
-    const loaded = await load().then(
+    const loaded = await load(stopping.signal).then(
       (view) => ({ view }),
       () => undefined,
     );
-    if (stopped) return;
+    if (stopping.signal.aborted) return;
     if (loaded) onView(loaded.view);
     timer = setTimeout(next, everyMs());
   };
   next();
   return () => {
-    stopped = true;
+    stopping.abort();
     clearTimeout(timer);
   };
 }

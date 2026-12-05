@@ -6,7 +6,7 @@ import { PrsPanel } from "./prs-panel.ts";
 import type { Look, Section } from "./section.ts";
 
 export type PrsHost = {
-  loadPrs(scope: string): Promise<PrsView>;
+  loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;
   openPr(pr: Pr): void;
   scopes: string[];
   idleMs: number;
@@ -66,7 +66,7 @@ export class PrsSection implements Section {
   private poll(): () => void {
     const { scope, host } = this;
     return poll(
-      () => host.loadPrs(scope),
+      (signal) => host.loadPrs(scope, signal),
       (view) => this.show(view),
       () => host.idleMs,
     );

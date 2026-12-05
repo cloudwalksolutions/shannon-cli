@@ -3,7 +3,7 @@ import { parseJson } from "./json.ts";
 export type Exec = (
   command: string,
   args: string[],
-  options?: { cwd?: string; signal?: AbortSignal },
+  options?: { cwd?: string; signal?: AbortSignal; timeout?: number },
 ) => Promise<{ stdout: string; stderr: string; code: number }>;
 
 export type Row = Record<string, unknown>;

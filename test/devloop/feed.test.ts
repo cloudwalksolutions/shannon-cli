@@ -38,6 +38,23 @@ describe("poll", () => {
     expect(seen).toEqual([]);
   });
 
+  it("cancels a load that is still going when it is stopped", async () => {
+    let given: AbortSignal | undefined;
+    const stop = poll(
+      (signal) => {
+        given = signal;
+        return new Promise<string>(() => {});
+      },
+      () => {},
+      () => 1000,
+    );
+    const whileLoading = given?.aborted;
+
+    stop();
+
+    expect([whileLoading, given?.aborted]).toEqual([false, true]);
+  });
+
   it("keeps loading after a load that fails", async () => {
     let loads = 0;
     const seen: number[] = [];

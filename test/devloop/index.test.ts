@@ -11,6 +11,8 @@ type Handlers = Record<string, (event: unknown, ctx: unknown) => unknown>;
 
 const started: { handlers: Handlers }[] = [];
 
+type ExecOptions = { timeout?: number; signal?: AbortSignal };
+
 function mockPi() {
   const shortcuts: string[] = [];
   const pressed: Record<string, (ctx: Ctx) => unknown> = {};
@@ -27,7 +29,7 @@ function mockPi() {
       pressed[key] = options.handler;
     },
     on: (event: string, handler: Handlers[string]) => (handlers[event] = handler),
-    exec: async (_command: string, _args: string[]) => ({ stdout: "", stderr: "", code: 0 }),
+    exec: async (_command: string, _args: string[], _options?: ExecOptions) => ({ stdout: "", stderr: "", code: 0 }),
   };
   started.push(pi);
   return pi;
@@ -130,6 +132,25 @@ describe("devloop extension", () => {
     await pi.pressed["alt+o"]({ ...tui, mode: "rpc" });
 
     expect(ui.opened).toEqual([]);
+  });
+
+  it("limits how long a polled command may take, and cancels the ones still going at shutdown", async () => {
+    const pi = mockPi();
+    const { tui } = spySession();
+    const given: ExecOptions[] = [];
+    pi.exec = (_command, _args, options = {}) => {
+      given.push(options);
+      return new Promise(() => {});
+    };
+    devloop(pi as never, folders({}));
+    await pi.pressed["alt+o"](tui);
+
+    pi.handlers.session_shutdown({}, {});
+
+    expect(given.map(({ timeout, signal }) => ({ timeout, cancelled: signal?.aborted }))).toEqual([
+      { timeout: 30_000, cancelled: true },
+      { timeout: 30_000, cancelled: true },
+    ]);
   });
 
   it("closes an open dock when the session shuts down", async () => {

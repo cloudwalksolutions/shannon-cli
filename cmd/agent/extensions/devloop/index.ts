@@ -14,6 +14,8 @@ import { readRunners, runRunner } from "./runners.ts";
 import { loadState, saveState } from "./state.ts";
 import type { Actions } from "./window.ts";
 
+const QUICK_COMMAND_MS = 30_000;
+
 type Folders = { agentDir: string; cwd: string };
 
 type Ui = Pick<ExtensionUIContext, "custom" | "notify">;
@@ -25,17 +27,20 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   ]);
   const { runners, problems: runnerProblems } = readRunners(readFile(join(folders.cwd, ".pi", "test-runners.json")));
   const problems = [...configProblems, ...runnerProblems];
-  const exec: Exec = (command, args, { cwd = ".", signal } = {}) =>
-    pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal });
+  const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
+    pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
+  const quickly = (signal?: AbortSignal): Exec => {
+    return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
+  };
   const provider = config.providers[config.runs.provider];
   const statePath = join(folders.agentDir, "devloop-state.json");
   const saved = loadState(statePath);
   const { prs } = config;
   const actionsIn = (ui: Ui): Actions => ({
-    loadPrs: (scope) => loadPrsView(exec, prs, prs.scopes[scope]),
-    loadRuns: (branch) => loadRunsView(exec, provider, branch),
+    loadPrs: (scope, signal) => loadPrsView(quickly(signal), prs, prs.scopes[scope]),
+    loadRuns: (branch, signal) => loadRunsView(quickly(signal), provider, branch),
     openPr: (pr) =>
-      void openPr(exec, prs, pr).catch((error: Error) =>
+      void openPr(quickly(), prs, pr).catch((error: Error) =>
         ui.notify(`Couldn't open PR #${pr.id}: ${error.message}`, "error"),
       ),
     runTest: (runner, signal) => runRunner(exec, runner, signal),

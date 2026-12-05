@@ -15,7 +15,7 @@ const ENDED: Record<Status, string> = {
 };
 
 export type RunsHost = {
-  loadRuns(branch?: string): Promise<RunsView>;
+  loadRuns(branch: string | undefined, signal: AbortSignal): Promise<RunsView>;
   notify(message: string, level: "info" | "error"): void;
   tell(message: string): void;
   idleMs: number;
@@ -100,7 +100,7 @@ export class RunsSection implements Section {
     const { followed, host } = this;
     const everyMs = () => (this.watched ? host.watchMs : host.idleMs);
     return poll(
-      () => host.loadRuns(followed),
+      (signal) => host.loadRuns(followed, signal),
       (view) => this.show(view),
       everyMs,
     );
