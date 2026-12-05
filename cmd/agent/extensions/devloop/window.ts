@@ -31,7 +31,7 @@ export type WindowOptions = {
   scopes: string[];
   runners?: Runner[];
   tellAgent: TellAgent;
-  onTellAgent(tellAgent: TellAgent): void;
+  onTellAgent(change: Partial<TellAgent>): void;
 };
 
 export class DevloopWindow implements Component {
@@ -39,7 +39,6 @@ export class DevloopWindow implements Component {
   private readonly runs: RunsSection;
   private readonly tests: TestsSection;
   private readonly sections: Section[];
-  private tellAgent: TellAgent;
   private at = 0;
   private bottoms: number[] = [];
   private spin = 0;
@@ -56,18 +55,17 @@ export class DevloopWindow implements Component {
     private readonly dock: Docked,
   ) {
     const shared = { ...actions, ...options, changed: () => tui.requestRender() };
-    this.tellAgent = options.tellAgent;
     const prs = new PrsSection(theme, { ...shared, onChosen: (branch) => this.runs.follow(branch) });
     this.runs = new RunsSection(theme, {
       ...shared,
       tellAgent: options.tellAgent.runs,
-      onTellAgent: (runs) => this.rememberTellAgent({ runs }),
+      onTellAgent: (runs) => options.onTellAgent({ runs }),
     });
     this.tests = new TestsSection(theme, {
       ...shared,
       showOutput: (title, text) => dock.showOutput(title, text),
       tellAgent: options.tellAgent.tests,
-      onTellAgent: (tests) => this.rememberTellAgent({ tests }),
+      onTellAgent: (tests) => options.onTellAgent({ tests }),
     });
     this.sections = [prs, this.runs, this.tests];
     this.spinner = setInterval(() => this.tick(), SPIN_MS);
@@ -127,11 +125,6 @@ export class DevloopWindow implements Component {
     const borders = 2 * this.sections.length;
     const share = Math.floor((this.tui.terminal.rows - borders) / this.sections.length);
     return Math.min(Math.max(share, 1), MAX_ROWS_EACH);
-  }
-
-  private rememberTellAgent(change: Partial<TellAgent>): void {
-    this.tellAgent = { ...this.tellAgent, ...change };
-    this.options.onTellAgent(this.tellAgent);
   }
 
   private drag({ type, x, screenX, width }: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {

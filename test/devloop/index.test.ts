@@ -225,6 +225,25 @@ describe("devloop extension", () => {
     expect(testsTitle).toMatch(/─ Tests ─/);
   });
 
+  it("keeps one panel's saved choice about telling the agent when the other panel's is changed", async () => {
+    const where = folders({});
+    const openOn = async (panelsAlong: number) => {
+      const pi = mockPi();
+      const { ui, tui } = spySession();
+      devloop(pi as never, where);
+      await pi.pressed["alt+n"](tui);
+      const window = ui.opened[0].component;
+      for (let moves = 0; moves < panelsAlong; moves++) window.handleInput("\x1bn");
+      return window;
+    };
+
+    (await openOn(1)).handleInput("t");
+    (await openOn(2)).handleInput("t");
+
+    const titles = (await openOn(0)).render(40).filter((line) => /Runs|Tests/.test(line));
+    expect(titles.map((title) => title.includes("tell agent"))).toEqual([false, false]);
+  });
+
   it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
     vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
     const pi = mockPi();

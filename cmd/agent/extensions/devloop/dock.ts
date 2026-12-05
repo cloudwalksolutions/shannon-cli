@@ -74,7 +74,7 @@ export class Dock {
     const options = {
       ...this.options,
       tellAgent: this.tellAgent,
-      onTellAgent: (tellAgent: TellAgent) => this.setTellAgent(tellAgent),
+      onTellAgent: (change: Partial<TellAgent>) => this.setTellAgent(change),
     };
     this.show(
       (tui, theme, keybindings) =>
@@ -87,9 +87,9 @@ export class Dock {
     );
   }
 
-  private setTellAgent(tellAgent: TellAgent): void {
-    this.tellAgent = tellAgent;
-    this.options.onTellAgent(tellAgent);
+  private setTellAgent(change: Partial<TellAgent>): void {
+    this.tellAgent = { ...this.tellAgent, ...change };
+    this.options.onTellAgent(change);
   }
 
   private handleKey(data: string): boolean {

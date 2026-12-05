@@ -332,7 +332,7 @@ describe("DevloopWindow", () => {
 
   it("tells the agent about a failed watched run, and stops telling it on t, saying so", async () => {
     const told: string[] = [];
-    const saved: TellAgent[] = [];
+    const saved: Partial<TellAgent>[] = [];
     let status: Status = "running";
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status, "u/1")] });
     const { line, press } = await openWindow({
@@ -354,7 +354,7 @@ describe("DevloopWindow", () => {
 
     expect({ told, saved, title: line("Runs") }).toEqual({
       told: ["Pipeline run ci failed on main: u/1"],
-      saved: [{ tests: true, runs: false }],
+      saved: [{ runs: false }],
       title: "╭─ Runs · main ──────────────╮",
     });
   });
@@ -395,7 +395,7 @@ describe("DevloopWindow", () => {
 
   it("tells the agent about a failed runner, and stops telling it on t, saying so", async () => {
     const told: string[] = [];
-    const saved: TellAgent[] = [];
+    const saved: Partial<TellAgent>[] = [];
     const runTest = async (): Promise<Result> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
     const { line, press } = await openWindow({
       actions: { runTest, tell: (message) => told.push(message) },
@@ -411,7 +411,7 @@ describe("DevloopWindow", () => {
 
     expect({ told, saved, title: line("Tests") }).toEqual({
       told: ["Test runner jest failed: npx jest\n\nexpected 2 to be 3"],
-      saved: [{ tests: false, runs: true }],
+      saved: [{ tests: false }],
       title: "╭─ Tests ────────────────────╮",
     });
   });
