@@ -10,7 +10,7 @@ export type PrsView = { branch: string; prs?: Pr[]; error?: string };
 export class PrsPanel {
   focused = false;
   private view: PrsView = { branch: "" };
-  private readonly selection = new Selection<Pr>();
+  private readonly selection = new Selection<Pr>((pr) => pr.id);
   private top = 0;
 
   constructor(private readonly theme: Paint) {}

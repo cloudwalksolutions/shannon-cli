@@ -1,21 +1,26 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { type Layer, resolveConfig } from "./config.ts";
 import { Dock, type DockUi } from "./dock.ts";
 import { loadPrsView, loadView } from "./feed.ts";
 import { openPr, type Pr } from "./prs.ts";
+import { type RunExec, type Runner, readRunners, runRunner } from "./runners.ts";
 import { loadState, saveState } from "./state.ts";
 
 export type Folders = { agentDir: string; cwd: string };
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
-  const { config, problems } = resolveConfig([
+  const { config, problems: configProblems } = resolveConfig([
     readLayer(join(folders.agentDir, "devloop.json")),
     readLayer(join(folders.cwd, ".pi", "devloop.json")),
   ]);
+  const { runners, problems: runnerProblems } = readRunners(readLayer(join(folders.cwd, ".pi", "test-runners.json")));
+  const problems = [...configProblems, ...runnerProblems];
   const exec = (command: string, args: string[]) => pi.exec(command, args, { cwd: folders.cwd });
+  const runExec: RunExec = (command, args, { cwd = ".", signal }) =>
+    pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal });
   const provider = config.providers[config.runs.provider];
   const statePath = join(folders.agentDir, "devloop-state.json");
   const { prs } = config;
@@ -23,6 +28,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     prs: (scope: string) => loadPrsView(exec, prs, prs.scopes[scope]),
     runs: (branch?: string) => loadView(exec, provider, branch),
     open: (pr: Pr) => void openPr(exec, prs, pr),
+    run: (runner: Runner, signal: AbortSignal) => runRunner(runExec, runner, signal),
+    tell: (content: string) => pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" }),
   };
   let dock: Dock | undefined;
   const dockIn = (ui: DockUi) =>
@@ -32,6 +39,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       width: loadState(statePath).width ?? Number.parseFloat(config.dock.width),
       onWidth: (width) => saveState(statePath, { width }),
       keys: config.keys,
+      runners,
+      tellAgent: loadState(statePath).tellAgent?.tests ?? config.tests.tellAgent,
+      onTellAgent: (tests) => saveState(statePath, { tellAgent: { tests } }),
     }));
 
   pi.on("session_start", (_event, ctx) => {
@@ -49,10 +59,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       },
     });
 
-  onDock(config.keys.toggle, "Show or hide the PR and runs panels", (dock) => dock.toggle());
-  onDock(config.keys.focus, "Move the keyboard to the PR and runs panels", (dock) => dock.focus());
-  onDock(config.keys.narrower, "Make the PR and runs panels narrower", (dock) => dock.narrower());
-  onDock(config.keys.wider, "Make the PR and runs panels wider", (dock) => dock.wider());
+  onDock(config.keys.toggle, "Show or hide devloop's PR, runs and tests panels", (dock) => dock.toggle());
+  onDock(config.keys.focus, "Move the keyboard to devloop's panels, or to the next one", (dock) => dock.focus());
+  onDock(config.keys.narrower, "Make devloop's panels narrower", (dock) => dock.narrower());
+  onDock(config.keys.wider, "Make devloop's panels wider", (dock) => dock.wider());
 }
 
 function readLayer(path: string): Layer {

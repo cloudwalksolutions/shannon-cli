@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dock, type DockUi } from "../../cmd/agent/extensions/devloop/dock.ts";
 import type { RunsView } from "../../cmd/agent/extensions/devloop/panel.ts";
+import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { plain, selection, tagged } from "./themes.ts";
 
 type Component = {
@@ -26,9 +27,16 @@ const options = {
   onWidth: () => {},
   keys: { toggle: "alt+o", focus: "alt+n", narrower: "alt+,", wider: "alt+." },
   scopes: ["mine", "all"],
+  tellAgent: true,
+  onTellAgent: () => {},
 };
 
-const noPrs = { prs: async () => ({ branch: "main", prs: [] }), open: () => {} };
+const noPrs = {
+  prs: async () => ({ branch: "main", prs: [] }),
+  open: () => {},
+  run: async () => ({ status: "pass" as const, output: "", ms: 0 }),
+  tell: () => {},
+};
 
 const keybindings = { matches: (data: string, action: string) => data === action };
 
@@ -47,7 +55,7 @@ function fakeUi(theme = plain) {
       };
       entry.component = factory(tui, theme, keybindings, done);
       opened.push(entry);
-      (options.onHandle as (handle: unknown) => void)({
+      (options.onHandle as ((handle: unknown) => void) | undefined)?.({
         focus: () => (entry.focused = true),
         unfocus: () => (entry.focused = false),
         isFocused: () => entry.focused,
@@ -214,7 +222,8 @@ describe("Dock", () => {
     const ui = fakeUi();
     const opened: string[] = [];
     const prs = async () => ({ branch: "main", prs: [{ id: "9", title: "SSO", branch: "b9", url: "" }] });
-    const dock = new Dock(ui, { prs, runs: async () => ({ branch: "main", runs: [] }), open: (pr) => opened.push(pr.id) }, options);
+    const runs = async () => ({ branch: "main", runs: [] });
+    const dock = new Dock(ui, { ...noPrs, prs, runs, open: (pr) => opened.push(pr.id) }, options);
     dock.focus();
     await vi.advanceTimersByTimeAsync(0);
 
@@ -255,15 +264,18 @@ describe("Dock", () => {
     await vi.advanceTimersByTimeAsync(0);
     const { component } = ui.opened[0];
     const accented = () => component.render(30).filter((line) => line.includes("╰")).map((line) => line.startsWith("<accent>"));
-    const rows = component.render(30).length;
+    const rowBelow = (title: string) => component.render(30).findIndex((line) => line.includes(title)) + 1;
 
-    component.handleMouse({ type: "press", button: "left", x: 5, y: rows - 2 });
+    component.handleMouse({ type: "press", button: "left", x: 5, y: rowBelow("Runs ·") });
     const onRuns = accented();
+    component.handleMouse({ type: "press", button: "left", x: 5, y: rowBelow("Tests") });
+    const onTests = accented();
     component.handleMouse({ type: "press", button: "left", x: 5, y: 1 });
 
-    expect([onRuns, accented()]).toEqual([
-      [false, true],
-      [true, false],
+    expect([onRuns, onTests, accented()]).toEqual([
+      [false, true, false],
+      [false, false, true],
+      [true, false, false],
     ]);
   });
 
@@ -293,7 +305,7 @@ describe("Dock", () => {
     await vi.advanceTimersByTimeAsync(0);
     const bottoms = ui.opened[0].component.render(30).filter((line) => line.includes("╰"));
 
-    expect(bottoms.map((line) => line.startsWith("<accent>"))).toEqual([true, false]);
+    expect(bottoms.map((line) => line.startsWith("<accent>"))).toEqual([true, false, false]);
   });
 
   it("takes the keyboard on a left click and leaves the wheel to the transcript", async () => {
@@ -313,7 +325,8 @@ describe("Dock", () => {
     const ui = fakeUi();
     const view: RunsView = { branch: "main", runs: [{ id: "1", name: "ci", url: "", status: "running" }] };
     const dock = new Dock(ui, { ...noPrs, runs: async () => view }, { ...options, everyMs: 60_000 });
-    const icon = () => stripVTControlCharacters(ui.opened[0].component.render(20).at(-2) ?? "").slice(2, 3);
+    const icon = () =>
+      stripVTControlCharacters(ui.opened[0].component.render(20).find((line) => line.includes(" ci")) ?? "").slice(2, 3);
 
     dock.toggle();
     await vi.advanceTimersByTimeAsync(0);
@@ -331,6 +344,144 @@ describe("Dock", () => {
     });
   });
 
+  it("runs the chosen test runner on enter, spinning until it reports how it went", async () => {
+    const ui = fakeUi();
+    const run = () =>
+      new Promise<Result>((resolve) => setTimeout(() => resolve({ status: "pass", output: "", ms: 1200 }), 1000));
+    const runners = [{ name: "jest", command: ["npx", "jest"] }];
+    const dock = new Dock(ui, { ...noPrs, run, runs: async () => ({ branch: "main", runs: [] }) }, { ...options, runners });
+    const jest = () => stripVTControlCharacters(ui.opened[0].component.render(40).find((line) => line.includes("jest")) ?? "");
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+    ui.opened[0].component.handleInput("\x1bn");
+    ui.opened[0].component.handleInput("\x1bn");
+
+    ui.opened[0].component.handleInput("tui.select.confirm");
+    const whileRunning = jest();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect([whileRunning, jest()]).toEqual([
+      "│ ⠋ jest                               │",
+      "│ ✓ jest                          1.2s │",
+    ]);
+  });
+
+  it("tells the agent about a failed runner, and stops telling it on t, saying so", async () => {
+    const ui = fakeUi();
+    const told: string[] = [];
+    const saved: boolean[] = [];
+    const run = async (): Promise<Result> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
+    const runners = [{ name: "jest", command: ["npx", "jest"] }];
+    const feeds = { ...noPrs, run, tell: (message: string) => told.push(message), runs: async () => ({ branch: "main", runs: [] }) };
+    const dock = new Dock(ui, feeds, { ...options, runners, onTellAgent: (on) => saved.push(on) });
+    const component = () => ui.opened[0].component;
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+    component().handleInput("\x1bn");
+    component().handleInput("\x1bn");
+
+    component().handleInput("r");
+    await vi.advanceTimersByTimeAsync(0);
+    component().handleInput("t");
+    component().handleInput("r");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({
+      told,
+      saved,
+      title: stripVTControlCharacters(component().render(30).find((line) => line.includes("Tests")) ?? ""),
+    }).toEqual({
+      told: ["Test runner jest failed: npx jest\n\nexpected 2 to be 3"],
+      saved: [false],
+      title: "╭─ Tests ────────────────────╮",
+    });
+  });
+
+  it("shows a failed runner's output on enter, until escape", async () => {
+    const ui = fakeUi();
+    const run = async (): Promise<Result> => ({ status: "fail", output: "FAIL fail.test.js\nexpected 2 to be 3\n", ms: 10 });
+    const runners = [{ name: "jest", command: ["jest"] }];
+    const dock = new Dock(ui, { ...noPrs, run, runs: async () => ({ branch: "main", runs: [] }) }, { ...options, runners });
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+    ui.opened[0].component.handleInput("\x1bn");
+    ui.opened[0].component.handleInput("\x1bn");
+    ui.opened[0].component.handleInput("r");
+    await vi.advanceTimersByTimeAsync(0);
+
+    ui.opened[0].component.handleInput("tui.select.confirm");
+    const output = ui.opened.at(-1);
+    const shown = output?.component.render(30).map(stripVTControlCharacters);
+    output?.component.handleInput("tui.select.cancel");
+
+    expect({ shown, closed: output?.closed, dockOpen: !ui.opened[0].closed }).toEqual({
+      shown: [
+        "╭─ jest output ──────────────╮",
+        "│ FAIL fail.test.js          │",
+        "│ expected 2 to be 3         │",
+        "╰────────────────────────────╯",
+      ],
+      closed: true,
+      dockOpen: true,
+    });
+  });
+
+  it("stops a runner that is still going when it closes", async () => {
+    const ui = fakeUi();
+    let signal: AbortSignal | undefined;
+    const run = (_runner: unknown, given: AbortSignal) => {
+      signal = given;
+      return new Promise<Result>(() => {});
+    };
+    const runners = [{ name: "jest", command: ["jest"] }];
+    const dock = new Dock(ui, { ...noPrs, run, runs: async () => ({ branch: "main", runs: [] }) }, { ...options, runners });
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+    ui.opened[0].component.handleInput("\x1bn");
+    ui.opened[0].component.handleInput("\x1bn");
+    ui.opened[0].component.handleInput("r");
+
+    dock.close();
+
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("runs every runner on a, one after another", async () => {
+    const ui = fakeUi();
+    const events: string[] = [];
+    const run = async (runner: { name: string }): Promise<Result> => {
+      events.push(`start ${runner.name}`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      events.push(`end ${runner.name}`);
+      return { status: "pass", output: "", ms: 100 };
+    };
+    const runners = ["jest", "go"].map((name) => ({ name, command: [name] }));
+    const dock = new Dock(ui, { ...noPrs, run, runs: async () => ({ branch: "main", runs: [] }) }, { ...options, runners });
+    dock.focus();
+    await vi.advanceTimersByTimeAsync(0);
+    ui.opened[0].component.handleInput("\x1bn");
+    ui.opened[0].component.handleInput("\x1bn");
+
+    ui.opened[0].component.handleInput("a");
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(events).toEqual(["start jest", "end jest", "start go", "end go"]);
+  });
+
+  it("frames the test runners below the runs, saying how to add them when there are none", async () => {
+    const ui = fakeUi();
+    const dock = new Dock(ui, { ...noPrs, runs: async () => ({ branch: "main", runs: [] }) }, options);
+
+    dock.toggle();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(ui.opened[0].component.render(50).slice(-3).map(stripVTControlCharacters)).toEqual([
+      "╭─ Tests · tell agent ───────────────────────────╮",
+      "│ No test runners: add .pi/test-runners.json     │",
+      "╰────────────────────────────────────────────────╯",
+    ]);
+  });
+
   it("opens on the right at its width without taking the keyboard, framing the PRs above the branch's runs", async () => {
     const ui = fakeUi();
     const view: RunsView = { branch: "main", runs: [{ id: "1", name: "ci", url: "", status: "pass" }] };
@@ -343,7 +494,7 @@ describe("Dock", () => {
     const [{ options: opened, component }] = ui.opened;
     expect(opened.overlay).toBe(true);
     expect(ui.opened[0].shownWith).toEqual({ anchor: "top-right", width: "40%", nonCapturing: true });
-    expect(component.render(20).map(stripVTControlCharacters)).toEqual([
+    expect(component.render(20).slice(0, 6).map(stripVTControlCharacters)).toEqual([
       "╭─ PRs · mine ─────╮",
       "│ ● #9 SSO         │",
       "╰──────────────────╯",

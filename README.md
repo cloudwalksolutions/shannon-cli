@@ -57,8 +57,9 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 | Path | Holds |
 |------|-------|
 | `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), edit guard, `shannon` subagent and `/plan`, `/build` and `/pr` prompts are restored on every start; your settings, permission changes and extra packages are kept. |
-| `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your settings for devloop, the PR and runs panels: `Alt+O` shows them, `Alt+N` or a click moves the keyboard to them and `Alt+N` again between them (`j`/`k` choose, `Enter` opens a PR, `s` switches between PR scopes such as `mine` and `all`, `Esc` goes back), `Alt+,`/`Alt+.` or dragging their left border resize them, and `openOnStart` opens them with every session, over the defaults in `~/.shannon/agent/extensions/devloop/defaults.json`; the project's win, key by key. The runs follow the chosen PR. PRs and runs come from configured commands that print JSON, GitHub by default. |
-| `~/.shannon/agent/devloop-state.json` | The panels' width as you last left it. |
+| `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your settings for devloop, the PR, runs and tests panels: `Alt+O` shows them, `Alt+N` or a click moves the keyboard to them and `Alt+N` again between them (`j`/`k` choose, `Enter` opens a PR, `s` switches between PR scopes such as `mine` and `all`, `Esc` goes back), `Alt+,`/`Alt+.` or dragging their left border resize them, and `openOnStart` opens them with every session, over the defaults in `~/.shannon/agent/extensions/devloop/defaults.json`; the project's win, key by key. The runs follow the chosen PR. PRs and runs come from configured commands that print JSON, GitHub by default. |
+| A project's `.pi/test-runners.json` | The tests panel's runners, each a `name`, a `command` and an optional `cwd`. `Enter` runs one, or shows its output if it failed; `r` runs it again, `a` runs them all. A failure is told to the agent on its next turn while `tests.tellAgent` is on; `t` turns that off or on. |
+| `~/.shannon/agent/devloop-state.json` | The panels' width, and whether failures are told to the agent, as you last left them. |
 | `~/.shannon/agent/models.json` | Providers. `shannon` and `local` are rewritten on every start; providers you add are kept. |
 | `~/.shannon/session.json` | Your Shannon session. |
 | `~/.shannon/bin/` | `cloudflared`. |
@@ -89,6 +90,7 @@ Then remove `~/.shannon` to forget your session and settings.
 | End to end, against the agent in `~/.pi/agent` | `go test -tags e2e ./e2e/...` |
 | Lint | `golangci-lint run --build-tags e2e ./...` |
 | Extension specs, after `npm ci` | `npm test` |
+| Test runners against the fixtures, after `npm ci --prefix test/fixtures` | `npm run test:integration` |
 | Extension types | `npm run typecheck` |
 
 Every merge to `main` releases the next patch: a GitHub Release, the cask in

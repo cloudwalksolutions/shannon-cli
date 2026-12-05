@@ -1,11 +1,13 @@
-export class Selection<T extends { id: string }> {
+export class Selection<T> {
   private items: T[] = [];
   private index = 0;
 
+  constructor(private readonly key: (item: T) => string) {}
+
   set(items: T[]): void {
-    const chosen = this.chosen()?.id;
+    const chosen = this.chosen();
     this.items = items;
-    const kept = items.findIndex((item) => item.id === chosen);
+    const kept = chosen === undefined ? -1 : items.findIndex((item) => this.key(item) === this.key(chosen));
     if (kept >= 0) this.index = kept;
     else this.move(0);
   }

@@ -1,0 +1,28 @@
+{
+  "runners": [
+    { "name": "jest pass", "command": ["npx", "jest", "jest/pass.test.js"], "cwd": "test/fixtures" },
+    { "name": "jest fail", "command": ["npx", "jest", "jest/fail.test.js"], "cwd": "test/fixtures" },
+    {
+      "name": "cypress component pass",
+      "command": ["npx", "cypress", "run", "--component", "--spec", "cypress-component/pass.cy.jsx"],
+      "cwd": "test/fixtures"
+    },
+    {
+      "name": "cypress component fail",
+      "command": ["npx", "cypress", "run", "--component", "--spec", "cypress-component/fail.cy.jsx"],
+      "cwd": "test/fixtures"
+    },
+    {
+      "name": "cypress e2e pass",
+      "command": ["npx", "cypress", "run", "--e2e", "--spec", "cypress-e2e/pass.cy.js"],
+      "cwd": "test/fixtures"
+    },
+    {
+      "name": "cypress e2e fail",
+      "command": ["npx", "cypress", "run", "--e2e", "--spec", "cypress-e2e/fail.cy.js"],
+      "cwd": "test/fixtures"
+    },
+    { "name": "go", "command": ["go", "test", "./..."] },
+    { "name": "npm test", "command": ["npm", "test"] }
+  ]
+}

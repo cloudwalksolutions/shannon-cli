@@ -17,6 +17,7 @@ const ConfigSchema = Type.Object({
     }),
   ]),
   runs: Type.Object({ provider: Type.String() }),
+  tests: Type.Object({ tellAgent: Type.Boolean() }),
   providers: Type.Record(Type.String(), ProviderSchema),
   keys: Type.Object({ toggle: Type.String(), focus: Type.String(), narrower: Type.String(), wider: Type.String() }),
 });

@@ -49,9 +49,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            test/fixtures/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm ci --prefix test/fixtures
+      - run: npm run test:integration
 
   lint:
     runs-on: ubuntu-latest
