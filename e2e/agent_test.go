@@ -135,7 +135,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(completions).To(BeEmpty())
 	})
 
-	It("docks the runs panel in a terminal on start, resizing it from the editor or the panel, and remembering its width", func() {
+	It("docks the PR and runs panels in a terminal on start, resizing them from the editor or the panel, remembering their width, and opening a PR", func() {
 		if runtime.GOOS == "windows" {
 			Skip("no pseudo-terminal to drive on Windows")
 		}
@@ -143,6 +143,10 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(os.MkdirAll(agentDir, 0o700)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(`{
 			"openOnStart": true,
+			"prs": {
+				"list": ["printf", "%s", "[{\"number\": 9, \"title\": \"Sign in with SSO\", \"headRefName\": \"feature\", \"url\": \"\"}]"],
+				"open": ["sh", "-c", "echo {id} > opened"]
+			},
 			"runs": {"provider": "fixed"},
 			"providers": {"fixed": {
 				"list": ["printf", "%s", "[{\"id\": \"1\", \"name\": \"ci\", \"status\": \"success\", \"url\": \"\"}]"],
@@ -202,6 +206,7 @@ var _ = Describe("shannon, with its agent", func() {
 
 		Expect(cmd.Run(nil, env)).To(Succeed())
 		Eventually(shown, time.Minute, 100*time.Millisecond).Should(SatisfyAll(
+			ContainSubstring("● #9 Sign in with SSO"),
 			ContainSubstring("Runs · feature"),
 			ContainSubstring("✓ ci"),
 		))
@@ -210,6 +215,11 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(width, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 40}`))
 		_, _ = terminal.WriteString("\x1bn\x1b,")
 		Eventually(width, 10*time.Second, 100*time.Millisecond).Should(MatchJSON(`{"width": 35}`))
+		_, _ = terminal.WriteString("\r")
+		Eventually(func() string {
+			data, _ := os.ReadFile(filepath.Join(repo, "opened"))
+			return string(data)
+		}, 10*time.Second, 100*time.Millisecond).Should(Equal("9\n"))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {

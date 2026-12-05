@@ -1,12 +1,21 @@
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import defaults from "./defaults.json" with { type: "json" };
-import { parseJson, ProviderSchema } from "./runs.ts";
+import { parseJson } from "./command.ts";
+import { PrSourceSchema } from "./prs.ts";
+import { ProviderSchema } from "./runs.ts";
 
 const ConfigSchema = Type.Object({
   openOnStart: Type.Boolean(),
   poll: Type.Object({ idleSeconds: Type.Number({ minimum: 1 }) }),
   dock: Type.Object({ width: Type.TemplateLiteral("${number}%") }),
+  prs: Type.Intersect([
+    PrSourceSchema,
+    Type.Object({
+      scope: Type.String(),
+      scopes: Type.Record(Type.String(), Type.Array(Type.String(), { minItems: 1 })),
+    }),
+  ]),
   runs: Type.Object({ provider: Type.String() }),
   providers: Type.Record(Type.String(), ProviderSchema),
   keys: Type.Object({ toggle: Type.String(), focus: Type.String(), narrower: Type.String(), wider: Type.String() }),
@@ -40,8 +49,9 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
 function validate(candidate: unknown): string[] {
   const errors = [...Value.Errors(ConfigSchema, candidate)];
   if (errors.length) return errors.map((e) => `${e.instancePath} ${e.message}`);
-  const { runs, providers } = candidate as Config;
+  const { prs, runs, providers } = candidate as Config;
   if (!(runs.provider in providers)) return [`/runs/provider names no provider in providers: ${runs.provider}`];
+  if (!(prs.scope in prs.scopes)) return [`/prs/scope names no scope in prs.scopes: ${prs.scope}`];
   return [];
 }
 

@@ -2,6 +2,13 @@
   "openOnStart": false,
   "poll": { "idleSeconds": 60 },
   "dock": { "width": "35%" },
+  "prs": {
+    "scope": "mine",
+    "scopes": { "mine": ["author:@me", "review-requested:@me"], "all": ["is:open"] },
+    "list": ["gh", "pr", "list", "--search", "{search}", "-L", "30", "--json", "number,title,headRefName,url"],
+    "fields": { "id": "number", "title": "title", "branch": "headRefName", "url": "url" },
+    "open": ["gh", "pr", "view", "{id}", "--web"]
+  },
   "runs": { "provider": "github" },
   "providers": {
     "github": {

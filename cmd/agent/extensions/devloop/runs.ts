@@ -1,4 +1,5 @@
 import { type Static, Type } from "typebox";
+import { type Exec, type Row, runList } from "./command.ts";
 
 export const StatusSchema = Type.Union([
   Type.Literal("running"),
@@ -25,31 +26,11 @@ export type Provider = Static<typeof ProviderSchema>;
 
 export type Run = { id: string; name: string; url: string; status: Status };
 
-export type Exec = (
-  command: string,
-  args: string[],
-) => Promise<{ stdout: string; stderr: string; code: number }>;
-
 export async function listRuns(exec: Exec, provider: Provider, vars: Record<string, string>): Promise<Run[]> {
-  const [command, ...args] = provider.list.map((part) =>
-    part.replace(/\{(\w+)\}/g, (placeholder, name: string) => vars[name] ?? placeholder),
-  );
-  const result = await exec(command, args);
-  if (result.code !== 0) throw new Error(result.stderr.trim());
-  const rows = parseJson(result.stdout);
-  if (!Array.isArray(rows)) throw new Error(`${command} did not print a JSON list`);
-  return rows.map((row) => toRun(row as Record<string, unknown>, provider));
+  return (await runList(exec, provider.list, vars)).map((row) => toRun(row, provider));
 }
 
-export function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-function toRun(row: Record<string, unknown>, { fields, status }: Provider): Run {
+function toRun(row: Row, { fields, status }: Provider): Run {
   const raw = fields.status.map((field) => row[field]).find((value) => value);
   return {
     id: String(row[fields.id]),

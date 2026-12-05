@@ -1,7 +1,6 @@
 import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { type KeyId, matchesKey, type TUI } from "@earendil-works/pi-tui";
-import type { RunsView } from "./panel.ts";
-import { RunsWindow } from "./window.ts";
+import { DevloopWindow, type Feeds, type WindowOptions } from "./window.ts";
 
 const MIN_WIDTH = 20;
 const MAX_WIDTH = 80;
@@ -9,20 +8,20 @@ const RESIZE_STEP = 5;
 
 export type DockUi = Pick<ExtensionUIContext, "custom">;
 
-export type DockKeys = { toggle: string; narrower: string; wider: string };
+export type DockKeys = { toggle: string; focus: string; narrower: string; wider: string };
 
-export type DockOptions = { everyMs: number; width: number; onWidth(width: number): void; keys: DockKeys };
+export type DockOptions = WindowOptions & { width: number; onWidth(width: number): void; keys: DockKeys };
 
-type MakeWindow = (tui: TUI, theme: Theme, keybindings: KeybindingsManager) => RunsWindow;
+type MakeWindow = (tui: TUI, theme: Theme, keybindings: KeybindingsManager) => DevloopWindow;
 
-export class RunsDock {
-  private window?: RunsWindow;
+export class Dock {
+  private window?: DevloopWindow;
   private hide?: () => void;
   private width: number;
 
   constructor(
     private readonly ui: DockUi,
-    private readonly load: () => Promise<RunsView>,
+    private readonly feeds: Feeds,
     private readonly options: DockOptions,
   ) {
     this.width = options.width;
@@ -34,7 +33,9 @@ export class RunsDock {
   }
 
   focus(): void {
-    if (this.window?.handle) this.window.handle.focus();
+    const handle = this.window?.handle;
+    if (handle?.isFocused()) this.window?.nextSection();
+    else if (handle) handle.focus();
     else this.open({ focus: true });
   }
 
@@ -49,6 +50,7 @@ export class RunsDock {
   private answer(data: string): boolean {
     const { keys } = this.options;
     if (matchesKey(data, keys.toggle as KeyId)) this.close();
+    else if (matchesKey(data, keys.focus as KeyId)) this.focus();
     else if (matchesKey(data, keys.narrower as KeyId)) this.narrower();
     else if (matchesKey(data, keys.wider as KeyId)) this.wider();
     else return false;
@@ -75,7 +77,7 @@ export class RunsDock {
   private open({ focus }: { focus: boolean }): void {
     this.show(
       (tui, theme, keybindings) =>
-        new RunsWindow(tui, theme, keybindings, this.load, this.options.everyMs, {
+        new DevloopWindow(tui, theme, keybindings, this.feeds, this.options, {
           resizeTo: (width) => this.setWidth(width),
           answer: (data) => this.answer(data),
         }),

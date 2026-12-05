@@ -1,11 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadView, poll } from "../../cmd/agent/extensions/devloop/feed.ts";
-import type { Exec, Provider } from "../../cmd/agent/extensions/devloop/runs.ts";
+import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
+import { loadPrsView, loadView, poll } from "../../cmd/agent/extensions/devloop/feed.ts";
+import type { PrSource } from "../../cmd/agent/extensions/devloop/prs.ts";
+import type { Provider } from "../../cmd/agent/extensions/devloop/runs.ts";
 
 const provider: Provider = {
   list: ["gh", "run", "list", "--branch", "{branch}", "--json", "databaseId,name,status,url"],
   fields: { id: "databaseId", name: "name", url: "url", status: ["status"] },
   status: { success: "pass" },
+};
+
+const prs: PrSource = {
+  list: ["gh", "pr", "list", "--search", "{search}", "--json", "number,title,headRefName,url"],
+  fields: { id: "number", title: "title", branch: "headRefName", url: "url" },
+  open: ["gh", "pr", "view", "{id}", "--web"],
 };
 
 const scripted =
@@ -44,6 +52,20 @@ describe("poll", () => {
   });
 });
 
+describe("loadPrsView", () => {
+  it("shows git's own words when the folder is not a repository", async () => {
+    const exec = scripted({ git: { stderr: "fatal: not a git repository\n", code: 128 } });
+
+    expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({ branch: "", error: "fatal: not a git repository" });
+  });
+
+  it("keeps the branch beside the search's error", async () => {
+    const exec = scripted({ git: { stdout: "feat/login\n" }, gh: { stderr: "gh: not logged in\n", code: 4 } });
+
+    expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({ branch: "feat/login", error: "gh: not logged in" });
+  });
+});
+
 describe("loadView", () => {
   it("shows git's own words when the folder is not a repository", async () => {
     const exec = scripted({ git: { stderr: "fatal: not a git repository\n", code: 128 } });
@@ -64,6 +86,19 @@ describe("loadView", () => {
       runs: [{ id: "1", name: "ci", url: "u", status: "pass" }],
     });
     expect(calls[1]).toContain("feat/login");
+  });
+
+  it("lists the runs of the branch it is given, without asking git", async () => {
+    const commands: string[] = [];
+    const exec: Exec = async (command) => {
+      commands.push(command);
+      return { stdout: "[]", stderr: "", code: 0 };
+    };
+
+    expect({ view: await loadView(exec, provider, "perf/cache"), commands }).toEqual({
+      view: { branch: "perf/cache", runs: [] },
+      commands: ["gh"],
+    });
   });
 
   it("keeps the branch beside the provider's error", async () => {
