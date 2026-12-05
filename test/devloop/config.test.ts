@@ -12,6 +12,19 @@ describe("resolveConfig", () => {
     expect(config).toEqual(defaults);
   });
 
+  it("names each setting it does not know, at any depth, and keeps the defaults", () => {
+    const text = JSON.stringify({ openOnstart: true, poll: { idleSecs: 5 }, prs: { fields: { name: "title" } } });
+
+    const { config, problems } = resolveConfig([{ path: "p", text }]);
+
+    expect(problems).toEqual([
+      "p: /openOnstart is not a setting devloop knows",
+      "p: /poll/idleSecs is not a setting devloop knows",
+      "p: /prs/fields/name is not a setting devloop knows",
+    ]);
+    expect(config).toEqual(defaults);
+  });
+
   it("names a dock width that is not a percentage", () => {
     const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ dock: { width: "wide" } }) }]);
 

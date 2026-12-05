@@ -2,29 +2,27 @@ import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import defaults from "./defaults.json" with { type: "json" };
-import { type JsonFile, parseJson, problemsIn } from "./json.ts";
+import { closed, type JsonFile, parseJson, problemsIn } from "./json.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
 
 const Key = Type.Unsafe<KeyId>(Type.String());
 
-const ConfigSchema = Type.Object({
+const ConfigSchema = closed({
   openOnStart: Type.Boolean(),
-  poll: Type.Object({ idleSeconds: Type.Number({ minimum: 1 }), watchSeconds: Type.Number({ minimum: 1 }) }),
-  dock: Type.Object({ width: Type.TemplateLiteral("${number}%") }),
-  prs: Type.Intersect([
-    PrSourceSchema,
-    Type.Object({
-      scope: Type.String(),
-      scopes: Type.Record(Type.String(), Type.Array(Type.String(), { minItems: 1 })),
-    }),
-  ]),
-  runs: Type.Object({ provider: Type.String(), tellAgent: Type.Boolean() }),
-  tests: Type.Object({ tellAgent: Type.Boolean() }),
+  poll: closed({ idleSeconds: Type.Number({ minimum: 1 }), watchSeconds: Type.Number({ minimum: 1 }) }),
+  dock: closed({ width: Type.TemplateLiteral("${number}%") }),
+  prs: closed({
+    ...PrSourceSchema.properties,
+    scope: Type.String(),
+    scopes: Type.Record(Type.String(), Type.Array(Type.String(), { minItems: 1 })),
+  }),
+  runs: closed({ provider: Type.String(), tellAgent: Type.Boolean() }),
+  tests: closed({ tellAgent: Type.Boolean() }),
   providers: Type.Record(Type.String(), ProviderSchema),
   lazygit: LazygitSchema,
-  keys: Type.Object({ toggle: Key, focus: Key, narrower: Key, wider: Key, lazygit: Key }),
+  keys: closed({ toggle: Key, focus: Key, narrower: Key, wider: Key, lazygit: Key }),
 });
 
 export type Config = Static<typeof ConfigSchema>;

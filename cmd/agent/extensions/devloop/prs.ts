@@ -1,9 +1,10 @@
 import { type Static, Type } from "typebox";
 import { type Exec, fill, type Row, runList } from "./command.ts";
+import { closed } from "./json.ts";
 
-export const PrSourceSchema = Type.Object({
+export const PrSourceSchema = closed({
   list: Type.Array(Type.String(), { minItems: 1 }),
-  fields: Type.Object({ id: Type.String(), title: Type.String(), branch: Type.String(), url: Type.String() }),
+  fields: closed({ id: Type.String(), title: Type.String(), branch: Type.String(), url: Type.String() }),
   open: Type.Array(Type.String(), { minItems: 1 }),
 });
 

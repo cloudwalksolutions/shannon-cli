@@ -1,5 +1,6 @@
 import { type Static, Type } from "typebox";
 import { type Exec, type Row, runList } from "./command.ts";
+import { closed } from "./json.ts";
 
 const StatusSchema = Type.Union([
   Type.Literal("running"),
@@ -9,9 +10,9 @@ const StatusSchema = Type.Union([
   Type.Literal("unknown"),
 ]);
 
-export const ProviderSchema = Type.Object({
+export const ProviderSchema = closed({
   list: Type.Array(Type.String(), { minItems: 1 }),
-  fields: Type.Object({
+  fields: closed({
     id: Type.String(),
     name: Type.String(),
     url: Type.String(),
