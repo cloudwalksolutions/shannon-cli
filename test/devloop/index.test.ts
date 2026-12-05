@@ -23,7 +23,7 @@ function fakePi() {
       pressed[key] = options.handler;
     },
     on: (event: string, handler: (event: unknown, ctx: unknown) => unknown) => (handlers[event] = handler),
-    exec: async () => ({ stdout: "", stderr: "", code: 0 }),
+    exec: async (_command: string, _args: string[]) => ({ stdout: "", stderr: "", code: 0 }),
   };
 }
 
@@ -173,6 +173,23 @@ describe("devloop extension", () => {
     (await openWindow()).handleInput("t");
 
     expect(testsTitle(await openWindow())).toMatch(/─ Tests ─/);
+  });
+
+  it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
+    vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
+    const pi = fakePi();
+    const calls: string[][] = [];
+    pi.exec = async (command: string, args: string[]) => {
+      calls.push([command, ...args]);
+      return { stdout: "", stderr: "", code: 0 };
+    };
+    const where = folders({ keys: { lazygit: "alt+l" }, lazygit: { command: ["gitui"], tmux: "split" } });
+    devloop(pi as never, where);
+
+    await pi.pressed["alt+l"]({ mode: "tui", ui: { notify() {} } });
+    vi.unstubAllEnvs();
+
+    expect(calls).toEqual([["tmux", "split-window", "-h", "-c", where.cwd, "gitui"]]);
   });
 
   it("warns at session start about a runners file it cannot use", () => {
