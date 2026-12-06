@@ -304,7 +304,8 @@ var _ = Describe("shannon, with its agent", func() {
 
 	It("lays the panels side by side below the editor in horizontal mode, where they take the keyboard", func() {
 		horizontal := strings.Replace(yourOwnDevloopSettings, `"poll"`, `"dock": {"mode": "horizontal"}, "poll"`, 1)
-		session, _, _ := startSessionInAProject(horizontal)
+		session, _, agentDir := startSessionInAProject(horizontal)
+		savedState := contentsOf(agentDir, "devloop-state.json")
 
 		By("showing the panels with Ctrl+Q, each beside the last")
 		session.Type(ctrlQ)
@@ -320,6 +321,15 @@ var _ = Describe("shannon, with its agent", func() {
 
 		By("moving to the PRs with K")
 		Eventually(session.DrawnAfterTyping("K")).Should(ContainSubstring("enter open · s scope"))
+
+		By("changing to the floating mode with m, where the PRs keep the keyboard")
+		Eventually(session.DrawnAfterTyping("m")).Should(ContainSubstring("enter open · s scope"))
+		Eventually(savedState).Should(MatchJSON(`{"mode": "float"}`))
+
+		By("changing to the vertical mode with m, then moving down to the runs")
+		Eventually(session.DrawnAfterTyping("m")).Should(ContainSubstring("enter open · s scope"))
+		Eventually(savedState).Should(MatchJSON(`{"mode": "vertical"}`))
+		Eventually(session.DrawnAfterTyping("J")).Should(ContainSubstring("enter logs"))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
