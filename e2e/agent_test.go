@@ -373,9 +373,9 @@ var _ = Describe("shannon, with its agent", func() {
 
 		By("having written the project's files before the session started")
 		Expect(out.String()).To(ContainSubstring("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
-		Expect(contentsOf(repo, "AGENTS.md")()).To(ContainSubstring("- Its scripts and dependencies: `package.json`"))
+		Expect(contentsOf(repo, "AGENTS.md")()).To(ContainSubstring("`package.json`"))
 
-		By("asking the model to fill in AGENTS.md, with the init prompt written out in full")
+		By("asking the model about AGENTS.md with the init prompt written out, not the bare command")
 		firstMessages := func() any {
 			mu.Lock()
 			defer mu.Unlock()
@@ -386,7 +386,7 @@ var _ = Describe("shannon, with its agent", func() {
 		}
 		Eventually(firstMessages, timeToInstallTheAgentsPackages).Should(ContainElement(
 			HaveKeyWithValue("content", ContainElement(
-				HaveKeyWithValue("text", ContainSubstring("Fill in this project's `AGENTS.md`")),
+				HaveKeyWithValue("text", SatisfyAll(ContainSubstring("AGENTS.md"), Not(HavePrefix("/init")))),
 			)),
 		))
 

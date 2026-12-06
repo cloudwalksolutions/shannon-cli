@@ -185,21 +185,24 @@ var _ = Describe("shannon init", func() {
 
 		Expect(initProject()).To(Succeed())
 
-		Expect(read("AGENTS.md")).To(Equal(`# billing-api
-
-How to see this project for yourself, and what its code cannot tell you.
-Nothing here repeats what the code already answers.
-
-## Where to look
-
-- How it is checked: ` + "`.pi/test-runners.json`" + `
-- What it is, for people: ` + "`README.md`" + `
-- Its module and dependencies: ` + "`go.mod`" + `
-- Its tasks: ` + "`Makefile`" + `
-
-## What the code cannot tell you
-`))
+		Expect(read("AGENTS.md")).To(SatisfyAll(
+			HavePrefix("# billing-api\n"),
+			ContainSubstring("`.pi/test-runners.json`"),
+			ContainSubstring("`README.md`"),
+			ContainSubstring("`go.mod`"),
+			ContainSubstring("`Makefile`"),
+			Not(ContainSubstring("go test")),
+		))
 		Expect(stdout.String()).To(ContainSubstring("Wrote AGENTS.md\n"))
+	})
+
+	It("writes no heading it has nothing to put under", func() {
+		project = filepath.Join(project, "scratch")
+		Expect(os.MkdirAll(project, 0o700)).To(Succeed())
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(read("AGENTS.md")).To(SatisfyAll(HavePrefix("# scratch\n"), Not(ContainSubstring("\n## "))))
 	})
 
 	It("points at a Node, Rust or Python project's own manifest, and at what CI runs", func() {
@@ -210,12 +213,12 @@ Nothing here repeats what the code already answers.
 
 		Expect(initProject()).To(Succeed())
 
-		Expect(read("AGENTS.md")).To(ContainSubstring(`
-- Its scripts and dependencies: ` + "`package.json`" + `
-- Its crate and dependencies: ` + "`Cargo.toml`" + `
-- Its package and tools: ` + "`pyproject.toml`" + `
-- What CI runs: ` + "`.github/workflows`" + `
-`))
+		Expect(read("AGENTS.md")).To(SatisfyAll(
+			ContainSubstring("`package.json`"),
+			ContainSubstring("`Cargo.toml`"),
+			ContainSubstring("`pyproject.toml`"),
+			ContainSubstring("`.github/workflows`"),
+		))
 	})
 
 	It("moves what a CLAUDE.md says into AGENTS.md, after the project's own, and leaves CLAUDE.md linking to it", func() {

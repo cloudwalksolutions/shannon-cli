@@ -11,21 +11,20 @@ func runnersDocument(runners []runner) []byte {
 	return append(written, '\n')
 }
 
-const factsLayout = `# %s
+const factsOpening = `# %s
 
 How to see this project for yourself, and what its code cannot tell you.
 Nothing here repeats what the code already answers.
-
-## Where to look
-
-%s
-## What the code cannot tell you
 `
 
 func factsDocument(name string, whereToLook []signpost) []byte {
-	var places strings.Builder
-	for _, signpost := range whereToLook {
-		fmt.Fprintf(&places, "- %s: `%s`\n", signpost.shows, signpost.file)
+	var document strings.Builder
+	fmt.Fprintf(&document, factsOpening, name)
+	if len(whereToLook) > 0 {
+		document.WriteString("\n## Where to look\n\n")
 	}
-	return fmt.Appendf(nil, factsLayout, name, &places)
+	for _, signpost := range whereToLook {
+		fmt.Fprintf(&document, "- %s: `%s`\n", signpost.shows, signpost.file)
+	}
+	return []byte(document.String())
 }

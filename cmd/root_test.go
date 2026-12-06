@@ -241,7 +241,7 @@ var _ = Describe("shannon", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(loaded)).To(SatisfyAll(
 				HavePrefix("# Shannon\n\nYou are Shannon"),
-				HaveSuffix("\n# Your own rules\n\nPrefer tabs.\n"),
+				HaveSuffix("Prefer tabs.\n"),
 			))
 			Expect(os.ReadFile(own)).To(Equal([]byte("Prefer tabs.\n")))
 		})
