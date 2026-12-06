@@ -27,7 +27,7 @@ func installCloudflared(env Env, path string) error {
 	if err != nil {
 		return fmt.Errorf("finding the latest cloudflared: %w", err)
 	}
-	asset, found := findAsset(latest, nameCloudflaredAsset(env.OS, env.Arch))
+	asset, found := latest.asset(nameCloudflaredAsset(env.OS, env.Arch))
 	if !found {
 		return fmt.Errorf("no cloudflared for %s/%s", env.OS, env.Arch)
 	}

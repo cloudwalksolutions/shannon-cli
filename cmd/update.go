@@ -53,7 +53,7 @@ func updateShannon(env Env) error {
 		return nil
 	}
 	archive := nameShannonArchive(name, version, env.OS, env.Arch)
-	asset, found := findAsset(latest, archive)
+	asset, found := latest.asset(archive)
 	if !found {
 		return fmt.Errorf("no shannon %s for %s/%s", version, env.OS, env.Arch)
 	}
