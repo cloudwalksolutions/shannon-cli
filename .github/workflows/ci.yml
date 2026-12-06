@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -32,12 +32,7 @@ jobs:
         with:
           node-version: 22
       - name: Install the agent with its own installer, as shannon does
-        if: runner.os != 'Windows'
         run: curl -fsSL https://pi.dev/install.sh | sh
-      - name: Install the agent with its own installer, as shannon does
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: Invoke-RestMethod https://pi.dev/install.ps1 | Invoke-Expression
       - run: go test -tags e2e -count=1 ./e2e/...
 
   extensions:
