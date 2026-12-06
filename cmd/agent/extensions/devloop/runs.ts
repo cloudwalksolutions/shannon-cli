@@ -30,6 +30,8 @@ export type Provider = Static<typeof ProviderSchema>;
 
 export type Run = { id: string; name: string; url: string; status: Status; title?: string; started?: number };
 
+export const isRunning = (run: Run) => run.status === "running";
+
 export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
 export async function listRuns(exec: Exec, provider: Provider, branch: string): Promise<Run[]> {

@@ -6,7 +6,7 @@ import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { poll } from "./poll.ts";
 import { RunRows } from "./run-rows.ts";
-import type { Run, RunsView } from "./runs.ts";
+import { isRunning, type Run, type RunsView } from "./runs.ts";
 import { Watch } from "./watch.ts";
 
 const SETTLE_MS = 250;
@@ -126,7 +126,7 @@ export class RunsPanel implements Panel {
     const run = this.rows.chosen();
     if (!run) return;
     const watchedAlready = run.id === this.watched?.run.id;
-    if (!watchedAlready && run.status !== "running") return;
+    if (!watchedAlready && !isRunning(run)) return;
     this.watched = watchedAlready ? undefined : new Watch(run);
     this.restartPoll();
   }
@@ -153,7 +153,7 @@ export class RunsPanel implements Panel {
     this.rows.show(view);
     this.following.showing(view.branch);
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
-    const running = view.runs?.filter((run) => run.status === "running") ?? [];
+    const running = view.runs?.filter(isRunning) ?? [];
     this.running = new Set(running.map((run) => run.id));
     this.host.changed();
   }
