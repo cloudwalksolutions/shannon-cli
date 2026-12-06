@@ -29,7 +29,7 @@ const QUICK_COMMAND_MS = 30_000;
 
 type Folders = { agentDir: string; cwd: string };
 
-type Ui = Pick<ExtensionUIContext, "custom" | "notify" | "setWidget" | "input" | "confirm">;
+type Ui = Pick<ExtensionUIContext, "custom" | "notify" | "setWidget" | "input" | "editor" | "confirm">;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
   const { config, problems: configProblems } = resolveConfig([

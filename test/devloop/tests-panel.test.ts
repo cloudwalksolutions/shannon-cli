@@ -277,6 +277,45 @@ describe("TestsPanel", () => {
     });
   });
 
+  it("removes the chosen runner on d once that is confirmed, and leaves it when it is not", async () => {
+    const afterD = async (confirmed: boolean) => {
+      const panel = openTests({
+        runners: jestAndGo,
+        ask: { for: async () => undefined, whether: async () => confirmed },
+      });
+      press(panel, "d");
+      await vi.advanceTimersByTimeAsync(0);
+      return panel.render(60, idle);
+    };
+
+    expect([await afterD(true), await afterD(false)]).toEqual([["· go"], ["· jest", "· go"]]);
+  });
+
+  it("edits the chosen runner on e, each question filled in with what it has now", async () => {
+    const filledIn: (string | undefined)[] = [];
+    const answers = ["unit", "npx vitest run", ""];
+    const kept: unknown[] = [];
+    const panel = openTests({
+      runners: [{ name: "jest", command: ["npx", "jest"], cwd: "web" }],
+      keep: (list) => kept.push(list),
+      ask: {
+        for: async (_question, now) => {
+          filledIn.push(now);
+          return answers.shift();
+        },
+        whether: async () => true,
+      },
+    });
+
+    press(panel, "e");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ filledIn, kept }).toEqual({
+      filledIn: ["jest", "npx jest", "web"],
+      kept: [[{ name: "unit", command: ["npx", "vitest", "run"] }]],
+    });
+  });
+
   it("says under the list why a new runner was refused, until the next move, and adds nothing when an answer is cancelled", async () => {
     const kept: unknown[] = [];
     const typed = (...answers: (string | undefined)[]) =>

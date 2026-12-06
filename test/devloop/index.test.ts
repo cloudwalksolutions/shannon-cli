@@ -57,13 +57,19 @@ function spySession(
   const notes: [string, string][] = [];
   const notify = (text: string, level: string) => notes.push([text, level]);
   const answers: string[] = [];
+  const filledIn: string[] = [];
   const input = async () => answers.shift();
+  const editor = async (_question: string, now: string) => {
+    filledIn.push(now);
+    return answers.shift();
+  };
   const confirm = async () => true;
   return {
     ui,
     notes,
     answers,
-    tui: { mode: "tui", ui: { custom: ui.custom, setWidget: ui.setWidget, notify, input, confirm } },
+    filledIn,
+    tui: { mode: "tui", ui: { custom: ui.custom, setWidget: ui.setWidget, notify, input, editor, confirm } },
   };
 }
 
@@ -270,6 +276,29 @@ describe("devloop extension", () => {
         ],
       }),
     );
+  });
+
+  it("asks about an edited runner with its name and command already filled in, and saves what comes back", async () => {
+    const pi = spyPi();
+    const { ui, tui, answers, filledIn } = spySession();
+    const where = folders({});
+    const runnersFile = join(where.cwd, ".pi", "test-runners.json");
+    writeFileSync(runnersFile, JSON.stringify({ runners: [{ name: "jest", command: ["npx", "jest"] }] }));
+    devloop(pi as never, where);
+    await pi.pressed[KEYS.focus](tui);
+    const window = ui.opened[0].component;
+    window.handleInput(NEXT_PANEL);
+    window.handleInput(NEXT_PANEL);
+
+    answers.push("unit", "npx vitest run", "");
+    window.handleInput("e");
+
+    await vi.waitFor(() =>
+      expect(JSON.parse(readFileSync(runnersFile, "utf8"))).toEqual({
+        runners: [{ name: "unit", command: ["npx", "vitest", "run"] }],
+      }),
+    );
+    expect(filledIn.slice(0, 2)).toEqual(["jest", "npx jest"]);
   });
 
   it("tells the agent on its next turn when a test runner fails", async () => {

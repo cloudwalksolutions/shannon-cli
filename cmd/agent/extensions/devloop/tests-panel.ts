@@ -3,7 +3,7 @@ import type { FailureReports } from "./failure-reports.ts";
 import { note, type Paint } from "./frame.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
-import { runnerTyped } from "./runners.ts";
+import { type Runner, runnerTyped } from "./runners.ts";
 import type { TestRunners } from "./test-runners.ts";
 
 export type TestsHost = {
@@ -76,16 +76,36 @@ export class TestsPanel implements Panel {
       { key: "t", hint: "tell agent", act: () => this.host.reports.flip() },
       { key: "a", hint: "run all", act: () => void this.host.runners.runAll() },
       { key: "n", hint: "new", act: () => void this.addRunner() },
+      { key: "e", hint: "edit", act: () => void this.editChosen() },
+      { key: "d", hint: "delete", act: () => void this.removeChosen() },
     ];
   }
 
+  private async removeChosen(): Promise<void> {
+    const runner = this.rows.chosen();
+    if (!runner || !(await this.host.ask.whether(`Remove the runner ${runner.name}?`))) return;
+    this.refusal = this.host.runners.remove(runner);
+  }
+
   private async addRunner(): Promise<void> {
-    const { ask, runners } = this.host;
-    const name = await ask.for("New runner's name");
-    const command = name === undefined ? undefined : await ask.for(`Command that ${name} runs`);
-    const folder = command === undefined ? undefined : await ask.for("Folder to run it in (empty for the project's)");
-    if (name === undefined || command === undefined || folder === undefined) return;
-    this.refusal = runners.add(runnerTyped(name, command, folder));
+    const typed = await this.askForARunner();
+    if (typed) this.refusal = this.host.runners.add(typed);
+  }
+
+  private async editChosen(): Promise<void> {
+    const runner = this.rows.chosen();
+    const typed = runner && (await this.askForARunner(runner));
+    if (typed) this.refusal = this.host.runners.change(runner, typed);
+  }
+
+  private async askForARunner(now?: Runner): Promise<Runner | undefined> {
+    const { ask } = this.host;
+    const name = await ask.for("Runner's name", now?.name);
+    if (name === undefined) return undefined;
+    const command = await ask.for(`Command that ${name} runs`, now?.command.join(" "));
+    if (command === undefined) return undefined;
+    const folder = await ask.for("Folder to run it in (empty for the project's)", now?.cwd);
+    return folder === undefined ? undefined : runnerTyped(name, command, folder);
   }
 
   busy(): boolean {

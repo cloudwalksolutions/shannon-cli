@@ -5,9 +5,9 @@ export type Ask = {
   whether(question: string): Promise<boolean>;
 };
 
-export function askThrough(ui: Pick<ExtensionUIContext, "input" | "confirm">): Ask {
+export function askThrough(ui: Pick<ExtensionUIContext, "input" | "editor" | "confirm">): Ask {
   return {
-    for: (question) => ui.input(question),
+    for: (question, filledIn) => (filledIn === undefined ? ui.input(question) : ui.editor(question, filledIn)),
     whether: (question) => ui.confirm(question, ""),
   };
 }

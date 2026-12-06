@@ -31,17 +31,39 @@ export class TestRunners {
   add(runner: Runner): string | undefined {
     const refusal = this.whyNot(runner);
     if (refusal) return refusal;
-    this.list = [...(this.list ?? []), runner];
-    this.world.keep(this.list);
-    this.world.changed();
+    this.become([...(this.list ?? []), runner]);
     return undefined;
   }
 
-  private whyNot({ name, command }: Runner): string | undefined {
+  change(from: Runner, to: Runner): string | undefined {
+    const refusal = this.whyNotWhileRunning(from) ?? this.whyNot(to, from);
+    if (refusal) return refusal;
+    this.become((this.list ?? []).map((other) => (other.name === from.name ? to : other)));
+    return undefined;
+  }
+
+  remove(runner: Runner): string | undefined {
+    const refusal = this.whyNotWhileRunning(runner);
+    if (refusal) return refusal;
+    this.become((this.list ?? []).filter((other) => other.name !== runner.name));
+    return undefined;
+  }
+
+  private whyNotWhileRunning({ name }: Runner): string | undefined {
+    return this.startedAt.has(name) ? `Stop ${name} first` : undefined;
+  }
+
+  private become(list: Runner[]): void {
+    this.list = list;
+    this.world.keep(list);
+    this.world.changed();
+  }
+
+  private whyNot({ name, command }: Runner, replacing?: Runner): string | undefined {
     if (!name) return "A runner needs a name";
     if (command.length === 0) return "A runner needs a command";
-    if (this.list?.some((other) => other.name === name)) return `There is already a runner called ${name}`;
-    return undefined;
+    const taken = this.list?.some((other) => other.name === name && other.name !== replacing?.name);
+    return taken ? `There is already a runner called ${name}` : undefined;
   }
 
   stateOf(name: string): RunnerState {
