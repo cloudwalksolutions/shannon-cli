@@ -61,9 +61,14 @@ export class PrsSection implements Section {
     this.choose();
   }
 
+  actOnChosen(): void {
+    const pr = this.panel.chosen();
+    if (pr) this.host.openPr(pr);
+  }
+
   keys(): Key[] {
     return [
-      { key: CONFIRM, hint: "open", act: () => this.openChosen() },
+      { key: CONFIRM, hint: "open", act: () => this.actOnChosen() },
       { key: "s", hint: "scope", act: () => this.nextScope() },
       { key: "r", hint: "refresh", act: () => this.host.refresh() },
     ];
@@ -84,11 +89,6 @@ export class PrsSection implements Section {
 
   private get scope(): string {
     return this.host.scopes[this.scopeAt];
-  }
-
-  private openChosen(): void {
-    const pr = this.panel.chosen();
-    if (pr) this.host.openPr(pr);
   }
 
   private nextScope(): void {

@@ -1,4 +1,4 @@
-import type { Paint } from "./frame.ts";
+import { note, type Paint } from "./frame.ts";
 import type { Result, Runner } from "./runners.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.ts";
 import { describeTestFailure } from "./tell-agent.ts";
@@ -18,9 +18,10 @@ export class TestsSection implements Section {
   private readonly panel: TestsPanel;
   private readonly aborter = new AbortController();
   private readonly stopping = new Map<string, AbortController>();
+  private askedToRun?: string;
 
   constructor(
-    theme: Paint,
+    private readonly theme: Paint,
     private readonly host: TestsHost,
   ) {
     this.panel = new TestsPanel(theme, host.runners);
@@ -35,7 +36,10 @@ export class TestsSection implements Section {
   }
 
   render(width: number, look: Look): string[] {
-    return this.panel.render(width, look);
+    const asking = this.askedToRun !== undefined && this.askedToRun === this.panel.chosen()?.name;
+    if (!asking) return this.panel.render(width, look);
+    const listed = this.panel.render(width, { ...look, rows: look.rows - 1 });
+    return [...listed, note(this.theme, "Double click again to run", width)];
   }
 
   move(delta: number): boolean {
@@ -52,6 +56,16 @@ export class TestsSection implements Section {
 
   toBottom(): void {
     this.panel.toBottom();
+  }
+
+  actOnChosen(): void {
+    const runner = this.panel.chosen();
+    if (!runner) return;
+    const asked = this.askedToRun === runner.name;
+    this.askedToRun = undefined;
+    if (this.panel.lastResult(runner.name)) this.showChosenOutput();
+    else if (asked) void this.run(runner);
+    else this.askedToRun = runner.name;
   }
 
   keys(): Key[] {

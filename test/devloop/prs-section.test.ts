@@ -112,6 +112,16 @@ describe("PrsSection", () => {
     expect(opened).toEqual(["9"]);
   });
 
+  it("opens the chosen PR when told to act on it", async () => {
+    const opened: string[] = [];
+    const loadPrs = async () => ({ currentBranch: "main", prs: [pr("9")] });
+    const section = await openPrs({ loadPrs, openPr: (chosen) => opened.push(chosen.id) });
+
+    section.actOnChosen();
+
+    expect(opened).toEqual(["9"]);
+  });
+
   it("switches to the next PR scope on s, wrapping around, and loads it at once", async () => {
     const asked: string[] = [];
     const loadPrs = async (scope: string) => {

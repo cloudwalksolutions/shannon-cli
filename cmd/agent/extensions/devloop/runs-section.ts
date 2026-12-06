@@ -83,7 +83,7 @@ export class RunsSection implements Section {
 
   keys(): Key[] {
     return [
-      { key: CONFIRM, hint: "logs", act: () => this.openLogs() },
+      { key: CONFIRM, hint: "logs", act: () => this.actOnChosen() },
       { key: "w", hint: "watch", act: () => this.watchChosen() },
       { key: "t", hint: "tell agent", act: () => this.host.tellAgent.flip() },
       { key: "r", hint: "refresh", act: () => this.host.refresh() },
@@ -116,7 +116,7 @@ export class RunsSection implements Section {
     this.restartPoll();
   }
 
-  private openLogs(): void {
+  actOnChosen(): void {
     const { host } = this;
     const run = this.panel.chosen();
     const { loadLogs } = host;

@@ -312,6 +312,14 @@ var _ = Describe("shannon, with its agent", func() {
 		press(keyEscape)
 		soon(shownSince(whileLogsOpen)).Should(ContainSubstring("✓ ci"))
 
+		By("double-clicking the run, which opens its logs again")
+		logsClosed := shownSoFar()
+		press(clickAt(100, 5), clickAt(100, 5))
+		soon(shownSince(logsClosed)).Should(ContainSubstring("compiled in 4s"))
+		logsOpenAgain := shownSoFar()
+		press(keyEscape)
+		soon(shownSince(logsOpenAgain)).Should(ContainSubstring("✓ ci"))
+
 		By("moving to the tests, to their last row and back to their first")
 		press("J")
 		atTheTests := shownSoFar()

@@ -85,6 +85,17 @@ describe("RunsSection", () => {
     ]);
   });
 
+  it("opens the chosen run's logs when told to act on it", async () => {
+    const { shown, showOutput } = spyOutput();
+    const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", "fail")] });
+    const section = await openRuns({ loadRuns, loadLogs: async () => "build failed", showOutput });
+
+    section.actOnChosen();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(shown).toEqual(["ci logs: Loading logs…", "build failed"]);
+  });
+
   it("says the provider has no logs command on enter, within its rows, until the next move", async () => {
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci"), run("lint"), run("docs")] });
     const section = await openRuns({ loadRuns });

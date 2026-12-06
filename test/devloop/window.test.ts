@@ -183,6 +183,22 @@ describe("DevloopWindow", () => {
     expect(chose).toEqual(["PRs 1", "Runs 2"]);
   });
 
+  it("acts on the row double-clicked, not on a single click or a double-click on a border", () => {
+    const acted: string[] = [];
+    const threeRows = (title: string) =>
+      stubSection(title, { render: () => ["a", "b", "c"], actOnChosen: () => acted.push(title) });
+    const { window } = openWindow([threeRows("PRs"), threeRows("Runs")]);
+    window.render(30);
+    const click = (y: number, clickCount: number) =>
+      window.handleMouse({ type: "click", button: "left", clickCount, x: 5, y, screenX: 0, width: 30 });
+
+    click(2, 1);
+    click(5, 2);
+    click(7, 2);
+
+    expect(acted).toEqual(["Runs"]);
+  });
+
   it("moves the keyboard to the section clicked, leaving the wheel to the transcript", () => {
     const { window } = openWindow(threeSections(), { theme: spyFg });
     const accented = () =>

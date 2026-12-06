@@ -60,21 +60,33 @@ export class DevloopWindow implements Component {
     this.tui.requestRender();
   }
 
-  handleMouse(event: Pick<TuiMouseEvent, "type" | "button" | "x" | "y" | "screenX" | "width">) {
+  handleMouse(event: Pick<TuiMouseEvent, "type" | "button" | "x" | "y" | "screenX" | "width" | "clickCount">) {
     if (this.dragging && event.type !== "press") return this.drag(event);
     this.dragging = false;
     this.draggedTo = undefined;
+    if (event.type === "click" && event.clickCount === 2) return this.doubleClicked(event.y);
     if (event.type !== "press" || event.button !== "left") return undefined;
     if (event.x === 0) {
       this.dragging = true;
       return { capture: true };
     }
-    const below = this.bottoms.findIndex((bottom) => event.y < bottom);
-    this.at = below < 0 ? this.sections.length - 1 : below;
+    this.at = this.sectionAt(event.y);
     const row = this.rowAt(event.y);
     if (row !== undefined) this.sections[this.at].chooseRow(row);
     this.handle?.focus();
     return { focus: true };
+  }
+
+  private doubleClicked(y: number) {
+    this.at = this.sectionAt(y);
+    if (this.rowAt(y) === undefined) return undefined;
+    this.sections[this.at].actOnChosen();
+    return { handled: true };
+  }
+
+  private sectionAt(y: number): number {
+    const below = this.bottoms.findIndex((bottom) => y < bottom);
+    return below < 0 ? this.sections.length - 1 : below;
   }
 
   private rowAt(y: number): number | undefined {
