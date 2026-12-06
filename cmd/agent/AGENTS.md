@@ -97,5 +97,8 @@ Test code must be cleaner than the code it covers. Test behaviour, not wording: 
 ## Test doubles
 Name a double for what it is. A stub does nothing: it stands in and gives a fixed answer. A spy is a stub that also records how it was called. A mock is a spy that also replies as the test scripts it. Each builds on the one before, so write them that way: the mock wraps the spy, the spy wraps the stub. A fake is none of these. It is a working implementation of the real thing, such as an in-memory store or a terminal that really tracks its windows; it is heavy to write and to keep true, so use one only when the lighter doubles cannot prove the behavior. Reach for the lightest double that does, and never call something a fake only because it is not real.
 
+## Other agents
+The `subagent` tool hands a task to another agent; its `list` action shows every one. To use Claude Code, call it with agent `claude-code` (reads and advises) or `claude-code-writer` (edits files). It runs the user's own signed-in `claude` command, so it needs no API key and no set-up: do not look for or create config files for it. Shannon's own files live in `~/.shannon/agent`, not `~/.pi/agent`.
+
 ## Gates from the first commit
 A language, package or runtime that is new to a repo gets its linter, formatter, type check and coverage gate in the same pull request as its first code, running in CI. Gates added later cost a reformat and a cleanup of everything written without them.

@@ -22,7 +22,7 @@ type script struct {
 func main() {
 	args := strings.Join(os.Args[1:], " ")
 	var s script
-	if data, err := os.ReadFile(os.Getenv("MOCK_SCRIPT")); err == nil {
+	if data, err := os.ReadFile(scriptPath()); err == nil {
 		_ = json.Unmarshal(data, &s)
 	}
 	if s.Log != "" {
@@ -45,6 +45,14 @@ func main() {
 			os.Exit(reply.Exit)
 		}
 	}
+}
+
+func scriptPath() string {
+	if fromEnv := os.Getenv("MOCK_SCRIPT"); fromEnv != "" {
+		return fromEnv
+	}
+	self, _ := os.Executable()
+	return self + ".json"
 }
 
 func installSelf(path string) {

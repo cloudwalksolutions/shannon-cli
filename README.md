@@ -96,6 +96,22 @@ With no local model, `shannon` offers once to download the one that fits your ma
 and to install Ollama first if it isn't installed. An Ollama that is installed but not running is
 left alone. To be asked again, delete `~/.shannon/local-declined`.
 
+## Handing a task to Claude Code
+
+If you have [Claude Code](https://claude.com/claude-code) installed and are signed in to it, a
+Shannon session can hand it a task. Ask in plain words, such as "ask Claude Code to review this
+plan". There is nothing to set up and no API key: Shannon runs your own `claude` command.
+
+| Asked to | Shannon uses | Claude Code can |
+|----------|--------------|-----------------|
+| Review, research or advise | `claude-code` | Read what Shannon hands it. It changes nothing. |
+| Make changes | `claude-code-writer` | Read and edit files in the project. It cannot run commands. |
+
+Two things to know:
+
+- Claude Code runs with your own user-level settings and hooks.
+- If `ANTHROPIC_API_KEY` is set in your shell, Claude Code uses that key instead of your sign-in.
+
 ## Files
 
 | Path | Holds |
