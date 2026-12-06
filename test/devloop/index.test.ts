@@ -3,8 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
 import { alt, fakeUi } from "./doubles.ts";
+
+const KEYS = defaults.keys;
+
+const NEXT_PANEL = "\x00";
 
 type Ctx = Record<string, unknown>;
 
@@ -66,7 +71,7 @@ describe("devloop extension", () => {
 
     expect({ opened: ui.opened.length, shortcuts: pi.shortcuts }).toEqual({
       opened: 1,
-      shortcuts: ["alt+r", "alt+n", "alt+,", "alt+.", "alt+g"],
+      shortcuts: ["alt+r", "ctrl+space", "alt+,", "alt+.", "alt+g"],
     });
   });
 
@@ -174,7 +179,7 @@ describe("devloop extension", () => {
       return { stdout: args[0] === "pr" ? found : "[]", stderr: "", code: 0 };
     };
     devloop(pi as never, folders({}));
-    await pi.pressed["alt+n"](tui);
+    await pi.pressed[KEYS.focus](tui);
     const window = ui.opened[0].component;
     await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("#9 SSO"));
 
@@ -193,11 +198,11 @@ describe("devloop extension", () => {
     );
     pi.exec = async () => ({ stdout: "", stderr: "expected 2 to be 3", code: 1 });
     devloop(pi as never, where);
-    await pi.pressed["alt+n"](tui);
+    await pi.pressed[KEYS.focus](tui);
     const window = ui.opened[0].component;
 
-    window.handleInput(alt("n"));
-    window.handleInput(alt("n"));
+    window.handleInput(NEXT_PANEL);
+    window.handleInput(NEXT_PANEL);
     window.handleInput("tui.select.confirm");
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
@@ -220,7 +225,7 @@ describe("devloop extension", () => {
       return { stdout: args[0] === "pr" ? found : "[]", stderr: "", code: 0 };
     };
     devloop(pi as never, folders({}));
-    await pi.pressed["alt+n"](tui);
+    await pi.pressed[KEYS.focus](tui);
     const window = ui.opened[0].component;
     await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("#2 SSO"));
 
@@ -239,9 +244,9 @@ describe("devloop extension", () => {
         return { stdout: args[0] === "run" ? listed : "[]", stderr: "", code: 0 };
       };
       devloop(pi as never, folders({}));
-      await pi.pressed["alt+n"](tui);
+      await pi.pressed[KEYS.focus](tui);
       const window = ui.opened[0].component;
-      window.handleInput(alt("n"));
+      window.handleInput(NEXT_PANEL);
       await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("ci"));
       window.handleInput("tui.select.confirm");
       const output = () => ui.opened.at(-1)?.component.render(40).map(stripVTControlCharacters)[1];
@@ -264,13 +269,13 @@ describe("devloop extension", () => {
       return { stdout: "[]", stderr: "", code: 0 };
     };
     devloop(pi as never, folders({ prs: { scopes: { mine: ["author:@me"] } } }));
-    await pi.pressed["alt+n"](tui);
+    await pi.pressed[KEYS.focus](tui);
     const window = ui.opened[0].component;
     await vi.waitFor(() => expect(listed).toHaveLength(2));
 
     window.handleInput("r");
     await vi.waitFor(() => expect(listed).toHaveLength(4));
-    window.handleInput(alt("n"));
+    window.handleInput(NEXT_PANEL);
     window.handleInput("r");
 
     await vi.waitFor(() => expect(listed.toSorted()).toEqual(["pr", "pr", "pr", "run", "run", "run"]));
@@ -313,10 +318,10 @@ describe("devloop extension", () => {
     );
     pi.exec = async () => ({ stdout: "", stderr: "expected 2 to be 3", code: 1 });
     devloop(pi as never, where);
-    await pi.pressed["alt+n"](tui);
+    await pi.pressed[KEYS.focus](tui);
     const window = ui.opened[0].component;
-    window.handleInput(alt("n"));
-    window.handleInput(alt("n"));
+    window.handleInput(NEXT_PANEL);
+    window.handleInput(NEXT_PANEL);
     window.handleInput("tui.select.confirm");
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
@@ -330,10 +335,10 @@ describe("devloop extension", () => {
     const pi = spyPi();
     const { ui, tui } = spySession();
     devloop(pi as never, folders({}));
-    await pi.pressed["alt+n"](tui);
+    await pi.pressed[KEYS.focus](tui);
     const window = ui.opened[0].component;
-    window.handleInput(alt("n"));
-    window.handleInput(alt("n"));
+    window.handleInput(NEXT_PANEL);
+    window.handleInput(NEXT_PANEL);
     window.handleInput("t");
 
     await pi.pressed["alt+o"](tui);
@@ -352,10 +357,10 @@ describe("devloop extension", () => {
       const pi = spyPi();
       const { ui, tui } = spySession();
       devloop(pi as never, where);
-      await pi.pressed["alt+n"](tui);
+      await pi.pressed[KEYS.focus](tui);
       const window = ui.opened[0].component;
-      window.handleInput(alt("n"));
-      window.handleInput(alt("n"));
+      window.handleInput(NEXT_PANEL);
+      window.handleInput(NEXT_PANEL);
       return window;
     };
 
@@ -371,9 +376,9 @@ describe("devloop extension", () => {
       const pi = spyPi();
       const { ui, tui } = spySession();
       devloop(pi as never, where);
-      await pi.pressed["alt+n"](tui);
+      await pi.pressed[KEYS.focus](tui);
       const window = ui.opened[0].component;
-      for (let moves = 0; moves < panelsAlong; moves++) window.handleInput(alt("n"));
+      for (let moves = 0; moves < panelsAlong; moves++) window.handleInput(NEXT_PANEL);
       return window;
     };
 
