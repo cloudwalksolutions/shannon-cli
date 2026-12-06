@@ -81,6 +81,25 @@ describe("resolveConfig", () => {
     expect(["5%", "200%", "20%", "80%"].map(problemsWith)).toEqual([outside, outside, [], []]);
   });
 
+  it("floats the panels unless a file chooses the vertical or horizontal mode, and names any other mode", () => {
+    const modeWith = (settings: object) => {
+      const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify(settings) }]);
+      return { mode: config.dock.mode, problems };
+    };
+
+    expect([
+      modeWith({}),
+      modeWith({ dock: { mode: "vertical" } }),
+      modeWith({ dock: { mode: "horizontal" } }),
+      modeWith({ dock: { mode: "diagonal" } }),
+    ]).toEqual([
+      { mode: "float", problems: [] },
+      { mode: "vertical", problems: [] },
+      { mode: "horizontal", problems: [] },
+      { mode: "float", problems: ["dock.mode must be float, vertical or horizontal (p)"] },
+    ]);
+  });
+
   it("takes keys typed in a row as a setting, such as lg", () => {
     const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys: { lazygit: "lg" } }) }]);
 
@@ -196,6 +215,10 @@ describe("resolveConfig", () => {
     ]);
 
     expect(problems).toEqual([]);
-    expect(config).toEqual({ ...defaults, poll: { ...defaults.poll, idleSeconds: 30 }, dock: { width: "25%" } });
+    expect(config).toEqual({
+      ...defaults,
+      poll: { ...defaults.poll, idleSeconds: 30 },
+      dock: { ...defaults.dock, width: "25%" },
+    });
   });
 });

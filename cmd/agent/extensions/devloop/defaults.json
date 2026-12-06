@@ -1,7 +1,7 @@
 {
   "openOnStart": false,
   "poll": { "idleSeconds": 60, "watchSeconds": 5 },
-  "dock": { "width": "35%" },
+  "dock": { "width": "35%", "mode": "float" },
   "prs": {
     "scope": "mine",
     "scopes": { "mine": ["author:@me", "review-requested:@me"], "all": ["is:open"] },
@@ -41,5 +41,5 @@
     }
   },
   "lazygit": { "command": ["lazygit"], "tmux": "split" },
-  "keys": { "toggle": "ctrl+q", "focus": "ctrl+,", "narrower": "<", "wider": ">", "lazygit": "lg" }
+  "keys": { "toggle": "ctrl+q", "focus": "ctrl+,", "narrower": "<", "wider": ">", "lazygit": "lg", "mode": "m" }
 }

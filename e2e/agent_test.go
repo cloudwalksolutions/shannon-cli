@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,6 +45,8 @@ const (
 var (
 	theRun          = cell{column: 100, row: 5}
 	theSecondRunner = cell{column: 100, row: 9}
+
+	theRunWhenSideBySide = cell{column: 60, row: 35}
 )
 
 const timeToInstallTheAgentsPackages = 2 * time.Minute
@@ -189,17 +192,16 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(completions).To(BeEmpty())
 	})
 
-	It("docks the PR, runs and tests panels in a terminal on start, refusing the project's own command, resizing them, remembering their width, opening a PR, watching a run end, running the tests and handing the terminal to lazygit and back", func() {
+	startSessionInAProject := func(yourOwnSettings string) (session *terminal, repo, agentDir string) {
 		if runtime.GOOS == "windows" {
 			Skip("no pseudo-terminal to drive on Windows")
 		}
-		agentDir := filepath.Join(home, ".shannon", "agent")
+		agentDir = filepath.Join(home, ".shannon", "agent")
 		Expect(os.MkdirAll(agentDir, 0o700)).To(Succeed())
-		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(yourOwnDevloopSettings), 0o600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(yourOwnSettings), 0o600)).To(Succeed())
 		GinkgoT().Setenv("TMUX", "")
-		repo := projectWithTwoRunnersAndASettingsFileThatSetsACommand()
+		repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
 		theRunBecomes(repo, "in_progress")
-		var session *terminal
 		env.Exec = func(argv0 string, argv, environ []string) error {
 			agent := exec.Command(argv0, argv[1:]...)
 			agent.Env, agent.Dir = environ, repo
@@ -207,12 +209,16 @@ var _ = Describe("shannon, with its agent", func() {
 			session, err = runInTerminal(agent)
 			return err
 		}
-		savedState := contentsOf(agentDir, "devloop-state.json")
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
-
-		By("starting a session, which names the project's refused command")
 		Expect(cmd.Run(nil, env)).To(Succeed())
 		Eventually(session.Screen, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
+		return session, repo, agentDir
+	}
+
+	It("docks the PR, runs and tests panels in a terminal on start, refusing the project's own command, resizing them, remembering their width, opening a PR, watching a run end, running the tests and handing the terminal to lazygit and back", func() {
+		By("starting a session, which names the project's refused command")
+		session, repo, agentDir := startSessionInAProject(yourOwnDevloopSettings)
+		savedState := contentsOf(agentDir, "devloop-state.json")
 
 		By("saying that this terminal cannot send Ctrl-comma, and what to press instead")
 		Eventually(session.Screen).Should(ContainSubstring("This terminal does not send ctrl+,"))
@@ -294,6 +300,36 @@ var _ = Describe("shannon, with its agent", func() {
 
 		By("having started without one extension's key clashing with another's")
 		Expect(session.Screen()).NotTo(ContainSubstring("Extension shortcut conflict"))
+	})
+
+	It("lays the panels side by side below the editor in horizontal mode, where they take the keyboard", func() {
+		horizontal := strings.Replace(yourOwnDevloopSettings, `"poll"`, `"dock": {"mode": "horizontal"}, "poll"`, 1)
+		session, _, agentDir := startSessionInAProject(horizontal)
+		savedState := contentsOf(agentDir, "devloop-state.json")
+
+		By("showing the panels with Ctrl+Q, each beside the last")
+		session.Type(ctrlQ)
+		Eventually(session.Screen).Should(MatchRegexp(`╭─ PRs[^│╰]*╮\s*╭─ Runs[^│╰]*╮\s*╭─ Tests`))
+
+		By("clicking the run in the middle panel, which gives the runs the keyboard")
+		session.Click(theRunWhenSideBySide)
+		Eventually(session.Screen).Should(ContainSubstring("enter logs"))
+
+		By("going back to the chat with Space, then back to the runs with Ctrl-comma")
+		Eventually(session.DrawnAfterTyping(" ")).Should(ContainSubstring("ctrl+, focus"))
+		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(ContainSubstring("enter logs"))
+
+		By("moving to the PRs with K")
+		Eventually(session.DrawnAfterTyping("K")).Should(ContainSubstring("enter open · s scope"))
+
+		By("changing to the floating mode with m, where the PRs keep the keyboard")
+		Eventually(session.DrawnAfterTyping("m")).Should(ContainSubstring("enter open · s scope"))
+		Eventually(savedState).Should(MatchJSON(`{"mode": "float"}`))
+
+		By("changing to the vertical mode with m, then moving down to the runs")
+		Eventually(session.DrawnAfterTyping("m")).Should(ContainSubstring("enter open · s scope"))
+		Eventually(savedState).Should(MatchJSON(`{"mode": "vertical"}`))
+		Eventually(session.DrawnAfterTyping("J")).Should(ContainSubstring("enter logs"))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {

@@ -6,7 +6,10 @@ import { mockKeybindings, spyFg, stubPaint, stubSection } from "./doubles.ts";
 
 const threeSections = () => [stubSection("PRs"), stubSection("Runs"), stubSection("Tests")];
 
-function openWindow(sections: Section[] = threeSections(), { terminalRows = 60, theme = stubPaint } = {}) {
+function openWindow(
+  sections: Section[] = threeSections(),
+  { terminalRows = 60, theme = stubPaint, mode = "float" as "float" | "vertical" | "horizontal" } = {},
+) {
   const renders = { count: 0 };
   let focused = true;
   const window = new DevloopWindow(
@@ -14,7 +17,7 @@ function openWindow(sections: Section[] = threeSections(), { terminalRows = 60, 
     theme,
     mockKeybindings,
     sections,
-    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n" },
+    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode: () => mode },
   );
   window.handle = {
     focus: () => {
@@ -272,6 +275,71 @@ describe("DevloopWindow", () => {
         "╰────────────────────────────╯",
       ],
     });
+  });
+
+  it("lays its sections side by side, each a share of the width and as tall as the tallest", () => {
+    const rows = (title: string, count: number) =>
+      stubSection(title, { render: () => Array.from({ length: count }, (_, i) => `${title} ${i + 1}`) });
+    const { window } = openWindow([rows("PRs", 1), rows("Runs", 2)], { mode: "horizontal" });
+
+    expect(window.render(40).map(stripVTControlCharacters)).toEqual([
+      "╭─ PRs ────────────╮╭─ Runs ───────────╮",
+      "│ PRs 1            ││ Runs 1           │",
+      "│                  ││ Runs 2           │",
+      "╰──────────────────╯╰─ alt+n focus ────╯",
+    ]);
+  });
+
+  it("fills the terminal's height in vertical mode, each section taking an equal share however few rows it has", () => {
+    const asked: number[] = [];
+    const short = (title: string) =>
+      stubSection(title, {
+        render: (_width, { rows }) => {
+          asked.push(rows);
+          return [`${title} 1`];
+        },
+      });
+    const { window } = openWindow([short("PRs"), short("Runs")], { terminalRows: 30, mode: "vertical" });
+
+    const shown = window.render(20).map(stripVTControlCharacters);
+
+    expect({ asked, height: shown.length, runsTitleAt: shown.findIndex((row) => row.includes("Runs")) }).toEqual({
+      asked: [13, 13],
+      height: 30,
+      runsTitleAt: 15,
+    });
+  });
+
+  it("gives each section up to eight rows when they are side by side, not a third of the terminal", () => {
+    const asked: number[] = [];
+    const tall = (title: string) =>
+      stubSection(title, {
+        render: (_width, { rows }) => {
+          asked.push(rows);
+          return Array.from({ length: 12 }, (_, i) => `${title} ${i + 1}`);
+        },
+      });
+    const { window } = openWindow([tall("PRs"), tall("Runs"), tall("Tests")], { terminalRows: 20, mode: "horizontal" });
+
+    const height = window.render(60).length;
+
+    expect({ asked, height }).toEqual({ asked: [8, 8, 8], height: 10 });
+  });
+
+  it("finds the panel and row clicked by column when its sections are side by side", () => {
+    const chose: string[] = [];
+    const threeRows = (title: string) =>
+      stubSection(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
+    const { window } = openWindow([threeRows("PRs"), threeRows("Runs")], { mode: "horizontal" });
+    window.render(40);
+    const click = (x: number, y: number) =>
+      window.handleMouse({ type: "press", button: "left", x, y, screenX: x, width: 40 });
+
+    click(0, 1);
+    click(25, 3);
+    click(25, 0);
+
+    expect(chose).toEqual(["PRs 0", "Runs 2"]);
   });
 
   it("takes a new click as a click when a drag's release never arrived", () => {

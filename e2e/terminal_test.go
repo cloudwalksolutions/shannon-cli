@@ -30,6 +30,9 @@ func runInTerminal(program *exec.Cmd) (*terminal, error) {
 	}
 	session := &terminal{keyboard: keyboard}
 	DeferCleanup(func() {
+		if CurrentSpecReport().Failed() {
+			GinkgoWriter.Println("Everything the terminal drew:\n" + session.Screen())
+		}
 		_ = program.Process.Kill()
 		_ = program.Wait()
 		keyboard.Close()

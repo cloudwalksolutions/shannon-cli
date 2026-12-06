@@ -91,7 +91,16 @@ type Opened = {
 export function fakeUi(theme = stubPaint, terminalRows = 40, terminal = { kittyProtocolActive: true }) {
   const opened: Opened[] = [];
   const renders = { count: 0 };
-  const tui = { requestRender: () => renders.count++, terminal: { rows: terminalRows, ...terminal } };
+  const keyboard: { owner: unknown } = { owner: null };
+  const widgets = new Map<string, { component: Component; options?: { placement?: string } }>();
+  const tui = {
+    requestRender: () => renders.count++,
+    terminal: { rows: terminalRows, ...terminal },
+    setFocus: (component: unknown) => {
+      keyboard.owner = component;
+    },
+    getFocusedComponent: () => keyboard.owner,
+  };
   const custom = (factory: (...args: unknown[]) => Component, options: Opened["options"] = {}) =>
     new Promise<void>((resolve) => {
       const { overlayOptions } = options as { overlayOptions: Shown | (() => Shown) };
@@ -109,6 +118,20 @@ export function fakeUi(theme = stubPaint, terminalRows = 40, terminal = { kittyP
         isFocused: () => entry.focused,
       });
     });
-  const setWidget = (_key: string, factory?: (tui: unknown, theme: unknown) => unknown) => factory?.(tui, theme);
-  return { opened, renders, setWidget, custom: custom as unknown as DockUi["custom"] };
+  const setWidget = (
+    key: string,
+    factory?: (tui: unknown, theme: unknown) => Component,
+    options?: { placement?: string },
+  ) => {
+    if (factory) widgets.set(key, { component: factory(tui, theme), options });
+    else widgets.delete(key);
+  };
+  return {
+    opened,
+    renders,
+    widgets,
+    keyboard,
+    setWidget: setWidget as unknown as DockUi["setWidget"],
+    custom: custom as unknown as DockUi["custom"],
+  };
 }

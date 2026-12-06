@@ -18,13 +18,21 @@ export const inFile = (path: string) => (problem: string) => `${problem} (${path
 
 const setting = (pointer: string) => pointer.slice(1).replaceAll("/", ".");
 
+const oneOf = (choices: unknown[]) => `${choices.slice(0, -1).join(", ")} or ${choices.at(-1)}`;
+
 export function problemsIn(schema: TSchema, parsed: unknown): string[] {
   if (parsed === undefined) return ["The file is not valid JSON"];
-  return [...Value.Errors(schema, parsed)]
-    .filter((error) => error.keyword !== "additionalProperties")
-    .map((error) =>
-      error.schemaPath.endsWith("/additionalProperties")
-        ? `${setting(error.instancePath)} is not a setting devloop knows`
-        : `${setting(error.instancePath)} ${error.message}`.trim(),
+  const errors = [...Value.Errors(schema, parsed)];
+  const choicesAt = (path: string) =>
+    errors.flatMap(({ instancePath, params }) =>
+      instancePath === path && "allowedValue" in params ? [params.allowedValue] : [],
     );
+  return errors
+    .filter((error) => error.keyword !== "additionalProperties" && !error.schemaPath.includes("/anyOf/"))
+    .map((error) => {
+      const name = setting(error.instancePath);
+      if (error.schemaPath.endsWith("/additionalProperties")) return `${name} is not a setting devloop knows`;
+      if (error.keyword === "anyOf") return `${name} must be ${oneOf(choicesAt(error.instancePath))}`;
+      return `${name} ${error.message}`.trim();
+    });
 }

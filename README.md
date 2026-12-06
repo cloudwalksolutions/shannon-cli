@@ -59,7 +59,7 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 | `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), its edit guard, sign-in and devloop extensions, the `shannon` subagent and the `/plan`, `/build` and `/pr` prompts are restored on every start; your settings, permission changes and extra packages are kept. |
 | `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your [devloop](#devloop) settings. The project's win, key by key. |
 | A project's `.pi/test-runners.json` | The runners of devloop's tests panel. |
-| `~/.shannon/agent/devloop-state.json` | The devloop panels' width, and whether failures are told to the agent, as you last left them. |
+| `~/.shannon/agent/devloop-state.json` | The devloop panels' width and mode, and whether failures are told to the agent, as you last left them. |
 | `~/.shannon/agent/models.json` | Providers. `shannon` and `local` are rewritten on every start; providers you add are kept. |
 | `~/.shannon/session.json` | Your Shannon session. |
 | `~/.shannon/bin/` | `cloudflared`. |
@@ -67,7 +67,7 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 
 ## Devloop
 
-Devloop docks three panels on the right of a session: the project's open PRs, the pipeline runs of
+Devloop docks three panels on the right of a session, or below it: the project's open PRs, the pipeline runs of
 the chosen PR's branch, and the project's test runners. It also puts `lazygit` two keys away.
 
 These two keys work from anywhere in a session:
@@ -87,7 +87,16 @@ These work while the panels have the keyboard:
 | Key | Setting | What it does |
 |-----|---------|--------------|
 | `<` `>` | `keys.narrower` `keys.wider` | Make the panels narrower or wider. Dragging their left border does the same. |
+| `m` | `keys.mode` | Changes where the panels sit: floating, then vertical, then horizontal. |
 | `lg` | `keys.lazygit` | Opens `lazygit` in the project. In tmux it opens beside the session; elsewhere it takes the terminal until you quit it. |
+
+The panels sit in one of three modes:
+
+| Mode | Where the panels sit |
+|------|----------------------|
+| `float` | Stacked on the right, over the session, each as tall as its rows up to eight. |
+| `vertical` | Stacked on the right, over the session, sharing the terminal's whole height. |
+| `horizontal` | Side by side in a strip below the editor, which shrinks the session instead of covering it. The strip spans the terminal, so `<` and `>` do nothing. |
 
 A key you set with a modifier, such as `"ctrl+g"` or `"alt+g"`, works from anywhere. A setting
 without one works only while the panels have the keyboard, so it never gets in the way of typing,
@@ -146,6 +155,7 @@ make devloop run something. A project can still choose among the providers you d
 | `poll.idleSeconds` | `60` | How often PRs and runs are checked. |
 | `poll.watchSeconds` | `5` | How often a watched run is checked. |
 | `dock.width` | `"35%"` | The panels' starting width, from `20%` to `80%`. |
+| `dock.mode` | `"float"` | The panels' starting mode: `"float"`, `"vertical"` or `"horizontal"`. |
 | `prs.scope` | `"mine"` | The PR scope shown first. |
 | `prs.scopes` | `mine`, `all` | Each scope's searches. A PR found by more than one is listed once. |
 | `prs.list`, `prs.fields` | `gh pr list` | The command that lists PRs as JSON, run once per search with `{search}`, and which of its fields are the `id`, `title`, `branch` and `url`, and optionally `draft`. |
@@ -157,7 +167,7 @@ make devloop run something. A project can still choose among the providers you d
 | `lazygit.tmux` | `"split"` | In tmux, `"split"` opens it beside the session and `"popup"` over it. |
 | `keys.*` | above | The keys, such as `"ctrl+q"` or `"g"`. |
 
-The panels' width and the two `tellAgent` settings are starting points: what you last did in the
+The panels' width, their mode and the two `tellAgent` settings are starting points: what you last did in the
 panels is remembered and wins over them.
 
 ### Run providers

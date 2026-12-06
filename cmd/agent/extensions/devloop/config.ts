@@ -33,10 +33,15 @@ const KEY_NAME = new RegExp(
 
 const Key = Type.Unsafe<KeyId>(Type.String());
 
+export const ModeSchema = Type.Union([Type.Literal("float"), Type.Literal("vertical"), Type.Literal("horizontal")]);
+
 const ConfigSchema = closed({
   openOnStart: Type.Boolean(),
   poll: closed({ idleSeconds: Type.Number({ minimum: 1 }), watchSeconds: Type.Number({ minimum: 1 }) }),
-  dock: closed({ width: Type.TemplateLiteral("${number}%") }),
+  dock: closed({
+    width: Type.TemplateLiteral("${number}%"),
+    mode: ModeSchema,
+  }),
   prs: closed({
     ...PrSourceSchema.properties,
     scope: Type.String(),
@@ -46,7 +51,7 @@ const ConfigSchema = closed({
   tests: closed({ tellAgent: Type.Boolean() }),
   providers: Type.Record(Type.String(), ProviderSchema),
   lazygit: LazygitSchema,
-  keys: closed({ toggle: Key, focus: Key, narrower: Key, wider: Key, lazygit: Key }),
+  keys: closed({ toggle: Key, focus: Key, narrower: Key, wider: Key, lazygit: Key, mode: Key }),
 });
 
 export type Config = Static<typeof ConfigSchema>;
