@@ -42,7 +42,7 @@ const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"Al
 const (
 	keyPanels    = "\x11"
 	keyWider     = ">"
-	keyNarrower  = "\x1b,"
+	keyNarrower  = "<"
 	keyNextPanel = "\x00"
 	keyLazygit   = "\x1bg"
 	keyEnter     = "\r"

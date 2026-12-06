@@ -41,5 +41,5 @@
     }
   },
   "lazygit": { "command": ["lazygit"], "tmux": "split" },
-  "keys": { "toggle": "ctrl+q", "focus": "ctrl+space", "narrower": "alt+,", "wider": ">", "lazygit": "alt+g" }
+  "keys": { "toggle": "ctrl+q", "focus": "ctrl+space", "narrower": "<", "wider": ">", "lazygit": "alt+g" }
 }

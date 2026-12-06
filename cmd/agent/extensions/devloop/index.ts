@@ -127,7 +127,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   pi.on("session_shutdown", () => dock?.close());
 
   const onDock = (key: KeyId, description: string, act: (dock: Dock) => void) => {
-    if (!worksAnywhere(key)) return;
+    if (!hasModifier(key)) return;
     pi.registerShortcut(key, {
       description,
       handler: async (ctx) => {
@@ -149,7 +149,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   });
 }
 
-const worksAnywhere = (key: KeyId) => key.includes("+");
+const hasModifier = (key: KeyId) => key.includes("+");
 
 function readFile(path: string): JsonFile {
   return { path, text: existsSync(path) ? readFileSync(path, "utf8") : undefined };
