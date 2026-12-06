@@ -22,14 +22,27 @@ export class PrsPanel {
     return this.list.chosen();
   }
 
+  position(): string {
+    return this.list.position();
+  }
+
   move(delta: number): void {
     this.list.move(delta);
   }
 
-  render(width: number, look: { focused: boolean; rows: number }): string[] {
-    return this.list.render(width, look, WORDS, (pr) => {
-      const mark = pr.branch === this.currentBranch ? this.theme.fg("accent", "●") : " ";
-      return `${mark} #${pr.id} ${pr.title}`;
-    });
+  render(width: number, look: { focused: boolean; rows: number; marked?: boolean }): string[] {
+    const chosen = look.marked && !look.focused ? this.chosen() : undefined;
+    const draft = this.theme.fg("muted", "draft · ");
+    return this.list.render(
+      width,
+      look,
+      WORDS,
+      (pr) => `${this.mark(pr, pr === chosen)} #${pr.id} ${pr.draft ? draft : ""}${pr.title}`,
+    );
+  }
+
+  private mark(pr: Pr, chosen: boolean): string {
+    if (pr.branch === this.currentBranch) return this.theme.fg("accent", "●");
+    return chosen ? this.theme.fg("muted", "›") : " ";
   }
 }

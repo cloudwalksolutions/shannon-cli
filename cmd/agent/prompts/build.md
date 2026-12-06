@@ -10,4 +10,6 @@ Build this behavior: $@
 4. On green, look over what this slice touched: names that no longer fit, duplication, a unit doing two jobs, a spec in the wrong file, setup repeated across specs, a test double named for what it is not. Fix what is worth fixing now, run the package once more, and tell me what you cleaned up or that nothing was worth it.
 5. Repeat from step 2 for the next slice until the behavior is complete, then run the full suite and lint.
 
+One step is one change. Never write a second test before the first is green, and never make an edit you have not run the tests after. If the next step seems to need many edits at once, stop: that is coupling, so name it and loosen it first.
+
 Stop and ask if the expected behavior is ambiguous.

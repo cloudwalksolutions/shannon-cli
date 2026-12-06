@@ -36,12 +36,21 @@ describe("loadPrsView", () => {
     expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({ currentBranch: "", error: "git exited with 128" });
   });
 
-  it("shows git's own words when the folder is not a repository", async () => {
+  it("says plainly when the folder is not a git repository", async () => {
     const { exec } = mockExec(notARepo);
 
     expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({
       currentBranch: "",
-      error: "fatal: not a git repository",
+      error: "Not a git repository",
+    });
+  });
+
+  it("shows git's own words for any other failure", async () => {
+    const { exec } = mockExec({ git: { stderr: "fatal: detected dubious ownership\n", code: 128 } });
+
+    expect(await loadPrsView(exec, prs, ["author:@me"])).toEqual({
+      currentBranch: "",
+      error: "fatal: detected dubious ownership",
     });
   });
 
@@ -56,10 +65,10 @@ describe("loadPrsView", () => {
 });
 
 describe("loadRunsView", () => {
-  it("shows git's own words when the folder is not a repository", async () => {
+  it("says plainly when the folder is not a git repository", async () => {
     const { exec } = mockExec(notARepo);
 
-    expect(await loadRunsView(exec, provider)).toEqual({ branch: "", error: "fatal: not a git repository" });
+    expect(await loadRunsView(exec, provider)).toEqual({ branch: "", error: "Not a git repository" });
   });
 
   it("lists the current branch's runs", async () => {

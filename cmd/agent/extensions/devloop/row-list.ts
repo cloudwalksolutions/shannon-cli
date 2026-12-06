@@ -1,9 +1,17 @@
-import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { note, type Paint } from "./frame.ts";
+import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { cut, note, type Paint } from "./frame.ts";
 
 type Listed<T> = { items?: T[]; error?: string };
 
 type Words = { loading: string; empty?: string };
+
+const ERROR_LINES = 3;
+
+function briefly(error: string, width: number): string[] {
+  const lines = wrapTextWithAnsi(error, width);
+  if (lines.length <= ERROR_LINES) return lines;
+  return [...lines.slice(0, ERROR_LINES - 1), cut(`${lines[ERROR_LINES - 1]}…`, width)];
+}
 
 export class RowList<T> {
   private listed: Listed<T> = {};
@@ -31,6 +39,10 @@ export class RowList<T> {
     return this.items[this.index];
   }
 
+  position(): string {
+    return this.items.length ? `${this.index + 1}/${this.items.length}` : "";
+  }
+
   render(
     width: number,
     { focused, rows }: { focused: boolean; rows: number },
@@ -39,11 +51,11 @@ export class RowList<T> {
   ): string[] {
     const { theme } = this;
     const { items, error } = this.listed;
-    if (error) return wrapTextWithAnsi(theme.fg("error", error), width);
+    if (error) return briefly(error, width).map((line) => theme.fg("error", line));
     if (!items) return [note(theme, words.loading, width)];
     if (items.length === 0) return words.empty ? [note(theme, words.empty, width)] : [];
     return this.inView(rows).map((item) => {
-      const line = truncateToWidth(draw(item), width);
+      const line = cut(draw(item), width);
       return focused && item === this.chosen() ? theme.bg("selectedBg", line) : line;
     });
   }

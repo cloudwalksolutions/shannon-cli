@@ -14,13 +14,17 @@ export function parseJson(text: string): unknown {
   }
 }
 
+export const inFile = (path: string) => (problem: string) => `${problem} (${path})`;
+
+const setting = (pointer: string) => pointer.slice(1).replaceAll("/", ".");
+
 export function problemsIn(schema: TSchema, parsed: unknown): string[] {
-  if (parsed === undefined) return ["is not valid JSON"];
+  if (parsed === undefined) return ["The file is not valid JSON"];
   return [...Value.Errors(schema, parsed)]
     .filter((error) => error.keyword !== "additionalProperties")
     .map((error) =>
       error.schemaPath.endsWith("/additionalProperties")
-        ? `${error.instancePath} is not a setting devloop knows`
-        : `${error.instancePath} ${error.message}`,
+        ? `${setting(error.instancePath)} is not a setting devloop knows`
+        : `${setting(error.instancePath)} ${error.message}`.trim(),
     );
 }

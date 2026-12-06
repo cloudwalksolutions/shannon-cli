@@ -198,7 +198,7 @@ describe("devloop extension", () => {
 
     window.handleInput(alt("n"));
     window.handleInput(alt("n"));
-    window.handleInput("r");
+    window.handleInput("tui.select.confirm");
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
     expect(pi.sent[0]).toEqual([
@@ -229,6 +229,53 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(listedFor.at(-1)).toBe("feat/login"));
   });
 
+  it("shows the chosen run's logs from the provider's logs command, or why they could not be read", async () => {
+    const logsShownWhen = async (logs: { stdout: string; stderr: string; code: number }) => {
+      const pi = spyPi();
+      const { ui, tui } = spySession();
+      const listed = JSON.stringify([{ databaseId: 7, name: "ci", status: "completed", conclusion: "failure" }]);
+      pi.exec = async (_command: string, args: string[]) => {
+        if (args.join(" ") === "run view 7 --log") return logs;
+        return { stdout: args[0] === "run" ? listed : "[]", stderr: "", code: 0 };
+      };
+      devloop(pi as never, folders({}));
+      await pi.pressed["alt+n"](tui);
+      const window = ui.opened[0].component;
+      window.handleInput(alt("n"));
+      await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("ci"));
+      window.handleInput("tui.select.confirm");
+      const output = () => ui.opened.at(-1)?.component.render(40).map(stripVTControlCharacters)[1];
+      await vi.waitFor(() => expect(output()).not.toContain("Loading logs"));
+      return output();
+    };
+
+    expect([
+      await logsShownWhen({ stdout: "build\tstep 1 failed\n", stderr: "", code: 0 }),
+      await logsShownWhen({ stdout: "", stderr: "run 7 has no logs yet\n", code: 1 }),
+    ]).toEqual(["│ build step 1 failed                  │", "│ run 7 has no logs yet                │"]);
+  });
+
+  it("lists both the PRs and the runs again on r, from either panel", async () => {
+    const pi = spyPi();
+    const { ui, tui } = spySession();
+    const listed: string[] = [];
+    pi.exec = async (_command: string, args: string[]) => {
+      if (args[1] === "list") listed.push(args[0]);
+      return { stdout: "[]", stderr: "", code: 0 };
+    };
+    devloop(pi as never, folders({ prs: { scopes: { mine: ["author:@me"] } } }));
+    await pi.pressed["alt+n"](tui);
+    const window = ui.opened[0].component;
+    await vi.waitFor(() => expect(listed).toHaveLength(2));
+
+    window.handleInput("r");
+    await vi.waitFor(() => expect(listed).toHaveLength(4));
+    window.handleInput(alt("n"));
+    window.handleInput("r");
+
+    await vi.waitFor(() => expect(listed.toSorted()).toEqual(["pr", "pr", "pr", "run", "run", "run"]));
+  });
+
   it("frames the PRs over the runs over the tests", async () => {
     const pi = spyPi();
     const { ui, tui } = spySession();
@@ -237,22 +284,26 @@ describe("devloop extension", () => {
     await pi.pressed["alt+o"](tui);
     const window = ui.opened[0].component;
 
+    const framed = () =>
+      window
+        .render(50)
+        .map(stripVTControlCharacters)
+        .filter((row) => !row.startsWith("╰"))
+        .map((row) => row.match(/^(?:╭─|│) (.*?)(?: ─.*| *│)$/)?.[1]);
+
     await vi.waitFor(() =>
-      expect(window.render(50).map(stripVTControlCharacters)).toEqual([
-        "╭─ PRs · mine ───────────────────────────────────╮",
-        "│ No open PRs                                    │",
-        "╰────────────────────────────────────────────────╯",
-        "╭─ Runs · main · tell agent ─────────────────────╮",
-        "│ No runs for main                               │",
-        "╰────────────────────────────────────────────────╯",
-        "╭─ Tests · tell agent ───────────────────────────╮",
-        "│ No test runners: add .pi/test-runners.json     │",
-        "╰────────────────────────────────────────────────╯",
+      expect(framed()).toEqual([
+        "PRs · mine",
+        "No open PRs",
+        "Runs · main",
+        "No runs for main",
+        "Tests",
+        "No test runners: add .pi/test-runners.json",
       ]),
     );
   });
 
-  it("shows a failed runner's output over the session on enter", async () => {
+  it("shows a runner's last output over the session on o", async () => {
     const pi = spyPi();
     const { ui, tui } = spySession();
     const where = folders({});
@@ -266,16 +317,13 @@ describe("devloop extension", () => {
     const window = ui.opened[0].component;
     window.handleInput(alt("n"));
     window.handleInput(alt("n"));
-    window.handleInput("r");
+    window.handleInput("tui.select.confirm");
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
-    window.handleInput("tui.select.confirm");
+    window.handleInput("o");
 
-    expect(ui.opened.at(-1)?.component.render(30).map(stripVTControlCharacters)).toEqual([
-      "╭─ jest output ──────────────╮",
-      "│ expected 2 to be 3         │",
-      "╰────────────────────────────╯",
-    ]);
+    const shown = ui.opened.at(-1)?.component.render(30).map(stripVTControlCharacters);
+    expect(shown?.slice(0, 2)).toEqual(["╭─ jest output ────── 1-1/1 ─╮", "│ expected 2 to be 3         │"]);
   });
 
   it("keeps telling the agent turned off with t after the panels are closed and opened again", async () => {
@@ -295,7 +343,7 @@ describe("devloop extension", () => {
       .at(-1)
       ?.component.render(40)
       .filter((line) => line.includes("╭"));
-    expect(titles?.map((title) => title.includes("tell agent"))).toEqual([false, true, false]);
+    expect(titles?.map((title) => title.includes("tell agent on"))).toEqual([false, true, false]);
   });
 
   it("remembers telling the agent turned off with t into the next session, over the config", async () => {
@@ -314,7 +362,7 @@ describe("devloop extension", () => {
     (await openOnTests()).handleInput("t");
 
     const testsTitle = (await openOnTests()).render(40).find((line) => line.includes("Tests"));
-    expect(testsTitle).toMatch(/─ Tests ─/);
+    expect(testsTitle).toContain("tell agent off");
   });
 
   it("keeps one panel's saved choice about telling the agent when the other panel's is changed", async () => {
@@ -333,7 +381,7 @@ describe("devloop extension", () => {
     (await openOn(2)).handleInput("t");
 
     const titles = (await openOn(0)).render(40).filter((line) => /Runs|Tests/.test(line));
-    expect(titles.map((title) => title.includes("tell agent"))).toEqual([false, false]);
+    expect(titles.map((title) => title.includes("tell agent off"))).toEqual([true, true]);
   });
 
   it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
@@ -362,8 +410,8 @@ describe("devloop extension", () => {
       return ui.opened[0].component.render(60).find((line) => line.includes("Runs"));
     };
 
-    expect(await runsTitle({})).toContain("tell agent");
-    expect(await runsTitle({ runs: { tellAgent: false } })).not.toContain("tell agent");
+    expect(await runsTitle({})).toContain("tell agent on");
+    expect(await runsTitle({ runs: { tellAgent: false } })).toContain("tell agent off");
   });
 
   it("warns at session start about a runners file it cannot use", () => {
@@ -376,20 +424,21 @@ describe("devloop extension", () => {
     pi.handlers.session_start({}, tui);
 
     expect(notes).toEqual([
-      [`devloop config: ${join(where.cwd, ".pi", "test-runners.json")}: is not valid JSON`, "warning"],
+      [`devloop config:\nThe file is not valid JSON (${join(where.cwd, ".pi", "test-runners.json")})`, "warning"],
     ]);
   });
 
-  it("warns once at session start about every config problem", () => {
+  it("warns once at session start about every config problem, each on its own line with its file last", () => {
     const pi = spyPi();
     const { notes, tui } = spySession();
-    const where = folders({ poll: { idleSeconds: 0 } });
+    const where = folders({ poll: { idleSeconds: 0, watchSeconds: 0 } });
     devloop(pi as never, where);
 
     pi.handlers.session_start({}, tui);
 
+    const file = join(where.cwd, ".pi", "devloop.json");
     expect(notes).toEqual([
-      [`devloop config: ${join(where.cwd, ".pi", "devloop.json")}: /poll/idleSeconds must be >= 1`, "warning"],
+      [`devloop config:\npoll.idleSeconds must be >= 1 (${file})\npoll.watchSeconds must be >= 1 (${file})`, "warning"],
     ]);
   });
 });

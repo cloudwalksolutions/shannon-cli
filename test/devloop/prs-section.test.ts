@@ -10,6 +10,7 @@ async function openPrs(given: Partial<PrsHost> = {}) {
     scopes: ["mine", "all"],
     idleMs: 60_000,
     onChosen: () => {},
+    refresh: () => {},
     changed: () => {},
     ...given,
   });
@@ -29,6 +30,28 @@ describe("PrsSection", () => {
     section.move(1);
 
     expect(chosen).toEqual([undefined, "b2"]);
+  });
+
+  it("marks the PR whose runs are shown once one is chosen, while the keyboard is elsewhere", async () => {
+    const section = await openPrs({ loadPrs: async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] }) });
+    const unfocused = { focused: false, spin: 0, rows: 8 };
+    const before = section.render(40, unfocused);
+
+    section.move(1);
+
+    expect([before, section.render(40, unfocused)]).toEqual([
+      ["  #1 t1", "  #2 t2"],
+      ["  #1 t1", "› #2 t2"],
+    ]);
+  });
+
+  it("says which PR of how many is chosen, and nothing while there are none", async () => {
+    const some = await openPrs({ loadPrs: async () => ({ currentBranch: "main", prs: [pr("1"), pr("2"), pr("3")] }) });
+    const none = await openPrs();
+
+    some.move(1);
+
+    expect([some.badge(), none.badge()]).toEqual(["2/3", ""]);
   });
 
   it("opens the chosen PR on enter", async () => {
@@ -60,6 +83,19 @@ describe("PrsSection", () => {
       switched: "PRs · all",
       back: "PRs · mine",
     });
+  });
+
+  it("loads the PRs again at once on r, asking its host to refresh", async () => {
+    let refreshes = 0;
+    let loads = 0;
+    const loadPrs = async () => ({ currentBranch: `b${++loads}`, prs: [] });
+    const section = await openPrs({ loadPrs, refresh: () => refreshes++ });
+
+    press(section, "r");
+    section.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ refreshes, loads }).toEqual({ refreshes: 1, loads: 2 });
   });
 
   it("stops loading once it is stopped", async () => {

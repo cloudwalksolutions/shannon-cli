@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONFIRM, type Section } from "../../cmd/agent/extensions/devloop/section.ts";
+import { CONFIRM, type Key, type Section } from "../../cmd/agent/extensions/devloop/section.ts";
 import { DevloopWindow } from "../../cmd/agent/extensions/devloop/window.ts";
 import { mockKeybindings, spyFg, stubPaint, stubSection } from "./doubles.ts";
 
@@ -14,7 +14,7 @@ function openWindow(sections: Section[] = threeSections(), { terminalRows = 60, 
     theme,
     mockKeybindings,
     sections,
-    { resizeTo() {}, handleDockKey: () => false },
+    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n" },
   );
   window.handle = {
     focus: () => {
@@ -47,8 +47,8 @@ describe("DevloopWindow", () => {
     const keyed = (title: string) =>
       stubSection(title, {
         keys: () => [
-          { key: CONFIRM, act: () => acted.push(`${title} enter`) },
-          { key: "w", act: () => acted.push(`${title} w`) },
+          { key: CONFIRM, hint: "open", act: () => acted.push(`${title} enter`) },
+          { key: "w", hint: "watch", act: () => acted.push(`${title} w`) },
         ],
       });
     const { window, renders, press } = openWindow([keyed("PRs"), keyed("Runs")]);
@@ -60,6 +60,27 @@ describe("DevloopWindow", () => {
     press("z");
 
     expect({ acted, drawn: renders.count - before }).toEqual({ acted: ["Runs enter", "Runs w"], drawn: 2 });
+  });
+
+  it("writes its keys under the section that has the keyboard, and how to reach it under the others", () => {
+    const keys = (): Key[] => [
+      { key: CONFIRM, hint: "open", act: () => {} },
+      { key: "s", hint: "scope", act: () => {} },
+    ];
+    const { window, press } = openWindow([stubSection("PRs", { keys }), stubSection("Runs", { keys })]);
+    const hints = () =>
+      window
+        .render(40)
+        .filter((row) => row.includes("╰"))
+        .map((row) => stripVTControlCharacters(row).replace(/ ─*╯$/, ""));
+
+    const withKeyboard = hints();
+    press("tui.select.cancel");
+
+    expect([withKeyboard, hints()]).toEqual([
+      ["╰─ enter open · s scope", "╰─ alt+n focus"],
+      ["╰─ alt+n focus", "╰─ alt+n focus"],
+    ]);
   });
 
   it("moves the keyboard to the section clicked, leaving the wheel to the transcript", () => {

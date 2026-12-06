@@ -5,16 +5,24 @@
   "prs": {
     "scope": "mine",
     "scopes": { "mine": ["author:@me", "review-requested:@me"], "all": ["is:open"] },
-    "list": ["gh", "pr", "list", "--search", "{search}", "-L", "30", "--json", "number,title,headRefName,url"],
-    "fields": { "id": "number", "title": "title", "branch": "headRefName", "url": "url" },
+    "list": ["gh", "pr", "list", "--search", "{search}", "-L", "30", "--json", "number,title,headRefName,url,isDraft"],
+    "fields": { "id": "number", "title": "title", "branch": "headRefName", "url": "url", "draft": "isDraft" },
     "open": ["gh", "pr", "view", "{id}", "--web"]
   },
   "runs": { "provider": "github", "tellAgent": true },
   "tests": { "tellAgent": true },
   "providers": {
     "github": {
-      "list": ["gh", "run", "list", "--branch", "{branch}", "-L", "20", "--json", "databaseId,name,status,conclusion,url"],
-      "fields": { "id": "databaseId", "name": "name", "url": "url", "status": ["conclusion", "status"] },
+      "list": ["gh", "run", "list", "--branch", "{branch}", "-L", "20", "--json", "databaseId,name,status,conclusion,url,displayTitle,createdAt"],
+      "logs": ["gh", "run", "view", "{id}", "--log"],
+      "fields": {
+        "id": "databaseId",
+        "name": "name",
+        "url": "url",
+        "title": "displayTitle",
+        "age": "createdAt",
+        "status": ["conclusion", "status"]
+      },
       "status": {
         "in_progress": "running",
         "queued": "running",

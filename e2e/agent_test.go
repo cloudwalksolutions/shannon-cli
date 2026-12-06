@@ -45,6 +45,7 @@ const (
 	keyNextPanel = "\x1bn"
 	keyLazygit   = "\x1bg"
 	keyEnter     = "\r"
+	keyEscape    = "\x1b"
 )
 
 const firstStart = 2 * time.Minute
@@ -59,6 +60,7 @@ const devloopConfig = `{
 	"runs": {"provider": "fixed"},
 	"providers": {"fixed": {
 		"list": ["cat", "runs.json"],
+		"logs": ["cat", "logs-{id}.txt"],
 		"fields": {"id": "id", "name": "name", "url": "url", "status": ["status"]},
 		"status": {"in_progress": "running", "success": "pass"}
 	}},
@@ -78,6 +80,7 @@ func devloopProject() string {
 		{"name": "steady", "command": ["true"]},
 		{"name": "broken", "command": ["false"]}
 	]}`), 0o600)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(repo, "logs-1.txt"), []byte("build\tcompiled in 4s\n"), 0o600)).To(Succeed())
 	Expect(os.WriteFile(filepath.Join(repo, ".pi", "devloop.json"), []byte(
 		`{"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
 	), 0o600)).To(Succeed())
@@ -267,6 +270,7 @@ var _ = Describe("shannon, with its agent", func() {
 		soon(state).Should(MatchJSON(`{"width": 40}`))
 		press(keyNextPanel, keyNarrower)
 		soon(state).Should(MatchJSON(`{"width": 35}`))
+		soon(shownSince(0)).Should(ContainSubstring("enter open · s scope"))
 
 		By("opening the chosen PR")
 		press(keyEnter)
@@ -282,6 +286,16 @@ var _ = Describe("shannon, with its agent", func() {
 			ContainSubstring("Run ci passed on feature"),
 			ContainSubstring("\x07"),
 		))
+
+		By("reading the run's logs, then closing them")
+		press(keyEnter)
+		soon(shownSince(0)).Should(SatisfyAll(
+			ContainSubstring("ci logs"),
+			ContainSubstring("compiled in 4s"),
+		))
+		whileLogsOpen := shownSoFar()
+		press(keyEscape)
+		soon(shownSince(whileLogsOpen)).Should(ContainSubstring("✓ ci"))
 
 		By("running every test runner")
 		press(keyNextPanel, "a")

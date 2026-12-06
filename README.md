@@ -78,16 +78,27 @@ the chosen PR's branch, and the project's test runners. It also puts `lazygit` o
 | `Alt+G` | `keys.lazygit` | Opens `lazygit` in the project. In tmux it opens beside the session; elsewhere it takes the terminal until you quit it. |
 
 While a panel has the keyboard, `j`/`k` or the arrow keys choose a row and `Esc` goes back to the
-editor.
+editor. The panel with the keyboard lists its keys in its bottom border.
 
 | Panel | Key | What it does |
 |-------|-----|--------------|
 | PRs | `Enter` | Opens the chosen PR in the browser. |
 | PRs | `s` | Switches to the next PR scope. |
-| Runs | `w` | Watches the chosen run while it is running: checks it more often, then rings the bell and says how it ended. |
-| Tests | `Enter` | Runs the chosen runner, or shows its output if it last failed. |
-| Tests | `r` `a` | Run the chosen runner again, or all of them one after another. |
-| Runs, Tests | `t` | Turns telling the agent about failures off or on. The panel's title says when it is on. |
+| Runs | `Enter` | Shows the chosen run's logs, read again every few seconds while the run is running. |
+| Runs | `w` | Watches the chosen run while it is running: checks it more often, then rings the bell and says how it ended. Press it again to stop watching. |
+| PRs, Runs | `r` | Lists the PRs and the runs again now. |
+| Tests | `Enter` | Runs the chosen runner. |
+| Tests | `o` | Shows the chosen runner's last output. |
+| Tests | `x` | Stops the chosen runner, or takes it out of a run of all of them. |
+| Tests | `a` | Runs all the runners, one after another. |
+| Runs, Tests | `t` | Turns telling the agent about failures off or on. The panel's title says which. |
+
+Logs and output open over the session: `j`/`k`, `PgUp`/`PgDn`, `Home`/`End` or the mouse wheel
+scroll, and `Esc` closes. A run's logs are never sent to the agent.
+
+On macOS the `Alt` keys need the terminal to send Option as Meta: in Terminal, Settings → Profiles →
+Keyboard → "Use Option as Meta key"; in iTerm2, Settings → Profiles → Keys → Left Option key →
+Esc+.
 
 A watched run or a runner that fails is told to the agent on its next turn, while telling the agent
 is on for that panel.
@@ -109,7 +120,7 @@ make devloop run something. A project can still choose among the providers you d
 | `dock.width` | `"35%"` | The panels' starting width, from `20%` to `80%`. |
 | `prs.scope` | `"mine"` | The PR scope shown first. |
 | `prs.scopes` | `mine`, `all` | Each scope's searches. A PR found by more than one is listed once. |
-| `prs.list`, `prs.fields` | `gh pr list` | The command that lists PRs as JSON, run once per search with `{search}`, and which of its fields are the `id`, `title`, `branch` and `url`. |
+| `prs.list`, `prs.fields` | `gh pr list` | The command that lists PRs as JSON, run once per search with `{search}`, and which of its fields are the `id`, `title`, `branch` and `url`, and optionally `draft`. |
 | `prs.open` | `gh pr view {id} --web` | The command that opens a PR. It can use `{id}` and `{url}`. |
 | `runs.provider` | `"github"` | Which entry of `providers` lists the runs. |
 | `providers.<name>` | `github` | Where runs come from. See [Run providers](#run-providers). |
@@ -124,12 +135,13 @@ panels is remembered and wins over them.
 ### Run providers
 
 Runs can come from any tool that prints them as a JSON list: GitHub is the one that ships, and a
-cloud's own CLI works the same way. A provider is three things:
+cloud's own CLI works the same way. A provider is these parts:
 
 | Part | What it is |
 |------|------------|
 | `list` | The command that prints a branch's runs as a JSON list, newest first. `{branch}` is filled in. |
-| `fields` | Which of each run's fields are its `id`, `name` and `status`, and its `url` if runs have a page to open. `status` is a list: the first field with a value is used. |
+| `logs` | Optional. The command that prints one run's logs. `{id}` is filled in. Without it, `Enter` on a run says there is no logs command. |
+| `fields` | Which of each run's fields are its `id`, `name` and `status`. Optional: its `url` if runs have a page to open, its `title` (what the run is for) and its `age` (when it started, as a date). `status` is a list: the first field with a value is used. |
 | `status` | What each of the command's status words means: `running`, `pass`, `fail` or `skipped`. The word `""` stands for a run with no status yet. A word left out shows as unknown. |
 
 For example, to read runs from a cloud reached through `ccloud` (0.0.59 or newer), define the
@@ -140,6 +152,7 @@ provider in your own `~/.shannon/agent/devloop.json`:
   "providers": {
     "ccloud": {
       "list": ["ccloud", "workflow", "list", "--branch", "{branch}", "-o", "json"],
+      "logs": ["ccloud", "workflow", "logs", "{id}"],
       "fields": { "id": "id", "name": "flow", "status": ["status"] },
       "status": {
         "": "running",

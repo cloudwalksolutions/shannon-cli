@@ -31,6 +31,19 @@ describe("openPr", () => {
 });
 
 describe("listPrs", () => {
+  it("says which PRs are drafts, when the source names that field", async () => {
+    const source: PrSource = { ...github, fields: { ...github.fields, draft: "isDraft" } };
+    const rows = [
+      { number: 1, title: "WIP", headRefName: "a", url: "u", isDraft: true },
+      { number: 2, title: "Ready", headRefName: "b", url: "u", isDraft: false },
+    ];
+    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+
+    const prs = await listPrs(exec, source, ["is:open"]);
+
+    expect(prs.map((pr) => pr.draft)).toEqual([true, false]);
+  });
+
   it("fails with a search's own error", async () => {
     const { exec } = mockExec({ gh: { stderr: "gh: not logged in", code: 4 } });
 

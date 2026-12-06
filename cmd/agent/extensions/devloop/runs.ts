@@ -1,5 +1,5 @@
 import { type Static, Type } from "typebox";
-import { type Exec, type Row, runList, visibleText } from "./command.ts";
+import { type Exec, newest, type Row, runFilled, runList, visibleText } from "./command.ts";
 import { closed } from "./schema.ts";
 
 const StatusSchema = Type.Union([
@@ -12,10 +12,13 @@ const StatusSchema = Type.Union([
 
 export const ProviderSchema = closed({
   list: Type.Array(Type.String(), { minItems: 1 }),
+  logs: Type.Optional(Type.Array(Type.String(), { minItems: 1 })),
   fields: closed({
     id: Type.String(),
     name: Type.String(),
     url: Type.Optional(Type.String()),
+    title: Type.Optional(Type.String()),
+    age: Type.Optional(Type.String()),
     status: Type.Array(Type.String(), { minItems: 1 }),
   }),
   status: Type.Record(Type.String(), StatusSchema),
@@ -25,12 +28,16 @@ export type Status = Static<typeof StatusSchema>;
 
 export type Provider = Static<typeof ProviderSchema>;
 
-export type Run = { id: string; name: string; url: string; status: Status };
+export type Run = { id: string; name: string; url: string; status: Status; title?: string; started?: number };
 
 export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
 export async function listRuns(exec: Exec, provider: Provider, branch: string): Promise<Run[]> {
   return (await runList(exec, provider.list, { branch })).map((row) => toRun(row, provider));
+}
+
+export async function runLogs(exec: Exec, logs: string[], id: string): Promise<string> {
+  return newest(await runFilled(exec, logs, { id }));
 }
 
 function toRun(row: Row, { fields, status }: Provider): Run {
@@ -40,5 +47,7 @@ function toRun(row: Row, { fields, status }: Provider): Run {
     name: visibleText(row[fields.name]),
     url: fields.url ? visibleText(row[fields.url]) : "",
     status: status[String(raw ?? "")] ?? "unknown",
+    title: fields.title ? visibleText(row[fields.title] ?? "") : undefined,
+    started: fields.age ? Date.parse(String(row[fields.age])) || undefined : undefined,
   };
 }

@@ -1,6 +1,6 @@
 import type { Paint } from "./frame.ts";
 import type { Result, Runner } from "./runners.ts";
-import { CONFIRM, type Key, type Look, type Section } from "./section.ts";
+import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.ts";
 import { describeTestFailure } from "./tell-agent.ts";
 import { TestsPanel } from "./tests-panel.ts";
 import type { Toggle } from "./toggle.ts";
@@ -17,6 +17,7 @@ export type TestsHost = {
 export class TestsSection implements Section {
   private readonly panel: TestsPanel;
   private readonly aborter = new AbortController();
+  private readonly stopping = new Map<string, AbortController>();
 
   constructor(
     theme: Paint,
@@ -26,7 +27,11 @@ export class TestsSection implements Section {
   }
 
   title(): string {
-    return this.host.tellAgent.isOn() ? "Tests · tell agent" : "Tests";
+    return "Tests";
+  }
+
+  badge(): string {
+    return badgeOf(this.panel.position(), this.host.tellAgent);
   }
 
   render(width: number, look: Look): string[] {
@@ -39,10 +44,11 @@ export class TestsSection implements Section {
 
   keys(): Key[] {
     return [
-      { key: CONFIRM, act: () => this.showOrRunChosen() },
-      { key: "r", act: () => this.runChosen() },
-      { key: "t", act: () => this.host.tellAgent.flip() },
-      { key: "a", act: () => void this.runAll() },
+      { key: CONFIRM, hint: "run", act: () => this.runChosen() },
+      { key: "o", hint: "output", act: () => this.showChosenOutput() },
+      { key: "x", hint: "stop", act: () => this.stopChosen() },
+      { key: "t", hint: "tell agent", act: () => this.host.tellAgent.flip() },
+      { key: "a", hint: "run all", act: () => void this.runAll() },
     ];
   }
 
@@ -54,12 +60,10 @@ export class TestsSection implements Section {
     this.aborter.abort();
   }
 
-  private showOrRunChosen(): void {
+  private showChosenOutput(): void {
     const runner = this.panel.chosen();
-    if (!runner) return;
-    const last = this.panel.lastResult(runner.name);
-    if (last?.status === "fail") this.host.showOutput(`${runner.name} output`, last.output);
-    else void this.run(runner);
+    const last = runner && this.panel.lastResult(runner.name);
+    if (last) this.host.showOutput(`${runner.name} output`, last.output);
   }
 
   private runChosen(): void {
@@ -67,21 +71,37 @@ export class TestsSection implements Section {
     if (runner) void this.run(runner);
   }
 
+  private stopChosen(): void {
+    const runner = this.panel.chosen();
+    if (!runner) return;
+    this.stopping.get(runner.name)?.abort();
+    this.panel.stopped(runner.name);
+  }
+
   private async runAll(): Promise<void> {
-    for (const runner of this.host.runners ?? []) {
+    const waiting = (this.host.runners ?? []).filter((runner) => !this.panel.isRunning(runner.name));
+    this.panel.queued(waiting.map((runner) => runner.name));
+    for (const runner of waiting) {
       if (this.aborter.signal.aborted) return;
-      await this.run(runner);
+      if (this.panel.isQueued(runner.name)) await this.run(runner);
     }
   }
 
   private async run(runner: Runner): Promise<void> {
-    if (this.panel.isRunning(runner.name)) return;
-    this.panel.started(runner.name);
-    const result = await this.host.runTest(runner, this.aborter.signal);
+    const { name } = runner;
+    if (this.panel.isRunning(name)) return;
+    const stopping = new AbortController();
+    this.stopping.set(name, stopping);
+    this.panel.started(name);
+    const result = await this.host.runTest(runner, AbortSignal.any([this.aborter.signal, stopping.signal]));
     if (this.aborter.signal.aborted) return;
+    if (!stopping.signal.aborted) this.finished(runner, result);
+    this.host.changed();
+  }
+
+  private finished(runner: Runner, result: Result): void {
     this.panel.finished(runner.name, result);
     if (result.status === "fail" && this.host.tellAgent.isOn())
       this.host.tell(describeTestFailure(runner, result.output));
-    this.host.changed();
   }
 }

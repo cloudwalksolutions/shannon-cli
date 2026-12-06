@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listRuns, type Provider } from "../../cmd/agent/extensions/devloop/runs.ts";
+import { listRuns, type Provider, runLogs } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { mockExec } from "./doubles.ts";
 
 const github: Provider = {
@@ -7,6 +7,27 @@ const github: Provider = {
   fields: { id: "databaseId", name: "name", url: "url", status: ["conclusion", "status"] },
   status: { in_progress: "running", success: "pass", failure: "fail", skipped: "skipped" },
 };
+
+describe("runLogs", () => {
+  const logs = ["gh", "run", "view", "{id}", "--log"];
+
+  it("prints a run's logs with the provider's logs command, the run's id filled in", async () => {
+    const { exec, calls } = mockExec({ gh: { stdout: "build\tok\n" } });
+
+    expect({ logs: await runLogs(exec, logs, "42"), calls }).toEqual({
+      logs: "build\tok\n",
+      calls: [["gh", "run", "view", "42", "--log"]],
+    });
+  });
+
+  it("keeps only the newest 64 KiB of very long logs", async () => {
+    const { exec } = mockExec({ gh: { stdout: `${"x".repeat(70_000)}the end` } });
+
+    const kept = await runLogs(exec, logs, "42");
+
+    expect({ length: kept.length, newest: kept.slice(-7) }).toEqual({ length: 64 * 1024, newest: "the end" });
+  });
+});
 
 describe("listRuns", () => {
   it("fails with the command's own error when it exits non-zero", async () => {
@@ -47,6 +68,22 @@ describe("listRuns", () => {
     });
 
     expect(await listRuns(exec, pageless, "main")).toEqual([{ id: "api-x7", name: "api", url: "", status: "pass" }]);
+  });
+
+  it("reads what a run is for and when it started, when the provider names those fields", async () => {
+    const provider: Provider = { ...github, fields: { ...github.fields, title: "displayTitle", age: "createdAt" } };
+    const rows = [
+      { databaseId: 1, name: "ci", displayTitle: "Fix \x1b[31mlogin", createdAt: "2026-12-05T10:00:00Z" },
+      { databaseId: 2, name: "lint", displayTitle: "", createdAt: "yesterday-ish" },
+    ];
+    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+
+    const runs = await listRuns(exec, provider, "main");
+
+    expect(runs.map(({ title, started }) => ({ title, started }))).toEqual([
+      { title: "Fix login", started: Date.parse("2026-12-05T10:00:00Z") },
+      { title: "", started: undefined },
+    ]);
   });
 
   it("maps a run whose status is still empty through the provider's empty word", async () => {

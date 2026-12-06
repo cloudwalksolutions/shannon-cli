@@ -3,12 +3,46 @@ import { resolveConfig } from "../../cmd/agent/extensions/devloop/config.ts";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 
 describe("resolveConfig", () => {
+  it("ships GitHub's fields for a draft PR, and for what a run is for and when it started", () => {
+    const { config } = resolveConfig([]);
+    const asksFor = (list: string[]) => list.at(-1)?.split(",");
+
+    expect({
+      draft: config.prs.fields.draft,
+      prs: asksFor(config.prs.list),
+      run: [config.providers.github.fields.title, config.providers.github.fields.age],
+      runs: asksFor(config.providers.github.list),
+    }).toEqual({
+      draft: "isDraft",
+      prs: expect.arrayContaining(["isDraft"]),
+      run: ["displayTitle", "createdAt"],
+      runs: expect.arrayContaining(["displayTitle", "createdAt"]),
+    });
+  });
+
+  it("ships GitHub's command for a run's logs, and takes one for a provider of your own", () => {
+    const cloud = {
+      list: ["cloud", "runs"],
+      logs: ["cloud", "logs", "{id}"],
+      fields: { id: "id", name: "flow", status: ["status"] },
+      status: {},
+    };
+
+    const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ providers: { cloud } }) }]);
+
+    expect({ github: config.providers.github.logs, cloud: config.providers.cloud?.logs, problems }).toEqual({
+      github: ["gh", "run", "view", "{id}", "--log"],
+      cloud: ["cloud", "logs", "{id}"],
+      problems: [],
+    });
+  });
+
   it("names the file and field that is wrong, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([
       { path: "~/.shannon/agent/devloop.json", text: JSON.stringify({ poll: { idleSeconds: "soon" } }) },
     ]);
 
-    expect(problems).toEqual(["~/.shannon/agent/devloop.json: /poll/idleSeconds must be number"]);
+    expect(problems).toEqual(["poll.idleSeconds must be number (~/.shannon/agent/devloop.json)"]);
     expect(config).toEqual(defaults);
   });
 
@@ -18,9 +52,9 @@ describe("resolveConfig", () => {
     const { config, problems } = resolveConfig([{ path: "p", text }]);
 
     expect(problems).toEqual([
-      "p: /openOnstart is not a setting devloop knows",
-      "p: /poll/idleSecs is not a setting devloop knows",
-      "p: /prs/fields/name is not a setting devloop knows",
+      "openOnstart is not a setting devloop knows (p)",
+      "poll.idleSecs is not a setting devloop knows (p)",
+      "prs.fields.name is not a setting devloop knows (p)",
     ]);
     expect(config).toEqual(defaults);
   });
@@ -28,10 +62,10 @@ describe("resolveConfig", () => {
   it("names a dock width that is not a percentage from 20% to 80%", () => {
     const problemsWith = (width: string) =>
       resolveConfig([{ path: "p", text: JSON.stringify({ dock: { width } }) }]).problems;
-    const outside = ["p: /dock/width must be from 20% to 80%"];
+    const outside = ["dock.width must be from 20% to 80% (p)"];
 
     expect(problemsWith("wide")).toHaveLength(1);
-    expect(problemsWith("wide")[0]).toMatch(/^p: \/dock\/width /);
+    expect(problemsWith("wide")[0]).toMatch(/^dock\.width /);
     expect(["5%", "200%", "20%", "80%"].map(problemsWith)).toEqual([outside, outside, [], []]);
   });
 
@@ -40,7 +74,7 @@ describe("resolveConfig", () => {
 
     const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys }) }]);
 
-    expect(problems).toEqual(["p: /keys/toggle is not a key: alt+oo", "p: /keys/focus is not a key: meta+n"]);
+    expect(problems).toEqual(["keys.toggle is not a key: alt+oo (p)", "keys.focus is not a key: meta+n (p)"]);
     expect(config).toEqual(defaults);
   });
 
@@ -53,17 +87,17 @@ describe("resolveConfig", () => {
       problemsWith({ runs: { provider: "toString" } }),
       problemsWith({ prs: { scope: "constructor" } }),
     ]).toEqual([
-      ["p: /keys/toggle is not a key: ctrl+ctrl+a"],
-      ["p: /keys/wider is also the key for focus: alt+n"],
-      ["p: /runs/provider names no provider in providers: toString"],
-      ["p: /prs/scope names no scope in prs.scopes: constructor"],
+      ["keys.toggle is not a key: ctrl+ctrl+a (p)"],
+      ["keys.wider is also the key for focus: alt+n (p)"],
+      ["runs.provider names no provider in providers: toString (p)"],
+      ["prs.scope names no scope in prs.scopes: constructor (p)"],
     ]);
   });
 
   it("names a file that is not JSON, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([{ path: ".pi/devloop.json", text: "{ poll: " }]);
 
-    expect(problems).toEqual([".pi/devloop.json: is not valid JSON"]);
+    expect(problems).toEqual(["The file is not valid JSON (.pi/devloop.json)"]);
     expect(config).toEqual(defaults);
   });
 
@@ -72,7 +106,7 @@ describe("resolveConfig", () => {
       { path: ".pi/devloop.json", text: JSON.stringify({ runs: { provider: "ccloud" } }) },
     ]);
 
-    expect(problems).toEqual([".pi/devloop.json: /runs/provider names no provider in providers: ccloud"]);
+    expect(problems).toEqual(["runs.provider names no provider in providers: ccloud (.pi/devloop.json)"]);
     expect(config).toEqual(defaults);
   });
 
@@ -95,21 +129,21 @@ describe("resolveConfig", () => {
       { path: ".pi/devloop.json", text: JSON.stringify({ prs: { scope: "team" } }) },
     ]);
 
-    expect(problems).toEqual([".pi/devloop.json: /prs/scope names no scope in prs.scopes: team"]);
+    expect(problems).toEqual(["prs.scope names no scope in prs.scopes: team (.pi/devloop.json)"]);
     expect(config).toEqual(defaults);
   });
 
   it("names a watch interval under a second", () => {
     const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ poll: { watchSeconds: 0 } }) }]);
 
-    expect(problems).toEqual(["p: /poll/watchSeconds must be >= 1"]);
+    expect(problems).toEqual(["poll.watchSeconds must be >= 1 (p)"]);
   });
 
   it("names a lazygit tmux layout other than a split or a popup", () => {
     const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ lazygit: { tmux: "window" } }) }]);
 
     expect(problems.length).toBeGreaterThan(0);
-    expect(problems[0]).toMatch(/^p: \/lazygit\/tmux /);
+    expect(problems[0]).toMatch(/^lazygit\.tmux /);
   });
 
   it("refuses a project's file that sets any command, naming each, and keeps what came before", () => {
@@ -125,15 +159,10 @@ describe("resolveConfig", () => {
     });
     const allowed = fromProject({ openOnStart: true, runs: { provider: "github" }, prs: { scope: "all" } });
 
-    const yours = "can only be set in your own devloop.json, not a project's";
+    const yours = "can only be set in your own devloop.json, not a project's (.pi/devloop.json)";
     expect(refused).toEqual({
       config: defaults,
-      problems: [
-        `.pi/devloop.json: /prs/list ${yours}`,
-        `.pi/devloop.json: /prs/open ${yours}`,
-        `.pi/devloop.json: /providers ${yours}`,
-        `.pi/devloop.json: /lazygit/command ${yours}`,
-      ],
+      problems: [`prs.list ${yours}`, `prs.open ${yours}`, `providers ${yours}`, `lazygit.command ${yours}`],
     });
     expect({ problems: allowed.problems, openOnStart: allowed.config.openOnStart }).toEqual({
       problems: [],

@@ -10,6 +10,7 @@ export type PrsHost = {
   scopes: string[];
   idleMs: number;
   onChosen(branch?: string): void;
+  refresh(): void;
   changed(): void;
 };
 
@@ -31,8 +32,12 @@ export class PrsSection implements Section {
     return `PRs · ${this.scope}`;
   }
 
+  badge(): string {
+    return this.panel.position();
+  }
+
   render(width: number, look: Look): string[] {
-    return this.panel.render(width, look);
+    return this.panel.render(width, { ...look, marked: this.chose });
   }
 
   move(delta: number): void {
@@ -43,13 +48,19 @@ export class PrsSection implements Section {
 
   keys(): Key[] {
     return [
-      { key: CONFIRM, act: () => this.openChosen() },
-      { key: "s", act: () => this.nextScope() },
+      { key: CONFIRM, hint: "open", act: () => this.openChosen() },
+      { key: "s", hint: "scope", act: () => this.nextScope() },
+      { key: "r", hint: "refresh", act: () => this.host.refresh() },
     ];
   }
 
   busy(): boolean {
     return false;
+  }
+
+  refresh(): void {
+    this.stopPoll();
+    this.stopPoll = this.poll();
   }
 
   stop(): void {
@@ -67,8 +78,7 @@ export class PrsSection implements Section {
 
   private nextScope(): void {
     this.scopeAt = (this.scopeAt + 1) % this.host.scopes.length;
-    this.stopPoll();
-    this.stopPoll = this.poll();
+    this.refresh();
   }
 
   private poll(): () => void {

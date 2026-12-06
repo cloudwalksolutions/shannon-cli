@@ -26,7 +26,23 @@ describe("TestsPanel", () => {
     panel.finished("go", { status: "pass", output: "", ms: 1500 });
     panel.finished("lint", { status: "fail", output: "", ms: 200 });
 
-    expect(panel.render(16, idle)).toEqual(["· idle", "⠋ jest", "✓ go        1.5s", "✗ lint      0.2s"]);
+    expect(panel.render(16, idle)).toEqual(["· idle", "⠋ jest        0s", "✓ go        1.5s", "✗ lint      0.2s"]);
+  });
+
+  it("shows how long a runner has been running, and which runners wait their turn", () => {
+    let now = 1000;
+    const panel = new TestsPanel(stubPaint, runners("jest", "go"), () => now);
+    panel.started("jest");
+    panel.queued(["go"]);
+    const atStart = panel.render(16, idle);
+
+    now += 65_000;
+    panel.started("go");
+
+    expect([atStart, panel.render(16, idle)]).toEqual([
+      ["⠋ jest        0s", "· go      queued"],
+      ["⠋ jest       65s", "⠋ go          0s"],
+    ]);
   });
 
   it("chooses a runner with move, showing the choice while focused", () => {
@@ -44,7 +60,7 @@ describe("TestsPanel", () => {
     const panel = new TestsPanel(stubPaint, runners("jest"));
     panel.started("jest");
 
-    expect(panel.render(20, { ...idle, spin: 1 })).toEqual(["⠙ jest"]);
+    expect(panel.render(20, { ...idle, spin: 1 })).toEqual(["⠙ jest            0s"]);
   });
 
   it("keeps a runner's last result while it runs again", () => {
@@ -56,7 +72,7 @@ describe("TestsPanel", () => {
 
     expect({ last: panel.lastResult("jest"), lines: panel.render(20, idle) }).toEqual({
       last: failed,
-      lines: ["⠋ jest"],
+      lines: ["⠋ jest            0s"],
     });
   });
 });

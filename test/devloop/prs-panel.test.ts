@@ -17,6 +17,16 @@ describe("PrsPanel", () => {
     expect(lines.every((line) => visibleWidth(line) <= 30)).toBe(true);
   });
 
+  it("shows at most three lines of a long error, marking where it was cut", () => {
+    const panel = new PrsPanel(stubPaint);
+    panel.show({ currentBranch: "main", error: "one two three four five six seven eight nine ten" });
+
+    expect([panel.render(10, idle), panel.render(20, idle)]).toEqual([
+      ["one two", "three four", "five six…"],
+      ["one two three four", "five six seven eight", "nine ten"],
+    ]);
+  });
+
   it("says it is loading before the first answer", () => {
     const panel = new PrsPanel(stubPaint);
 
@@ -39,7 +49,7 @@ describe("PrsPanel", () => {
 
     expect(panel.render(24, idle).map(stripVTControlCharacters)).toEqual([
       "● #9 Sign in with SSO",
-      "  #12 Speed up the bu...",
+      "  #12 Speed up the buil…",
     ]);
   });
 
@@ -55,6 +65,35 @@ describe("PrsPanel", () => {
       first: [8, "  #1 t"],
       scrolled: [8, "  #3 t", "  #10 t"],
     });
+  });
+
+  it("says which PRs are drafts", () => {
+    const panel = new PrsPanel(stubPaint);
+    panel.show({
+      currentBranch: "main",
+      prs: [
+        { ...pr("1"), draft: true },
+        { ...pr("2"), draft: false },
+      ],
+    });
+
+    expect(panel.render(40, idle)).toEqual(["  #1 draft · t1", "  #2 t2"]);
+  });
+
+  it("keeps a quiet mark on the chosen PR while it is not focused, once a PR has been chosen", () => {
+    const panel = new PrsPanel(stubPaint);
+    panel.show({ currentBranch: "main", prs: [pr("1"), pr("2")] });
+    const before = panel.render(40, idle);
+
+    panel.move(1);
+
+    expect([before, panel.render(40, { ...idle, marked: true }), panel.render(40, { ...idle, focused: true })]).toEqual(
+      [
+        ["  #1 t1", "  #2 t2"],
+        ["  #1 t1", "› #2 t2"],
+        ["  #1 t1", "  #2 t2"],
+      ],
+    );
   });
 
   it("starts on the pinned PR and moves the selection, showing it while focused", () => {
