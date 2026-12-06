@@ -30,6 +30,7 @@ func main() {
 			Releases:        "https://api.github.com",
 			Agent:           filepath.Join(home, ".pi", "agent"),
 			AgentInstaller:  agentInstaller,
+			ClaudeInstaller: claudeInstaller,
 			Shell:           installerShell,
 			Deployment:      cloudwalk,
 			Ollama:          ollama,
