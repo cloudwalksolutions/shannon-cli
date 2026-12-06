@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,14 +28,19 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		interactive bool
 		missing     bool
 		launched    *launch
+		said        *bytes.Buffer
 	)
 
-	launcher := func() string {
+	var installerPrints string
+
+	launcherIn := func(folder string) string {
 		if runtime.GOOS == "windows" {
-			return filepath.Join(agent, "bin", "pi.cmd")
+			return filepath.Join(folder, "bin", "pi.cmd")
 		}
-		return filepath.Join(agent, "bin", "pi")
+		return filepath.Join(folder, "bin", "pi")
 	}
+
+	launcher := func() string { return launcherIn(agent) }
 
 	run := func() error {
 		return cmd.Run(nil, cmd.Env{
@@ -47,7 +53,7 @@ var _ = Describe("shannon, before its agent is installed", func() {
 			Deployment:     example,
 			Stdin:          bytes.NewReader(nil),
 			Stdout:         GinkgoWriter,
-			Stderr:         GinkgoWriter,
+			Stderr:         io.MultiWriter(GinkgoWriter, said),
 			Exec: func(argv0 string, argv, env []string) error {
 				launched = &launch{argv0, argv, env}
 				return nil
@@ -57,9 +63,10 @@ var _ = Describe("shannon, before its agent is installed", func() {
 
 	answerInstall := func(installs string, exit int) {
 		script, _ := json.Marshal(map[string]any{
-			"Log":     filepath.Join(home, "installer-runs"),
-			"LogEnv":  "PI_CODING_AGENT_DIR",
-			"Replies": []map[string]any{{"Prefix": "", "Install": installs, "Exit": exit}},
+			"Log":        filepath.Join(home, "installer-runs"),
+			"LogSession": true,
+			"LogEnv":     "PI_CODING_AGENT_DIR",
+			"Replies":    []map[string]any{{"Prefix": "", "Install": installs, "Out": installerPrints, "Exit": exit}},
 		})
 		path := filepath.Join(home, "script.json")
 		Expect(os.WriteFile(path, script, 0o600)).To(Succeed())
@@ -72,7 +79,8 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		shell = filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
 		Expect(os.WriteFile(shell, scriptedSpy, 0o755)).To(Succeed())
 		installSpyCloudflared(home)
-		fetched, interactive, missing, launched = 0, true, false, nil
+		fetched, interactive, missing, launched, said = 0, true, false, nil, &bytes.Buffer{}
+		installerPrints = "Pi Installer"
 		installer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			fetched++
 			if missing {
@@ -85,14 +93,50 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		GinkgoT().Setenv("PI_CODING_AGENT_DIR", filepath.Join(home, ".shannon", "agent"))
 	})
 
-	It("installs it with its own installer, in the terminal, for this user, then starts it", func() {
+	It("has its own installer install it into Shannon's folder, then starts it from there", func() {
+		shannons := filepath.Join(home, ".shannon", "agent")
+		answerInstall(launcherIn(shannons), 0)
+
+		Expect(run()).To(Succeed())
+
+		Expect(os.ReadFile(filepath.Join(home, "installer-runs"))).To(HaveSuffix(" PI_CODING_AGENT_DIR=" + shannons + "\n"))
+		Expect(launched).NotTo(BeNil())
+		Expect(launched.argv0).To(Equal(launcherIn(shannons)))
+	})
+
+	It("runs its installer cut off from the terminal, so the installer can ask nothing and start nothing itself", func() {
+		if runtime.GOOS == "windows" {
+			Skip("the Windows installer keeps its questions")
+		}
 		answerInstall(launcher(), 0)
 
 		Expect(run()).To(Succeed())
 
-		Expect(os.ReadFile(filepath.Join(home, "installer-runs"))).To(HaveSuffix(" PI_CODING_AGENT_DIR=\n"))
-		Expect(launched).NotTo(BeNil())
-		Expect(launched.argv0).To(Equal(launcher()))
+		ran, _ := os.ReadFile(filepath.Join(home, "installer-runs"))
+		Expect(string(ran)).To(ContainSubstring(" session=own "))
+	})
+
+	It("says it is setting up Shannon's agent, and keeps what the installer prints to itself", func() {
+		answerInstall(launcher(), 0)
+
+		Expect(run()).To(Succeed())
+
+		Expect(said.String()).To(SatisfyAll(ContainSubstring("Setting up Shannon's agent"), Not(ContainSubstring(installerPrints))))
+	})
+
+	It("shows what the installer printed when the installer fails", func() {
+		answerInstall(launcher(), 1)
+
+		Expect(run()).NotTo(Succeed())
+
+		Expect(said.String()).To(ContainSubstring(installerPrints))
+	})
+
+	It("says to install Node.js when the installer stopped for want of it", func() {
+		installerPrints = "error: Node.js 22.19.0 or newer is required to install Pi."
+		answerInstall(launcher(), 1)
+
+		Expect(run()).To(MatchError(ContainSubstring("install Node.js 22.19 or newer and npm, then run shannon again")))
 	})
 
 	It("does not install it again once it is installed", func() {

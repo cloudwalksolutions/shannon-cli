@@ -124,7 +124,7 @@ Two things to know:
 | `~/.shannon/agent/models.json` | Providers. `shannon` and `local` are rewritten on every start; providers you add are kept. |
 | `~/.shannon/session.json` | Your Shannon session. |
 | `~/.shannon/bin/` | `cloudflared`. |
-| `~/.pi/agent/` | The agent's own install, shared with any other use of it. |
+| `~/.shannon/agent/install/`, `~/.shannon/agent/bin/` | The agent itself, set up on the first start. A machine that already had it in `~/.pi/agent/` keeps using that copy. |
 
 ## Devloop
 

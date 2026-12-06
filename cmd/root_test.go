@@ -136,6 +136,21 @@ var _ = Describe("shannon", func() {
 			))
 		})
 
+		It("starts on Shannon's model also when the agent's installer wrote the settings first", func() {
+			path := filepath.Join(home, ".shannon", "agent", "settings.json")
+			Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+			Expect(os.WriteFile(path, []byte(`{"shellPath": "/bin/zsh"}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+
+			Expect(readSettings()).To(SatisfyAll(
+				HaveKeyWithValue("shellPath", "/bin/zsh"),
+				HaveKeyWithValue("defaultProvider", "shannon"),
+				HaveKeyWithValue("defaultModel", example.Model.ID),
+				HaveKeyWithValue("defaultThinkingLevel", "off"),
+			))
+		})
+
 		It("uses the shell the agent's installer set up, unless the user chose one", func() {
 			bash := "C:/Users/dev/.pi/agent/win-git-bash/bin/bash.exe"
 			Expect(os.WriteFile(filepath.Join(locateAgentDir(home), "settings.json"), []byte(`{"shellPath": "`+bash+`"}`), 0o600)).To(Succeed())
