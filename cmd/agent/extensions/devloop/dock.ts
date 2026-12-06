@@ -1,5 +1,5 @@
 import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
-import { matchesKey, type TUI } from "@earendil-works/pi-tui";
+import { type KeyId, matchesKey, type TUI } from "@earendil-works/pi-tui";
 import type { Config } from "./config.ts";
 import { DOCK_MODES, type DockMode, dockModeAfter, dockModeNamed } from "./dock-mode.ts";
 import type { Paint } from "./frame.ts";
@@ -98,15 +98,21 @@ export class Dock {
   }
 
   private handleKey(data: string): boolean {
-    const { keys } = this.options;
     if (this.typedTowardsACommand(data)) return true;
-    if (matchesKey(data, keys.toggle)) this.close();
-    else if (matchesKey(data, keys.focus)) this.focus();
-    else if (matchesKey(data, keys.narrower)) this.narrower();
-    else if (matchesKey(data, keys.wider)) this.wider();
-    else if (matchesKey(data, keys.mode)) this.nextMode();
-    else return false;
-    return true;
+    const pressed = this.ownKeys().find(({ key }) => matchesKey(data, key));
+    pressed?.act();
+    return pressed !== undefined;
+  }
+
+  private ownKeys(): { key: KeyId; does: string; act(): void }[] {
+    const { keys } = this.options;
+    return [
+      { key: keys.focus, does: "hide the panels", act: () => this.focus() },
+      { key: keys.toggle, does: "hide the panels", act: () => this.close() },
+      { key: keys.narrower, does: "narrower or wider", act: () => this.narrower() },
+      { key: keys.wider, does: "narrower or wider", act: () => this.wider() },
+      { key: keys.mode, does: oneOf(DOCK_MODES.map((mode) => mode.name)), act: () => this.nextMode() },
+    ];
   }
 
   private typedTowardsACommand(data: string): boolean {
@@ -122,16 +128,16 @@ export class Dock {
       handleDockKey: (data) => this.handleKey(data),
       focusKey: this.options.keys.focus,
       layout: () => this.mode.layout,
-      showKeys: (title, keys) => this.options.showKeys(`${title} keys`, inTwoColumns([...keys, ...this.ownKeys()])),
+      showKeys: (title, keys) => this.options.showKeys(`${title} keys`, inTwoColumns([...keys, ...this.keysHelp()])),
     });
   }
 
-  private ownKeys(): string[][] {
-    const { keys } = this.options;
+  private keysHelp(): string[][] {
+    const own = this.ownKeys();
+    const done = [...new Set(own.map(({ does }) => does))];
+    const keysThat = (does: string) => own.filter((each) => each.does === does).map(({ key }) => key);
     return [
-      [`${keys.focus} ${keys.toggle}`, "hide the panels"],
-      [`${keys.narrower} ${keys.wider}`, "narrower or wider"],
-      [keys.mode, oneOf(DOCK_MODES.map((mode) => mode.name))],
+      ...done.map((does) => [keysThat(does).join(" "), does]),
       ...this.options.commands.map((command) => [command.keys, command.does]),
     ];
   }
