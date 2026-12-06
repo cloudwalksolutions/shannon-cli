@@ -45,6 +45,8 @@ const (
 var (
 	theRun          = cell{column: 100, row: 5}
 	theSecondRunner = cell{column: 100, row: 9}
+
+	theRunWhenSideBySide = cell{column: 60, row: 35}
 )
 
 const timeToInstallTheAgentsPackages = 2 * time.Minute
@@ -308,10 +310,16 @@ var _ = Describe("shannon, with its agent", func() {
 		session.Type(ctrlQ)
 		Eventually(session.Screen).Should(MatchRegexp(`╭─ PRs[^│╰]*╮\s*╭─ Runs[^│╰]*╮\s*╭─ Tests`))
 
-		By("moving the keyboard to them with Ctrl-comma, then to the runs with J")
-		session.Type(ctrlComma)
-		Eventually(session.Screen).Should(ContainSubstring("enter open · s scope"))
-		Eventually(session.DrawnAfterTyping("J")).Should(ContainSubstring("enter logs"))
+		By("clicking the run in the middle panel, which gives the runs the keyboard")
+		session.Click(theRunWhenSideBySide)
+		Eventually(session.Screen).Should(ContainSubstring("enter logs"))
+
+		By("going back to the chat with Space, then back to the runs with Ctrl-comma")
+		Eventually(session.DrawnAfterTyping(" ")).Should(ContainSubstring("ctrl+, focus"))
+		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(ContainSubstring("enter logs"))
+
+		By("moving to the PRs with K")
+		Eventually(session.DrawnAfterTyping("K")).Should(ContainSubstring("enter open · s scope"))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
