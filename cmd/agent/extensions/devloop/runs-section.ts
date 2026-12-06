@@ -1,3 +1,4 @@
+import { BranchFollow } from "./branch-follow.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import { note, type Paint } from "./frame.ts";
 import type { Output } from "./output.ts";
@@ -25,11 +26,9 @@ export class RunsSection implements Section {
   private readonly panel: RunsPanel;
   private heading = "Runs";
   private running = new Set<string>();
-  private followed?: string;
-  private shown?: string;
+  private readonly following = new BranchFollow(SETTLE_MS, () => this.switchBranch());
   private watched?: Watch;
   private notice?: string;
-  private settling?: ReturnType<typeof setTimeout>;
   private stopPoll: () => void;
 
   constructor(
@@ -86,8 +85,7 @@ export class RunsSection implements Section {
   }
 
   follow(branch?: string): void {
-    clearTimeout(this.settling);
-    this.settling = setTimeout(() => this.followNow(branch), SETTLE_MS);
+    this.following.to(branch);
   }
 
   refresh(): void {
@@ -95,14 +93,11 @@ export class RunsSection implements Section {
   }
 
   stop(): void {
-    clearTimeout(this.settling);
+    this.following.stop();
     this.stopPoll();
   }
 
-  private followNow(branch?: string): void {
-    const alreadyShown = branch === this.followed || branch === this.shown;
-    this.followed = branch;
-    if (alreadyShown) return;
+  private switchBranch(): void {
     this.watched = undefined;
     this.restartPoll();
   }
@@ -137,16 +132,17 @@ export class RunsSection implements Section {
   }
 
   private restartPoll(): void {
-    this.shown = undefined;
+    this.following.showing(undefined);
     this.stopPoll();
     this.stopPoll = this.poll();
   }
 
   private poll(): () => void {
-    const { followed, host } = this;
+    const { host } = this;
+    const { branch } = this.following;
     const everyMs = () => (this.watched ? host.watchMs : host.idleMs);
     return poll(
-      (signal) => host.pipeline.runsOn(followed, signal),
+      (signal) => host.pipeline.runsOn(branch, signal),
       (view) => this.show(view),
       everyMs,
     );
@@ -155,7 +151,7 @@ export class RunsSection implements Section {
   private show(view: RunsView): void {
     if (this.watched && view.runs) this.checkWatched(this.watched, view.runs, view.branch);
     this.panel.show(view);
-    this.shown = view.branch;
+    this.following.showing(view.branch);
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
     const running = view.runs?.filter((run) => run.status === "running") ?? [];
     this.running = new Set(running.map((run) => run.id));
