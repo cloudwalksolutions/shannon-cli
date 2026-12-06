@@ -43,7 +43,7 @@ function stacked({ mostRows, fillsHeight }: { mostRows?: number; fillsHeight: bo
   };
 }
 
-const sideBySide: Layout = {
+export const sideBySide: Layout = {
   dragsToResize: false,
   columnsEach: (width, panels) => Math.floor(width / panels),
   rowsEach: (terminalRows) => Math.max(Math.min(terminalRows - BORDER_ROWS, MOST_ROWS), 1),
@@ -55,8 +55,6 @@ const sideBySide: Layout = {
   }),
 };
 
-export const LAYOUTS = {
-  float: stacked({ mostRows: MOST_ROWS, fillsHeight: false }),
-  vertical: stacked({ fillsHeight: true }),
-  horizontal: sideBySide,
-};
+export const stackedToFit = stacked({ mostRows: MOST_ROWS, fillsHeight: false });
+
+export const stackedFillingTheHeight = stacked({ fillsHeight: true });

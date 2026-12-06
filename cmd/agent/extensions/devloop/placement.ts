@@ -1,6 +1,5 @@
 import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, getKeybindings, type TUI } from "@earendil-works/pi-tui";
-import type { Config } from "./config.ts";
 import type { DevloopWindow } from "./window.ts";
 
 const MIN_COLUMNS = 28;
@@ -13,7 +12,7 @@ type Open = (tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matc
 
 type Hide = () => void;
 
-type Place = (ui: PlacementUi, open: Open, look: { focus: boolean; width: number }) => Hide;
+export type Place = (ui: PlacementUi, open: Open, look: { focus: boolean; width: number }) => Hide;
 
 type FocusTracking = TUI & { getFocusedComponent(): Component | null };
 
@@ -30,7 +29,7 @@ function keyboardOf(tui: FocusTracking, window: DevloopWindow): NonNullable<Devl
   };
 }
 
-const floating: Place = (ui, open, { focus, width }) => {
+export const floating: Place = (ui, open, { focus, width }) => {
   let window: DevloopWindow | undefined;
   let hide: Hide = () => {};
   ui.custom<void>(
@@ -51,7 +50,7 @@ const floating: Place = (ui, open, { focus, width }) => {
   return () => hide();
 };
 
-const belowTheEditor: Place = (ui, open, { focus }) => {
+export const belowTheEditor: Place = (ui, open, { focus }) => {
   let window: DevloopWindow | undefined;
   ui.setWidget(
     BELOW_THE_EDITOR,
@@ -68,10 +67,4 @@ const belowTheEditor: Place = (ui, open, { focus }) => {
     if (handle?.isFocused()) handle.unfocus();
     ui.setWidget(BELOW_THE_EDITOR, undefined);
   };
-};
-
-export const PLACEMENTS: Record<Config["dock"]["mode"], { place: Place; hasWidth: boolean }> = {
-  float: { place: floating, hasWidth: true },
-  vertical: { place: floating, hasWidth: true },
-  horizontal: { place: belowTheEditor, hasWidth: false },
 };

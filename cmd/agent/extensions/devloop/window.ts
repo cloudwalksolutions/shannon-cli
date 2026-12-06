@@ -6,10 +6,9 @@ import {
   type TuiMouseEvent,
   visibleWidth,
 } from "@earendil-works/pi-tui";
-import type { Config } from "./config.ts";
 import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
 import { KeysInARow } from "./key.ts";
-import { type Arranged, LAYOUTS, type Layout } from "./layout.ts";
+import type { Arranged, Layout } from "./layout.ts";
 import { CONFIRM, type Key, type Panel } from "./panel.ts";
 import { draggedTo } from "./width.ts";
 
@@ -23,7 +22,7 @@ type Docked = {
   resizeTo(widthPercent: number): void;
   handleDockKey(data: string): boolean;
   focusKey: string;
-  mode(): Config["dock"]["mode"];
+  layout(): Layout;
   showKeys(title: string, keys: string[][]): void;
 };
 
@@ -167,7 +166,7 @@ export class DevloopWindow implements Component {
   }
 
   private get layout(): Layout {
-    return LAYOUTS[this.dock.mode()];
+    return this.dock.layout();
   }
 
   private drag({ type, x, screenX, width }: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {

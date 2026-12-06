@@ -1,18 +1,19 @@
 import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, type TUI } from "@earendil-works/pi-tui";
 import type { Config } from "./config.ts";
+import { DOCK_MODES, type DockMode, dockModeAfter, dockModeNamed } from "./dock-mode.ts";
 import type { Paint } from "./frame.ts";
 import { KeysInARow } from "./key.ts";
 import type { Panel } from "./panel.ts";
-import { PLACEMENTS, type PlacementUi } from "./placement.ts";
+import type { PlacementUi } from "./placement.ts";
 import { narrower, wider, withinBounds } from "./width.ts";
 import { DevloopWindow } from "./window.ts";
 
 export type DockUi = PlacementUi;
 
-type Mode = Config["dock"]["mode"];
+type Mode = DockMode["name"];
 
-const MODES: Mode[] = ["float", "vertical", "horizontal"];
+const oneOf = (names: string[]) => `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
 
 export type DockCommand = { keys: string; does: string; act(): void };
 
@@ -36,7 +37,7 @@ export class Dock {
   private window?: DevloopWindow;
   private hide?: () => void;
   private width: number;
-  private mode: Mode;
+  private mode: DockMode;
   private readonly commands: { typing: KeysInARow; act(): void }[];
 
   constructor(
@@ -44,7 +45,7 @@ export class Dock {
     private readonly options: DockOptions,
   ) {
     this.width = withinBounds(options.width);
-    this.mode = options.mode ?? "float";
+    this.mode = options.mode ? dockModeNamed(options.mode) : DOCK_MODES[0];
     this.commands = options.commands.map(({ keys, act }) => ({ typing: new KeysInARow(keys), act }));
   }
 
@@ -69,15 +70,15 @@ export class Dock {
   }
 
   setWidth(width: number): void {
-    if (!PLACEMENTS[this.mode].hasWidth) return;
+    if (!this.mode.resizable) return;
     this.width = withinBounds(width);
     this.options.onWidth(this.width);
     this.showAgain();
   }
 
   nextMode(): void {
-    this.mode = MODES[(MODES.indexOf(this.mode) + 1) % MODES.length];
-    this.options.onMode(this.mode);
+    this.mode = dockModeAfter(this.mode);
+    this.options.onMode(this.mode.name);
     this.showAgain();
   }
 
@@ -120,7 +121,7 @@ export class Dock {
       resizeTo: (width) => this.setWidth(width),
       handleDockKey: (data) => this.handleKey(data),
       focusKey: this.options.keys.focus,
-      mode: () => this.mode,
+      layout: () => this.mode.layout,
       showKeys: (title, keys) => this.options.showKeys(`${title} keys`, inTwoColumns([...keys, ...this.ownKeys()])),
     });
   }
@@ -130,7 +131,7 @@ export class Dock {
     return [
       [`${keys.focus} ${keys.toggle}`, "hide the panels"],
       [`${keys.narrower} ${keys.wider}`, "narrower or wider"],
-      [keys.mode, "float, vertical or horizontal"],
+      [keys.mode, oneOf(DOCK_MODES.map((mode) => mode.name))],
       ...this.options.commands.map((command) => [command.keys, command.does]),
     ];
   }
@@ -140,6 +141,6 @@ export class Dock {
       this.window = open ?? this.newWindow(...where);
       return this.window;
     };
-    this.hide = PLACEMENTS[this.mode].place(this.ui, opened, { focus, width: this.width });
+    this.hide = this.mode.place(this.ui, opened, { focus, width: this.width });
   }
 }

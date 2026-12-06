@@ -1,5 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dockModeNamed } from "../../cmd/agent/extensions/devloop/dock-mode.ts";
 import { CONFIRM, type Key, type Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { DevloopWindow } from "../../cmd/agent/extensions/devloop/window.ts";
 import { literalKeybindings, stubPaint, stubPanel, taggedFg } from "./doubles.ts";
@@ -22,7 +23,13 @@ function openWindow(
     theme,
     literalKeybindings,
     panels,
-    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode: () => mode, showKeys },
+    {
+      resizeTo() {},
+      handleDockKey: () => false,
+      focusKey: "alt+n",
+      layout: () => dockModeNamed(mode).layout,
+      showKeys,
+    },
   );
   window.handle = {
     focus: () => {
