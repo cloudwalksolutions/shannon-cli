@@ -71,7 +71,7 @@ describe("devloop extension", () => {
 
     expect({ opened: ui.opened.length, shortcuts: pi.shortcuts }).toEqual({
       opened: 1,
-      shortcuts: ["alt+r", "ctrl+space", "alt+g"],
+      shortcuts: ["alt+r", "ctrl+space"],
     });
   });
 
