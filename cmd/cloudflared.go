@@ -27,18 +27,18 @@ func installCloudflared(env Env, path string) error {
 	if err != nil {
 		return fmt.Errorf("finding the latest cloudflared: %w", err)
 	}
-	asset, found := latest.asset(nameCloudflaredAsset(env.OS, env.Arch))
+	cloudflared := cloudflaredPackagedFor(env.OS, env.Arch)
+	asset, found := latest.asset(cloudflared.asset)
 	if !found {
 		return fmt.Errorf("no cloudflared for %s/%s", env.OS, env.Arch)
 	}
-	data, err := asset.download()
+	packed, err := asset.download()
 	if err != nil {
 		return err
 	}
-	if env.OS == "darwin" {
-		if data, err = unpackTgz(data, "cloudflared"); err != nil {
-			return err
-		}
+	data, err := cloudflared.unpack(packed)
+	if err != nil {
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -46,12 +46,13 @@ func installCloudflared(env Env, path string) error {
 	return os.WriteFile(path, data, 0o755)
 }
 
-func nameCloudflaredAsset(goos, goarch string) string {
+func cloudflaredPackagedFor(goos, goarch string) packaged {
+	asIs := func(binary []byte) ([]byte, error) { return binary, nil }
 	switch goos {
 	case "darwin":
-		return "cloudflared-darwin-" + goarch + ".tgz"
+		return packaged{"cloudflared-darwin-" + goarch + ".tgz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "cloudflared") }}
 	case "windows":
-		return "cloudflared-windows-amd64.exe"
+		return packaged{"cloudflared-windows-amd64.exe", asIs}
 	}
-	return "cloudflared-" + goos + "-" + goarch
+	return packaged{"cloudflared-" + goos + "-" + goarch, asIs}
 }
