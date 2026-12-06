@@ -304,7 +304,7 @@ var _ = Describe("shannon, with its agent", func() {
 		soon(shownSince(whileLogsOpen)).Should(ContainSubstring("✓ ci"))
 
 		By("running every test runner")
-		press(keyNextPanel, "a")
+		press("J", "a")
 		soon(shownSince(0)).Should(SatisfyAll(
 			MatchRegexp(`✓ steady +\d+\.\ds`),
 			MatchRegexp(`✗ broken +\d+\.\ds`),
