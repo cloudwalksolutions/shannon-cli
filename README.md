@@ -70,12 +70,17 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 Devloop docks three panels on the right of a session: the project's open PRs, the pipeline runs of
 the chosen PR's branch, and the project's test runners. It also puts `lazygit` two keys away.
 
-These two keys work from anywhere in a session, in any terminal:
+These two keys work from anywhere in a session:
 
 | Key | Setting | What it does |
 |-----|---------|--------------|
-| `Ctrl+Space` | `keys.focus` | Moves the keyboard to the panels, opening them if they are closed, then on to the next panel. Clicking a panel does the same. |
-| `Ctrl+Q` | `keys.toggle` | Shows or hides the panels. |
+| `Ctrl+,` | `keys.focus` | Moves the keyboard to the panels, opening them if they are closed, then on to the next panel. Clicking a panel does the same. |
+| `Ctrl+Q` | `keys.toggle` | Shows or hides the panels. Every terminal sends this one. |
+
+`Ctrl+,` (Ctrl and the comma key) only arrives from a terminal that sends extended keys. When yours
+does not, the session says so at start. In tmux, add `set -g extended-keys on` to `~/.tmux.conf` and
+restart tmux. Until then `Ctrl+Q` shows the panels and a click gives them the keyboard, or set
+`keys.focus` to a key every terminal sends, such as `"ctrl+space"` or `"f2"`.
 
 These work while the panels have the keyboard:
 
