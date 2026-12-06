@@ -60,7 +60,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const tell = (content: string) =>
     pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
   const reportsOf = (panel: "tests" | "runs") => {
-    const remember = (on: boolean) => preferences.remember({ tellAgent: { [panel]: on } });
+    const remember = (on: boolean) => preferences.rememberTelling(panel, on);
     return new FailureReports(preferences.tellsAgentAbout(panel), { send: tell, remember });
   };
   const reports = { tests: reportsOf("tests"), runs: reportsOf("runs") };
@@ -123,10 +123,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const dockIn = (ui: Ui) =>
     (dock ??= new Dock(ui, {
       mode: preferences.mode,
-      onMode: (mode) => preferences.remember({ mode }),
+      onMode: (mode) => preferences.rememberMode(mode),
       showKeys: (title, text) => void showOutput(ui, title, text),
       width: preferences.width,
-      onWidth: (width) => preferences.remember({ width }),
+      onWidth: (width) => preferences.rememberWidth(width),
       keys: config.keys,
       commands: [{ keys: config.keys.lazygit, does: "lazygit", act: () => void lazygitIn(ui) }],
       panels: panelsIn(ui),
