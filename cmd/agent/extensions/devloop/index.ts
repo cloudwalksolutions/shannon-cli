@@ -23,6 +23,7 @@ import { openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TestsSection } from "./tests-section.ts";
 import { toggle } from "./toggle.ts";
+import { percentOf } from "./width.ts";
 
 const QUICK_COMMAND_MS = 30_000;
 
@@ -110,7 +111,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       mode: saved.mode ?? config.dock.mode,
       onMode: (mode) => saveState(statePath, { mode }),
       showKeys: (title, text) => void showOutput(ui, title, text),
-      width: saved.width ?? Number.parseFloat(config.dock.width),
+      width: saved.width ?? percentOf(config.dock.width),
       onWidth: (width) => saveState(statePath, { width }),
       keys: config.keys,
       lazygit: () => void lazygitIn(ui),

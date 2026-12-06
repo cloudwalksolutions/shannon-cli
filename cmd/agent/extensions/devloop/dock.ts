@@ -1,13 +1,12 @@
 import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, type TUI } from "@earendil-works/pi-tui";
-import { type Config, DOCK_WIDTH } from "./config.ts";
+import type { Config } from "./config.ts";
 import type { Paint } from "./frame.ts";
 import { KeysInARow } from "./key.ts";
 import { PLACEMENTS, type PlacementUi } from "./placement.ts";
 import type { Section } from "./section.ts";
+import { narrower, wider, withinBounds } from "./width.ts";
 import { DevloopWindow } from "./window.ts";
-
-const RESIZE_STEP = 5;
 
 export type DockUi = PlacementUi;
 
@@ -30,8 +29,6 @@ function inTwoColumns(rows: string[][]): string {
   const widest = Math.max(...rows.map(([first]) => first.length));
   return rows.map(([first, second]) => `${first.padEnd(widest + 2)}${second}`).join("\n");
 }
-
-const withinBounds = (width: number) => Math.min(Math.max(Math.round(width), DOCK_WIDTH.min), DOCK_WIDTH.max);
 
 export class Dock {
   private window?: DevloopWindow;
@@ -62,11 +59,11 @@ export class Dock {
   }
 
   narrower(): void {
-    this.setWidth(this.width - RESIZE_STEP);
+    this.setWidth(narrower(this.width));
   }
 
   wider(): void {
-    this.setWidth(this.width + RESIZE_STEP);
+    this.setWidth(wider(this.width));
   }
 
   setWidth(width: number): void {

@@ -11,6 +11,7 @@ import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
 import { KeysInARow } from "./key.ts";
 import { type Arranged, LAYOUTS, type Layout } from "./layout.ts";
 import { CONFIRM, type Key, type Section } from "./section.ts";
+import { draggedTo } from "./width.ts";
 
 const SPIN_MS = 80;
 
@@ -170,8 +171,7 @@ export class DevloopWindow implements Component {
   }
 
   private drag({ type, x, screenX, width }: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {
-    const terminalWidth = screenX - x + width;
-    if (type === "drag") this.draggedTo = ((terminalWidth - screenX) / terminalWidth) * 100;
+    if (type === "drag") this.draggedTo = draggedTo(screenX, screenX - x + width);
     if (type === "release") {
       this.dragging = false;
       if (this.draggedTo !== undefined) this.dock.resizeTo(this.draggedTo);

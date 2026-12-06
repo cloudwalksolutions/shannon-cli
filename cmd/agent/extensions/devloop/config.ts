@@ -7,8 +7,7 @@ import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
 import { closed, inFile, type JsonFile, parseJson, problemsIn } from "./schema.ts";
-
-export const DOCK_WIDTH = { min: 20, max: 80 };
+import { DOCK_WIDTH, isDockWidth, percentOf } from "./width.ts";
 
 const Key = Type.Unsafe<KeyId>(Type.String());
 
@@ -73,12 +72,11 @@ export function scopesInOrder({ scope, scopes }: Config["prs"]): string[] {
 }
 
 function unusableValues({ prs, runs, providers, dock, keys }: Config): string[] {
-  const width = Number.parseFloat(dock.width);
   const { min, max } = DOCK_WIDTH;
   return [
     Object.hasOwn(providers, runs.provider) ? [] : [`runs.provider names no provider in providers: ${runs.provider}`],
     Object.hasOwn(prs.scopes, prs.scope) ? [] : [`prs.scope names no scope in prs.scopes: ${prs.scope}`],
-    width >= min && width <= max ? [] : [`dock.width must be from ${min}% to ${max}%`],
+    isDockWidth(percentOf(dock.width)) ? [] : [`dock.width must be from ${min}% to ${max}%`],
     Object.entries(keys).flatMap(([action, key], at, all) => keyProblems(action, key, all.slice(0, at))),
   ].flat();
 }
