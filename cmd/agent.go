@@ -12,7 +12,7 @@ import (
 //go:embed all:agent
 var content embed.FS
 
-var usersAfterFirstStart = []string{"extensions/pi-permission-system/config.json"}
+var writtenOnceThenLeftToTheUser = []string{"extensions/pi-permission-system/config.json"}
 
 func agentDir(env Env) string {
 	return env.shannonHome().agentDir()
@@ -43,7 +43,7 @@ func restore(dir string, ownRules []byte) error {
 			data = slices.Concat(data, ownRules)
 		}
 		target := filepath.Join(dir, name)
-		if _, err := os.Stat(target); err == nil && slices.Contains(usersAfterFirstStart, name) {
+		if _, err := os.Stat(target); err == nil && slices.Contains(writtenOnceThenLeftToTheUser, name) {
 			return nil
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {

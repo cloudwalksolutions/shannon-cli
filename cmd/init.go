@@ -6,11 +6,15 @@ import (
 	"strings"
 )
 
-var said = map[outcome]string{
+var reports = map[outcome]string{
 	wrote:           "Wrote %s",
 	kept:            "Kept %s, which was already there",
 	foundNothingFor: "Found no test commands, so wrote no %s",
 	moved:           "Moved what %s said into AGENTS.md, and linked it there",
+}
+
+func (taken step) report() string {
+	return fmt.Sprintf(reports[taken.did], taken.file)
 }
 
 const initPrompt = "/init"
@@ -18,7 +22,7 @@ const initPrompt = "/init"
 func initProject(env Env) error {
 	steps, err := project(env.Project).setUp()
 	for _, step := range steps {
-		fmt.Fprintf(env.Stdout, said[step.did]+"\n", step.file)
+		fmt.Fprintln(env.Stdout, step.report())
 	}
 	if err != nil || !env.Interactive || !agreesTo(env, "Fill in AGENTS.md with Shannon now?") {
 		return err
