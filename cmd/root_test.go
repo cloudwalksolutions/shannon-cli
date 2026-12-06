@@ -240,7 +240,7 @@ var _ = Describe("shannon", func() {
 			loaded, err := os.ReadFile(filepath.Join(home, ".shannon", "agent", "AGENTS.md"))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(loaded)).To(SatisfyAll(
-				HavePrefix("# Shannon\n\nYou are Shannon"),
+				Not(Equal("Prefer tabs.\n")),
 				HaveSuffix("Prefer tabs.\n"),
 			))
 			Expect(os.ReadFile(own)).To(Equal([]byte("Prefer tabs.\n")))

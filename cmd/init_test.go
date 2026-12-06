@@ -217,48 +217,11 @@ var _ = Describe("shannon init", func() {
 		),
 	)
 
-	It("writes an AGENTS.md that points at where to look in the project, and copies nothing out of it", func() {
-		project = filepath.Join(project, "billing-api")
-		has("go.mod", "module example.test/billing\n")
-		has("Makefile", "test:\n\tgo test ./...\n")
-		has("README.md", "# Billing\n")
-
+	It("gives a project without one an AGENTS.md, and says so", func() {
 		Expect(initProject()).To(Succeed())
 
-		Expect(read("AGENTS.md")).To(SatisfyAll(
-			HavePrefix("# billing-api\n"),
-			ContainSubstring("`.pi/test-runners.json`"),
-			ContainSubstring("`README.md`"),
-			ContainSubstring("`go.mod`"),
-			ContainSubstring("`Makefile`"),
-			Not(ContainSubstring("go test")),
-		))
+		Expect(filepath.Join(project, "AGENTS.md")).To(BeAnExistingFile())
 		Expect(stdout.String()).To(ContainSubstring("Wrote AGENTS.md\n"))
-	})
-
-	It("writes no heading it has nothing to put under", func() {
-		project = filepath.Join(project, "scratch")
-		Expect(os.MkdirAll(project, 0o700)).To(Succeed())
-
-		Expect(initProject()).To(Succeed())
-
-		Expect(read("AGENTS.md")).To(SatisfyAll(HavePrefix("# scratch\n"), Not(ContainSubstring("\n## "))))
-	})
-
-	It("points at a Node, Rust or Python project's own manifest, and at what CI runs", func() {
-		has("package.json", "{}")
-		has("Cargo.toml", "[package]\n")
-		has("pyproject.toml", "[project]\n")
-		has(".github/workflows/ci.yml", "on: push\n")
-
-		Expect(initProject()).To(Succeed())
-
-		Expect(read("AGENTS.md")).To(SatisfyAll(
-			ContainSubstring("`package.json`"),
-			ContainSubstring("`Cargo.toml`"),
-			ContainSubstring("`pyproject.toml`"),
-			ContainSubstring("`.github/workflows`"),
-		))
 	})
 
 	It("moves what a CLAUDE.md says into AGENTS.md, after the project's own, and leaves CLAUDE.md linking to it", func() {

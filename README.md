@@ -50,7 +50,7 @@ each:
 | File | What `shannon init` does |
 |------|--------------------------|
 | `.pi/test-runners.json` | Lists a runner for each way of checking the project it finds, for devloop's [tests panel](#test-runners). |
-| `AGENTS.md` | Starts the project's notes for the agent: where to look for each thing it found (which file shows what), and a heading for what the code cannot tell. It copies nothing out of the project, so it cannot go stale. |
+| `AGENTS.md` | Starts the project's notes for the agent, nearly empty: its name and what the file is for. It copies nothing out of the project. The session that `init` offers fills it in. |
 | `CLAUDE.md` | Only in a project that uses Claude (it has a `CLAUDE.md` or a `.claude` folder): what `CLAUDE.md` says moves into `AGENTS.md`, and `CLAUDE.md` is left as the one line `@AGENTS.md`, so both agents read the same file. |
 
 What it looks for:
