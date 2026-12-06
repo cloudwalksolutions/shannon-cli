@@ -97,6 +97,15 @@ describe("DevloopWindow", () => {
     ]);
   });
 
+  it("goes to the bottom of the panel on G", () => {
+    const went: string[] = [];
+    const { press } = openWindow([stubSection("PRs", { toBottom: () => went.push("bottom") })]);
+
+    press("G");
+
+    expect(went).toEqual(["bottom"]);
+  });
+
   it("hands a key to the section that has the keyboard, enter included, drawing again only when it was one of its keys", () => {
     const acted: string[] = [];
     const keyed = (title: string) =>
