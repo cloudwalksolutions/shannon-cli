@@ -226,6 +226,7 @@ var _ = Describe("shannon", func() {
 				"prompts/init.md",
 				"prompts/plan.md",
 				"prompts/pr.md",
+				"prompts/refactor.md",
 			} {
 				Expect(filepath.Join(dir, file)).To(BeAnExistingFile())
 			}

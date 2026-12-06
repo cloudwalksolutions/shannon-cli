@@ -117,7 +117,7 @@ Two things to know:
 | Path | Holds |
 |------|-------|
 | `~/.shannon/AGENTS.md` | Your own rules, if you write the file. Shannon loads them after its own in every session and never changes the file. |
-| `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), its edit guard, sign-in and devloop extensions, the `shannon` subagent and the `/plan`, `/build` and `/pr` prompts are restored on every start; your settings, permission changes and extra packages are kept. |
+| `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), its edit guard, sign-in and devloop extensions, the `shannon` subagent and the `/plan`, `/build`, `/refactor`, `/pr` and `/init` prompts are restored on every start; your settings, permission changes and extra packages are kept. Reading a project's `.env`, `.env.*`, `.envs/` and `secrets/` files is denied by the permissions Shannon first installs; permissions you have since changed are left as they are. |
 | `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your [devloop](#devloop) settings. The project's win, key by key. |
 | A project's `.pi/test-runners.json` | The runners of devloop's tests panel. |
 | `~/.shannon/agent/devloop-state.json` | The devloop panels' width and mode, and whether failures are told to the agent, as you last left them. |

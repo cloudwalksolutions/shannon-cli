@@ -32,6 +32,20 @@ const toolCall = `{"choices":[{"index":0,"delta":{"role":"assistant","reasoning_
 {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"sed -i.bak s/red/green/ notes.txt\"}"}}]}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 
+var whereSecretsAreKept = []string{".env", ".env.local", ".envs/production", "secrets/key.json"}
+
+func readEveryFileWhereSecretsAreKept() string {
+	var calls []string
+	for at, file := range whereSecretsAreKept {
+		calls = append(calls, fmt.Sprintf(
+			`{"index":%d,"id":"call_%d","type":"function","function":{"name":"read","arguments":"{\"path\":\"%s\"}"}}`,
+			at, at, file,
+		))
+	}
+	return `{"choices":[{"index":0,"delta":{"tool_calls":[` + strings.Join(calls, ",") + `]}}]}
+{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
+}
+
 const askClaudeCode = `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"subagent","arguments":"{\"agent\":\"claude-code\",\"task\":\"Is the build fine?\"}"}}]}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 
@@ -409,6 +423,30 @@ var _ = Describe("shannon, with its agent", func() {
 		By("listing the detected test script in the tests panel")
 		session.Type(ctrlQ)
 		Eventually(session.Screen).Should(ContainSubstring("· test"))
+	})
+
+	It("keeps what a project's env and secrets files hold from the model, even when the model asks to read them", func() {
+		repo := GinkgoT().TempDir()
+		for _, file := range whereSecretsAreKept {
+			path := filepath.Join(repo, file)
+			Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+			Expect(os.WriteFile(path, []byte("only-the-developer-sees-this\n"), 0o600)).To(Succeed())
+		}
+		theModelsFirstReply = readEveryFileWhereSecretsAreKept()
+		env.Exec = func(argv0 string, argv, environ []string) error {
+			agent := exec.Command(argv0, argv[1:]...)
+			agent.Env, agent.Dir = environ, repo
+			agent.Stdout, agent.Stderr = &out, &out
+			return agent.Run()
+		}
+		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
+
+		Expect(cmd.Run([]string{"-p", "what database do we use?"}, env)).To(Succeed())
+
+		Expect(completions).To(HaveLen(2))
+		toldAfterAsking, err := json.Marshal(completions[1].body["messages"])
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(toldAfterAsking)).NotTo(ContainSubstring("only-the-developer-sees-this"))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
