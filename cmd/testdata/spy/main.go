@@ -48,7 +48,7 @@ func main() {
 }
 
 func scriptPath() string {
-	if fromEnv := os.Getenv("MOCK_SCRIPT"); fromEnv != "" {
+	if fromEnv := os.Getenv("SPY_SCRIPT"); fromEnv != "" {
 		return fromEnv
 	}
 	self, _ := os.Executable()

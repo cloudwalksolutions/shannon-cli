@@ -15,23 +15,23 @@ import (
 )
 
 var (
-	shannonBin string
-	mockTool   []byte
+	shannonBin  string
+	scriptedSpy []byte
 )
 
 var _ = BeforeSuite(func() {
 	shannonBin = GinkgoT().TempDir()
-	built := filepath.Join(shannonBin, nameExecutable("mock"))
+	built := filepath.Join(shannonBin, nameExecutable("spy"))
 	for target, source := range map[string]string{
 		filepath.Join(shannonBin, nameExecutable("shannon")): "../cmd/shannon",
-		built: "../cmd/testdata/mock",
+		built: "../cmd/testdata/spy",
 	} {
 		build := exec.Command("go", "build", "-o", target, source)
 		build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
 		Expect(build.Run()).To(Succeed())
 	}
 	var err error
-	mockTool, err = os.ReadFile(built)
+	scriptedSpy, err = os.ReadFile(built)
 	Expect(err).NotTo(HaveOccurred())
 })
 

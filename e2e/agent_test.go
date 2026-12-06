@@ -56,7 +56,7 @@ const claudeCodesAnswer = `{"type":"result","subtype":"success","is_error":false
 func aSignedInClaudeCodeOnThePath() {
 	dir := GinkgoT().TempDir()
 	claude := filepath.Join(dir, nameExecutable("claude"))
-	Expect(os.WriteFile(claude, mockTool, 0o755)).To(Succeed())
+	Expect(os.WriteFile(claude, scriptedSpy, 0o755)).To(Succeed())
 	script, err := json.Marshal(map[string]any{"Replies": []map[string]string{
 		{"Prefix": "--version", "Out": "2.1.337 (Claude Code)"},
 		{"Prefix": "--help", "Out": claudeCodesHelp},
@@ -178,10 +178,10 @@ var _ = Describe("shannon, with its agent", func() {
 
 		cloudflared := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
 		Expect(os.MkdirAll(filepath.Dir(cloudflared), 0o700)).To(Succeed())
-		Expect(os.WriteFile(cloudflared, mockTool, 0o755)).To(Succeed())
+		Expect(os.WriteFile(cloudflared, scriptedSpy, 0o755)).To(Succeed())
 		script = filepath.Join(GinkgoT().TempDir(), "script.json")
 		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
-		GinkgoT().Setenv("MOCK_SCRIPT", script)
+		GinkgoT().Setenv("SPY_SCRIPT", script)
 		GinkgoT().Setenv("PATH", shannonBin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		GinkgoT().Setenv("HOME", home)
 		GinkgoT().Setenv("USERPROFILE", home)

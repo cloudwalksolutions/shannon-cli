@@ -46,8 +46,8 @@ var _ = Describe("shannon, when a newer shannon is out", func() {
 
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
-		installMockAgent(home)
-		installMockCloudflared(home)
+		installSpyAgent(home)
+		installSpyCloudflared(home)
 		stderr = &bytes.Buffer{}
 		version, checks = "1.2.3", 0
 	})
@@ -110,7 +110,7 @@ var _ = Describe("shannon update", func() {
 		self     string
 		calls    string
 		stdout   *bytes.Buffer
-		releases map[string]mockRelease
+		releases map[string]stubRelease
 	)
 
 	run := func(args ...string) error {
@@ -132,23 +132,23 @@ var _ = Describe("shannon update", func() {
 
 	publishShannon := func(tag string, data []byte) {
 		name, packed := packShannonRelease(data)
-		releases["acme/shannon-cli"] = mockRelease{tag: tag, assets: map[string]asset{name: {data: packed, digest: digestOf(packed)}}}
+		releases["acme/shannon-cli"] = stubRelease{tag: tag, assets: map[string]asset{name: {data: packed, digest: digestOf(packed)}}}
 	}
 
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
 		self = filepath.Join(GinkgoT().TempDir(), nameExecutable("shannon"))
 		Expect(os.WriteFile(self, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
-		installMockAgent(home)
-		installMockCloudflared(home)
+		installSpyAgent(home)
+		installSpyCloudflared(home)
 		stdout = &bytes.Buffer{}
 		calls = filepath.Join(home, "calls")
 		script, _ := json.Marshal(map[string]any{"Log": calls, "LogEnv": "PI_CODING_AGENT_DIR"})
 		Expect(os.WriteFile(filepath.Join(home, "script.json"), script, 0o600)).To(Succeed())
-		GinkgoT().Setenv("MOCK_SCRIPT", filepath.Join(home, "script.json"))
+		GinkgoT().Setenv("SPY_SCRIPT", filepath.Join(home, "script.json"))
 		GinkgoT().Setenv("PATH", GinkgoT().TempDir())
 		name, packed := packCloudflaredRelease([]byte("cloudflared 2026.12.1"))
-		releases = map[string]mockRelease{
+		releases = map[string]stubRelease{
 			"cloudflare/cloudflared": {assets: map[string]asset{name: {data: packed, digest: digestOf(packed)}}},
 		}
 	})
@@ -166,7 +166,7 @@ var _ = Describe("shannon update", func() {
 
 	It("installs its agent when shannon was never started on this machine", func() {
 		publishShannon("v1.2.3", []byte("shannon 1.2.3"))
-		launcher := installMockAgent(home)
+		launcher := installSpyAgent(home)
 		Expect(os.RemoveAll(locateAgentDir(home))).To(Succeed())
 		Expect(os.RemoveAll(filepath.Join(home, ".shannon"))).To(Succeed())
 		script, _ := json.Marshal(map[string]any{"Replies": []map[string]any{{"Prefix": "", "Install": launcher}}})
@@ -176,7 +176,7 @@ var _ = Describe("shannon update", func() {
 		}))
 		DeferCleanup(installer.Close)
 		shell := filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
-		Expect(os.WriteFile(shell, mock, 0o755)).To(Succeed())
+		Expect(os.WriteFile(shell, scriptedSpy, 0o755)).To(Succeed())
 
 		Expect(cmd.Run([]string{"update"}, cmd.Env{
 			Version:        "1.2.3",
@@ -213,7 +213,7 @@ var _ = Describe("shannon update", func() {
 			self = filepath.Join(home, filepath.FromSlash(installedAt), nameExecutable("shannon"))
 			Expect(os.MkdirAll(filepath.Dir(self), 0o700)).To(Succeed())
 			Expect(os.WriteFile(self, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
-			installMockTool(manager)
+			installSpyTool(manager)
 			publishShannon("v1.2.4", []byte("shannon 1.2.4"))
 
 			Expect(run("update")).To(Succeed())
@@ -229,14 +229,14 @@ var _ = Describe("shannon update", func() {
 		func(updatesItself, installed bool, rerun types.GomegaMatcher) {
 			publishShannon("v1.2.3", []byte("shannon 1.2.3"))
 			if installed {
-				installMockTool("ollama")
+				installSpyTool("ollama")
 			}
 			installer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				fmt.Fprint(w, "install Ollama")
 			}))
 			DeferCleanup(installer.Close)
 			shell := filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
-			Expect(os.WriteFile(shell, mock, 0o755)).To(Succeed())
+			Expect(os.WriteFile(shell, scriptedSpy, 0o755)).To(Succeed())
 
 			Expect(cmd.Run([]string{"update"}, cmd.Env{
 				Version:         "1.2.3",
@@ -272,11 +272,11 @@ var _ = Describe("shannon update", func() {
 		},
 		Entry("when no release can be found", func() {}, "finding the latest shannon"),
 		Entry("when the release has nothing for this machine", func() {
-			releases["acme/shannon-cli"] = mockRelease{tag: "v1.2.4", assets: map[string]asset{}}
+			releases["acme/shannon-cli"] = stubRelease{tag: "v1.2.4", assets: map[string]asset{}}
 		}, "no shannon 1.2.4 for "+runtime.GOOS+"/"+runtime.GOARCH),
 		Entry("when the download does not match its checksum", func() {
 			name, packed := packShannonRelease([]byte("shannon 1.2.4"))
-			releases["acme/shannon-cli"] = mockRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf([]byte("other"))}}}
+			releases["acme/shannon-cli"] = stubRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf([]byte("other"))}}}
 		}, "checksum"),
 		Entry("when the archive does not hold shannon", func() {
 			name, _ := packShannonRelease(nil)
@@ -284,7 +284,7 @@ var _ = Describe("shannon update", func() {
 			if runtime.GOOS == "windows" {
 				packed = packZip("README.md", []byte("docs"))
 			}
-			releases["acme/shannon-cli"] = mockRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf(packed)}}}
+			releases["acme/shannon-cli"] = stubRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf(packed)}}}
 		}, "the archive has no shannon"),
 		Entry("when its new copy cannot be written", func() {
 			publishShannon("v1.2.4", []byte("shannon 1.2.4"))

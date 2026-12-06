@@ -49,8 +49,8 @@ var _ = Describe("shannon login", func() {
 	When("cloudflared is installed", func() {
 		BeforeEach(func() {
 			bin = GinkgoT().TempDir()
-			installMockCloudflared(home)
-			scriptMockTools(bin, reply{Prefix: "access token", Out: "cf-token"})
+			installSpyCloudflared(home)
+			scriptSpyTools(bin, reply{Prefix: "access token", Out: "cf-token"})
 		})
 
 		It("says why Shannon refused, and keeps no session", func() {
@@ -71,7 +71,7 @@ var _ = Describe("shannon login", func() {
 		})
 
 		It("stops when the browser sign-in does not finish", func() {
-			scriptMockTools(bin, reply{Prefix: "access login", Exit: 1}, reply{Prefix: "access token", Out: "cf-token"})
+			scriptSpyTools(bin, reply{Prefix: "access login", Exit: 1}, reply{Prefix: "access token", Out: "cf-token"})
 
 			Expect(run("login")).NotTo(Succeed())
 
@@ -162,7 +162,7 @@ var _ = Describe("shannon login", func() {
 
 		When("Cloudflare Access has no session either", func() {
 			BeforeEach(func() {
-				scriptMockTools(bin, reply{Prefix: "access token", Exit: 1})
+				scriptSpyTools(bin, reply{Prefix: "access token", Exit: 1})
 			})
 
 			It("asks for shannon login, and hands out no token", func() {
