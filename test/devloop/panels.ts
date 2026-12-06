@@ -28,8 +28,9 @@ export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> &
 
 type ToldOrNot = { tell(message: string): void; tellAgent: Toggle };
 
-export type TestsGiven = Pick<TestsHost, "showOutput"> &
+export type TestsGiven = Pick<TestsHost, "showOutput" | "ask"> &
   ToldOrNot & {
+    keep(runners: Runner[]): void;
     runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
     runners?: Runner[];
     changed(): void;
@@ -99,9 +100,11 @@ export function openTests(given: Partial<TestsGiven> = {}) {
     runTest = async () => ({ status: "pass", output: "", ms: 0 }),
     changed = () => {},
     showOutput = () => {},
+    keep = () => {},
+    ask = { for: async () => undefined, whether: async () => false },
   } = given;
   const all = "runners" in given ? given.runners : [JEST];
   const reports = new FailureReports(tellAgent, tell);
-  const runners = new TestRunners(all, { run: runTest, reports, changed, now: () => Date.now() });
-  return new TestsPanel(stubPaint, { runners, reports, showOutput });
+  const runners = new TestRunners(all, { run: runTest, reports, changed, now: () => Date.now(), keep });
+  return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
 }

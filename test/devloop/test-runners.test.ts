@@ -22,8 +22,15 @@ function testRunners(run: (runner: Runner, signal: AbortSignal) => Promise<Resul
     toggle(true, () => {}),
     (failure) => told.push(failure),
   );
-  const runners = new TestRunners(all, { run, reports, changed: () => changes.count++, now: () => Date.now() });
-  return { runners, told, changes };
+  const kept: Runner[][] = [];
+  const runners = new TestRunners(all, {
+    run,
+    reports,
+    changed: () => changes.count++,
+    now: () => Date.now(),
+    keep: (list) => kept.push(list),
+  });
+  return { runners, told, changes, kept };
 }
 
 describe("TestRunners", () => {
@@ -110,6 +117,38 @@ describe("TestRunners", () => {
       starts: ["jest", "lint"],
       goRan: false,
     });
+  });
+
+  it("adds a runner after the others, keeps the new list, and says it changed", () => {
+    const { runners, kept, changes } = testRunners(() => resultIn(0, passed));
+    const lint = { name: "lint", command: ["npm", "run", "lint"] };
+
+    const refused = runners.add(lint);
+
+    expect({ refused, all: runners.all, kept, changes: changes.count }).toEqual({
+      refused: undefined,
+      all: [jest, go, lint],
+      kept: [[jest, go, lint]],
+      changes: 1,
+    });
+  });
+
+  it("refuses a runner with no name, no command, or another's name, saying why and keeping nothing", () => {
+    const { runners, kept, changes } = testRunners(() => resultIn(0, passed));
+
+    const refusals = [
+      runners.add({ name: "", command: ["lint"] }),
+      runners.add({ name: "lint", command: [] }),
+      runners.add({ name: "jest", command: ["npx", "vitest"] }),
+    ];
+
+    expect({
+      refused: refusals.map((why) => typeof why),
+      distinct: new Set(refusals).size,
+      all: runners.all,
+      kept,
+      changes: changes.count,
+    }).toEqual({ refused: ["string", "string", "string"], distinct: 3, all: [jest, go], kept: [], changes: 0 });
   });
 
   it("stops everything at once: what runs is aborted, the queue starts nothing more, and nothing is kept or said", async () => {

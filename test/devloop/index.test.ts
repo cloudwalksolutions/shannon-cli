@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -56,7 +56,15 @@ function spySession(
   const ui = fakeUi(undefined, undefined, terminal);
   const notes: [string, string][] = [];
   const notify = (text: string, level: string) => notes.push([text, level]);
-  return { ui, notes, tui: { mode: "tui", ui: { custom: ui.custom, setWidget: ui.setWidget, notify } } };
+  const answers: string[] = [];
+  const input = async () => answers.shift();
+  const confirm = async () => true;
+  return {
+    ui,
+    notes,
+    answers,
+    tui: { mode: "tui", ui: { custom: ui.custom, setWidget: ui.setWidget, notify, input, confirm } },
+  };
 }
 
 describe("devloop extension", () => {
@@ -237,6 +245,31 @@ describe("devloop extension", () => {
     window.handleInput("tui.select.confirm");
 
     await vi.waitFor(() => expect(notes).toEqual([["Couldn't open PR #9: gh: no browser found", "error"]]));
+  });
+
+  it("adds a runner typed into the tests panel to the project's runners file, beside the ones it had", async () => {
+    const pi = spyPi();
+    const { ui, tui, answers } = spySession();
+    const where = folders({});
+    const runnersFile = join(where.cwd, ".pi", "test-runners.json");
+    writeFileSync(runnersFile, JSON.stringify({ runners: [{ name: "jest", command: ["jest"] }] }));
+    devloop(pi as never, where);
+    await pi.pressed[KEYS.focus](tui);
+    const window = ui.opened[0].component;
+    window.handleInput(NEXT_PANEL);
+    window.handleInput(NEXT_PANEL);
+
+    answers.push("lint", "npm run lint", "");
+    window.handleInput("n");
+
+    await vi.waitFor(() =>
+      expect(JSON.parse(readFileSync(runnersFile, "utf8"))).toEqual({
+        runners: [
+          { name: "jest", command: ["jest"] },
+          { name: "lint", command: ["npm", "run", "lint"] },
+        ],
+      }),
+    );
   });
 
   it("tells the agent on its next turn when a test runner fails", async () => {

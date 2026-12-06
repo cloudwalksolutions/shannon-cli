@@ -9,6 +9,7 @@ type World = {
   reports: FailureReports;
   changed(): void;
   now(): number;
+  keep(runners: Runner[]): void;
 };
 
 export class TestRunners {
@@ -19,9 +20,29 @@ export class TestRunners {
   private readonly stoppingAll = new AbortController();
 
   constructor(
-    readonly all: Runner[] | undefined,
+    private list: Runner[] | undefined,
     private readonly world: World,
   ) {}
+
+  get all(): Runner[] | undefined {
+    return this.list;
+  }
+
+  add(runner: Runner): string | undefined {
+    const refusal = this.whyNot(runner);
+    if (refusal) return refusal;
+    this.list = [...(this.list ?? []), runner];
+    this.world.keep(this.list);
+    this.world.changed();
+    return undefined;
+  }
+
+  private whyNot({ name, command }: Runner): string | undefined {
+    if (!name) return "A runner needs a name";
+    if (command.length === 0) return "A runner needs a command";
+    if (this.list?.some((other) => other.name === name)) return `There is already a runner called ${name}`;
+    return undefined;
+  }
 
   stateOf(name: string): RunnerState {
     return { startedAt: this.startedAt.get(name), queued: this.waiting.has(name), last: this.results.get(name) };

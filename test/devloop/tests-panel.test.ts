@@ -7,6 +7,11 @@ import { openTests } from "./panels.ts";
 
 const idle = { focused: false, spin: 0, rows: 8 };
 
+const answering = (...answers: (string | undefined)[]) => ({
+  for: async () => answers.shift(),
+  whether: async () => true,
+});
+
 const jestAndGo = ["jest", "go"].map((name) => ({ name, command: [name] }));
 
 describe("TestsPanel", () => {
@@ -252,5 +257,44 @@ describe("TestsPanel", () => {
     await vi.advanceTimersByTimeAsync(200);
 
     expect(events).toEqual(["start jest", "end jest", "start go", "end go"]);
+  });
+
+  it("adds a runner on n from its name, its command and its folder, and lists it", async () => {
+    const kept: unknown[] = [];
+    const panel = openTests({ ask: answering("lint", "npm run lint", "web"), keep: (list) => kept.push(list) });
+
+    press(panel, "n");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ rows: panel.render(60, idle), kept }).toEqual({
+      rows: ["· jest", "· lint"],
+      kept: [
+        [
+          { name: "jest", command: ["npx", "jest"] },
+          { name: "lint", command: ["npm", "run", "lint"], cwd: "web" },
+        ],
+      ],
+    });
+  });
+
+  it("says under the list why a new runner was refused, until the next move, and adds nothing when an answer is cancelled", async () => {
+    const kept: unknown[] = [];
+    const typed = (...answers: (string | undefined)[]) =>
+      openTests({ ask: answering(...answers), keep: (list) => kept.push(list) });
+    const refused = typed("jest", "npx vitest", "");
+    const cancelled = typed("lint", undefined);
+
+    press(refused, "n");
+    press(cancelled, "n");
+    await vi.advanceTimersByTimeAsync(0);
+    const whenRefused = refused.render(60, idle).length;
+    refused.move(1);
+
+    expect({ whenRefused, afterAMove: refused.render(60, idle), cancelled: cancelled.render(60, idle), kept }).toEqual({
+      whenRefused: 2,
+      afterAMove: ["· jest"],
+      cancelled: ["· jest"],
+      kept: [],
+    });
   });
 });
