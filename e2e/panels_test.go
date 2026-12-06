@@ -1,0 +1,208 @@
+//go:build e2e
+
+package e2e_test
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/cloudwalksolutions/shannon-cli/cmd"
+)
+
+func aSessionInAProject(yourOwnSettings string) (session *terminal, repo, agentDir string) {
+	if runtime.GOOS == "windows" {
+		Skip("no pseudo-terminal to drive on Windows")
+	}
+	agentDir = filepath.Join(home, ".shannon", "agent")
+	Expect(os.MkdirAll(agentDir, 0o700)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(yourOwnSettings), 0o600)).To(Succeed())
+	GinkgoT().Setenv("TMUX", "")
+	repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
+	gitHubAndLazygitOnThePath()
+	theToolsAnswer(script, toolsCalled, "running")
+	env.Exec = startingTheAgentInATerminalIn(repo, &session)
+	Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
+	Expect(cmd.Run(nil, env)).To(Succeed())
+	Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
+	return session, repo, agentDir
+}
+
+var _ = Describe("shannon's panels, floating over a session in a terminal", Ordered, func() {
+	var (
+		session    *terminal
+		repo       string
+		savedState func() string
+	)
+
+	BeforeAll(func() {
+		aDeveloperSignedInToShannon()
+		var agentDir string
+		session, repo, agentDir = aSessionInAProject(yourOwnDevloopSettings)
+		savedState = contentsOf(agentDir, "devloop-state.json")
+	})
+
+	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
+
+	It("says at the start that this terminal cannot send Ctrl-comma, and what to press instead", func() {
+		Eventually(session.EverythingDrawn).Should(ContainSubstring("This terminal does not send ctrl+,"))
+	})
+
+	It("shows the PRs, the branch's runs and the tests with Ctrl+Q", func() {
+		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(SatisfyAll(
+			ContainSubstring("● #9 Sign in with SSO"),
+			ContainSubstring("Runs · feature"),
+			MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ci`),
+			ContainSubstring("· steady"),
+		))
+	})
+
+	It("moves the keyboard to the panels with Ctrl-comma, which then show their keys", func() {
+		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showThePRsHoldingTheKeyboard)
+	})
+
+	It("lists every key of the PRs panel with ?, and closes the list with Escape", func() {
+		Eventually(session.DrawnAfterTyping("?")).Should(SatisfyAll(
+			ContainSubstring("PRs · mine keys"),
+			ContainSubstring("back to the chat"),
+		))
+		Eventually(session.DrawnAfterTyping(escape)).Should(showThePRsHoldingTheKeyboard)
+	})
+
+	It("makes the panels wider, then narrower, remembering their width each time", func() {
+		Eventually(session.DrawnAfterTyping(">")).Should(showThePRsHoldingTheKeyboard)
+		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
+		Eventually(session.DrawnAfterTyping("<")).Should(showThePRsHoldingTheKeyboard)
+		Eventually(savedState).Should(MatchJSON(`{"width": 35}`))
+	})
+
+	It("gives the runs the keyboard when the run is clicked, and goes back up to the PRs with K", func() {
+		Eventually(session.DrawnAfterClicking(theRun)).Should(showTheRunsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping("K")).Should(showThePRsHoldingTheKeyboard)
+	})
+
+	It("opens the chosen PR with Enter", func() {
+		session.Type(enter)
+
+		Eventually(theToolsCalled).Should(ContainSubstring("gh pr view 9 --web\n"))
+	})
+
+	It("watches the running run until it ends, then rings the bell and says how it went", func() {
+		Eventually(session.DrawnAfterTyping("j", "w")).Should(ContainSubstring("ci · watching"))
+
+		Eventually(session.DrawnAfter(func() { theToolsAnswer(script, toolsCalled, "passed") })).Should(SatisfyAll(
+			ContainSubstring("✓ ci"),
+			ContainSubstring("Run ci passed on feature"),
+			ContainSubstring("\x07"),
+		))
+	})
+
+	It("shows the run's logs with Enter, and closes them with Escape", func() {
+		Eventually(session.DrawnAfterTyping(enter)).Should(SatisfyAll(
+			ContainSubstring("ci logs"),
+			ContainSubstring("compiled in 4s"),
+		))
+		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
+	})
+
+	It("shows the run's logs again when the run is double-clicked", func() {
+		Eventually(session.DrawnAfterDoubleClicking(theRun)).Should(ContainSubstring("compiled in 4s"))
+		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
+	})
+
+	It("moves to the tests with J, to their last row with G and back to their first with gg", func() {
+		session.Type("J")
+
+		Eventually(session.DrawnAfterTyping("G")).Should(ContainSubstring("2/2 · tell agent on"))
+		Eventually(session.DrawnAfterTyping("gg")).Should(ContainSubstring("1/2 · tell agent on"))
+	})
+
+	It("chooses the runner that is clicked", func() {
+		Eventually(session.DrawnAfterClicking(theSecondRunner)).Should(ContainSubstring("2/2 · tell agent on"))
+	})
+
+	It("asks for a second double-click before it runs a runner that has no output yet", func() {
+		Eventually(session.DrawnAfterDoubleClicking(theSecondRunner)).Should(ContainSubstring("Double click again to run"))
+		Eventually(session.DrawnAfterDoubleClicking(theSecondRunner)).Should(MatchRegexp(`✗ broken +\d+\.\ds`))
+	})
+
+	It("runs every test runner with a", func() {
+		Eventually(session.DrawnAfterTyping("a")).Should(SatisfyAll(
+			MatchRegexp(`✓ steady +\d+\.\ds`),
+			MatchRegexp(`✗ broken +\d+\.\ds`),
+		))
+	})
+
+	It("adds a runner with n from its name, its command and its folder, saves it to the project, and runs it", func() {
+		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("Runner's name"))
+		Eventually(session.DrawnAfterTyping("quick", enter)).Should(ContainSubstring("Command that quick runs"))
+		Eventually(session.DrawnAfterTyping("true", enter)).Should(ContainSubstring("Folder to run it in"))
+		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· quick"))
+
+		Expect(contentsOf(repo, filepath.Join(".pi", "test-runners.json"))()).To(ContainSubstring(`"quick"`))
+		Eventually(session.DrawnAfterTyping("a")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
+	})
+
+	It("hands the terminal to lazygit and takes it back, the tests still holding the keyboard, and never runs the project's own command", func() {
+		handedBack := session.DrawnAfterTyping("lg")
+
+		Eventually(theToolsCalled).Should(ContainSubstring("\nlazygit\n"))
+		Expect(filepath.Join(repo, "lazygit-hijacked")).NotTo(BeAnExistingFile())
+		Eventually(handedBack).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
+		Eventually(session.DrawnAfterTyping(">")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
+		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
+	})
+
+	It("ran all of that without one extension's key clashing with another's", func() {
+		Expect(session.EverythingDrawn()).NotTo(ContainSubstring("Extension shortcut conflict"))
+	})
+})
+
+var _ = Describe("shannon's panels, side by side below the editor in a terminal", Ordered, func() {
+	var (
+		session    *terminal
+		savedState func() string
+	)
+
+	BeforeAll(func() {
+		aDeveloperSignedInToShannon()
+		horizontal := strings.Replace(yourOwnDevloopSettings, `"poll"`, `"dock": {"mode": "horizontal"}, "poll"`, 1)
+		var agentDir string
+		session, _, agentDir = aSessionInAProject(horizontal)
+		savedState = contentsOf(agentDir, "devloop-state.json")
+	})
+
+	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
+
+	It("shows the panels with Ctrl+Q, each beside the last", func() {
+		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(MatchRegexp(`╭─ PRs[^│╰]*╮\s*╭─ Runs[^│╰]*╮\s*╭─ Tests`))
+	})
+
+	It("gives the runs the keyboard when the run in the middle panel is clicked", func() {
+		Eventually(session.DrawnAfterClicking(theRunWhenSideBySide)).Should(showTheRunsHoldingTheKeyboard)
+	})
+
+	It("goes back to the chat with Space, then back to the runs with Ctrl-comma", func() {
+		Eventually(session.DrawnAfterTyping(" ")).Should(showTheChatHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheRunsHoldingTheKeyboard)
+	})
+
+	It("moves to the PRs with K", func() {
+		Eventually(session.DrawnAfterTyping("K")).Should(showThePRsHoldingTheKeyboard)
+	})
+
+	It("changes to the floating mode with m, where the PRs keep the keyboard, and remembers it", func() {
+		Eventually(session.DrawnAfterTyping("m")).Should(showThePRsHoldingTheKeyboard)
+		Eventually(savedState).Should(MatchJSON(`{"mode": "float"}`))
+	})
+
+	It("changes to the vertical mode with m, remembers it, and moves down to the runs with J", func() {
+		Eventually(session.DrawnAfterTyping("m")).Should(showThePRsHoldingTheKeyboard)
+		Eventually(savedState).Should(MatchJSON(`{"mode": "vertical"}`))
+		Eventually(session.DrawnAfterTyping("J")).Should(showTheRunsHoldingTheKeyboard)
+	})
+})
