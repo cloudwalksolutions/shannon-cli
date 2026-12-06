@@ -28,6 +28,7 @@ export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({
 export const stubPanel = (title: string, given: Partial<Panel> = {}): Panel => ({
   title: () => title,
   badge: () => "",
+  summary: () => undefined,
   render: () => [],
   move: () => true,
   chooseRow: () => {},

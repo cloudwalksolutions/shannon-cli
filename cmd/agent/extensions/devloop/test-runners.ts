@@ -57,7 +57,9 @@ export class TestRunners {
 
   async run(runner: TestRunner): Promise<void> {
     if (runner.status === "running") return;
-    const finished = await runner.run(this.stoppingAll.signal);
+    const running = runner.run(this.stoppingAll.signal);
+    this.world.redraw();
+    const finished = await running;
     if (this.stoppingAll.signal.aborted) return;
     const failure = finished && runner.failureReport();
     if (failure) this.world.reports.report(failure);

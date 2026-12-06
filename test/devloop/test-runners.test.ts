@@ -38,7 +38,7 @@ describe("TestRunners", () => {
   beforeEach(() => vi.useFakeTimers({ now: 5000 }));
   afterEach(() => vi.useRealTimers());
 
-  it("has a runner running until its result is in, and says it changed once that is in", async () => {
+  it("has a runner running until its result is in, and says it changed when it starts and when that is in", async () => {
     const { runners, the, changes } = testRunners(() => resultIn(1000, passed));
     const seen = () => ({ status: the("jest").status, any: runners.anyRunning(), changes: changes.count });
 
@@ -47,8 +47,8 @@ describe("TestRunners", () => {
     await vi.advanceTimersByTimeAsync(1000);
 
     expect([whileRunning, seen()]).toEqual([
-      { status: "running", any: true, changes: 0 },
-      { status: "pass", any: false, changes: 1 },
+      { status: "running", any: true, changes: 1 },
+      { status: "pass", any: false, changes: 2 },
     ]);
   });
 
@@ -215,6 +215,7 @@ describe("TestRunners", () => {
     };
     const { runners, the, told, changes } = testRunners(failing);
     void runners.runAll();
+    const changesBefore = changes.count;
 
     runners.stopAll();
     await vi.advanceTimersByTimeAsync(1000);
@@ -223,7 +224,7 @@ describe("TestRunners", () => {
       starts,
       stopped: signals[0].aborted,
       told,
-      changes: changes.count,
+      changes: changes.count - changesBefore,
       kept: the("jest").last,
     }).toEqual({ starts: ["jest"], stopped: true, told: [], changes: 0, kept: undefined });
   });

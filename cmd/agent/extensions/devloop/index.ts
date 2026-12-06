@@ -31,7 +31,12 @@ const QUICK_COMMAND_MS = 30_000;
 
 type Folders = { agentDir: string; cwd: string };
 
-type Ui = Pick<ExtensionUIContext, "custom" | "notify" | "setWidget" | "input" | "editor" | "confirm">;
+const OVERVIEW = "devloop";
+
+type Ui = Pick<
+  ExtensionUIContext,
+  "custom" | "notify" | "setWidget" | "setStatus" | "theme" | "input" | "editor" | "confirm"
+>;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
   const yourSettings = readFile(join(folders.agentDir, "devloop.json"));
@@ -65,49 +70,61 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     return new FailureReports(preferences.tellsAgentAbout(panel), { send: tell, remember });
   };
   const reports = { tests: reportsOf("tests"), runs: reportsOf("runs") };
-  const panelsIn =
-    (ui: Ui) =>
-    (theme: Paint, redraw: () => void): Panel[] => {
-      const reloadAll = () => {
-        prsPanel.reload();
-        runsPanel.reload();
-      };
-      const runsPanel = new RunsPanel(theme, {
-        pipeline,
-        notify: (message, level) => {
-          process.stdout.write("\x07");
-          ui.notify(message, level);
-        },
-        idleMs,
-        watchMs: config.poll.watchSeconds * 1000,
-        reports: reports.runs,
-        showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
-        reloadAll,
-        redraw,
-      });
-      const prsPanel = new PrsPanel(theme, {
-        pullRequests: new PullRequests(config.prs, scopes, quickly, (why) => ui.notify(why, "error")),
-        scopes,
-        ask: askThrough(ui),
-        idleMs,
-        showRunsOf: (branch) => runsPanel.follow(branch),
-        reloadAll,
-        redraw,
-      });
-      const testsPanel = new TestsPanel(theme, {
-        runners: new TestRunners(runners, {
-          run: (runner, signal) => runRunner(exec, runner, signal),
-          reports: reports.tests,
-          redraw,
-          now: Date.now,
-          file: runnersFile,
-        }),
-        reports: reports.tests,
-        showOutput: (title, text) => showOutput(ui, title, text),
-        ask: askThrough(ui),
-      });
-      return [prsPanel, runsPanel, testsPanel];
+  let redrawTheWindow = () => {};
+  let sessionsPanels: Panel[] | undefined;
+  const panelsIn = (ui: Ui) => (sessionsPanels ??= panelsShownThrough(ui));
+  const panelsShownThrough = (ui: Ui): Panel[] => {
+    const theme: Paint = { fg: (...text) => ui.theme.fg(...text), bg: (...text) => ui.theme.bg(...text) };
+    const panels: Panel[] = [];
+    const redraw = () => {
+      ui.setStatus(OVERVIEW, panels.flatMap((panel) => panel.summary() ?? []).join(" · "));
+      redrawTheWindow();
     };
+    panels.push(...panelsDrawnWith(ui, theme, redraw));
+    redraw();
+    return panels;
+  };
+  const panelsDrawnWith = (ui: Ui, theme: Paint, redraw: () => void): Panel[] => {
+    const reloadAll = () => {
+      prsPanel.reload();
+      runsPanel.reload();
+    };
+    const runsPanel = new RunsPanel(theme, {
+      pipeline,
+      notify: (message, level) => {
+        process.stdout.write("\x07");
+        ui.notify(message, level);
+      },
+      idleMs,
+      watchMs: config.poll.watchSeconds * 1000,
+      reports: reports.runs,
+      showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
+      reloadAll,
+      redraw,
+    });
+    const prsPanel = new PrsPanel(theme, {
+      pullRequests: new PullRequests(config.prs, scopes, quickly, (why) => ui.notify(why, "error")),
+      scopes,
+      ask: askThrough(ui),
+      idleMs,
+      showRunsOf: (branch) => runsPanel.follow(branch),
+      reloadAll,
+      redraw,
+    });
+    const testsPanel = new TestsPanel(theme, {
+      runners: new TestRunners(runners, {
+        run: (runner, signal) => runRunner(exec, runner, signal),
+        reports: reports.tests,
+        redraw,
+        now: Date.now,
+        file: runnersFile,
+      }),
+      reports: reports.tests,
+      showOutput: (title, text) => showOutput(ui, title, text),
+      ask: askThrough(ui),
+    });
+    return [prsPanel, runsPanel, testsPanel];
+  };
   const lazygitIn = (ui: Ui) =>
     openInTerminal(
       { name: "lazygit", ...config.lazygit },
@@ -130,7 +147,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       onWidth: (width) => preferences.rememberWidth(width),
       keys: config.keys,
       commands: [{ keys: config.keys.lazygit, does: "lazygit", act: () => void lazygitIn(ui) }],
-      panels: panelsIn(ui),
+      panels: (_theme, redraw) => {
+        redrawTheWindow = redraw;
+        return panelsIn(ui);
+      },
     }));
 
   const warnOfKeysThatCannotArrive = async (ui: Ui) => {
@@ -142,11 +162,15 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
 
   pi.on("session_start", async (_event, ctx) => {
     if (problems.length) ctx.ui.notify(["devloop config:", ...problems].join("\n"), "warning");
+    if (ctx.mode === "tui") panelsIn(ctx.ui);
     if (config.openOnStart && ctx.mode === "tui") dockIn(ctx.ui).toggle();
     if (ctx.mode === "tui") await warnOfKeysThatCannotArrive(ctx.ui);
   });
 
-  pi.on("session_shutdown", () => dock?.close());
+  pi.on("session_shutdown", () => {
+    dock?.close();
+    for (const panel of sessionsPanels ?? []) panel.stop();
+  });
 
   const fromAnywhere = (key: KeyId, description: string, act: (ui: Ui) => unknown) => {
     if (!hasModifier(key)) return;

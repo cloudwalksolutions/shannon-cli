@@ -13,6 +13,7 @@ export const badgeOf = (position: string, tellAgent: Pick<FailureReports, "isOn"
 export type Panel = {
   title(): string;
   badge(): string;
+  summary(): string | undefined;
   render(width: number, look: Look): string[];
   move(delta: number): boolean;
   chooseRow(row: number): void;

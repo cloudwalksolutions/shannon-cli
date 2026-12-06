@@ -440,13 +440,13 @@ describe("DevloopWindow", () => {
     expect(renders.count).toBe(0);
   });
 
-  it("stops every panel when it is stopped", () => {
+  it("leaves its panels going when it is stopped", () => {
     const stopped: string[] = [];
     const stopping = (title: string) => stubPanel(title, { stop: () => stopped.push(title) });
     const { window } = openWindow([stopping("PRs"), stopping("Runs")]);
 
     window.stop();
 
-    expect(stopped).toEqual(["PRs", "Runs"]);
+    expect(stopped).toEqual([]);
   });
 });

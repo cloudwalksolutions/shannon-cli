@@ -5,7 +5,7 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
-import { type Component, fakeUi } from "./doubles.ts";
+import { type Component, fakeUi, stubPaint } from "./doubles.ts";
 
 const KEYS = defaults.keys;
 
@@ -89,8 +89,11 @@ function spySession(terminal: Terminal = { kittyProtocolActive: true }) {
     return answers.shift();
   };
   const confirm = async () => true;
-  const ctx: Ctx = { mode: "tui", ui: { custom: ui.custom, setWidget: ui.setWidget, notify, input, editor, confirm } };
-  return { ui, notes, answers, filledIn, ctx };
+  const footer = new Map<string, string | undefined>();
+  const setStatus = (key: string, text: string | undefined) => footer.set(key, text);
+  const drawing = { custom: ui.custom, setWidget: ui.setWidget, setStatus, theme: stubPaint };
+  const ctx: Ctx = { mode: "tui", ui: { ...drawing, notify, input, editor, confirm } };
+  return { ui, notes, answers, filledIn, footer, ctx };
 }
 
 type Given = { where?: Folders; exec?: PiExec; terminal?: Terminal };
@@ -113,9 +116,11 @@ function devloopIn({ where = folders(), exec, terminal }: Given = {}) {
 }
 
 const ghListing =
-  ({ prs = [], runs = [] }: { prs?: object[]; runs?: object[] }): PiExec =>
-  async (_command, args) =>
-    printing(JSON.stringify(args[0] === "pr" ? prs : args[0] === "run" ? runs : []));
+  ({ prs = [], runs = [], branch }: { prs?: object[]; runs?: object[]; branch?: string }): PiExec =>
+  async (command, args) => {
+    if (command === "git" && branch) return printing(`${branch}\n`);
+    return printing(JSON.stringify(args[0] === "pr" ? prs : args[0] === "run" ? runs : []));
+  };
 
 const drawn = (component: Component | undefined, width: number) =>
   component?.render(width).map(stripVTControlCharacters) ?? [];
@@ -224,6 +229,37 @@ describe("devloop extension", () => {
     sessionStarts();
 
     expect(ui.opened).toHaveLength(opened);
+  });
+
+  it("shows the panels' overview in the footer from the session's start, with the panels still hidden", async () => {
+    const where = withRunners(folders(), { name: "jest", command: ["jest"] });
+    const listing = ghListing({
+      prs: [{ number: 9, title: "SSO", headRefName: "main", url: "u" }],
+      runs: [{ databaseId: 7, name: "ci", status: "completed", conclusion: "success" }],
+      branch: "main",
+    });
+    const { ui, footer, sessionStarts } = devloopIn({ where, exec: listing });
+
+    await sessionStarts();
+
+    await vi.waitFor(() => expect(footer.get("devloop")).toBe("PRs 1 mine · Runs ✓ main · Tests ·"));
+    expect(ui.opened).toEqual([]);
+  });
+
+  it("lets a runner started in the panels finish after they are hidden, its result showing in the footer", async () => {
+    const where = withRunners(folders(), { name: "jest", command: ["jest"] });
+    let jestEnds = () => {};
+    const exec: PiExec = (command) =>
+      command === "jest"
+        ? new Promise((resolve) => (jestEnds = () => resolve(printing())))
+        : ghListing({})(command, []);
+    const { footer, press, withKeyboardOn } = devloopIn({ where, exec });
+    (await withKeyboardOn("tests")).handleInput(ENTER);
+
+    await press(KEYS.toggle);
+    jestEnds();
+
+    await vi.waitFor(() => expect(footer.get("devloop")).toContain("Tests 1✓"));
   });
 
   it("opens nothing outside the interactive UI", async () => {
