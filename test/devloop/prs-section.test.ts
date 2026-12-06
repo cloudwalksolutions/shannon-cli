@@ -72,6 +72,17 @@ describe("PrsSection", () => {
     expect({ at: section.badge(), named: chosen.at(-1) }).toEqual({ at: "1/2", named: "b1" });
   });
 
+  it("chooses the row clicked, naming that PR's branch", async () => {
+    const chosen: (string | undefined)[] = [];
+    const loadPrs = async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] });
+    const section = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
+    section.render(40, { focused: false, spin: 0, rows: 8 });
+
+    section.chooseRow(1);
+
+    expect({ at: section.badge(), named: chosen.at(-1) }).toEqual({ at: "2/2", named: "b2" });
+  });
+
   it("goes to its last row, naming that PR's branch", async () => {
     const chosen: (string | undefined)[] = [];
     const loadPrs = async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] });

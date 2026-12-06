@@ -46,6 +46,11 @@ export class PrsSection implements Section {
     return moved;
   }
 
+  chooseRow(row: number): void {
+    this.panel.chooseRow(row);
+    this.choose();
+  }
+
   toTop(): void {
     this.panel.toTop();
     this.choose();

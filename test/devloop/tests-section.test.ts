@@ -166,6 +166,15 @@ describe("TestsSection", () => {
     expect(section.badge()).toBe("1/2 · tell agent on");
   });
 
+  it("chooses the row clicked", () => {
+    const section = openTests({ runners: jestAndGo });
+    section.render(40, idle);
+
+    section.chooseRow(1);
+
+    expect(section.badge()).toBe("2/2 · tell agent on");
+  });
+
   it("goes to its last row", () => {
     const section = openTests({ runners: jestAndGo });
 

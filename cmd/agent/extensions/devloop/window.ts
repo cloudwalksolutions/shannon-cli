@@ -71,8 +71,16 @@ export class DevloopWindow implements Component {
     }
     const below = this.bottoms.findIndex((bottom) => event.y < bottom);
     this.at = below < 0 ? this.sections.length - 1 : below;
+    const row = this.rowAt(event.y);
+    if (row !== undefined) this.sections[this.at].chooseRow(row);
     this.handle?.focus();
     return { focus: true };
+  }
+
+  private rowAt(y: number): number | undefined {
+    const top = this.bottoms[this.at - 1] ?? 0;
+    const lastRow = this.bottoms[this.at] - 2;
+    return y > top && y <= lastRow ? y - top - 1 : undefined;
   }
 
   nextSection(): void {

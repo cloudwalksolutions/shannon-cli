@@ -42,6 +42,10 @@ export class TestsSection implements Section {
     return this.panel.move(delta);
   }
 
+  chooseRow(row: number): void {
+    this.panel.chooseRow(row);
+  }
+
   toTop(): void {
     this.panel.toTop();
   }

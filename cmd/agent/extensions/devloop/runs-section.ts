@@ -35,6 +35,7 @@ export class RunsSection implements Section {
   private heading = "Runs";
   private running = new Set<string>();
   private followed?: string;
+  private shown?: string;
   private watched?: Run;
   private notice?: string;
   private settling?: ReturnType<typeof setTimeout>;
@@ -66,6 +67,10 @@ export class RunsSection implements Section {
   move(delta: number): boolean {
     this.notice = undefined;
     return this.panel.move(delta);
+  }
+
+  chooseRow(row: number): void {
+    this.panel.chooseRow(row);
   }
 
   toTop(): void {
@@ -104,8 +109,9 @@ export class RunsSection implements Section {
   }
 
   private followNow(branch?: string): void {
-    if (branch === this.followed) return;
+    const alreadyShown = branch === this.followed || branch === this.shown;
     this.followed = branch;
+    if (alreadyShown) return;
     this.watched = undefined;
     this.restartPoll();
   }
@@ -140,6 +146,7 @@ export class RunsSection implements Section {
   }
 
   private restartPoll(): void {
+    this.shown = undefined;
     this.stopPoll();
     this.stopPoll = this.poll();
   }
@@ -157,6 +164,7 @@ export class RunsSection implements Section {
   private show(view: RunsView): void {
     if (this.watched && view.runs) this.checkWatched(this.watched, view.runs, view.branch);
     this.panel.show(view);
+    this.shown = view.branch;
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
     const running = view.runs?.filter((run) => run.status === "running") ?? [];
     this.running = new Set(running.map((run) => run.id));

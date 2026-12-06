@@ -15,6 +15,7 @@ export type Section = {
   badge(): string;
   render(width: number, look: Look): string[];
   move(delta: number): boolean;
+  chooseRow(row: number): void;
   toTop(): void;
   toBottom(): void;
   keys(): Key[];

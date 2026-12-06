@@ -30,6 +30,10 @@ export class PrsPanel {
     return this.list.move(delta);
   }
 
+  chooseRow(row: number): void {
+    this.list.chooseRow(row);
+  }
+
   toTop(): void {
     this.list.toTop();
   }

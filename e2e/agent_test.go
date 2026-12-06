@@ -321,6 +321,11 @@ var _ = Describe("shannon, with its agent", func() {
 		press("gg")
 		soon(shownSince(atTheLastRow)).Should(ContainSubstring("1/2 · tell agent on"))
 
+		By("clicking the second runner's row, which chooses it")
+		atTheFirstRow := shownSoFar()
+		press(clickAt(100, 9))
+		soon(shownSince(atTheFirstRow)).Should(ContainSubstring("2/2 · tell agent on"))
+
 		By("running every test runner")
 		press("a")
 		soon(shownSince(0)).Should(SatisfyAll(

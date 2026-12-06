@@ -84,6 +84,21 @@ describe("RunsPanel", () => {
     expect(panel.chosen()?.name).toBe("ci");
   });
 
+  it("chooses the row clicked among those on screen, also once it has scrolled, and none past the last", () => {
+    const panel = new RunsPanel(stubPaint);
+    panel.show({ branch: "main", runs: Array.from({ length: 6 }, (_, i) => run(`ci${i + 1}`)) });
+    const chosenAfterClicking = (row: number) => {
+      panel.render(40, { ...idle, rows: 3 });
+      panel.chooseRow(row);
+      return panel.chosen()?.name;
+    };
+
+    const second = chosenAfterClicking(1);
+    panel.move(3);
+
+    expect([second, chosenAfterClicking(0), chosenAfterClicking(5)]).toEqual(["ci2", "ci3", "ci3"]);
+  });
+
   it("stops the selection at the first and last run", () => {
     const panel = new RunsPanel(spyBg);
     panel.show({ branch: "main", runs: [run("ci", "pass"), run("lint", "pass")] });

@@ -132,6 +132,15 @@ describe("RunsSection", () => {
     expect(section.badge()).toBe("1/2 · tell agent on");
   });
 
+  it("chooses the row clicked", async () => {
+    const section = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
+    section.render(40, idle);
+
+    section.chooseRow(1);
+
+    expect(section.badge()).toBe("2/2 · tell agent on");
+  });
+
   it("goes to its last row", async () => {
     const section = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
 
@@ -227,6 +236,26 @@ describe("RunsSection", () => {
     await vi.advanceTimersByTimeAsync(1);
 
     expect({ before, asked }).toEqual({ before: [undefined], asked: [undefined, "b3"] });
+  });
+
+  it("keeps watching, and loads nothing again, when told to follow the branch it already shows", async () => {
+    let loads = 0;
+    const loadRuns = async (branch = "main"): Promise<RunsView> => {
+      loads++;
+      return { branch, runs: [run("ci", "running")] };
+    };
+    const section = await openRuns({ loadRuns });
+    press(section, "w");
+    await vi.advanceTimersByTimeAsync(0);
+    const before = loads;
+
+    section.follow("main");
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect({ loadedAgain: loads - before, row: section.render(30, idle) }).toEqual({
+      loadedAgain: 0,
+      row: ["⠋ ci · watching"],
+    });
   });
 
   it("stops watching when it follows another branch", async () => {

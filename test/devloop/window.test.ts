@@ -168,6 +168,21 @@ describe("DevloopWindow", () => {
     ]);
   });
 
+  it("tells the section which of its rows was clicked, and nothing for a click on its border", () => {
+    const chose: string[] = [];
+    const threeRows = (title: string) =>
+      stubSection(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
+    const { window } = openWindow([threeRows("PRs"), threeRows("Runs")]);
+    window.render(30);
+    const click = (y: number) => window.handleMouse({ type: "press", button: "left", x: 5, y, screenX: 0, width: 30 });
+
+    click(2);
+    click(8);
+    click(5);
+
+    expect(chose).toEqual(["PRs 1", "Runs 2"]);
+  });
+
   it("moves the keyboard to the section clicked, leaving the wheel to the transcript", () => {
     const { window } = openWindow(threeSections(), { theme: spyFg });
     const accented = () =>
