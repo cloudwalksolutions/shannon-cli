@@ -16,26 +16,28 @@ type runner struct {
 
 type project string
 
-func (p project) path(name ...string) string {
-	return filepath.Join(append([]string{string(p)}, name...)...)
-}
-
-func (p project) has(name string) bool {
-	_, err := os.Stat(p.path(name))
-	return err == nil
+func (p project) name() string {
+	return filepath.Base(string(p))
 }
 
 func (p project) runners() []runner {
 	return slices.Concat(p.runnersOfItsToolchains(), p.runnersOfItsScripts(), p.runnersOfItsMakefile())
 }
 
-func (p project) keepRunners(runners []runner) error {
-	path := p.path(".pi", "test-runners.json")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+func (p project) has(file string) bool {
+	_, err := os.Stat(p.path(file))
+	return err == nil
+}
+
+func (p project) write(file string, contents []byte) error {
+	if err := os.MkdirAll(filepath.Dir(p.path(file)), 0o755); err != nil {
 		return err
 	}
-	written, _ := json.MarshalIndent(map[string]any{"runners": runners}, "", "  ")
-	return os.WriteFile(path, append(written, '\n'), 0o644)
+	return os.WriteFile(p.path(file), contents, 0o644)
+}
+
+func (p project) path(file string) string {
+	return filepath.Join(string(p), file)
 }
 
 var toolchains = []struct {

@@ -47,6 +47,7 @@ var _ = Describe("shannon init", func() {
 			Expect(initProject()).To(Succeed())
 
 			Expect(read(".pi/test-runners.json")).To(MatchJSON(`{"runners": ` + runners + `}`))
+			Expect(stdout.String()).To(ContainSubstring("Wrote .pi/test-runners.json\n"))
 		},
 		Entry("a Go module",
 			map[string]string{"go.mod": "module example.test/app\n"},
@@ -91,6 +92,37 @@ var _ = Describe("shannon init", func() {
 			]`,
 		),
 	)
+
+	It("writes an AGENTS.md of the project's facts: its name, how it is checked, and headings for the rest", func() {
+		project = filepath.Join(project, "billing-api")
+		has("go.mod", "module example.test/billing\n")
+		has("Makefile", "test:\n\tgo test ./...\n")
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(read("AGENTS.md")).To(Equal(`# billing-api
+
+## What this is
+
+## Commands
+
+- go test: ` + "`go test ./...`" + `
+- make test: ` + "`make test`" + `
+
+## Where things live
+`))
+		Expect(stdout.String()).To(ContainSubstring("Wrote AGENTS.md\n"))
+	})
+
+	It("leaves a runners file that is already there, and says so", func() {
+		has("go.mod", "module example.test/app\n")
+		has(".pi/test-runners.json", `{"runners": []}`)
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(read(".pi/test-runners.json")).To(Equal(`{"runners": []}`))
+		Expect(stdout.String()).To(ContainSubstring("Kept .pi/test-runners.json, which was already there\n"))
+	})
 
 	It("writes no runners file when it finds no way to test the project, and says so", func() {
 		has("Makefile", "testdata:\n\tmkdir testdata\n")
