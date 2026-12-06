@@ -1,22 +1,17 @@
 import type { FailureReports } from "./failure-reports.ts";
 import { note, type Paint } from "./frame.ts";
-import type { Result, Runner } from "./runners.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.ts";
-import { describeTestFailure } from "./tell-agent.ts";
+import type { TestRunners } from "./test-runners.ts";
 import { TestsPanel } from "./tests-panel.ts";
 
 export type TestsHost = {
-  runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
-  showOutput(title: string, text: string): void;
-  runners?: Runner[];
+  runners: TestRunners;
   reports: FailureReports;
-  changed(): void;
+  showOutput(title: string, text: string): void;
 };
 
 export class TestsSection implements Section {
   private readonly panel: TestsPanel;
-  private readonly aborter = new AbortController();
-  private readonly stopping = new Map<string, AbortController>();
   private askedToRun?: string;
 
   constructor(
@@ -62,8 +57,8 @@ export class TestsSection implements Section {
     if (!runner) return;
     const asked = this.askedToRun === runner.name;
     this.askedToRun = undefined;
-    if (this.panel.lastResult(runner.name)) this.showChosenOutput();
-    else if (asked) void this.run(runner);
+    if (this.host.runners.stateOf(runner.name).last) this.showChosenOutput();
+    else if (asked) void this.host.runners.run(runner);
     else this.askedToRun = runner.name;
   }
 
@@ -73,59 +68,31 @@ export class TestsSection implements Section {
       { key: "o", hint: "output", act: () => this.showChosenOutput() },
       { key: "x", hint: "stop", act: () => this.stopChosen() },
       { key: "t", hint: "tell agent", act: () => this.host.reports.flip() },
-      { key: "a", hint: "run all", act: () => void this.runAll() },
+      { key: "a", hint: "run all", act: () => void this.host.runners.runAll() },
     ];
   }
 
   busy(): boolean {
-    return this.panel.anyRunning();
+    return this.host.runners.anyRunning();
   }
 
   stop(): void {
-    this.aborter.abort();
+    this.host.runners.stopAll();
   }
 
   private showChosenOutput(): void {
     const runner = this.panel.chosen();
-    const last = runner && this.panel.lastResult(runner.name);
+    const last = runner && this.host.runners.stateOf(runner.name).last;
     if (last) this.host.showOutput(`${runner.name} output`, last.output);
   }
 
   private runChosen(): void {
     const runner = this.panel.chosen();
-    if (runner) void this.run(runner);
+    if (runner) void this.host.runners.run(runner);
   }
 
   private stopChosen(): void {
     const runner = this.panel.chosen();
-    if (!runner) return;
-    this.stopping.get(runner.name)?.abort();
-    this.panel.stopped(runner.name);
-  }
-
-  private async runAll(): Promise<void> {
-    const waiting = (this.host.runners ?? []).filter((runner) => !this.panel.isRunning(runner.name));
-    this.panel.queued(waiting.map((runner) => runner.name));
-    for (const runner of waiting) {
-      if (this.aborter.signal.aborted) return;
-      if (this.panel.isQueued(runner.name)) await this.run(runner);
-    }
-  }
-
-  private async run(runner: Runner): Promise<void> {
-    const { name } = runner;
-    if (this.panel.isRunning(name)) return;
-    const stopping = new AbortController();
-    this.stopping.set(name, stopping);
-    this.panel.started(name);
-    const result = await this.host.runTest(runner, AbortSignal.any([this.aborter.signal, stopping.signal]));
-    if (this.aborter.signal.aborted) return;
-    if (!stopping.signal.aborted) this.finished(runner, result);
-    this.host.changed();
-  }
-
-  private finished(runner: Runner, result: Result): void {
-    this.panel.finished(runner.name, result);
-    if (result.status === "fail") this.host.reports.report(describeTestFailure(runner, result.output));
+    if (runner) this.host.runners.stop(runner);
   }
 }

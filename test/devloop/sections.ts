@@ -1,7 +1,9 @@
 import { vi } from "vitest";
 import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
 import { type PrsHost, PrsSection } from "../../cmd/agent/extensions/devloop/prs-section.ts";
+import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { type RunsHost, RunsSection } from "../../cmd/agent/extensions/devloop/runs-section.ts";
+import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
 import { type TestsHost, TestsSection } from "../../cmd/agent/extensions/devloop/tests-section.ts";
 import { type Toggle, toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
 import { stubPaint } from "./doubles.ts";
@@ -12,7 +14,12 @@ export type RunsGiven = Omit<RunsHost, "reports"> & ToldOrNot;
 
 type ToldOrNot = { tell(message: string): void; tellAgent: Toggle };
 
-export type TestsGiven = Omit<TestsHost, "reports"> & ToldOrNot;
+export type TestsGiven = Pick<TestsHost, "showOutput"> &
+  ToldOrNot & {
+    runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
+    runners?: Runner[];
+    changed(): void;
+  };
 
 export async function openPrs(given: Partial<PrsGiven> = {}) {
   const section = new PrsSection(stubPaint, {
@@ -49,13 +56,18 @@ export async function openRuns({
   return section;
 }
 
-export function openTests({ tell = () => {}, tellAgent = toggle(true, () => {}), ...given }: Partial<TestsGiven> = {}) {
-  return new TestsSection(stubPaint, {
-    runTest: async () => ({ status: "pass", output: "", ms: 0 }),
-    showOutput: () => {},
-    runners: [{ name: "jest", command: ["npx", "jest"] }],
-    reports: new FailureReports(tellAgent, tell),
-    changed: () => {},
-    ...given,
-  });
+const JEST = { name: "jest", command: ["npx", "jest"] };
+
+export function openTests(given: Partial<TestsGiven> = {}) {
+  const {
+    tell = () => {},
+    tellAgent = toggle(true, () => {}),
+    runTest = async () => ({ status: "pass", output: "", ms: 0 }),
+    changed = () => {},
+    showOutput = () => {},
+  } = given;
+  const all = "runners" in given ? given.runners : [JEST];
+  const reports = new FailureReports(tellAgent, tell);
+  const runners = new TestRunners(all, { run: runTest, reports, changed, now: () => Date.now() });
+  return new TestsSection(stubPaint, { runners, reports, showOutput });
 }

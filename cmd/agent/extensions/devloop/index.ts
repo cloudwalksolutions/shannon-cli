@@ -20,6 +20,7 @@ import type { JsonFile } from "./schema.ts";
 import type { Section } from "./section.ts";
 import { loadState, saveState } from "./state.ts";
 import { openInTerminal, pauseScreen } from "./terminal.ts";
+import { TestRunners } from "./test-runners.ts";
 import { TestsSection } from "./tests-section.ts";
 import { toggle } from "./toggle.ts";
 
@@ -89,11 +90,14 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         changed,
       });
       const testsSection = new TestsSection(theme, {
-        runTest: (runner, signal) => runRunner(exec, runner, signal),
-        showOutput: (title, text) => showOutput(ui, title, text),
-        runners,
+        runners: new TestRunners(runners, {
+          run: (runner, signal) => runRunner(exec, runner, signal),
+          reports: reports.tests,
+          changed,
+          now: Date.now,
+        }),
         reports: reports.tests,
-        changed,
+        showOutput: (title, text) => showOutput(ui, title, text),
       });
       return [prsSection, runsSection, testsSection];
     };
