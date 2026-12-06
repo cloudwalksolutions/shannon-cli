@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { resolveConfig } from "../../cmd/agent/extensions/devloop/config.ts";
+import { needsExtendedKeys, resolveConfig } from "../../cmd/agent/extensions/devloop/config.ts";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
+
+describe("needsExtendedKeys", () => {
+  it("is true for keys a plain terminal has no bytes for, such as ctrl with punctuation or with shift", () => {
+    const needing = ["ctrl+,", "ctrl+1", "ctrl+shift+p", "super+k"];
+    const plain = ["ctrl+q", "ctrl+space", "ctrl+\\", "ctrl+-", "alt+o", "f5", "lg", ">"];
+
+    expect([needing.map(needsExtendedKeys), plain.map(needsExtendedKeys)]).toEqual([
+      needing.map(() => true),
+      plain.map(() => false),
+    ]);
+  });
+});
 
 describe("resolveConfig", () => {
   it("ships GitHub's fields for a draft PR, and for what a run is for and when it started", () => {

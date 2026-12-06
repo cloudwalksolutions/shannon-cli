@@ -214,6 +214,9 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(cmd.Run(nil, env)).To(Succeed())
 		Eventually(session.Screen, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
 
+		By("saying that this terminal cannot send Ctrl-comma, and what to press instead")
+		Eventually(session.Screen).Should(ContainSubstring("This terminal does not send ctrl+,"))
+
 		By("showing the panels with Ctrl+Q")
 		session.Type(ctrlQ)
 		Eventually(session.Screen).Should(SatisfyAll(
