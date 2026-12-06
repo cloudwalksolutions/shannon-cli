@@ -21,6 +21,7 @@ type Env struct {
 	Releases        string
 	Agent           string
 	AgentInstaller  string
+	ClaudeInstaller string
 	Shell           []string
 	Deployment      Deployment
 	Ollama          string
@@ -75,6 +76,7 @@ func startSession(args []string, env Env) error {
 	if err != nil {
 		return err
 	}
+	offerClaudeCode(env)
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
 	local, running := ollama(env.Ollama).prepareModelsForTheAgent()
 	if local == nil && offerLocalModels(env, running) {

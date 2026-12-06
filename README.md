@@ -117,6 +117,10 @@ plan". There is nothing to set up and no API key: Shannon runs your own `claude`
 | Review, research or advise | `claude-code` | Read what Shannon hands it. It changes nothing. |
 | Make changes | `claude-code-writer` | Read and edit files in the project. It cannot run commands. |
 
+When `claude` is not installed, `shannon` offers once to install it with Claude Code's own
+installer; to be asked again, delete `~/.shannon/claude-declined`. When it is installed but signed
+out, `shannon` says to run `claude auth login`.
+
 Two things to know:
 
 - Claude Code runs with your own user-level settings and hooks.
