@@ -12,18 +12,17 @@ import { hasModifier, needsExtendedKeys } from "./key.ts";
 import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
 import { showOutput } from "./output.ts";
 import { Pipeline } from "./pipeline.ts";
+import { Preferences } from "./preferences.ts";
 import { PrsSection } from "./prs-section.ts";
 import { PullRequests } from "./pull-requests.ts";
 import { readRunners, runRunner } from "./runners.ts";
 import { RunsSection } from "./runs-section.ts";
 import type { JsonFile } from "./schema.ts";
 import type { Section } from "./section.ts";
-import { loadState, saveState } from "./state.ts";
 import { openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TestsSection } from "./tests-section.ts";
 import { toggle } from "./toggle.ts";
-import { percentOf } from "./width.ts";
 
 const QUICK_COMMAND_MS = 30_000;
 
@@ -44,14 +43,13 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
   };
   const pipeline = new Pipeline(config.providers[config.runs.provider], quickly);
-  const statePath = join(folders.agentDir, "devloop-state.json");
-  const saved = loadState(statePath);
+  const preferences = new Preferences(join(folders.agentDir, "devloop-state.json"), config);
   const idleMs = config.poll.idleSeconds * 1000;
   const tell = (content: string) =>
     pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
   const reportsOf = (panel: "tests" | "runs") => {
-    const remember = (on: boolean) => saveState(statePath, { tellAgent: { [panel]: on } });
-    return new FailureReports(toggle(saved.tellAgent?.[panel] ?? config[panel].tellAgent, remember), tell);
+    const remember = (on: boolean) => preferences.remember({ tellAgent: { [panel]: on } });
+    return new FailureReports(toggle(preferences.tellsAgentAbout(panel), remember), tell);
   };
   const reports = { tests: reportsOf("tests"), runs: reportsOf("runs") };
   const sectionsIn =
@@ -108,11 +106,11 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   let dock: Dock | undefined;
   const dockIn = (ui: Ui) =>
     (dock ??= new Dock(ui, {
-      mode: saved.mode ?? config.dock.mode,
-      onMode: (mode) => saveState(statePath, { mode }),
+      mode: preferences.mode,
+      onMode: (mode) => preferences.remember({ mode }),
       showKeys: (title, text) => void showOutput(ui, title, text),
-      width: saved.width ?? percentOf(config.dock.width),
-      onWidth: (width) => saveState(statePath, { width }),
+      width: preferences.width,
+      onWidth: (width) => preferences.remember({ width }),
       keys: config.keys,
       lazygit: () => void lazygitIn(ui),
       sections: sectionsIn(ui),
