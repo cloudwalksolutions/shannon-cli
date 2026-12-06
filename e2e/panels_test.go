@@ -29,14 +29,26 @@ func aSessionInAProject(yourOwnSettings string) (session *terminal, repo, agentD
 	Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 	Expect(cmd.Run(nil, env)).To(Succeed())
 	Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
+	Eventually(session.EverythingDrawn).Should(MatchRegexp(`PRs \d+ mine`))
 	return session, repo, agentDir
+}
+
+func theProjectHasARunnerThatWaitsToBeReleased(repo string) {
+	waits := "echo started\nwhile [ ! -f released ]; do sleep 0.1; done\n"
+	Expect(os.WriteFile(filepath.Join(repo, "gated.sh"), []byte(waits), 0o600)).To(Succeed())
+}
+
+func release(repo string) {
+	Expect(os.WriteFile(filepath.Join(repo, "released"), nil, 0o600)).To(Succeed())
 }
 
 var _ = Describe("shannon's panels, floating over a session in a terminal", Ordered, func() {
 	var (
-		session    *terminal
-		repo       string
-		savedState func() string
+		session      *terminal
+		repo         string
+		savedState   func() string
+		yourSettings func() string
+		runnersFile  func() string
 	)
 
 	BeforeAll(func() {
@@ -44,6 +56,8 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 		var agentDir string
 		session, repo, agentDir = aSessionInAProject(yourOwnDevloopSettings)
 		savedState = contentsOf(agentDir, "devloop-state.json")
+		yourSettings = contentsOf(agentDir, "devloop.json")
+		runnersFile = contentsOf(repo, filepath.Join(".pi", "test-runners.json"))
 	})
 
 	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
@@ -159,6 +173,71 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 		Eventually(handedBack).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
 		Eventually(session.DrawnAfterTyping(">")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
 		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
+	})
+
+	It("changes the chosen runner with e, each question holding what the runner has now", func() {
+		session.Type("G")
+
+		Eventually(session.DrawnAfterTyping("e")).Should(ContainSubstring("Runner's name"))
+		Eventually(session.DrawnAfterTyping("er", enter)).Should(ContainSubstring("Command that quicker runs"))
+		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("Folder to run it in"))
+		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· quicker"))
+
+		Expect(runnersFile()).To(ContainSubstring(`"quicker"`))
+	})
+
+	It("removes the chosen runner with d, once that is confirmed", func() {
+		Eventually(session.DrawnAfterTyping("d")).Should(ContainSubstring("Remove the runner quicker?"))
+		session.Type(enter)
+
+		Eventually(runnersFile).ShouldNot(ContainSubstring("quick"))
+	})
+
+	It("stops a running runner with x, marking it stopped, and shows what it had printed with o", func() {
+		theProjectHasARunnerThatWaitsToBeReleased(repo)
+		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("Runner's name"))
+		Eventually(session.DrawnAfterTyping("gated", enter)).Should(ContainSubstring("Command that gated runs"))
+		Eventually(session.DrawnAfterTyping("sh gated.sh", enter)).Should(ContainSubstring("Folder to run it in"))
+		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· gated"))
+		Eventually(session.DrawnAfterTyping("G", enter)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] gated`))
+
+		Eventually(session.DrawnAfterTyping("x")).Should(ContainSubstring("■ gated"))
+		Eventually(session.DrawnAfterTyping("o")).Should(SatisfyAll(
+			ContainSubstring("gated output"),
+			ContainSubstring("started"),
+		))
+		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("■ gated"))
+	})
+
+	It("lets a runner finish after the panels are hidden with Ctrl+Q, its result arriving in the footer", func() {
+		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("Tests ⠋ 1 running"))
+		session.Type(ctrlQ)
+
+		Eventually(session.DrawnAfter(func() { release(repo) })).Should(MatchRegexp(`Tests \d+✓`))
+	})
+
+	It("adds a PR scope with n from its name and its searches, shows it, and saves it to your own settings", func() {
+		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showThePRsHoldingTheKeyboard)
+
+		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("New scope's name"))
+		Eventually(session.DrawnAfterTyping("team", enter)).Should(ContainSubstring("Searches of team"))
+		Eventually(session.DrawnAfterTyping("is:open", enter)).Should(ContainSubstring("PRs · team"))
+
+		Expect(yourSettings()).To(ContainSubstring(`"team"`))
+	})
+
+	It("changes the shown scope's searches with e", func() {
+		Eventually(session.DrawnAfterTyping("e")).Should(ContainSubstring("Searches of team"))
+		session.Type(" draft:false", enter)
+
+		Eventually(yourSettings).Should(ContainSubstring("is:open draft:false"))
+	})
+
+	It("removes the shown scope with d, once that is confirmed, and goes back to the first scope", func() {
+		Eventually(session.DrawnAfterTyping("d")).Should(ContainSubstring("Remove the scope team?"))
+		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("PRs · mine"))
+
+		Expect(yourSettings()).NotTo(ContainSubstring("team"))
 	})
 
 	It("ran all of that without one extension's key clashing with another's", func() {

@@ -21,6 +21,7 @@ var (
 
 var _ = BeforeSuite(func() {
 	shannonBin = GinkgoT().TempDir()
+	GinkgoT().Setenv("npm_config_cache", GinkgoT().TempDir())
 	built := filepath.Join(shannonBin, nameExecutable("spy"))
 	for target, source := range map[string]string{
 		filepath.Join(shannonBin, nameExecutable("shannon")): "../cmd/shannon",
