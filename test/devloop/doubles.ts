@@ -29,6 +29,8 @@ export const stubSection = (title: string, given: Partial<Section> = {}): Sectio
   badge: () => "",
   render: () => [],
   move: () => true,
+  chooseRow: () => {},
+  actOnChosen: () => {},
   toTop: () => {},
   toBottom: () => {},
   keys: () => [],

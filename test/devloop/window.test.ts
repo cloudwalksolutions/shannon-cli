@@ -168,6 +168,53 @@ describe("DevloopWindow", () => {
     ]);
   });
 
+  it("tells the section which of its rows was clicked, and nothing for a click on its border", () => {
+    const chose: string[] = [];
+    const threeRows = (title: string) =>
+      stubSection(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
+    const { window } = openWindow([threeRows("PRs"), threeRows("Runs")]);
+    window.render(30);
+    const click = (y: number) => window.handleMouse({ type: "press", button: "left", x: 5, y, screenX: 0, width: 30 });
+
+    click(2);
+    click(8);
+    click(5);
+
+    expect(chose).toEqual(["PRs 1", "Runs 2"]);
+  });
+
+  it("acts on the row double-clicked, not on a single click or a double-click on a border", () => {
+    const acted: string[] = [];
+    const threeRows = (title: string) =>
+      stubSection(title, { render: () => ["a", "b", "c"], actOnChosen: () => acted.push(title) });
+    const { window } = openWindow([threeRows("PRs"), threeRows("Runs")]);
+    window.render(30);
+    const click = (y: number) => window.handleMouse({ type: "click", button: "left", x: 5, y, screenX: 0, width: 30 });
+    const doubleClick = (y: number) => [click(y), click(y)];
+
+    click(2);
+    doubleClick(5);
+    doubleClick(7);
+
+    expect(acted).toEqual(["Runs"]);
+  });
+
+  it("acts on each of two double-clicks made in quick succession, and not on two slow clicks", async () => {
+    let acts = 0;
+    const { window } = openWindow([stubSection("PRs", { render: () => ["a"], actOnChosen: () => acts++ })]);
+    window.render(30);
+    const click = () => window.handleMouse({ type: "click", button: "left", x: 5, y: 1, screenX: 0, width: 30 });
+
+    for (let clicks = 0; clicks < 4; clicks++) click();
+    const quick = acts;
+    await vi.advanceTimersByTimeAsync(600);
+    click();
+    await vi.advanceTimersByTimeAsync(600);
+    click();
+
+    expect({ quick, afterTwoSlowClicks: acts }).toEqual({ quick: 2, afterTwoSlowClicks: 2 });
+  });
+
   it("moves the keyboard to the section clicked, leaving the wheel to the transcript", () => {
     const { window } = openWindow(threeSections(), { theme: spyFg });
     const accented = () =>

@@ -99,6 +99,10 @@ Moving around while the panels have the keyboard:
 
 The panel with the keyboard lists its keys in its bottom border.
 
+With the mouse: a click gives that panel the keyboard and chooses the row under it. A double-click
+acts on the row: it opens a PR, shows a run's logs, or shows a runner's last output. A runner with no
+output yet asks for a second double-click, then runs.
+
 | Panel | Key | What it does |
 |-------|-----|--------------|
 | PRs | `Enter` | Opens the chosen PR in the browser. |

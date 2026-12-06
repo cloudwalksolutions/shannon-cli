@@ -7,6 +7,8 @@ const SPIN_MS = 80;
 
 const MAX_ROWS_EACH = 8;
 
+const DOUBLE_CLICK_MS = 500;
+
 type Rendering = { requestRender(): void; terminal: { rows: number } };
 
 type Docked = {
@@ -25,6 +27,7 @@ export class DevloopWindow implements Component {
   private dragging = false;
   private draggedTo?: number;
   private typedG = false;
+  private firstClick?: { y: number; at: number };
   private readonly spinner: ReturnType<typeof setInterval>;
 
   constructor(
@@ -64,15 +67,42 @@ export class DevloopWindow implements Component {
     if (this.dragging && event.type !== "press") return this.drag(event);
     this.dragging = false;
     this.draggedTo = undefined;
+    if (event.type === "click") return this.clicked(event.y);
     if (event.type !== "press" || event.button !== "left") return undefined;
     if (event.x === 0) {
       this.dragging = true;
       return { capture: true };
     }
-    const below = this.bottoms.findIndex((bottom) => event.y < bottom);
-    this.at = below < 0 ? this.sections.length - 1 : below;
+    this.at = this.sectionAt(event.y);
+    const row = this.rowAt(event.y);
+    if (row !== undefined) this.sections[this.at].chooseRow(row);
     this.handle?.focus();
     return { focus: true };
+  }
+
+  private clicked(y: number) {
+    const first = this.firstClick;
+    const second = first !== undefined && first.y === y && Date.now() - first.at <= DOUBLE_CLICK_MS;
+    this.firstClick = second ? undefined : { y, at: Date.now() };
+    return second ? this.doubleClicked(y) : undefined;
+  }
+
+  private doubleClicked(y: number) {
+    this.at = this.sectionAt(y);
+    if (this.rowAt(y) === undefined) return undefined;
+    this.sections[this.at].actOnChosen();
+    return { handled: true };
+  }
+
+  private sectionAt(y: number): number {
+    const below = this.bottoms.findIndex((bottom) => y < bottom);
+    return below < 0 ? this.sections.length - 1 : below;
+  }
+
+  private rowAt(y: number): number | undefined {
+    const top = this.bottoms[this.at - 1] ?? 0;
+    const lastRow = this.bottoms[this.at] - 2;
+    return y > top && y <= lastRow ? y - top - 1 : undefined;
   }
 
   nextSection(): void {

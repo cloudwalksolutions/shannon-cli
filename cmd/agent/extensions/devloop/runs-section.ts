@@ -35,6 +35,7 @@ export class RunsSection implements Section {
   private heading = "Runs";
   private running = new Set<string>();
   private followed?: string;
+  private shown?: string;
   private watched?: Run;
   private notice?: string;
   private settling?: ReturnType<typeof setTimeout>;
@@ -68,6 +69,10 @@ export class RunsSection implements Section {
     return this.panel.move(delta);
   }
 
+  chooseRow(row: number): void {
+    this.panel.chooseRow(row);
+  }
+
   toTop(): void {
     this.panel.toTop();
   }
@@ -78,7 +83,7 @@ export class RunsSection implements Section {
 
   keys(): Key[] {
     return [
-      { key: CONFIRM, hint: "logs", act: () => this.openLogs() },
+      { key: CONFIRM, hint: "logs", act: () => this.actOnChosen() },
       { key: "w", hint: "watch", act: () => this.watchChosen() },
       { key: "t", hint: "tell agent", act: () => this.host.tellAgent.flip() },
       { key: "r", hint: "refresh", act: () => this.host.refresh() },
@@ -104,13 +109,14 @@ export class RunsSection implements Section {
   }
 
   private followNow(branch?: string): void {
-    if (branch === this.followed) return;
+    const alreadyShown = branch === this.followed || branch === this.shown;
     this.followed = branch;
+    if (alreadyShown) return;
     this.watched = undefined;
     this.restartPoll();
   }
 
-  private openLogs(): void {
+  actOnChosen(): void {
     const { host } = this;
     const run = this.panel.chosen();
     const { loadLogs } = host;
@@ -140,6 +146,7 @@ export class RunsSection implements Section {
   }
 
   private restartPoll(): void {
+    this.shown = undefined;
     this.stopPoll();
     this.stopPoll = this.poll();
   }
@@ -157,6 +164,7 @@ export class RunsSection implements Section {
   private show(view: RunsView): void {
     if (this.watched && view.runs) this.checkWatched(this.watched, view.runs, view.branch);
     this.panel.show(view);
+    this.shown = view.branch;
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
     const running = view.runs?.filter((run) => run.status === "running") ?? [];
     this.running = new Set(running.map((run) => run.id));

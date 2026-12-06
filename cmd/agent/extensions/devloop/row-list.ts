@@ -37,6 +37,11 @@ export class RowList<T> {
     return this.index !== from;
   }
 
+  chooseRow(row: number): void {
+    const at = this.top + row;
+    if (at < this.items.length) this.index = at;
+  }
+
   toTop(): void {
     this.index = 0;
   }

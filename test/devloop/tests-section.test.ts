@@ -166,6 +166,54 @@ describe("TestsSection", () => {
     expect(section.badge()).toBe("1/2 · tell agent on");
   });
 
+  it("shows the chosen runner's last output when told to act on it", async () => {
+    const shown: string[][] = [];
+    const runTest = async (): Promise<Result> => ({ status: "pass", output: "2 passed\n", ms: 10 });
+    const section = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
+    press(section, CONFIRM);
+    await vi.advanceTimersByTimeAsync(0);
+
+    section.actOnChosen();
+
+    expect(shown).toEqual([["jest output", "2 passed\n"]]);
+  });
+
+  it("says to double click again for a runner with no output yet, then runs it on the next", () => {
+    let starts = 0;
+    const runTest = () => {
+      starts++;
+      return new Promise<Result>(() => {});
+    };
+    const section = openTests({ runTest });
+
+    section.actOnChosen();
+    const asked = { starts, rows: section.render(40, idle) };
+    section.actOnChosen();
+
+    expect([asked, { starts, rows: section.render(40, idle) }]).toEqual([
+      { starts: 0, rows: ["· jest", "Double click again to run"] },
+      { starts: 1, rows: [`⠋ jest${" ".repeat(32)}0s`] },
+    ]);
+  });
+
+  it("forgets it asked for a second double click once another row is chosen", () => {
+    const section = openTests({ runners: jestAndGo });
+    section.actOnChosen();
+
+    section.move(1);
+
+    expect(section.render(40, idle)).toEqual(["· jest", "· go"]);
+  });
+
+  it("chooses the row clicked", () => {
+    const section = openTests({ runners: jestAndGo });
+    section.render(40, idle);
+
+    section.chooseRow(1);
+
+    expect(section.badge()).toBe("2/2 · tell agent on");
+  });
+
   it("goes to its last row", () => {
     const section = openTests({ runners: jestAndGo });
 
