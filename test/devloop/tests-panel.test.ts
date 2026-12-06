@@ -110,8 +110,24 @@ describe("TestsPanel", () => {
       waiting: ["⠋ jest        0s", "· go      queued"],
       started: ["jest", "go"],
       told: [],
-      rows: ["· jest", "⠋ go          0s"],
+      rows: ["■ jest      0.0s", "⠋ go          0s"],
     });
+  });
+
+  it("shows on o what a runner had printed when it was stopped with x", async () => {
+    const shown: string[][] = [];
+    const runTest = (_runner: unknown, signal: AbortSignal) =>
+      new Promise<Result>((resolve) =>
+        signal.addEventListener("abort", () => resolve({ status: "fail", output: "3 of 9 specs\n", ms: 5 })),
+      );
+    const panel = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
+    press(panel, CONFIRM);
+
+    press(panel, "x");
+    await vi.advanceTimersByTimeAsync(0);
+    press(panel, "o");
+
+    expect(shown).toEqual([["jest output", "3 of 9 specs\n"]]);
   });
 
   it("takes the chosen runner out of a run-all on x while it waits its turn", async () => {

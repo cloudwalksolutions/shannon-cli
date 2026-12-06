@@ -69,7 +69,7 @@ describe("TestRunners", () => {
     runners.stop(the("jest"));
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect({ status: the("jest").status, told }).toEqual({ status: "idle", told: [] });
+    expect({ status: the("jest").status, told }).toEqual({ status: "stopped", told: [] });
   });
 
   it("runs all its runners one after another, the rest queued meanwhile, skipping one stopped while it waited", async () => {

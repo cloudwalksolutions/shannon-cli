@@ -37,6 +37,12 @@ describe("RunnerRows", () => {
     expect(rows.render(16, idle)).toEqual(["· idle", "⠋ jest        0s", "✓ go        1.5s", "✗ lint      0.2s"]);
   });
 
+  it("marks a stopped runner as neither passed nor failed, with how long it ran", () => {
+    const rows = rowsOf(stubRunner("jest", { status: "stopped", lastTook: 300 }));
+
+    expect(rows.render(16, idle)).toEqual(["■ jest      0.3s"]);
+  });
+
   it("shows how long a runner has been running, and which runners wait their turn", () => {
     const rows = rowsOf(stubRunner("jest", { status: "running", elapsed: 65_000 }), stubRunner("go", { queued: true }));
 
