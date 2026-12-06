@@ -149,7 +149,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const { keys } = config;
 
   fromAnywhere(keys.toggle, "Show or hide devloop's PR, runs and tests panels", (ui) => dockIn(ui).toggle());
-  fromAnywhere(keys.focus, "Move the keyboard to devloop's panels, or to the next one", (ui) => dockIn(ui).focus());
+  fromAnywhere(keys.focus, "Move the keyboard to devloop's panels, or hide them", (ui) => dockIn(ui).focus());
   fromAnywhere(keys.narrower, "Make devloop's panels narrower", (ui) => dockIn(ui).narrower());
   fromAnywhere(keys.wider, "Make devloop's panels wider", (ui) => dockIn(ui).wider());
   fromAnywhere(keys.lazygit, "Open lazygit in this project", lazygitIn);

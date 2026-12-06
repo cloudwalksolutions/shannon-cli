@@ -74,8 +74,8 @@ These two keys work from anywhere in a session:
 
 | Key | Setting | What it does |
 |-----|---------|--------------|
-| `Ctrl+,` | `keys.focus` | Moves the keyboard to the panels, opening them if they are closed, then on to the next panel. Clicking a panel does the same. |
-| `Ctrl+Q` | `keys.toggle` | Shows or hides the panels. Every terminal sends this one. |
+| `Ctrl+,` | `keys.focus` | Opens the panels and gives them the keyboard. Pressed while they have it, hides them. Clicking a panel also gives it the keyboard, and `Space` gives it back to the chat. |
+| `Ctrl+Q` | `keys.toggle` | Shows or hides the panels without moving the keyboard. Every terminal sends this one, so it is the way in when yours does not send `Ctrl+,`. |
 
 `Ctrl+,` (Ctrl and the comma key) only arrives from a terminal that sends extended keys. When yours
 does not, the session says so at start. In tmux, add `set -g extended-keys on` to `~/.tmux.conf` and

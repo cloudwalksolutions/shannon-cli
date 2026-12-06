@@ -73,8 +73,8 @@ describe("DevloopWindow", () => {
       },
     });
     const atItsFirstRow = stubSection("Runs", { move: () => false });
-    const { window, press } = openWindow([previous, atItsFirstRow]);
-    window.nextSection();
+    const { press } = openWindow([previous, atItsFirstRow]);
+    press("J");
 
     press("k");
     press("k");
@@ -139,8 +139,8 @@ describe("DevloopWindow", () => {
           { key: "w", hint: "watch", act: () => acted.push(`${title} w`) },
         ],
       });
-    const { window, renders, press } = openWindow([keyed("PRs"), keyed("Runs")]);
-    window.nextSection();
+    const { renders, press } = openWindow([keyed("PRs"), keyed("Runs")]);
+    press("J");
     const before = renders.count;
 
     press("tui.select.confirm");

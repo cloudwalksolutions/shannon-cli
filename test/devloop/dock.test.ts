@@ -127,17 +127,22 @@ describe("Dock", () => {
     expect(lazygits).toBe(1);
   });
 
-  it("moves the keyboard to the next section on its focus key", () => {
-    const acted: string[] = [];
-    const keyed = (title: string) =>
-      stubSection(title, { keys: () => [{ key: "w", hint: "watch", act: () => acted.push(title) }] });
-    const { press } = openDock("focus", { sections: () => [keyed("PRs"), keyed("Runs")] });
+  it("on its focus key takes the keyboard back when it gave it away, and hides when it holds it", () => {
+    const { ui, dock, press } = openDock("focus");
+    const [shown] = ui.opened;
 
-    press("w");
+    press(" ");
+    const afterSpace = shown.focused;
+    dock.focus();
+    const afterFocusKey = { focused: shown.focused, closed: shown.closed };
     press(alt("n"));
-    press("w");
 
-    expect(acted).toEqual(["PRs", "Runs"]);
+    expect({ afterSpace, afterFocusKey, closedByFocusKey: shown.closed, opened: ui.opened.length }).toEqual({
+      afterSpace: false,
+      afterFocusKey: { focused: true, closed: false },
+      closedByFocusKey: true,
+      opened: 1,
+    });
   });
 
   it("in horizontal mode shows its sections side by side below the editor, taking the keyboard and handing it back", () => {
