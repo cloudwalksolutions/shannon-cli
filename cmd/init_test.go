@@ -62,6 +62,32 @@ var _ = Describe("shannon init", func() {
 		launched = nil
 	})
 
+	DescribeTable("says why it could not write a file, and offers no session",
+		func(arrange func(), file string) {
+			arrange()
+
+			err := initProjectAnswering("y\n", true)
+
+			Expect(err).To(MatchError(ContainSubstring(file)))
+			Expect(stdout.String()).NotTo(ContainSubstring("Fill in AGENTS.md"))
+			Expect(launched).To(BeNil())
+		},
+		Entry("when a file sits where its .pi folder belongs",
+			func() {
+				has("go.mod", "module example.test/app\n")
+				has(".pi", "")
+			},
+			".pi",
+		),
+		Entry("when a folder sits where AGENTS.md belongs, and CLAUDE.md has something to move into it",
+			func() {
+				has("AGENTS.md/notes.txt", "")
+				has("CLAUDE.md", "Always run the linter.\n")
+			},
+			"AGENTS.md",
+		),
+	)
+
 	It("offers to fill in AGENTS.md, and on a yes starts a session on its init prompt", func() {
 		agent := installMockAgent(home)
 		installMockCloudflared(home)
@@ -125,6 +151,14 @@ var _ = Describe("shannon init", func() {
 		Entry("a Node package locked by bun, run with bun",
 			map[string]string{"package.json": `{"scripts": {"test": "vitest"}}`, "bun.lock": ""},
 			`[{"name": "test", "command": ["bun", "run", "test"]}]`,
+		),
+		Entry("nothing from a package.json it cannot read as JSON",
+			map[string]string{"go.mod": "module example.test/app\n", "package.json": `{"scripts": {`},
+			`[{"name": "go test", "command": ["go", "test", "./..."]}]`,
+		),
+		Entry("nothing from a package.json whose scripts are not a set of named scripts",
+			map[string]string{"go.mod": "module example.test/app\n", "package.json": `{"scripts": ["test"]}`},
+			`[{"name": "go test", "command": ["go", "test", "./..."]}]`,
 		),
 		Entry("a Rust crate",
 			map[string]string{"Cargo.toml": "[package]\n"},

@@ -119,9 +119,7 @@ func keysInOrder(object json.RawMessage) []string {
 	for entries.More() {
 		key, _ := entries.Token()
 		var value json.RawMessage
-		if entries.Decode(&value) != nil {
-			return keys
-		}
+		_ = entries.Decode(&value)
 		keys = append(keys, key.(string))
 	}
 	return keys
