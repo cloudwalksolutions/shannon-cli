@@ -1,7 +1,7 @@
 import { Dock, type DockOptions } from "../../cmd/agent/extensions/devloop/dock.ts";
 import { fakeUi, stubPanel } from "./doubles.ts";
 
-export type DockGiven = DockOptions;
+export type DockGiven = Omit<DockOptions, "commands"> & { lazygit(): void };
 
 export const options: DockGiven = {
   width: 35,
@@ -13,8 +13,10 @@ export const options: DockGiven = {
   panels: () => [stubPanel("PRs"), stubPanel("Runs")],
 };
 
-export const newDock = (ui: ReturnType<typeof fakeUi>, given: Partial<DockGiven> = {}) =>
-  new Dock(ui, { ...options, ...given });
+export function newDock(ui: ReturnType<typeof fakeUi>, given: Partial<DockGiven> = {}) {
+  const { lazygit, ...rest } = { ...options, ...given };
+  return new Dock(ui, { ...rest, commands: [{ keys: rest.keys.lazygit, does: "lazygit", act: lazygit }] });
+}
 
 export function openDock(how: "toggle" | "focus", given: Partial<DockGiven> = {}) {
   const ui = fakeUi();

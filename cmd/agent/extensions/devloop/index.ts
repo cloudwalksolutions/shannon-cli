@@ -112,7 +112,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       width: preferences.width,
       onWidth: (width) => preferences.remember({ width }),
       keys: config.keys,
-      lazygit: () => void lazygitIn(ui),
+      commands: [{ keys: config.keys.lazygit, does: "lazygit", act: () => void lazygitIn(ui) }],
       panels: panelsIn(ui),
     }));
 

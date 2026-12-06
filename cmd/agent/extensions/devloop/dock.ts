@@ -14,6 +14,8 @@ type Mode = Config["dock"]["mode"];
 
 const MODES: Mode[] = ["float", "vertical", "horizontal"];
 
+export type DockCommand = { keys: string; does: string; act(): void };
+
 export type DockOptions = {
   mode?: Mode;
   onMode(mode: Mode): void;
@@ -21,7 +23,7 @@ export type DockOptions = {
   width: number;
   onWidth(width: number): void;
   keys: Config["keys"];
-  lazygit(): void;
+  commands: DockCommand[];
   panels(theme: Paint, changed: () => void): Panel[];
 };
 
@@ -35,7 +37,7 @@ export class Dock {
   private hide?: () => void;
   private width: number;
   private mode: Mode;
-  private readonly lazygitKeys: KeysInARow;
+  private readonly commands: { typing: KeysInARow; act(): void }[];
 
   constructor(
     private readonly ui: DockUi,
@@ -43,7 +45,7 @@ export class Dock {
   ) {
     this.width = withinBounds(options.width);
     this.mode = options.mode ?? "float";
-    this.lazygitKeys = new KeysInARow(options.keys.lazygit);
+    this.commands = options.commands.map(({ keys, act }) => ({ typing: new KeysInARow(keys), act }));
   }
 
   toggle(): void {
@@ -96,7 +98,7 @@ export class Dock {
 
   private handleKey(data: string): boolean {
     const { keys } = this.options;
-    if (this.typedTowardsLazygit(data)) return true;
+    if (this.typedTowardsACommand(data)) return true;
     if (matchesKey(data, keys.toggle)) this.close();
     else if (matchesKey(data, keys.focus)) this.focus();
     else if (matchesKey(data, keys.narrower)) this.narrower();
@@ -106,10 +108,10 @@ export class Dock {
     return true;
   }
 
-  private typedTowardsLazygit(data: string): boolean {
-    const typed = this.lazygitKeys.typed(data);
-    if (typed === "whole") this.options.lazygit();
-    return typed !== "no";
+  private typedTowardsACommand(data: string): boolean {
+    const typed = this.commands.map((command) => ({ command, typed: command.typing.typed(data) }));
+    for (const { command } of typed.filter((each) => each.typed === "whole")) command.act();
+    return typed.some((each) => each.typed !== "no");
   }
 
   private newWindow(tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matches">): DevloopWindow {
@@ -129,7 +131,7 @@ export class Dock {
       [`${keys.focus} ${keys.toggle}`, "hide the panels"],
       [`${keys.narrower} ${keys.wider}`, "narrower or wider"],
       [keys.mode, "float, vertical or horizontal"],
-      [keys.lazygit, "lazygit"],
+      ...this.options.commands.map((command) => [command.keys, command.does]),
     ];
   }
 
