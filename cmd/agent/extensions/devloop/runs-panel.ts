@@ -19,7 +19,7 @@ export type RunsHost = {
   reports: FailureReports;
   showOutput(title: string, text: string, onClose: () => void): Output;
   reloadAll(): void;
-  changed(): void;
+  redraw(): void;
 };
 
 export class RunsPanel implements Panel {
@@ -154,7 +154,7 @@ export class RunsPanel implements Panel {
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
     const running = view.items?.filter(isRunning) ?? [];
     this.running = new Set(running.map((run) => run.id));
-    this.host.changed();
+    this.host.redraw();
   }
 
   private checkWatched(watched: Watch, runs: Run[], branch: string): void {

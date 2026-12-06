@@ -6,7 +6,7 @@ import { TestRunner } from "./test-runner.ts";
 type World = {
   run(runner: Runner, signal: AbortSignal): Promise<Result>;
   reports: FailureReports;
-  changed(): void;
+  redraw(): void;
   now(): number;
   file: Pick<RunnersFile, "save">;
 };
@@ -57,7 +57,7 @@ export class TestRunners {
     if (this.stoppingAll.signal.aborted) return;
     const failure = finished && runner.failureReport();
     if (failure) this.world.reports.report(failure);
-    this.world.changed();
+    this.world.redraw();
   }
 
   async runAll(): Promise<void> {
@@ -84,7 +84,7 @@ export class TestRunners {
   private become(list: TestRunner[]): void {
     this.list = list;
     this.world.file.save(list.map((runner) => runner.definition));
-    this.world.changed();
+    this.world.redraw();
   }
 
   private whyNotWhileRunning(runner: TestRunner): string | undefined {

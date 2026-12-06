@@ -14,7 +14,7 @@ const refusing = (why: string) => ({
 
 function branchesChosen() {
   const chosen: (string | undefined)[] = [];
-  return { chosen, onChosen: (branch?: string) => chosen.push(branch) };
+  return { chosen, showRunsOf: (branch?: string) => chosen.push(branch) };
 }
 
 describe("PrsPanel", () => {
@@ -22,8 +22,8 @@ describe("PrsPanel", () => {
   afterEach(() => vi.useRealTimers());
 
   it("names no branch until a PR is chosen, then the chosen PR's branch as soon as the choice changes", async () => {
-    const { chosen, onChosen } = branchesChosen();
-    const panel = await openPrs({ loadPrs: prsOnMain(pr("1"), pr("2")), onChosen });
+    const { chosen, showRunsOf } = branchesChosen();
+    const panel = await openPrs({ loadPrs: prsOnMain(pr("1"), pr("2")), showRunsOf });
 
     panel.move(1);
 
@@ -43,8 +43,8 @@ describe("PrsPanel", () => {
   });
 
   it("names no branch for a move that goes nowhere", async () => {
-    const { chosen, onChosen } = branchesChosen();
-    const panel = await openPrs({ loadPrs: prsOnMain(pr("1")), onChosen });
+    const { chosen, showRunsOf } = branchesChosen();
+    const panel = await openPrs({ loadPrs: prsOnMain(pr("1")), showRunsOf });
 
     panel.move(1);
 
@@ -58,8 +58,8 @@ describe("PrsPanel", () => {
   });
 
   it("goes to its first row, naming that PR's branch", async () => {
-    const { chosen, onChosen } = branchesChosen();
-    const panel = await openPrs({ loadPrs: prsOnMain(pr("1"), pr("2")), onChosen });
+    const { chosen, showRunsOf } = branchesChosen();
+    const panel = await openPrs({ loadPrs: prsOnMain(pr("1"), pr("2")), showRunsOf });
     panel.move(1);
 
     panel.toTop();
@@ -68,8 +68,8 @@ describe("PrsPanel", () => {
   });
 
   it("chooses the row clicked, naming that PR's branch", async () => {
-    const { chosen, onChosen } = branchesChosen();
-    const panel = await openPrs({ loadPrs: prsOnMain(pr("1"), pr("2")), onChosen });
+    const { chosen, showRunsOf } = branchesChosen();
+    const panel = await openPrs({ loadPrs: prsOnMain(pr("1"), pr("2")), showRunsOf });
     panel.render(40, idle);
 
     panel.chooseRow(1);
@@ -78,8 +78,8 @@ describe("PrsPanel", () => {
   });
 
   it("goes to its last row, naming that PR's branch", async () => {
-    const { chosen, onChosen } = branchesChosen();
-    const panel = await openPrs({ loadPrs: prsOnMain(pr("1"), pr("2")), onChosen });
+    const { chosen, showRunsOf } = branchesChosen();
+    const panel = await openPrs({ loadPrs: prsOnMain(pr("1"), pr("2")), showRunsOf });
 
     panel.toBottom();
 

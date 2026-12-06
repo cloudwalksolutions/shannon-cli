@@ -67,7 +67,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const reports = { tests: reportsOf("tests"), runs: reportsOf("runs") };
   const panelsIn =
     (ui: Ui) =>
-    (theme: Paint, changed: () => void): Panel[] => {
+    (theme: Paint, redraw: () => void): Panel[] => {
       const reloadAll = () => {
         prsPanel.reload();
         runsPanel.reload();
@@ -83,22 +83,22 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         reports: reports.runs,
         showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
         reloadAll,
-        changed,
+        redraw,
       });
       const prsPanel = new PrsPanel(theme, {
         pullRequests: new PullRequests(config.prs, scopes, quickly, (why) => ui.notify(why, "error")),
         scopes,
         ask: askThrough(ui),
         idleMs,
-        onChosen: (branch) => runsPanel.follow(branch),
+        showRunsOf: (branch) => runsPanel.follow(branch),
         reloadAll,
-        changed,
+        redraw,
       });
       const testsPanel = new TestsPanel(theme, {
         runners: new TestRunners(runners, {
           run: (runner, signal) => runRunner(exec, runner, signal),
           reports: reports.tests,
-          changed,
+          redraw,
           now: Date.now,
           file: runnersFile,
         }),

@@ -25,7 +25,7 @@ export type DockOptions = {
   onWidth(width: number): void;
   keys: Config["keys"];
   commands: DockCommand[];
-  panels(theme: Paint, changed: () => void): Panel[];
+  panels(theme: Paint, redraw: () => void): Panel[];
 };
 
 function inTwoColumns(rows: string[][]): string {

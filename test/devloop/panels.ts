@@ -43,7 +43,7 @@ export type TestsGiven = Pick<TestsHost, "showOutput" | "ask"> &
     keep(runners: Runner[]): void;
     runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
     runners?: Runner[];
-    changed(): void;
+    redraw(): void;
   };
 
 export async function openPrs({
@@ -68,9 +68,9 @@ export async function openPrs({
     scopes,
     ask,
     idleMs: 60_000,
-    onChosen: () => {},
+    showRunsOf: () => {},
     reloadAll: () => {},
-    changed: () => {},
+    redraw: () => {},
     ...given,
   });
   await vi.advanceTimersByTimeAsync(0);
@@ -100,7 +100,7 @@ export async function openRuns({
     reports: new FailureReports(true, { send: tell, remember: rememberTelling }),
     showOutput: () => ({ setText: () => {} }),
     reloadAll: () => {},
-    changed: () => {},
+    redraw: () => {},
     ...given,
   });
   await vi.advanceTimersByTimeAsync(0);
@@ -114,7 +114,7 @@ export function openTests(given: Partial<TestsGiven> = {}) {
     tell = () => {},
     rememberTelling = () => {},
     runTest = async () => ({ status: "pass", output: "", ms: 0 }),
-    changed = () => {},
+    redraw = () => {},
     showOutput = () => {},
     keep = () => {},
     ask = declining,
@@ -124,7 +124,7 @@ export function openTests(given: Partial<TestsGiven> = {}) {
   const runners = new TestRunners(all, {
     run: runTest,
     reports,
-    changed,
+    redraw,
     now: () => Date.now(),
     file: { save: keep },
   });

@@ -25,7 +25,7 @@ function testRunners(run: (runner: Runner, signal: AbortSignal) => Promise<Resul
   const runners = new TestRunners(definitions, {
     run,
     reports,
-    changed: () => changes.count++,
+    redraw: () => changes.count++,
     now: () => Date.now(),
     file: { save: (list) => kept.push(list) },
   });

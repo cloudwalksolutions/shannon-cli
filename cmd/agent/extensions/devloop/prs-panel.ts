@@ -12,9 +12,9 @@ export type PrsHost = {
   scopes: Pick<Scopes, "after" | "orFirst" | "add" | "change" | "remove" | "searchesOf">;
   ask: Ask;
   idleMs: number;
-  onChosen(branch?: string): void;
+  showRunsOf(branch?: string): void;
   reloadAll(): void;
-  changed(): void;
+  redraw(): void;
 };
 
 export class PrsPanel implements Panel {
@@ -149,7 +149,7 @@ export class PrsPanel implements Panel {
   private show(view: PrsView): void {
     this.rows.show(view);
     this.followChosen();
-    this.host.changed();
+    this.host.redraw();
   }
 
   private choose(): void {
@@ -158,6 +158,6 @@ export class PrsPanel implements Panel {
   }
 
   private followChosen(): void {
-    this.host.onChosen(this.chose ? this.rows.chosen()?.branch : undefined);
+    this.host.showRunsOf(this.chose ? this.rows.chosen()?.branch : undefined);
   }
 }
