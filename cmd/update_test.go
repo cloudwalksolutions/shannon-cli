@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -52,7 +53,7 @@ var _ = Describe("shannon, when a newer shannon is out", func() {
 		version, checks = "1.2.3", 0
 	})
 
-	It("says so at most once a day", func() {
+	It("says so once, and not again the same day", func() {
 		Expect(start()).To(Succeed())
 		Expect(stderr.String()).To(Equal("shannon 1.2.4 is out; run: shannon update\n"))
 
@@ -60,6 +61,18 @@ var _ = Describe("shannon, when a newer shannon is out", func() {
 		Expect(start()).To(Succeed())
 		Expect(stderr.String()).To(BeEmpty())
 		Expect(checks).To(Equal(1))
+	})
+
+	It("says so again once a day has gone by", func() {
+		Expect(start()).To(Succeed())
+		yesterday := time.Now().Add(-25 * time.Hour)
+		Expect(os.Chtimes(filepath.Join(home, ".shannon", "update-check"), yesterday, yesterday)).To(Succeed())
+		stderr.Reset()
+
+		Expect(start()).To(Succeed())
+
+		Expect(stderr.String()).To(Equal("shannon 1.2.4 is out; run: shannon update\n"))
+		Expect(checks).To(Equal(2))
 	})
 
 	DescribeTable("does not look",
