@@ -8,7 +8,11 @@
       "git reset --hard*": "deny"
     },
     "path_read": {
-      "~/.ssh/*": "deny"
+      "~/.ssh/*": "deny",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*/.envs/*": "deny",
+      "*/secrets/*": "deny"
     },
     "path_write": {
       "~/.ssh/*": "deny",
