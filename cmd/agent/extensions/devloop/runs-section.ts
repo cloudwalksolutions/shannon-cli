@@ -1,6 +1,7 @@
 import type { FailureReports } from "./failure-reports.ts";
 import { note, type Paint } from "./frame.ts";
 import type { Output } from "./output.ts";
+import type { Pipeline } from "./pipeline.ts";
 import { poll } from "./poll.ts";
 import type { Run, RunsView, Status } from "./runs.ts";
 import { RunsPanel } from "./runs-panel.ts";
@@ -18,12 +19,11 @@ const ENDED: Record<Status, string> = {
 };
 
 export type RunsHost = {
-  loadRuns(branch: string | undefined, signal: AbortSignal): Promise<RunsView>;
+  pipeline: Pick<Pipeline, "runsOn" | "logsOf" | "hasLogs">;
   notify(message: string, level: "info" | "error"): void;
   idleMs: number;
   watchMs: number;
   reports: FailureReports;
-  loadLogs?(run: Run, signal: AbortSignal): Promise<string>;
   showOutput(title: string, text: string, onClose: () => void): Output;
   refresh(): void;
   changed(): void;
@@ -118,16 +118,15 @@ export class RunsSection implements Section {
   actOnChosen(): void {
     const { host } = this;
     const run = this.panel.chosen();
-    const { loadLogs } = host;
     if (!run) return;
-    if (!loadLogs) {
+    if (!host.pipeline.hasLogs) {
       this.notice = "This provider has no logs command";
       return;
     }
     let stop = () => {};
     const output = host.showOutput(`${run.name} logs`, "Loading logs…", () => stop());
     stop = poll(
-      (signal) => loadLogs(run, signal),
+      (signal) => host.pipeline.logsOf(run, signal),
       (logs) => {
         output.setText(logs);
         if (!this.running.has(run.id)) stop();
@@ -154,7 +153,7 @@ export class RunsSection implements Section {
     const { followed, host } = this;
     const everyMs = () => (this.watched ? host.watchMs : host.idleMs);
     return poll(
-      (signal) => host.loadRuns(followed, signal),
+      (signal) => host.pipeline.runsOn(followed, signal),
       (view) => this.show(view),
       everyMs,
     );

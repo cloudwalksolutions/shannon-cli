@@ -2,6 +2,7 @@ import { vi } from "vitest";
 import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
 import { type PrsHost, PrsSection } from "../../cmd/agent/extensions/devloop/prs-section.ts";
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
+import type { Run, RunsView } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { type RunsHost, RunsSection } from "../../cmd/agent/extensions/devloop/runs-section.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
 import { type TestsHost, TestsSection } from "../../cmd/agent/extensions/devloop/tests-section.ts";
@@ -10,7 +11,11 @@ import { stubPaint } from "./doubles.ts";
 
 export type PrsGiven = PrsHost;
 
-export type RunsGiven = Omit<RunsHost, "reports"> & ToldOrNot;
+export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> &
+  ToldOrNot & {
+    loadRuns(branch: string | undefined, signal: AbortSignal): Promise<RunsView>;
+    loadLogs?(run: Run, signal: AbortSignal): Promise<string>;
+  };
 
 type ToldOrNot = { tell(message: string): void; tellAgent: Toggle };
 
@@ -39,10 +44,13 @@ export async function openPrs(given: Partial<PrsGiven> = {}) {
 export async function openRuns({
   tell = () => {},
   tellAgent = toggle(true, () => {}),
+  loadRuns = async () => ({ branch: "main", runs: [] }),
+  loadLogs,
   ...given
 }: Partial<RunsGiven> = {}) {
+  const noLogs = async () => "";
   const section = new RunsSection(stubPaint, {
-    loadRuns: async () => ({ branch: "main", runs: [] }),
+    pipeline: { runsOn: loadRuns, logsOf: loadLogs ?? noLogs, hasLogs: loadLogs !== undefined },
     notify: () => {},
     idleMs: 60_000,
     watchMs: 1000,

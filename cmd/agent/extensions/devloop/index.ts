@@ -7,14 +7,14 @@ import type { Exec } from "./command.ts";
 import { hasModifier, needsExtendedKeys, resolveConfig, scopesInOrder } from "./config.ts";
 import { Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
-import { loadPrsView, loadRunsView } from "./feed.ts";
+import { loadPrsView } from "./feed.ts";
 import type { Paint } from "./frame.ts";
 import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
 import { showOutput } from "./output.ts";
+import { Pipeline } from "./pipeline.ts";
 import { openPr } from "./prs.ts";
 import { PrsSection } from "./prs-section.ts";
 import { readRunners, runRunner } from "./runners.ts";
-import { runLogs } from "./runs.ts";
 import { RunsSection } from "./runs-section.ts";
 import type { JsonFile } from "./schema.ts";
 import type { Section } from "./section.ts";
@@ -42,9 +42,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const quickly = (signal?: AbortSignal): Exec => {
     return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
   };
-  const provider = config.providers[config.runs.provider];
-  const { logs } = provider;
-  const whyNot = (error: Error) => error.message;
+  const pipeline = new Pipeline(config.providers[config.runs.provider], quickly);
   const statePath = join(folders.agentDir, "devloop-state.json");
   const saved = loadState(statePath);
   const { prs } = config;
@@ -64,7 +62,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         runsSection.refresh();
       };
       const runsSection = new RunsSection(theme, {
-        loadRuns: (branch, signal) => loadRunsView(quickly(signal), provider, branch),
+        pipeline,
         notify: (message, level) => {
           process.stdout.write("\x07");
           ui.notify(message, level);
@@ -72,7 +70,6 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         idleMs,
         watchMs: config.poll.watchSeconds * 1000,
         reports: reports.runs,
-        loadLogs: logs && ((run, signal) => runLogs(quickly(signal), logs, run.id).catch(whyNot)),
         showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
         refresh,
         changed,
