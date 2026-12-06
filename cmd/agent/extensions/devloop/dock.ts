@@ -138,7 +138,11 @@ export class Dock {
       },
       { placement: "belowEditor" },
     );
-    this.hide = () => this.ui.setWidget(BELOW_THE_EDITOR, undefined);
+    this.hide = () => {
+      const handle = this.window?.handle;
+      if (handle?.isFocused()) handle.unfocus();
+      this.ui.setWidget(BELOW_THE_EDITOR, undefined);
+    };
   }
 
   private showFloating(focus: boolean, open?: DevloopWindow): void {

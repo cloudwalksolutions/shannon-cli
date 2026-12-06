@@ -167,6 +167,18 @@ describe("Dock", () => {
     });
   });
 
+  it("hands the keyboard back when it is closed in horizontal mode while holding it", () => {
+    const ui = fakeUi();
+    const editor = { name: "the editor" };
+    ui.keyboard.owner = editor;
+    const dock = new Dock(ui, { ...options, mode: "horizontal" });
+    dock.focus();
+
+    dock.toggle();
+
+    expect({ editorHasTheKeyboard: ui.keyboard.owner === editor }).toEqual({ editorHasTheKeyboard: true });
+  });
+
   it("leaves its width alone in horizontal mode, where the panels span the terminal", () => {
     const widths: number[] = [];
     const ui = fakeUi();
