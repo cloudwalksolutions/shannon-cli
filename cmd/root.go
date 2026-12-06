@@ -76,9 +76,9 @@ func startSession(args []string, env Env) error {
 		return err
 	}
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
-	local, running := discoverLocalModels(env.Ollama)
+	local, running := ollama(env.Ollama).prepareModelsForTheAgent()
 	if local == nil && offerLocalModels(env, running) {
-		local, _ = discoverLocalModels(env.Ollama)
+		local, _ = ollama(env.Ollama).prepareModelsForTheAgent()
 	}
 	if err := provide(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {
 		return err

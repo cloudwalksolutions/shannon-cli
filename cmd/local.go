@@ -19,39 +19,64 @@ const (
 	variantPrefix = "shannon-"
 )
 
-func discoverLocalModels(ollama string) (local *provider, running bool) {
+type ollama string
+
+func (server ollama) isRunning() bool {
+	return call(string(server), "/api/tags", nil, nil) == nil
+}
+
+func (server ollama) pull(name string) error {
+	return call(string(server), "/api/pull", map[string]any{"model": name, "stream": false}, nil)
+}
+
+func (server ollama) installed() ([]string, error) {
 	var tags struct{ Models []struct{ Name string } }
-	if call(ollama, "/api/tags", nil, &tags) != nil {
+	err := call(string(server), "/api/tags", nil, &tags)
+	names := make([]string, len(tags.Models))
+	for i, tag := range tags.Models {
+		names[i] = tag.Name
+	}
+	return names, err
+}
+
+func (server ollama) capabilitiesOf(name string) []string {
+	var shown struct{ Capabilities []string }
+	_ = call(string(server), "/api/show", map[string]any{"model": name}, &shown)
+	return shown.Capabilities
+}
+
+func (server ollama) createWithRoomForAnAgent(variant, from string) error {
+	return call(string(server), "/api/create", map[string]any{
+		"model": variant, "from": from, "stream": false,
+		"parameters": map[string]any{"num_ctx": localContext},
+	}, nil)
+}
+
+func (server ollama) prepareModelsForTheAgent() (local *provider, running bool) {
+	installed, err := server.installed()
+	if err != nil {
 		return nil, false
 	}
-	installed := map[string]bool{}
-	for _, tag := range tags.Models {
-		installed[tag.Name] = true
-	}
 	var models []model
-	for _, tag := range tags.Models {
-		if strings.HasPrefix(tag.Name, variantPrefix) {
+	for _, name := range installed {
+		if strings.HasPrefix(name, variantPrefix) {
 			continue
 		}
-		var shown struct{ Capabilities []string }
-		_ = call(ollama, "/api/show", map[string]any{"model": tag.Name}, &shown)
-		if !slices.Contains(shown.Capabilities, "tools") {
+		capabilities := server.capabilitiesOf(name)
+		if !slices.Contains(capabilities, "tools") {
 			continue
 		}
-		variant := variantPrefix + tag.Name
-		if !installed[variant] && call(ollama, "/api/create", map[string]any{
-			"model": variant, "from": tag.Name, "stream": false,
-			"parameters": map[string]any{"num_ctx": localContext},
-		}, nil) != nil {
+		variant := variantPrefix + name
+		if !slices.Contains(installed, variant) && server.createWithRoomForAnAgent(variant, name) != nil {
 			continue
 		}
 		input := []string{"text"}
-		if slices.Contains(shown.Capabilities, "vision") {
+		if slices.Contains(capabilities, "vision") {
 			input = append(input, "image")
 		}
 		models = append(models, model{
 			ID:            variant,
-			Reasoning:     slices.Contains(shown.Capabilities, "thinking"),
+			Reasoning:     slices.Contains(capabilities, "thinking"),
 			Input:         input,
 			ContextWindow: localContext,
 		})
@@ -60,7 +85,7 @@ func discoverLocalModels(ollama string) (local *provider, running bool) {
 		return nil, true
 	}
 	slices.SortStableFunc(models, func(a, b model) int { return rank(a.ID) - rank(b.ID) })
-	return &provider{BaseURL: ollama + "/v1", API: "openai-completions", APIKey: "local", Models: models}, true
+	return &provider{BaseURL: string(server) + "/v1", API: "openai-completions", APIKey: "local", Models: models}, true
 }
 
 type rung struct {
@@ -110,7 +135,7 @@ func offerLocalModels(env Env, running bool) bool {
 		}
 	}
 	fmt.Fprintf(env.Stderr, "Downloading %s; this can take a while.\n", ladder[i].name)
-	return call(env.Ollama, "/api/pull", map[string]any{"model": ladder[i].name, "stream": false}, nil) == nil
+	return ollama(env.Ollama).pull(ladder[i].name) == nil
 }
 
 func installOllama(env Env) error {
@@ -118,7 +143,7 @@ func installOllama(env Env) error {
 		return err
 	}
 	deadline := time.Now().Add(env.OllamaStartup)
-	for call(env.Ollama, "/api/tags", nil, nil) != nil {
+	for !ollama(env.Ollama).isRunning() {
 		if time.Now().After(deadline) {
 			return errors.New("it did not start")
 		}
