@@ -84,6 +84,12 @@ var (
 	theRunWhenSideBySide = cell{column: 60, row: 35}
 )
 
+var (
+	showThePRsHoldingTheKeyboard  = ContainSubstring("enter open · s scope")
+	showTheRunsHoldingTheKeyboard = ContainSubstring("enter logs")
+	showTheChatHoldingTheKeyboard = ContainSubstring("ctrl+, focus")
+)
+
 const timeToInstallTheAgentsPackages = 2 * time.Minute
 
 const yourOwnDevloopSettings = `{
@@ -275,24 +281,24 @@ var _ = Describe("shannon, with its agent", func() {
 		))
 
 		By("moving the keyboard to the panels with Ctrl-comma, which then show their keys")
-		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(ContainSubstring("enter open · s scope"))
+		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showThePRsHoldingTheKeyboard)
 
 		By("listing every key of the PRs panel with ?, then closing the list with Escape")
 		Eventually(session.DrawnAfterTyping("?")).Should(SatisfyAll(
 			ContainSubstring("PRs · mine keys"),
 			ContainSubstring("back to the chat"),
 		))
-		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("enter open · s scope"))
+		Eventually(session.DrawnAfterTyping(escape)).Should(showThePRsHoldingTheKeyboard)
 
 		By("making the panels wider, then narrower")
-		Eventually(session.DrawnAfterTyping(">")).Should(ContainSubstring("enter open · s scope"))
+		Eventually(session.DrawnAfterTyping(">")).Should(showThePRsHoldingTheKeyboard)
 		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
-		Eventually(session.DrawnAfterTyping("<")).Should(ContainSubstring("enter open · s scope"))
+		Eventually(session.DrawnAfterTyping("<")).Should(showThePRsHoldingTheKeyboard)
 		Eventually(savedState).Should(MatchJSON(`{"width": 35}`))
 
 		By("clicking the run, which gives the runs panel the keyboard, then going back up to the PRs")
-		Eventually(session.DrawnAfterClicking(theRun)).Should(ContainSubstring("enter logs"))
-		Eventually(session.DrawnAfterTyping("K")).Should(ContainSubstring("enter open · s scope"))
+		Eventually(session.DrawnAfterClicking(theRun)).Should(showTheRunsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping("K")).Should(showThePRsHoldingTheKeyboard)
 
 		By("opening the chosen PR")
 		session.Type(enter)
@@ -364,23 +370,23 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(MatchRegexp(`╭─ PRs[^│╰]*╮\s*╭─ Runs[^│╰]*╮\s*╭─ Tests`))
 
 		By("clicking the run in the middle panel, which gives the runs the keyboard")
-		Eventually(session.DrawnAfterClicking(theRunWhenSideBySide)).Should(ContainSubstring("enter logs"))
+		Eventually(session.DrawnAfterClicking(theRunWhenSideBySide)).Should(showTheRunsHoldingTheKeyboard)
 
 		By("going back to the chat with Space, then back to the runs with Ctrl-comma")
-		Eventually(session.DrawnAfterTyping(" ")).Should(ContainSubstring("ctrl+, focus"))
-		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(ContainSubstring("enter logs"))
+		Eventually(session.DrawnAfterTyping(" ")).Should(showTheChatHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheRunsHoldingTheKeyboard)
 
 		By("moving to the PRs with K")
-		Eventually(session.DrawnAfterTyping("K")).Should(ContainSubstring("enter open · s scope"))
+		Eventually(session.DrawnAfterTyping("K")).Should(showThePRsHoldingTheKeyboard)
 
 		By("changing to the floating mode with m, where the PRs keep the keyboard")
-		Eventually(session.DrawnAfterTyping("m")).Should(ContainSubstring("enter open · s scope"))
+		Eventually(session.DrawnAfterTyping("m")).Should(showThePRsHoldingTheKeyboard)
 		Eventually(savedState).Should(MatchJSON(`{"mode": "float"}`))
 
 		By("changing to the vertical mode with m, then moving down to the runs")
-		Eventually(session.DrawnAfterTyping("m")).Should(ContainSubstring("enter open · s scope"))
+		Eventually(session.DrawnAfterTyping("m")).Should(showThePRsHoldingTheKeyboard)
 		Eventually(savedState).Should(MatchJSON(`{"mode": "vertical"}`))
-		Eventually(session.DrawnAfterTyping("J")).Should(ContainSubstring("enter logs"))
+		Eventually(session.DrawnAfterTyping("J")).Should(showTheRunsHoldingTheKeyboard)
 	})
 
 	It("sets up the folder it is run in, named after that folder, and starts nothing when nobody is there to ask", func() {
