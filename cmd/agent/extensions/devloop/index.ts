@@ -4,16 +4,15 @@ import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import type { Exec } from "./command.ts";
-import { hasModifier, needsExtendedKeys, resolveConfig, scopesInOrder } from "./config.ts";
+import { hasModifier, needsExtendedKeys, resolveConfig } from "./config.ts";
 import { Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
-import { loadPrsView } from "./feed.ts";
 import type { Paint } from "./frame.ts";
 import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
 import { showOutput } from "./output.ts";
 import { Pipeline } from "./pipeline.ts";
-import { openPr } from "./prs.ts";
 import { PrsSection } from "./prs-section.ts";
+import { PullRequests } from "./pull-requests.ts";
 import { readRunners, runRunner } from "./runners.ts";
 import { RunsSection } from "./runs-section.ts";
 import type { JsonFile } from "./schema.ts";
@@ -45,7 +44,6 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const pipeline = new Pipeline(config.providers[config.runs.provider], quickly);
   const statePath = join(folders.agentDir, "devloop-state.json");
   const saved = loadState(statePath);
-  const { prs } = config;
   const idleMs = config.poll.idleSeconds * 1000;
   const tell = (content: string) =>
     pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
@@ -75,12 +73,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         changed,
       });
       const prsSection = new PrsSection(theme, {
-        loadPrs: (scope, signal) => loadPrsView(quickly(signal), prs, prs.scopes[scope]),
-        openPr: (pr) =>
-          void openPr(quickly(), prs, pr).catch((error: Error) =>
-            ui.notify(`Couldn't open PR #${pr.id}: ${error.message}`, "error"),
-          ),
-        scopes: scopesInOrder(prs),
+        pullRequests: new PullRequests(config.prs, quickly, (why) => ui.notify(why, "error")),
         idleMs,
         onChosen: (branch) => runsSection.follow(branch),
         refresh,

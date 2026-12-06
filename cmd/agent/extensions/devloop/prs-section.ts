@@ -1,13 +1,12 @@
 import type { Paint } from "./frame.ts";
 import { poll } from "./poll.ts";
-import type { Pr, PrsView } from "./prs.ts";
+import type { PrsView } from "./prs.ts";
 import { PrsPanel } from "./prs-panel.ts";
+import type { PullRequests } from "./pull-requests.ts";
 import { CONFIRM, type Key, type Look, type Section } from "./section.ts";
 
 export type PrsHost = {
-  loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;
-  openPr(pr: Pr): void;
-  scopes: string[];
+  pullRequests: Pick<PullRequests, "list" | "open" | "scopes">;
   idleMs: number;
   onChosen(branch?: string): void;
   refresh(): void;
@@ -63,7 +62,7 @@ export class PrsSection implements Section {
 
   actOnChosen(): void {
     const pr = this.panel.chosen();
-    if (pr) this.host.openPr(pr);
+    if (pr) void this.host.pullRequests.open(pr);
   }
 
   keys(): Key[] {
@@ -88,18 +87,18 @@ export class PrsSection implements Section {
   }
 
   private get scope(): string {
-    return this.host.scopes[this.scopeAt];
+    return this.host.pullRequests.scopes[this.scopeAt];
   }
 
   private nextScope(): void {
-    this.scopeAt = (this.scopeAt + 1) % this.host.scopes.length;
+    this.scopeAt = (this.scopeAt + 1) % this.host.pullRequests.scopes.length;
     this.refresh();
   }
 
   private poll(): () => void {
     const { scope, host } = this;
     return poll(
-      (signal) => host.loadPrs(scope, signal),
+      (signal) => host.pullRequests.list(scope, signal),
       (view) => this.show(view),
       () => host.idleMs,
     );

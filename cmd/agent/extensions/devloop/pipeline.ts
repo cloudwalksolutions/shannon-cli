@@ -1,8 +1,6 @@
-import type { Exec } from "./command.ts";
+import type { Commands } from "./command.ts";
 import { loadRunsView } from "./feed.ts";
 import { type Provider, type Run, type RunsView, runLogs } from "./runs.ts";
-
-export type Commands = (signal?: AbortSignal) => Exec;
 
 export class Pipeline {
   constructor(

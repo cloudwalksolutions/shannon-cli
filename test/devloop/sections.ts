@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
+import type { Pr, PrsView } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { type PrsHost, PrsSection } from "../../cmd/agent/extensions/devloop/prs-section.ts";
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
 import type { Run, RunsView } from "../../cmd/agent/extensions/devloop/runs.ts";
@@ -9,7 +10,11 @@ import { type TestsHost, TestsSection } from "../../cmd/agent/extensions/devloop
 import { type Toggle, toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
 import { stubPaint } from "./doubles.ts";
 
-export type PrsGiven = PrsHost;
+export type PrsGiven = Omit<PrsHost, "pullRequests"> & {
+  loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;
+  openPr(pr: Pr): void;
+  scopes: string[];
+};
 
 export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> &
   ToldOrNot & {
@@ -26,11 +31,14 @@ export type TestsGiven = Pick<TestsHost, "showOutput"> &
     changed(): void;
   };
 
-export async function openPrs(given: Partial<PrsGiven> = {}) {
+export async function openPrs({
+  loadPrs = async () => ({ currentBranch: "main", prs: [] }),
+  openPr = () => {},
+  scopes = ["mine", "all"],
+  ...given
+}: Partial<PrsGiven> = {}) {
   const section = new PrsSection(stubPaint, {
-    loadPrs: async () => ({ currentBranch: "main", prs: [] }),
-    openPr: () => {},
-    scopes: ["mine", "all"],
+    pullRequests: { list: loadPrs, open: async (pr) => openPr(pr), scopes },
     idleMs: 60_000,
     onChosen: () => {},
     refresh: () => {},
