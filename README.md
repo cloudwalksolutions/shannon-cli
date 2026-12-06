@@ -182,6 +182,9 @@ output yet asks for a second double-click, then runs.
 |-------|-----|--------------|
 | PRs | `Enter` | Opens the chosen PR in the browser. |
 | PRs | `s` | Switches to the next PR scope. |
+| PRs | `n` | Adds a scope: asks its name, then its searches, one a line. |
+| PRs | `e` | Edits the shown scope's searches. |
+| PRs | `d` | Removes the shown scope, once you confirm. |
 | Runs | `Enter` | Shows the chosen run's logs, read again every few seconds while the run is running. |
 | Runs | `w` | Watches the chosen run while it is running: checks it more often, then rings the bell and says how it ended. Press it again to stop watching. |
 | PRs, Runs | `r` | Lists the PRs and the runs again now. |
@@ -189,6 +192,9 @@ output yet asks for a second double-click, then runs.
 | Tests | `o` | Shows the chosen runner's last output. |
 | Tests | `x` | Stops the chosen runner, or takes it out of a run of all of them. |
 | Tests | `a` | Runs all the runners, one after another. |
+| Tests | `n` | Adds a runner: asks its name, its command, and the folder to run it in. |
+| Tests | `e` | Edits the chosen runner. |
+| Tests | `d` | Removes the chosen runner, once you confirm. |
 | Runs, Tests | `t` | Turns telling the agent about failures off or on. The panel's title says which. |
 
 Logs and output open over the session: `j`/`k`, `PgUp`/`PgDn`, `Home`/`End` or the mouse wheel
@@ -230,6 +236,10 @@ make devloop run something. A project can still choose among the providers you d
 
 The panels' width, their mode and the two `tellAgent` settings are starting points: what you last did in the
 panels is remembered and wins over them.
+
+The PRs panel's `n`, `e` and `d` save scopes to your own `~/.shannon/agent/devloop.json`, under
+`prs.scopes`, and leave the rest of that file as it was. A scope a project's file sets is the
+project's to change, and a change the panel cannot make is said under the list with the reason.
 
 ### Run providers
 
@@ -274,8 +284,9 @@ A project whose CI runs there then chooses it in its `.pi/devloop.json`:
 
 ### Test runners
 
-List a project's runners in its `.pi/test-runners.json`. `cwd` is optional and relative to the
-project.
+Add, edit and remove a project's runners from the tests panel with `n`, `e` and `d`, or list them
+in its `.pi/test-runners.json`, where the panel saves them. `cwd` is optional and relative to the
+project. A runner that is running cannot be edited or removed until it stops.
 
 ```json
 {

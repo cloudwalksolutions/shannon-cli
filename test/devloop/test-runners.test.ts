@@ -22,8 +22,15 @@ function testRunners(run: (runner: Runner, signal: AbortSignal) => Promise<Resul
     toggle(true, () => {}),
     (failure) => told.push(failure),
   );
-  const runners = new TestRunners(all, { run, reports, changed: () => changes.count++, now: () => Date.now() });
-  return { runners, told, changes };
+  const kept: Runner[][] = [];
+  const runners = new TestRunners(all, {
+    run,
+    reports,
+    changed: () => changes.count++,
+    now: () => Date.now(),
+    keep: (list) => kept.push(list),
+  });
+  return { runners, told, changes, kept };
 }
 
 describe("TestRunners", () => {
@@ -109,6 +116,81 @@ describe("TestRunners", () => {
       afterTheFirst: ["jest", "lint"],
       starts: ["jest", "lint"],
       goRan: false,
+    });
+  });
+
+  it("adds a runner after the others, keeps the new list, and says it changed", () => {
+    const { runners, kept, changes } = testRunners(() => resultIn(0, passed));
+    const lint = { name: "lint", command: ["npm", "run", "lint"] };
+
+    const refused = runners.add(lint);
+
+    expect({ refused, all: runners.all, kept, changes: changes.count }).toEqual({
+      refused: undefined,
+      all: [jest, go, lint],
+      kept: [[jest, go, lint]],
+      changes: 1,
+    });
+  });
+
+  it("refuses a runner with no name, no command, or another's name, saying why and keeping nothing", () => {
+    const { runners, kept, changes } = testRunners(() => resultIn(0, passed));
+
+    const refusals = [
+      runners.add({ name: "", command: ["lint"] }),
+      runners.add({ name: "lint", command: [] }),
+      runners.add({ name: "jest", command: ["npx", "vitest"] }),
+    ];
+
+    expect({
+      refused: refusals.map((why) => typeof why),
+      distinct: new Set(refusals).size,
+      all: runners.all,
+      kept,
+      changes: changes.count,
+    }).toEqual({ refused: ["string", "string", "string"], distinct: 3, all: [jest, go], kept: [], changes: 0 });
+  });
+
+  it("removes a runner and keeps the shorter list, but not one that is running", () => {
+    const { runners, kept } = testRunners(() => resultIn(1000, passed));
+    void runners.run(go);
+
+    const refusals = [runners.remove(go), runners.remove(jest)];
+
+    expect({ refused: refusals.map((why) => typeof why), all: runners.all, kept }).toEqual({
+      refused: ["string", "undefined"],
+      all: [go],
+      kept: [[go]],
+    });
+  });
+
+  it("changes a runner where it stands, keeping the list, and may keep its own name", () => {
+    const { runners, kept } = testRunners(() => resultIn(0, passed));
+    const faster = { name: "jest", command: ["npx", "vitest"] };
+
+    const refused = runners.change(jest, faster);
+
+    expect({ refused, all: runners.all, kept }).toEqual({
+      refused: undefined,
+      all: [faster, go],
+      kept: [[faster, go]],
+    });
+  });
+
+  it("refuses to change a runner that is running, or into one with no command or another's name", () => {
+    const { runners, kept } = testRunners(() => resultIn(1000, passed));
+    void runners.run(go);
+
+    const refusals = [
+      runners.change(go, { name: "go", command: ["go", "vet"] }),
+      runners.change(jest, { name: "jest", command: [] }),
+      runners.change(jest, { name: "go", command: ["npx", "jest"] }),
+    ];
+
+    expect({ refused: refusals.map((why) => typeof why), all: runners.all, kept }).toEqual({
+      refused: ["string", "string", "string"],
+      all: [jest, go],
+      kept: [],
     });
   });
 

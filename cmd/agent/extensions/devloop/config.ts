@@ -67,10 +67,6 @@ function check(candidate: unknown): Config | string[] {
   return unusable.length ? unusable : candidate;
 }
 
-export function scopesInOrder({ scope, scopes }: Config["prs"]): string[] {
-  return [scope, ...Object.keys(scopes).filter((other) => other !== scope)];
-}
-
 function unusableValues({ prs, runs, providers, dock, keys }: Config): string[] {
   const { min, max } = DOCK_WIDTH;
   return [

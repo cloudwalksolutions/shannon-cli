@@ -1,22 +1,23 @@
 import { Checkout, listOn } from "./checkout.ts";
 import type { Commands } from "./command.ts";
-import { type Config, scopesInOrder } from "./config.ts";
-import { listPrs, openPr, type Pr, type PrsView } from "./prs.ts";
+import { listPrs, openPr, type Pr, type PrSource, type PrsView } from "./prs.ts";
+import type { Scopes } from "./scopes.ts";
 
 export class PullRequests {
-  readonly scopes: string[];
-
   constructor(
-    private readonly source: Config["prs"],
+    private readonly source: PrSource,
+    private readonly searches: Pick<Scopes, "names" | "searchesOf">,
     private readonly commands: Commands,
     private readonly complain: (why: string) => void,
-  ) {
-    this.scopes = scopesInOrder(source);
+  ) {}
+
+  get scopes(): string[] {
+    return this.searches.names();
   }
 
   async list(scope: string, signal?: AbortSignal): Promise<PrsView> {
     const exec = this.commands(signal);
-    const searches = this.source.scopes[scope];
+    const searches = this.searches.searchesOf(scope);
     const checkedOut = await new Checkout(exec).currentBranch();
     const { branch, ...listing } = await listOn(checkedOut, () => listPrs(exec, this.source, searches));
     return { currentBranch: branch, ...listing };

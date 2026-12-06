@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
+import { askThrough } from "./ask.ts";
 import type { Exec } from "./command.ts";
 import { resolveConfig } from "./config.ts";
 import { Dock } from "./dock.ts";
@@ -16,9 +17,11 @@ import { Pipeline } from "./pipeline.ts";
 import { Preferences } from "./preferences.ts";
 import { PrsPanel } from "./prs-panel.ts";
 import { PullRequests } from "./pull-requests.ts";
-import { readRunners, runRunner } from "./runners.ts";
+import { readRunners, runRunner, writeRunners } from "./runners.ts";
 import { RunsPanel } from "./runs-panel.ts";
 import type { JsonFile } from "./schema.ts";
+import { Scopes } from "./scopes.ts";
+import { keepScopes, scopesIn } from "./scopes-file.ts";
 import { openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TestsPanel } from "./tests-panel.ts";
@@ -28,14 +31,24 @@ const QUICK_COMMAND_MS = 30_000;
 
 type Folders = { agentDir: string; cwd: string };
 
-type Ui = Pick<ExtensionUIContext, "custom" | "notify" | "setWidget">;
+type Ui = Pick<ExtensionUIContext, "custom" | "notify" | "setWidget" | "input" | "editor" | "confirm">;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
+  const yourSettings = readFile(join(folders.agentDir, "devloop.json"));
+  const projectsSettings = readFile(join(folders.cwd, ".pi", "devloop.json"));
   const { config, problems: configProblems } = resolveConfig([
-    readFile(join(folders.agentDir, "devloop.json")),
-    { ...readFile(join(folders.cwd, ".pi", "devloop.json")), fromProject: true },
+    yourSettings,
+    { ...projectsSettings, fromProject: true },
   ]);
-  const { runners, problems: runnerProblems } = readRunners(readFile(join(folders.cwd, ".pi", "test-runners.json")));
+  const scopes = new Scopes(
+    config.prs.scope,
+    resolveConfig([]).config.prs.scopes,
+    scopesIn(yourSettings),
+    (yours) => keepScopes(readFile(yourSettings.path), yours),
+    scopesIn(projectsSettings),
+  );
+  const runnersFile = join(folders.cwd, ".pi", "test-runners.json");
+  const { runners, problems: runnerProblems } = readRunners(readFile(runnersFile));
   const problems = [...configProblems, ...runnerProblems];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
@@ -73,7 +86,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         changed,
       });
       const prsPanel = new PrsPanel(theme, {
-        pullRequests: new PullRequests(config.prs, quickly, (why) => ui.notify(why, "error")),
+        pullRequests: new PullRequests(config.prs, scopes, quickly, (why) => ui.notify(why, "error")),
+        scopes,
+        ask: askThrough(ui),
         idleMs,
         onChosen: (branch) => runsPanel.follow(branch),
         refresh,
@@ -85,9 +100,11 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
           reports: reports.tests,
           changed,
           now: Date.now,
+          keep: (list) => writeRunners(runnersFile, list),
         }),
         reports: reports.tests,
         showOutput: (title, text) => showOutput(ui, title, text),
+        ask: askThrough(ui),
       });
       return [prsPanel, runsPanel, testsPanel];
     };

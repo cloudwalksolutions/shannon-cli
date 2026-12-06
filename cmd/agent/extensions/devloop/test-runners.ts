@@ -9,6 +9,7 @@ type World = {
   reports: FailureReports;
   changed(): void;
   now(): number;
+  keep(runners: Runner[]): void;
 };
 
 export class TestRunners {
@@ -19,9 +20,51 @@ export class TestRunners {
   private readonly stoppingAll = new AbortController();
 
   constructor(
-    readonly all: Runner[] | undefined,
+    private list: Runner[] | undefined,
     private readonly world: World,
   ) {}
+
+  get all(): Runner[] | undefined {
+    return this.list;
+  }
+
+  add(runner: Runner): string | undefined {
+    const refusal = this.whyNot(runner);
+    if (refusal) return refusal;
+    this.become([...(this.list ?? []), runner]);
+    return undefined;
+  }
+
+  change(from: Runner, to: Runner): string | undefined {
+    const refusal = this.whyNotWhileRunning(from) ?? this.whyNot(to, from);
+    if (refusal) return refusal;
+    this.become((this.list ?? []).map((other) => (other.name === from.name ? to : other)));
+    return undefined;
+  }
+
+  remove(runner: Runner): string | undefined {
+    const refusal = this.whyNotWhileRunning(runner);
+    if (refusal) return refusal;
+    this.become((this.list ?? []).filter((other) => other.name !== runner.name));
+    return undefined;
+  }
+
+  private whyNotWhileRunning({ name }: Runner): string | undefined {
+    return this.startedAt.has(name) ? `Stop ${name} first` : undefined;
+  }
+
+  private become(list: Runner[]): void {
+    this.list = list;
+    this.world.keep(list);
+    this.world.changed();
+  }
+
+  private whyNot({ name, command }: Runner, replacing?: Runner): string | undefined {
+    if (!name) return "A runner needs a name";
+    if (command.length === 0) return "A runner needs a command";
+    const taken = this.list?.some((other) => other.name === name && other.name !== replacing?.name);
+    return taken ? `There is already a runner called ${name}` : undefined;
+  }
 
   stateOf(name: string): RunnerState {
     return { startedAt: this.startedAt.get(name), queued: this.waiting.has(name), last: this.results.get(name) };

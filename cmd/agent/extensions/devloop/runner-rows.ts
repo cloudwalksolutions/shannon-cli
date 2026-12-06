@@ -45,6 +45,7 @@ export class RunnerRows {
   }
 
   render(width: number, look: { focused: boolean; spin: number; rows: number }): string[] {
+    this.list.show({ items: this.runners.all });
     return this.list.render(width, look, WORDS, (runner) => this.row(runner, width, look.spin));
   }
 

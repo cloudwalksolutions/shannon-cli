@@ -5,6 +5,7 @@ import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-p
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
 import type { Run } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { type RunsHost, RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
+import { Scopes, type Searches } from "../../cmd/agent/extensions/devloop/scopes.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
 import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { type Toggle, toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
@@ -14,7 +15,8 @@ export type PrsView = { currentBranch: string; prs?: Pr[]; error?: string };
 
 export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
-export type PrsGiven = Omit<PrsHost, "pullRequests"> & {
+export type PrsGiven = Omit<PrsHost, "pullRequests" | "scopes"> & {
+  keepScopes(yours: Searches): void;
   loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;
   openPr(pr: Pr): void;
   scopes: string[];
@@ -28,8 +30,9 @@ export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> &
 
 type ToldOrNot = { tell(message: string): void; tellAgent: Toggle };
 
-export type TestsGiven = Pick<TestsHost, "showOutput"> &
+export type TestsGiven = Pick<TestsHost, "showOutput" | "ask"> &
   ToldOrNot & {
+    keep(runners: Runner[]): void;
     runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
     runners?: Runner[];
     changed(): void;
@@ -38,9 +41,13 @@ export type TestsGiven = Pick<TestsHost, "showOutput"> &
 export async function openPrs({
   loadPrs = async () => ({ currentBranch: "main", prs: [] }),
   openPr = () => {},
-  scopes = ["mine", "all"],
+  scopes: names = ["mine", "all"],
+  keepScopes = () => {},
+  ask = { for: async () => undefined, whether: async () => false },
   ...given
 }: Partial<PrsGiven> = {}) {
+  const shipped = Object.fromEntries(names.map((name) => [name, [name]]));
+  const scopes = new Scopes(names[0], shipped, {}, keepScopes);
   const panel = new PrsPanel(stubPaint, {
     pullRequests: {
       list: async (scope, signal) => {
@@ -48,8 +55,12 @@ export async function openPrs({
         return { ...view, items: prs };
       },
       open: async (pr) => openPr(pr),
-      scopes,
+      get scopes() {
+        return scopes.names();
+      },
     },
+    scopes,
+    ask,
     idleMs: 60_000,
     onChosen: () => {},
     refresh: () => {},
@@ -99,9 +110,11 @@ export function openTests(given: Partial<TestsGiven> = {}) {
     runTest = async () => ({ status: "pass", output: "", ms: 0 }),
     changed = () => {},
     showOutput = () => {},
+    keep = () => {},
+    ask = { for: async () => undefined, whether: async () => false },
   } = given;
   const all = "runners" in given ? given.runners : [JEST];
   const reports = new FailureReports(tellAgent, tell);
-  const runners = new TestRunners(all, { run: runTest, reports, changed, now: () => Date.now() });
-  return new TestsPanel(stubPaint, { runners, reports, showOutput });
+  const runners = new TestRunners(all, { run: runTest, reports, changed, now: () => Date.now(), keep });
+  return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
 }

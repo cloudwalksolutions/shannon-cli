@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { PullRequests } from "../../cmd/agent/extensions/devloop/pull-requests.ts";
+import { Scopes } from "../../cmd/agent/extensions/devloop/scopes.ts";
 import { mockExec, pr } from "./doubles.ts";
 
 const source = {
   list: ["prs", "{search}"],
   fields: { id: "number", title: "title", branch: "branch", url: "url" },
   open: ["prs", "open", "{id}"],
-  scope: "all",
-  scopes: { mine: ["author:@me"], all: ["is:open"] },
 };
+
+const scopes = new Scopes("all", { mine: ["author:@me"], all: ["is:open"] }, {}, () => {});
 
 describe("PullRequests", () => {
   it("lists a scope's PRs beside the checked-out branch, its configured scope first", async () => {
@@ -18,6 +19,7 @@ describe("PullRequests", () => {
     });
     const pullRequests = new PullRequests(
       source,
+      scopes,
       () => exec,
       () => {},
     );
@@ -35,6 +37,7 @@ describe("PullRequests", () => {
     const listedWith = (replies: Parameters<typeof mockExec>[0]) =>
       new PullRequests(
         source,
+        scopes,
         () => mockExec(replies).exec,
         () => {},
       ).list("mine");
@@ -53,6 +56,7 @@ describe("PullRequests", () => {
     const { exec } = mockExec({ prs: { stderr: "no browser", code: 1 } });
     const pullRequests = new PullRequests(
       source,
+      scopes,
       () => exec,
       (why) => said.push(why),
     );

@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { type Exec, newest } from "./command.ts";
@@ -14,6 +16,16 @@ const RunnersFileSchema = Type.Object({ runners: Type.Array(RunnerSchema) });
 export type Runner = Static<typeof RunnerSchema>;
 
 export type Result = { status: "pass" | "fail"; output: string; ms: number };
+
+export function runnerTyped(name: string, command: string, folder: string): Runner {
+  const cwd = folder.trim();
+  return { name: name.trim(), command: command.split(/\s+/).filter(Boolean), ...(cwd && { cwd }) };
+}
+
+export function writeRunners(path: string, runners: Runner[]): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify({ runners }, null, 2)}\n`);
+}
 
 export function readRunners({ path, text }: JsonFile): { runners?: Runner[]; problems: string[] } {
   if (text === undefined) return { problems: [] };
