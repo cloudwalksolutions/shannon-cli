@@ -79,6 +79,24 @@ describe("DevloopWindow", () => {
     expect(above).toEqual(["bottom", "move -1"]);
   });
 
+  it("moves to the panel below on J and the panel above on K, stopping at the first and last", () => {
+    const moved: string[] = [];
+    const named = (title: string) => stubSection(title, { move: () => moved.push(title) > 0 });
+    const { press } = openWindow([named("PRs"), named("Runs"), named("Tests")]);
+    const panelAfter = (...keys: string[]) => {
+      for (const key of keys) press(key);
+      press("j");
+      return moved.at(-1);
+    };
+
+    expect([panelAfter("K"), panelAfter("J"), panelAfter("J", "J"), panelAfter("K")]).toEqual([
+      "PRs",
+      "Runs",
+      "Tests",
+      "Runs",
+    ]);
+  });
+
   it("hands a key to the section that has the keyboard, enter included, drawing again only when it was one of its keys", () => {
     const acted: string[] = [];
     const keyed = (title: string) =>
