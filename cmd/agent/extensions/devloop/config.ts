@@ -2,34 +2,13 @@ import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import defaults from "./defaults.json" with { type: "json" };
+import { isKey } from "./key.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
 import { closed, inFile, type JsonFile, parseJson, problemsIn } from "./schema.ts";
 
 export const DOCK_WIDTH = { min: 20, max: 80 };
-
-export const hasModifier = (key: KeyId) => key.includes("+");
-
-const CTRL_KEYS_ANY_TERMINAL_SENDS = /^([a-z]|space|[@[\\\]^_-])$/;
-
-export function needsExtendedKeys(key: string): boolean {
-  const modifiers = key.split("+").slice(0, -1);
-  if (modifiers.includes("super")) return true;
-  if (!modifiers.includes("ctrl")) return false;
-  return modifiers.includes("shift") || !CTRL_KEYS_ANY_TERMINAL_SENDS.test(key.split("+").at(-1) ?? "");
-}
-
-const NAMED_KEYS =
-  "escape|esc|enter|return|tab|space|backspace|delete|insert|clear|home|end|pageUp|pageDown|up|down|left|right|f1[0-2]?|f[2-9]";
-
-const ONE_KEY = new RegExp(`\\+|^(${NAMED_KEYS})$`);
-
-export const keysOf = (setting: KeyId): KeyId[] => (ONE_KEY.test(setting) ? [setting] : ([...setting] as KeyId[]));
-
-const KEY_NAME = new RegExp(
-  `^((ctrl|shift|alt|super)\\+)*(${NAMED_KEYS}|[a-z0-9\`\\-=[\\]\\\\;',./!@#$%^&*()_+|~{}:<>?])$`,
-);
 
 const Key = Type.Unsafe<KeyId>(Type.String());
 
@@ -105,9 +84,7 @@ function unusableValues({ prs, runs, providers, dock, keys }: Config): string[] 
 }
 
 function keyProblems(action: string, key: string, earlier: [action: string, key: string][]): string[] {
-  const modifiers = key.split("+").slice(0, -1);
-  const allKeys = keysOf(key as KeyId).every((typed) => KEY_NAME.test(typed));
-  if (!allKeys || new Set(modifiers).size < modifiers.length) return [`keys.${action} is not a key: ${key}`];
+  if (!isKey(key)) return [`keys.${action} is not a key: ${key}`];
   const twin = earlier.find(([, taken]) => taken === key);
   return twin ? [`keys.${action} is also the key for ${twin[0]}: ${key}`] : [];
 }

@@ -1,7 +1,8 @@
 import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, type TUI } from "@earendil-works/pi-tui";
-import { type Config, DOCK_WIDTH, keysOf } from "./config.ts";
+import { type Config, DOCK_WIDTH } from "./config.ts";
 import type { Paint } from "./frame.ts";
+import { KeysInARow } from "./key.ts";
 import { PLACEMENTS, type PlacementUi } from "./placement.ts";
 import type { Section } from "./section.ts";
 import { DevloopWindow } from "./window.ts";
@@ -37,7 +38,7 @@ export class Dock {
   private hide?: () => void;
   private width: number;
   private mode: Mode;
-  private lazygitTyped = 0;
+  private readonly lazygitKeys: KeysInARow;
 
   constructor(
     private readonly ui: DockUi,
@@ -45,6 +46,7 @@ export class Dock {
   ) {
     this.width = withinBounds(options.width);
     this.mode = options.mode ?? "float";
+    this.lazygitKeys = new KeysInARow(options.keys.lazygit);
   }
 
   toggle(): void {
@@ -108,13 +110,9 @@ export class Dock {
   }
 
   private typedTowardsLazygit(data: string): boolean {
-    const sequence = keysOf(this.options.keys.lazygit);
-    const typed = this.lazygitTyped;
-    this.lazygitTyped = 0;
-    if (!matchesKey(data, sequence[typed])) return false;
-    if (typed + 1 === sequence.length) this.options.lazygit();
-    else this.lazygitTyped = typed + 1;
-    return true;
+    const typed = this.lazygitKeys.typed(data);
+    if (typed === "whole") this.options.lazygit();
+    return typed !== "no";
   }
 
   private newWindow(tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matches">): DevloopWindow {

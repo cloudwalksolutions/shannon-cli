@@ -8,6 +8,7 @@ import {
 } from "@earendil-works/pi-tui";
 import type { Config } from "./config.ts";
 import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
+import { KeysInARow } from "./key.ts";
 import { type Arranged, LAYOUTS, type Layout } from "./layout.ts";
 import { CONFIRM, type Key, type Section } from "./section.ts";
 
@@ -50,7 +51,7 @@ export class DevloopWindow implements Component {
   private spin = 0;
   private dragging = false;
   private draggedTo?: number;
-  private typedG = false;
+  private readonly toTopKeys = new KeysInARow("gg");
   private firstClick?: { x: number; y: number; at: number };
   private readonly spinner: ReturnType<typeof setInterval>;
 
@@ -135,8 +136,7 @@ export class DevloopWindow implements Component {
   private actionOn(data: string): (() => void) | undefined {
     const { keybindings } = this;
     const section = this.sections[this.at];
-    const afterG = this.typedG;
-    this.typedG = matchesKey(data, "g") && !afterG;
+    const toTop = this.toTopKeys.typed(data);
     if (keybindings.matches(data, "tui.select.cancel") || matchesKey(data, "space"))
       return () => this.handle?.unfocus();
     if (matchesKey(data, "?"))
@@ -144,7 +144,8 @@ export class DevloopWindow implements Component {
     if (matchesKey(data, "shift+j")) return () => this.toPanel(this.at + 1);
     if (matchesKey(data, "shift+k")) return () => this.toPanel(this.at - 1);
     if (matchesKey(data, "shift+g")) return () => section.toBottom();
-    if (matchesKey(data, "g")) return afterG ? () => section.toTop() : () => {};
+    if (toTop === "whole") return () => section.toTop();
+    if (toTop === "part") return () => {};
     if (matchesKey(data, "j") || keybindings.matches(data, "tui.select.down")) return () => this.step(1);
     if (matchesKey(data, "k") || keybindings.matches(data, "tui.select.up")) return () => this.step(-1);
     const pressed = ({ key }: Key) => (key === CONFIRM ? keybindings.matches(data, key) : matchesKey(data, key));
