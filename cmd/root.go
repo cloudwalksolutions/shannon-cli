@@ -35,23 +35,26 @@ type Env struct {
 	Exec            Exec
 }
 
+var commands = map[string]func(Env) error{
+	"login":     login,
+	"token":     printToken,
+	"update":    update,
+	"init":      initProject,
+	"--version": printVersion,
+}
+
 func Run(args []string, env Env) error {
 	if len(args) > 0 {
-		switch args[0] {
-		case "login":
-			return login(env)
-		case "token":
-			return printToken(env)
-		case "update":
-			return update(env)
-		case "init":
-			return initProject(env)
-		case "--version":
-			fmt.Fprintln(env.Stdout, "shannon", env.Version)
-			return nil
+		if command, named := commands[args[0]]; named {
+			return command(env)
 		}
 	}
 	return startSession(args, env)
+}
+
+func printVersion(env Env) error {
+	fmt.Fprintln(env.Stdout, "shannon", env.Version)
+	return nil
 }
 
 func startSession(args []string, env Env) error {
