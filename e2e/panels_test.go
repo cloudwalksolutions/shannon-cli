@@ -52,6 +52,10 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 		Eventually(session.EverythingDrawn).Should(ContainSubstring("This terminal does not send ctrl+,"))
 	})
 
+	It("sums up the PRs, the branch's runs and the tests in the footer while the panels are still hidden", func() {
+		Eventually(session.EverythingDrawn).Should(MatchRegexp(`PRs \d+ mine · Runs ⠋ feature · Tests ·`))
+	})
+
 	It("shows the PRs, the branch's runs and the tests with Ctrl+Q", func() {
 		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(SatisfyAll(
 			ContainSubstring("● #9 Sign in with SSO"),

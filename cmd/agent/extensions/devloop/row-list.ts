@@ -54,6 +54,12 @@ export class RowList<T> {
     return this.items[this.index];
   }
 
+  summary(ofItems: (items: T[]) => string): string {
+    const { items, error } = this.listed;
+    if (error) return "!";
+    return items ? ofItems(items) : "…";
+  }
+
   position(): string {
     return this.items.length ? `${this.index + 1}/${this.items.length}` : "";
   }

@@ -22,6 +22,10 @@ export class PrRows {
     return this.list.chosen();
   }
 
+  summary(scope: string): string {
+    return this.list.summary((prs) => `${prs.length} ${scope}`);
+  }
+
   position(): string {
     return this.list.position();
   }

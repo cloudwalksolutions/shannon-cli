@@ -40,6 +40,10 @@ export class PrsPanel implements Panel {
     return this.rows.position();
   }
 
+  summary(): string {
+    return `PRs ${this.rows.summary(this.scope)}`;
+  }
+
   render(width: number, look: Look): string[] {
     return listWithNote(this.theme, this.refusal, { width, rows: look.rows }, (rows) =>
       this.rows.render(width, { ...look, rows, marked: this.chose }),

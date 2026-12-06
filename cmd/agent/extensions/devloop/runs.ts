@@ -33,6 +33,15 @@ export type Run = { id: string; name: string; url: string; status: Status; title
 
 export const isRunning = (run: Run) => run.status === "running";
 
+const WORST_FIRST: Status[] = ["fail", "running", "unknown", "pass", "skipped"];
+
+export function worstStatusNow(newestFirst: Run[]): Status | undefined {
+  const newestOfEach = newestFirst.filter(
+    (run, at) => newestFirst.findIndex((other) => other.name === run.name) === at,
+  );
+  return WORST_FIRST.find((status) => newestOfEach.some((run) => run.status === status));
+}
+
 export type RunsView = { branch: string } & Listing<Run>;
 
 export async function listRuns(exec: Exec, provider: Provider, branch: string): Promise<Run[]> {

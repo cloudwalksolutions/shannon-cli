@@ -1,7 +1,7 @@
 import type { FailureReports } from "./failure-reports.ts";
 import type { Result, Runner } from "./runners.ts";
 import type { RunnersFile } from "./runners-file.ts";
-import { TestRunner } from "./test-runner.ts";
+import { type RunnerStatus, TestRunner } from "./test-runner.ts";
 
 type World = {
   run(runner: Runner, signal: AbortSignal): Promise<Result>;
@@ -48,12 +48,18 @@ export class TestRunners {
   }
 
   anyRunning(): boolean {
-    return this.runners.some((runner) => runner.status === "running");
+    return this.count("running") > 0;
+  }
+
+  count(status: RunnerStatus): number {
+    return this.runners.filter((runner) => runner.status === status).length;
   }
 
   async run(runner: TestRunner): Promise<void> {
     if (runner.status === "running") return;
-    const finished = await runner.run(this.stoppingAll.signal);
+    const running = runner.run(this.stoppingAll.signal);
+    this.world.redraw();
+    const finished = await running;
     if (this.stoppingAll.signal.aborted) return;
     const failure = finished && runner.failureReport();
     if (failure) this.world.reports.report(failure);

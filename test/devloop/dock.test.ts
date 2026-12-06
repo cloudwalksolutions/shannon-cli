@@ -4,13 +4,13 @@ import { newDock, openDock, options } from "./docks.ts";
 import { alt, fakeUi, stubPanel } from "./doubles.ts";
 
 describe("Dock", () => {
-  it("stops its panels once it is closed", () => {
+  it("leaves its panels going once it is closed, for whoever shows them next", () => {
     let stops = 0;
     const { ui, dock } = openDock("toggle", { panels: () => [stubPanel("PRs", { stop: () => stops++ })] });
 
     dock.toggle();
 
-    expect({ stops, closed: ui.opened[0].closed }).toEqual({ stops: 1, closed: true });
+    expect({ stops, closed: ui.opened[0].closed }).toEqual({ stops: 0, closed: true });
   });
 
   it("resizes between 20% and 80% of the terminal, reporting each width", () => {

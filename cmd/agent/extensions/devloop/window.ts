@@ -129,7 +129,6 @@ export class DevloopWindow implements Component {
   invalidate(): void {}
 
   stop(): void {
-    for (const panel of this.panels) panel.stop();
     clearInterval(this.spinner);
   }
 
