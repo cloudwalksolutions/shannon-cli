@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
-import { toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
 import { answering, declining, idle, press, pressAndSettle } from "./doubles.ts";
 import { openTests } from "./panels.ts";
 
@@ -56,7 +55,7 @@ describe("TestsPanel", () => {
     const panel = openTests({
       runTest,
       tell: (message) => told.push(message),
-      tellAgent: toggle(true, (on) => saved.push(on)),
+      rememberTelling: (on) => saved.push(on),
     });
 
     press(panel, CONFIRM);

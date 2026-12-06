@@ -25,7 +25,6 @@ import { keepScopes, scopesIn } from "./scopes-file.ts";
 import { openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TestsPanel } from "./tests-panel.ts";
-import { toggle } from "./toggle.ts";
 
 const QUICK_COMMAND_MS = 30_000;
 
@@ -62,7 +61,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
   const reportsOf = (panel: "tests" | "runs") => {
     const remember = (on: boolean) => preferences.remember({ tellAgent: { [panel]: on } });
-    return new FailureReports(toggle(preferences.tellsAgentAbout(panel), remember), tell);
+    return new FailureReports(preferences.tellsAgentAbout(panel), { send: tell, remember });
   };
   const reports = { tests: reportsOf("tests"), runs: reportsOf("runs") };
   const panelsIn =

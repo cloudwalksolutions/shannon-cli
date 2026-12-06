@@ -3,7 +3,6 @@ import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-repor
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
 import type { TestRunner } from "../../cmd/agent/extensions/devloop/test-runner.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
-import { toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
 
 const jest = { name: "jest", command: ["npx", "jest"] };
 
@@ -21,10 +20,7 @@ const resultIn = (ms: number, result: Result) =>
 function testRunners(run: (runner: Runner, signal: AbortSignal) => Promise<Result>, definitions = [jest, go]) {
   const told: string[] = [];
   const changes = { count: 0 };
-  const reports = new FailureReports(
-    toggle(true, () => {}),
-    (failure) => told.push(failure),
-  );
+  const reports = new FailureReports(true, { send: (failure) => told.push(failure), remember: () => {} });
   const kept: Runner[][] = [];
   const runners = new TestRunners(definitions, {
     run,

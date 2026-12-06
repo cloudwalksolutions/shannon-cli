@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Status } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
 import { idle, press, run } from "./doubles.ts";
 import { openRuns, type RunsGiven, type RunsView } from "./panels.ts";
 
@@ -331,7 +330,7 @@ describe("RunsPanel", () => {
       loadRuns,
       tell: (message) => told.push(message),
       idleMs: 1000,
-      tellAgent: toggle(true, (on) => saved.push(on)),
+      rememberTelling: (on) => saved.push(on),
     });
     const failWatched = async () => {
       status = "running";
