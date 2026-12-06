@@ -19,6 +19,15 @@ export class Scopes {
     return [this.first, ...Object.keys(this.all).filter((name) => name !== this.first)];
   }
 
+  after(name: string): string {
+    const names = this.names();
+    return names[(names.indexOf(name) + 1) % names.length];
+  }
+
+  orFirst(name: string | undefined): string {
+    return name !== undefined && name in this.all ? name : this.first;
+  }
+
   searchesOf(name: string): string[] {
     return this.all[name] ?? [];
   }

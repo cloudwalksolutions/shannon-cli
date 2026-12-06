@@ -12,7 +12,7 @@ const source = {
 const scopes = new Scopes("all", { mine: ["author:@me"], all: ["is:open"] }, {}, () => {});
 
 describe("PullRequests", () => {
-  it("lists a scope's PRs beside the checked-out branch, its configured scope first", async () => {
+  it("lists a scope's PRs beside the checked-out branch", async () => {
     const { exec, calls } = spyExecAnswering({
       git: { stdout: "feature\n" },
       prs: { stdout: JSON.stringify([{ number: 9, title: "Sign in", branch: "feature", url: "u" }]) },
@@ -26,8 +26,7 @@ describe("PullRequests", () => {
 
     const listed = await pullRequests.list("mine");
 
-    expect({ scopes: pullRequests.scopes, listed, asked: calls.filter(([command]) => command === "prs") }).toEqual({
-      scopes: ["all", "mine"],
+    expect({ listed, asked: calls.filter(([command]) => command === "prs") }).toEqual({
       listed: { currentBranch: "feature", items: [{ id: "9", title: "Sign in", branch: "feature", url: "u" }] },
       asked: [["prs", "author:@me"]],
     });

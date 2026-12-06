@@ -3,7 +3,14 @@ import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { answering, declining, idle, pr, press, pressAndSettle } from "./doubles.ts";
 import { openPrs, prsOnMain } from "./panels.ts";
 
-const refusing = (why: string) => ({ add: () => why, change: () => why, remove: () => why, searchesOf: () => [] });
+const refusing = (why: string) => ({
+  after: () => "mine",
+  orFirst: () => "mine",
+  add: () => why,
+  change: () => why,
+  remove: () => why,
+  searchesOf: () => [],
+});
 
 function branchesChosen() {
   const chosen: (string | undefined)[] = [];

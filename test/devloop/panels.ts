@@ -64,9 +64,6 @@ export async function openPrs({
         return { ...view, items: prs };
       },
       open: async (pr) => openPr(pr),
-      get scopes() {
-        return scopes.names();
-      },
     },
     scopes,
     ask,

@@ -8,8 +8,8 @@ import type { PullRequests } from "./pull-requests.ts";
 import { type Scopes, searchesTyped } from "./scopes.ts";
 
 export type PrsHost = {
-  pullRequests: Pick<PullRequests, "list" | "open" | "scopes">;
-  scopes: Pick<Scopes, "add" | "change" | "remove" | "searchesOf">;
+  pullRequests: Pick<PullRequests, "list" | "open">;
+  scopes: Pick<Scopes, "after" | "orFirst" | "add" | "change" | "remove" | "searchesOf">;
   ask: Ask;
   idleMs: number;
   onChosen(branch?: string): void;
@@ -125,13 +125,11 @@ export class PrsPanel implements Panel {
   }
 
   private get scope(): string {
-    const { scopes } = this.host.pullRequests;
-    return this.shown !== undefined && scopes.includes(this.shown) ? this.shown : scopes[0];
+    return this.host.scopes.orFirst(this.shown);
   }
 
   private nextScope(): void {
-    const { scopes } = this.host.pullRequests;
-    this.switchTo(scopes[(scopes.indexOf(this.scope) + 1) % scopes.length]);
+    this.switchTo(this.host.scopes.after(this.scope));
   }
 
   private switchTo(scope: string): void {
