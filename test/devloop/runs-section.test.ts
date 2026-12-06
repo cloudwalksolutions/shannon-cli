@@ -1,33 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { type RunsHost, RunsSection } from "../../cmd/agent/extensions/devloop/runs-section.ts";
 import { CONFIRM } from "../../cmd/agent/extensions/devloop/section.ts";
 import { toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
-import { press, run, stubPaint } from "./doubles.ts";
+import { press, run } from "./doubles.ts";
+import { openRuns, type RunsGiven } from "./sections.ts";
 
 const idle = { focused: false, spin: 0, rows: 8 };
-
-async function openRuns(given: Partial<RunsHost> = {}) {
-  const section = new RunsSection(stubPaint, {
-    loadRuns: async () => ({ branch: "main", runs: [] }),
-    notify: () => {},
-    tell: () => {},
-    idleMs: 60_000,
-    watchMs: 1000,
-    tellAgent: toggle(true, () => {}),
-    showOutput: () => ({ setText: () => {} }),
-    refresh: () => {},
-    changed: () => {},
-    ...given,
-  });
-  await vi.advanceTimersByTimeAsync(0);
-  return section;
-}
 
 function spyOutput() {
   const shown: string[] = [];
   const closing = { close: () => {} };
-  const showOutput: RunsHost["showOutput"] = (title, text, onClose) => {
+  const showOutput: RunsGiven["showOutput"] = (title, text, onClose) => {
     shown.push(`${title}: ${text}`);
     closing.close = onClose;
     return { setText: (newer) => shown.push(newer) };

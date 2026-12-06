@@ -1,22 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type PrsHost, PrsSection } from "../../cmd/agent/extensions/devloop/prs-section.ts";
 import { CONFIRM } from "../../cmd/agent/extensions/devloop/section.ts";
-import { pr, press, stubPaint } from "./doubles.ts";
-
-async function openPrs(given: Partial<PrsHost> = {}) {
-  const section = new PrsSection(stubPaint, {
-    loadPrs: async () => ({ currentBranch: "main", prs: [] }),
-    openPr: () => {},
-    scopes: ["mine", "all"],
-    idleMs: 60_000,
-    onChosen: () => {},
-    refresh: () => {},
-    changed: () => {},
-    ...given,
-  });
-  await vi.advanceTimersByTimeAsync(0);
-  return section;
-}
+import { pr, press } from "./doubles.ts";
+import { openPrs } from "./sections.ts";
 
 describe("PrsSection", () => {
   beforeEach(() => vi.useFakeTimers());

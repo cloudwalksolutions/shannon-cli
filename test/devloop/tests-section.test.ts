@@ -1,27 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { CONFIRM } from "../../cmd/agent/extensions/devloop/section.ts";
-import { type TestsHost, TestsSection } from "../../cmd/agent/extensions/devloop/tests-section.ts";
 import { toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
-import { press, stubPaint } from "./doubles.ts";
+import { press } from "./doubles.ts";
+import { openTests } from "./sections.ts";
 
 const idle = { focused: false, spin: 0, rows: 8 };
 
-const jest = { name: "jest", command: ["npx", "jest"] };
-
 const jestAndGo = ["jest", "go"].map((name) => ({ name, command: [name] }));
-
-function openTests(given: Partial<TestsHost> = {}) {
-  return new TestsSection(stubPaint, {
-    runTest: async () => ({ status: "pass", output: "", ms: 0 }),
-    tell: () => {},
-    showOutput: () => {},
-    runners: [jest],
-    tellAgent: toggle(true, () => {}),
-    changed: () => {},
-    ...given,
-  });
-}
 
 describe("TestsSection", () => {
   beforeEach(() => vi.useFakeTimers());
