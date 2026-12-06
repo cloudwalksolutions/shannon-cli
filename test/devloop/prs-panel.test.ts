@@ -261,7 +261,11 @@ describe("PrsPanel", () => {
       return panel.title();
     };
 
-    const titles = [await leftAt("n", [undefined]), await leftAt("n", ["team", undefined]), await leftAt("e", [undefined])];
+    const titles = [
+      await leftAt("n", [undefined]),
+      await leftAt("n", ["team", undefined]),
+      await leftAt("e", [undefined]),
+    ];
 
     expect({ titles, kept }).toEqual({ titles: ["PRs · mine", "PRs · mine", "PRs · mine"], kept: [] });
   });
