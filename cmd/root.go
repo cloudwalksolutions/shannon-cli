@@ -37,7 +37,7 @@ type Env struct {
 
 var commands = map[string]func(Env) error{
 	"login":     login,
-	"token":     printToken,
+	"token":     printFreshToken,
 	"update":    update,
 	"init":      initProject,
 	"--version": printVersion,
