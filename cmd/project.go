@@ -29,6 +29,11 @@ func (p project) has(file string) bool {
 	return err == nil
 }
 
+func (p project) read(file string) string {
+	contents, _ := os.ReadFile(p.path(file))
+	return string(contents)
+}
+
 func (p project) write(file string, contents []byte) error {
 	if err := os.MkdirAll(filepath.Dir(p.path(file)), 0o755); err != nil {
 		return err

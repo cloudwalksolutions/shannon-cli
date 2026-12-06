@@ -1,11 +1,14 @@
 package cmd
 
+import "strings"
+
 type outcome int
 
 const (
 	wrote outcome = iota
 	kept
 	foundNothingFor
+	moved
 )
 
 type step struct {
@@ -14,33 +17,63 @@ type step struct {
 }
 
 const (
-	runnersFile = ".pi/test-runners.json"
-	factsFile   = "AGENTS.md"
+	runnersFile  = ".pi/test-runners.json"
+	factsFile    = "AGENTS.md"
+	claudeFile   = "CLAUDE.md"
+	claudeFolder = ".claude"
+	linkToFacts  = "@AGENTS.md"
 )
 
 func (p project) setUp() ([]step, error) {
 	var steps []step
-	for _, take := range []func() (step, error){p.setUpRunners, p.setUpFacts} {
-		step, err := take()
+	for _, take := range []func() ([]step, error){p.setUpRunners, p.setUpFacts, p.setUpClaude} {
+		taken, err := take()
+		steps = append(steps, taken...)
 		if err != nil {
 			return steps, err
 		}
-		steps = append(steps, step)
 	}
 	return steps, nil
 }
 
-func (p project) setUpRunners() (step, error) {
+func (p project) setUpRunners() ([]step, error) {
 	if p.has(runnersFile) {
-		return step{runnersFile, kept}, nil
+		return []step{{runnersFile, kept}}, nil
 	}
 	runners := p.runners()
 	if len(runners) == 0 {
-		return step{runnersFile, foundNothingFor}, nil
+		return []step{{runnersFile, foundNothingFor}}, nil
 	}
-	return step{runnersFile, wrote}, p.write(runnersFile, runnersDocument(runners))
+	return []step{{runnersFile, wrote}}, p.write(runnersFile, runnersDocument(runners))
 }
 
-func (p project) setUpFacts() (step, error) {
-	return step{factsFile, wrote}, p.write(factsFile, factsDocument(p.name(), p.runners()))
+func (p project) setUpFacts() ([]step, error) {
+	if p.has(factsFile) {
+		return []step{{factsFile, kept}}, nil
+	}
+	return []step{{factsFile, wrote}}, p.write(factsFile, factsDocument(p.name(), p.runners()))
+}
+
+func (p project) setUpClaude() ([]step, error) {
+	said := strings.TrimSpace(p.read(claudeFile))
+	alreadyLinked := said == linkToFacts
+	usesClaude := said != "" || p.has(claudeFolder)
+	switch {
+	case alreadyLinked || !usesClaude:
+		return nil, nil
+	case said == "":
+		return []step{{claudeFile, wrote}}, p.linkClaudeToFacts()
+	}
+	if err := p.addToFacts(said); err != nil {
+		return nil, err
+	}
+	return []step{{claudeFile, moved}}, p.linkClaudeToFacts()
+}
+
+func (p project) addToFacts(said string) error {
+	return p.write(factsFile, []byte(p.read(factsFile)+"\n"+said+"\n"))
+}
+
+func (p project) linkClaudeToFacts() error {
+	return p.write(claudeFile, []byte(linkToFacts+"\n"))
 }

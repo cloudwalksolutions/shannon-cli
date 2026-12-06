@@ -114,14 +114,57 @@ var _ = Describe("shannon init", func() {
 		Expect(stdout.String()).To(ContainSubstring("Wrote AGENTS.md\n"))
 	})
 
-	It("leaves a runners file that is already there, and says so", func() {
-		has("go.mod", "module example.test/app\n")
-		has(".pi/test-runners.json", `{"runners": []}`)
+	It("moves what a CLAUDE.md says into AGENTS.md, after the project's own, and leaves CLAUDE.md linking to it", func() {
+		has("AGENTS.md", "# Ours\n")
+		has("CLAUDE.md", "Always run the linter.\n")
 
 		Expect(initProject()).To(Succeed())
 
-		Expect(read(".pi/test-runners.json")).To(Equal(`{"runners": []}`))
-		Expect(stdout.String()).To(ContainSubstring("Kept .pi/test-runners.json, which was already there\n"))
+		Expect([]string{read("AGENTS.md"), read("CLAUDE.md")}).To(Equal([]string{
+			"# Ours\n\nAlways run the linter.\n",
+			"@AGENTS.md\n",
+		}))
+		Expect(stdout.String()).To(ContainSubstring("Moved what CLAUDE.md said into AGENTS.md, and linked it there\n"))
+	})
+
+	It("gives a project that uses Claude without a CLAUDE.md one that links to AGENTS.md, and no other project one", func() {
+		has(".claude/settings.json", "{}")
+
+		Expect(initProject()).To(Succeed())
+		withClaude := read("CLAUDE.md")
+		said := stdout.String()
+		project = GinkgoT().TempDir()
+		Expect(initProject()).To(Succeed())
+
+		Expect(withClaude).To(Equal("@AGENTS.md\n"))
+		Expect(said).To(ContainSubstring("Wrote CLAUDE.md\n"))
+		Expect(filepath.Join(project, "CLAUDE.md")).NotTo(BeAnExistingFile())
+	})
+
+	It("changes nothing the second time it runs in a project that uses Claude", func() {
+		has("go.mod", "module example.test/app\n")
+		has("CLAUDE.md", "Always run the linter.\n")
+		Expect(initProject()).To(Succeed())
+		afterTheFirst := []string{read("AGENTS.md"), read("CLAUDE.md")}
+		stdout.Reset()
+
+		Expect(initProject()).To(Succeed())
+
+		Expect([]string{read("AGENTS.md"), read("CLAUDE.md")}).To(Equal(afterTheFirst))
+		Expect(stdout.String()).NotTo(ContainSubstring("CLAUDE.md"))
+	})
+
+	It("leaves a runners file and an AGENTS.md that are already there, and says so", func() {
+		has("go.mod", "module example.test/app\n")
+		has(".pi/test-runners.json", `{"runners": []}`)
+		has("AGENTS.md", "# Ours\n")
+
+		Expect(initProject()).To(Succeed())
+
+		Expect([]string{read(".pi/test-runners.json"), read("AGENTS.md")}).To(Equal([]string{`{"runners": []}`, "# Ours\n"}))
+		Expect(stdout.String()).To(Equal(
+			"Kept .pi/test-runners.json, which was already there\nKept AGENTS.md, which was already there\n",
+		))
 	})
 
 	It("writes no runners file when it finds no way to test the project, and says so", func() {
