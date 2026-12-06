@@ -189,17 +189,16 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(completions).To(BeEmpty())
 	})
 
-	It("docks the PR, runs and tests panels in a terminal on start, refusing the project's own command, resizing them, remembering their width, opening a PR, watching a run end, running the tests and handing the terminal to lazygit and back", func() {
+	startSessionInAProject := func(yourOwnSettings string) (session *terminal, repo, agentDir string) {
 		if runtime.GOOS == "windows" {
 			Skip("no pseudo-terminal to drive on Windows")
 		}
-		agentDir := filepath.Join(home, ".shannon", "agent")
+		agentDir = filepath.Join(home, ".shannon", "agent")
 		Expect(os.MkdirAll(agentDir, 0o700)).To(Succeed())
-		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(yourOwnDevloopSettings), 0o600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(yourOwnSettings), 0o600)).To(Succeed())
 		GinkgoT().Setenv("TMUX", "")
-		repo := projectWithTwoRunnersAndASettingsFileThatSetsACommand()
+		repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
 		theRunBecomes(repo, "in_progress")
-		var session *terminal
 		env.Exec = func(argv0 string, argv, environ []string) error {
 			agent := exec.Command(argv0, argv[1:]...)
 			agent.Env, agent.Dir = environ, repo
@@ -207,12 +206,16 @@ var _ = Describe("shannon, with its agent", func() {
 			session, err = runInTerminal(agent)
 			return err
 		}
-		savedState := contentsOf(agentDir, "devloop-state.json")
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
-
-		By("starting a session, which names the project's refused command")
 		Expect(cmd.Run(nil, env)).To(Succeed())
 		Eventually(session.Screen, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
+		return session, repo, agentDir
+	}
+
+	It("docks the PR, runs and tests panels in a terminal on start, refusing the project's own command, resizing them, remembering their width, opening a PR, watching a run end, running the tests and handing the terminal to lazygit and back", func() {
+		By("starting a session, which names the project's refused command")
+		session, repo, agentDir := startSessionInAProject(yourOwnDevloopSettings)
+		savedState := contentsOf(agentDir, "devloop-state.json")
 
 		By("saying that this terminal cannot send Ctrl-comma, and what to press instead")
 		Eventually(session.Screen).Should(ContainSubstring("This terminal does not send ctrl+,"))
