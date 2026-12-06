@@ -68,7 +68,7 @@ func startSession(args []string, env Env) error {
 	if err != nil {
 		return err
 	}
-	if err := settle(dir, env.Deployment.Model, env.Agent); err != nil {
+	if err := keepAgentSettingsAsShannonNeeds(dir, env.Deployment.Model, env.Agent); err != nil {
 		return err
 	}
 	cloudflared, err := ensureCloudflared(env)
@@ -80,7 +80,7 @@ func startSession(args []string, env Env) error {
 	if local == nil && offerLocalModels(env, running) {
 		local, _ = ollama(env.Ollama).prepareModelsForTheAgent()
 	}
-	if err := provide(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {
+	if err := keepOnlyTheseOfOurProviders(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {
 		return err
 	}
 	if local != nil && !choosesModel(args) && !canReach(env.Deployment.URL) {
