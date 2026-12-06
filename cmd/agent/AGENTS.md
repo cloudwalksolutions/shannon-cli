@@ -19,7 +19,9 @@ Do not write down what the codebase can answer. An agent can read a manifest, li
 - A `README` is for people: what the thing is, how to install and use it. Write it for a human reader, not for an agent.
 - Never keep knowledge only in an agent's memory. That is tribal knowledge nobody else can see or correct. If it matters, it goes in the repository at the right level below.
 
-Rules live at four levels. Put each rule at the lowest level it is true for, and never repeat one from a level above:
+What an application must do is not a rule in a file. It lives in automated tests, as far as it possibly can, because a test fails when it stops being true and a sentence does not (see Test quality for the three kinds).
+
+Rules about how an agent works live at four levels. Put each rule at the lowest level it is true for, and never repeat one from a level above:
 
 | Level | Holds | Lives in |
 |-------|-------|----------|
@@ -80,6 +82,14 @@ No secrets, passwords, or tokens in code, tests, or commits; they come from the 
 Change files with the `edit` tool (exact string replacement) or the `write` tool (full file) so every change is reviewable as a diff. Never `sed -i`, `awk -i inplace`, `perl -i`, interpreter heredocs or one-liners that write files, or shell redirects onto source files. An extension enforces this; do not try to route around it.
 
 ## Test quality
+An application's rules live in three kinds of test:
+
+| Kind | Proves | Must be |
+|------|--------|---------|
+| Unit | The logic | Lightning fast, and able to run with the machine cut off from every network. Doubles stand in for what is outside, but prove the real thing wherever that stays fast. |
+| Integration | That an outside dependency really behaves as the code assumes | Few, careful, and conscious of what each run costs. |
+| End-to-end | The whole product, as its user meets it | Able to run against a live instance, local or deployed. It checks the real state the user ends up with, not which calls were made. |
+
 Test code must be cleaner than the code it covers. Test behaviour, not wording: never assert the text of a prompt, a rules file or a generated document, only what the program does with it (which file it wrote, what it points at, what it started). Do not add low-value tests; extend an existing one when it already covers the seam. An end-to-end test does what the user does, on the setup the user has: the shipped defaults, the real entry point, and the input a real keyboard, terminal or browser actually sends. It never uses a shortcut only a specially configured machine can take, and never sets for itself what the product ships a default for. If the product only works on a configured setup, that is a defect in the product, and the test's job is to show it, not to step around it. This is what end-to-end means; never ask whether to do it. E2E suites are sacred: reuse shared steps, assert on test ids not text, never touch the database directly, and never make the suite slower or flaky. A test that asserts nothing, silently no-ops, or fails without saying why is a bug; fix it first. Never dismiss a failure as flaky or pre-existing without investigating.
 
 ## Test doubles
