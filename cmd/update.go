@@ -34,14 +34,21 @@ func update(env Env) error {
 	return updateTools(env)
 }
 
+var packageManagers = []struct {
+	installsUnder string
+	upgrade       []string
+}{
+	{"/Caskroom/", []string{"brew", "upgrade", "--cask"}},
+	{"/scoop/apps/", []string{"scoop", "update"}},
+}
+
 func updateShannon(env Env) error {
 	name := path.Base(env.Deployment.Repository)
 	installedAt := filepath.ToSlash(env.Self)
-	switch {
-	case strings.Contains(installedAt, "/Caskroom/"):
-		return runAttached(env, nil, "brew", "upgrade", "--cask", name)
-	case strings.Contains(installedAt, "/scoop/apps/"):
-		return runAttached(env, nil, "scoop", "update", name)
+	for _, manager := range packageManagers {
+		if strings.Contains(installedAt, manager.installsUnder) {
+			return runAttached(env, nil, manager.upgrade[0], append(manager.upgrade[1:], name)...)
+		}
 	}
 	latest, err := findLatestRelease(env, env.Deployment.Repository)
 	if err != nil {
