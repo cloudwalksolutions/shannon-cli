@@ -96,6 +96,16 @@ With no local model, `shannon` offers once to download the one that fits your ma
 and to install Ollama first if it isn't installed. An Ollama that is installed but not running is
 left alone. To be asked again, delete `~/.shannon/local-declined`.
 
+### Claude, OpenAI, Gemini and other providers
+
+In a session, type `/login`, pick the provider and paste its API key; it is stored on this machine
+in `~/.shannon/agent/auth.json`. Or set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`
+before starting `shannon`.
+
+Then `/model` lists that provider's models. Ctrl+S in that list keeps your choice as the default
+for new sessions, and choosing Shannon's model there the same way switches back. When a session
+starts with another provider connected, Shannon says which.
+
 ## Handing a task to Claude Code
 
 If you have [Claude Code](https://claude.com/claude-code) installed and are signed in to it, a
