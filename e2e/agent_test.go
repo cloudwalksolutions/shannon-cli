@@ -92,21 +92,38 @@ var (
 
 const timeToInstallTheAgentsPackages = 2 * time.Minute
 
-const yourOwnDevloopSettings = `{
-	"poll": {"watchSeconds": 1},
-	"prs": {
-		"list": ["printf", "%s", "[{\"number\": 9, \"title\": \"Sign in with SSO\", \"headRefName\": \"feature\", \"url\": \"\"}]"],
-		"open": ["sh", "-c", "echo {id} > opened"]
-	},
-	"runs": {"provider": "fixed"},
-	"providers": {"fixed": {
-		"list": ["cat", "runs.json"],
-		"logs": ["cat", "logs-{id}.txt"],
-		"fields": {"id": "id", "name": "name", "url": "url", "status": ["status"]},
-		"status": {"in_progress": "running", "success": "pass"}
-	}},
-	"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-ran"]}
-}`
+const yourOwnDevloopSettings = `{"poll": {"watchSeconds": 1}}`
+
+const thePRsGitHubLists = `[{"number": 9, "title": "Sign in with SSO", "headRefName": "feature", "url": "", "isDraft": false}]`
+
+var theRunAsGitHubListsIt = map[string]string{
+	"running": `[{"databaseId": 1, "name": "ci", "status": "in_progress", "conclusion": "", "url": ""}]`,
+	"passed":  `[{"databaseId": 1, "name": "ci", "status": "completed", "conclusion": "success", "url": ""}]`,
+}
+
+func gitHubAndLazygitOnThePath() {
+	dir := GinkgoT().TempDir()
+	for _, tool := range []string{"gh", "lazygit"} {
+		Expect(os.WriteFile(filepath.Join(dir, nameExecutable(tool)), scriptedSpy, 0o755)).To(Succeed())
+	}
+	GinkgoT().Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func theToolsAnswer(script, calls, theRun string) {
+	answers, err := json.Marshal(map[string]any{
+		"Log":     calls,
+		"LogName": true,
+		"Replies": []map[string]string{
+			{"Prefix": "access token", "Out": "cf-token"},
+			{"Prefix": "pr list", "Out": thePRsGitHubLists},
+			{"Prefix": "run list", "Out": theRunAsGitHubListsIt[theRun]},
+			{"Prefix": "run view 1 --log", "Out": "build\tcompiled in 4s"},
+		},
+	})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(os.WriteFile(script+".new", answers, 0o600)).To(Succeed())
+	Expect(os.Rename(script+".new", script)).To(Succeed())
+}
 
 func projectWithTwoRunnersAndASettingsFileThatSetsACommand() string {
 	repo := GinkgoT().TempDir()
@@ -121,18 +138,10 @@ func projectWithTwoRunnersAndASettingsFileThatSetsACommand() string {
 		{"name": "steady", "command": ["true"]},
 		{"name": "broken", "command": ["false"]}
 	]}`), 0o600)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(repo, "logs-1.txt"), []byte("build\tcompiled in 4s\n"), 0o600)).To(Succeed())
 	Expect(os.WriteFile(filepath.Join(repo, ".pi", "devloop.json"), []byte(
 		`{"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
 	), 0o600)).To(Succeed())
 	return repo
-}
-
-func theRunBecomes(repo, status string) {
-	run := fmt.Sprintf(`[{"id": "1", "name": "ci", "status": %q, "url": ""}]`, status)
-	written := filepath.Join(repo, "runs.json.new")
-	Expect(os.WriteFile(written, []byte(run), 0o600)).To(Succeed())
-	Expect(os.Rename(written, filepath.Join(repo, "runs.json"))).To(Succeed())
 }
 
 func startingTheAgentInATerminalIn(repo string, session **terminal) cmd.Exec {
@@ -164,7 +173,13 @@ var _ = Describe("shannon, with its agent", func() {
 		completions []completion
 
 		theModelsFirstReply string
+		toolsCalled         string
 	)
+
+	theToolsCalled := func() string {
+		called, _ := os.ReadFile(toolsCalled)
+		return "\n" + string(called)
+	}
 
 	stream := func(w http.ResponseWriter, chunks string) {
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -186,6 +201,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(os.MkdirAll(filepath.Dir(cloudflared), 0o700)).To(Succeed())
 		Expect(os.WriteFile(cloudflared, scriptedSpy, 0o755)).To(Succeed())
 		script = filepath.Join(GinkgoT().TempDir(), "script.json")
+		toolsCalled = filepath.Join(GinkgoT().TempDir(), "calls")
 		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
 		GinkgoT().Setenv("SPY_SCRIPT", script)
 		GinkgoT().Setenv("PATH", shannonBin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -256,7 +272,8 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(yourOwnSettings), 0o600)).To(Succeed())
 		GinkgoT().Setenv("TMUX", "")
 		repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
-		theRunBecomes(repo, "in_progress")
+		gitHubAndLazygitOnThePath()
+		theToolsAnswer(script, toolsCalled, "running")
 		env.Exec = startingTheAgentInATerminalIn(repo, &session)
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 		Expect(cmd.Run(nil, env)).To(Succeed())
@@ -302,11 +319,11 @@ var _ = Describe("shannon, with its agent", func() {
 
 		By("opening the chosen PR")
 		session.Type(enter)
-		Eventually(contentsOf(repo, "opened")).Should(Equal("9\n"))
+		Eventually(theToolsCalled).Should(ContainSubstring("gh pr view 9 --web\n"))
 
 		By("watching the running run until it ends")
 		Eventually(session.DrawnAfterTyping("j", "w")).Should(ContainSubstring("ci · watching"))
-		Eventually(session.DrawnAfter(func() { theRunBecomes(repo, "success") })).Should(SatisfyAll(
+		Eventually(session.DrawnAfter(func() { theToolsAnswer(script, toolsCalled, "passed") })).Should(SatisfyAll(
 			ContainSubstring("✓ ci"),
 			ContainSubstring("Run ci passed on feature"),
 			ContainSubstring("\x07"),
@@ -351,7 +368,7 @@ var _ = Describe("shannon, with its agent", func() {
 
 		By("handing the terminal to lazygit and taking it back, the tests still holding the keyboard")
 		handedBack := session.DrawnAfterTyping("lg")
-		Eventually(contentsOf(repo, "lazygit-ran")).Should(Equal("ran\n"))
+		Eventually(theToolsCalled).Should(ContainSubstring("\nlazygit\n"))
 		Expect(filepath.Join(repo, "lazygit-hijacked")).NotTo(BeAnExistingFile())
 		Eventually(handedBack).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
 		Eventually(session.DrawnAfterTyping(">")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
