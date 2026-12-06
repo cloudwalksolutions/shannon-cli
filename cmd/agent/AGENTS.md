@@ -60,6 +60,8 @@ Every time you stop, whether the work is done, blocked, or waiting on an answer,
 ## No hand verification
 Never verify by hand with curl, ping, ad-hoc scripts, or manual clicking. When a probe would be useful, turn it into a test or a status check that stays in the repo. Browser MCP screenshots prove visuals only; behavior is proven by e2e or component tests.
 
+The automated tests are the acceptance criteria: a feature is accepted when a test shows the product doing what was intended, and they are the only proof against regression. An agent checking something by hand is never that proof, because nobody can repeat it. Your part is to run the project's test commands and report what they said, adding no steps of your own. Those commands stay few and plain, so a person can run them as easily as an agent can.
+
 ## Ask through forms
 Every question or decision that is the user's to make goes through the `ask_user_question` tool, never plain prose. Do not guess at ambiguous requirements. Do not ask permission for routine work that follows from the request; just do it.
 
