@@ -31,7 +31,7 @@ func installCloudflared(env Env, path string) error {
 	if !found {
 		return fmt.Errorf("no cloudflared for %s/%s", env.OS, env.Arch)
 	}
-	data, err := downloadAsset(asset)
+	data, err := asset.download()
 	if err != nil {
 		return err
 	}

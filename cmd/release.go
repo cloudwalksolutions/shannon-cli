@@ -41,7 +41,7 @@ func (r release) asset(name string) (releaseAsset, bool) {
 	return releaseAsset{}, false
 }
 
-func downloadAsset(asset releaseAsset) ([]byte, error) {
+func (asset releaseAsset) download() ([]byte, error) {
 	response, err := http.Get(asset.URL)
 	if err != nil {
 		return nil, err

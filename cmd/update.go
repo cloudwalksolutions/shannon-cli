@@ -57,7 +57,7 @@ func updateShannon(env Env) error {
 	if !found {
 		return fmt.Errorf("no shannon %s for %s/%s", version, env.OS, env.Arch)
 	}
-	packed, err := downloadAsset(asset)
+	packed, err := asset.download()
 	if err != nil {
 		return err
 	}
