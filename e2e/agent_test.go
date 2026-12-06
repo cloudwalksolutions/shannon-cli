@@ -32,6 +32,27 @@ const toolCall = `{"choices":[{"index":0,"delta":{"role":"assistant","reasoning_
 {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"sed -i.bak s/red/green/ notes.txt\"}"}}]}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 
+const askClaudeCode = `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"subagent","arguments":"{\"agent\":\"claude-code\",\"task\":\"Is the build fine?\"}"}}]}}]}
+{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
+
+const claudeCodesHelp = "Claude Code - starts an interactive session --print --input-format stream-json --verbose --permission-mode acceptEdits plan --tools --strict-mcp-config --mcp-config --setting-sources --no-session-persistence --disable-slash-commands --no-chrome"
+
+const claudeCodesAnswer = `{"type":"result","subtype":"success","is_error":false,"result":"Claude Code says the build is fine."}`
+
+func aSignedInClaudeCodeOnThePath() {
+	dir := GinkgoT().TempDir()
+	claude := filepath.Join(dir, nameExecutable("claude"))
+	Expect(os.WriteFile(claude, mockTool, 0o755)).To(Succeed())
+	script, err := json.Marshal(map[string]any{"Replies": []map[string]string{
+		{"Prefix": "--version", "Out": "2.1.337 (Claude Code)"},
+		{"Prefix": "--help", "Out": claudeCodesHelp},
+		{"Prefix": "-p", "Out": claudeCodesAnswer},
+	}})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(os.WriteFile(claude+".json", script, 0o600)).To(Succeed())
+	GinkgoT().Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"All done."}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`
 
@@ -94,6 +115,16 @@ func theRunBecomes(repo, status string) {
 	Expect(os.Rename(written, filepath.Join(repo, "runs.json"))).To(Succeed())
 }
 
+func startingTheAgentInATerminalIn(repo string, session **terminal) cmd.Exec {
+	return func(argv0 string, argv, environ []string) error {
+		agent := exec.Command(argv0, argv[1:]...)
+		agent.Env, agent.Dir = environ, repo
+		started, err := runInTerminal(agent)
+		*session = started
+		return err
+	}
+}
+
 func contentsOf(dir, name string) func() string {
 	return func() string {
 		data, _ := os.ReadFile(filepath.Join(dir, name))
@@ -111,6 +142,8 @@ var _ = Describe("shannon, with its agent", func() {
 		shannon     *httptest.Server
 		mu          sync.Mutex
 		completions []completion
+
+		theModelsFirstReply string
 	)
 
 	stream := func(w http.ResponseWriter, chunks string) {
@@ -127,6 +160,7 @@ var _ = Describe("shannon, with its agent", func() {
 		agent = filepath.Join(realHome, ".pi", "agent")
 		home = GinkgoT().TempDir()
 		completions = nil
+		theModelsFirstReply = toolCall
 
 		cloudflared := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
 		Expect(os.MkdirAll(filepath.Dir(cloudflared), 0o700)).To(Succeed())
@@ -151,7 +185,7 @@ var _ = Describe("shannon, with its agent", func() {
 				first := len(completions) == 1
 				mu.Unlock()
 				if first {
-					stream(w, toolCall)
+					stream(w, theModelsFirstReply)
 				} else {
 					stream(w, answer)
 				}
@@ -202,13 +236,7 @@ var _ = Describe("shannon, with its agent", func() {
 		GinkgoT().Setenv("TMUX", "")
 		repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
 		theRunBecomes(repo, "in_progress")
-		env.Exec = func(argv0 string, argv, environ []string) error {
-			agent := exec.Command(argv0, argv[1:]...)
-			agent.Env, agent.Dir = environ, repo
-			var err error
-			session, err = runInTerminal(agent)
-			return err
-		}
+		env.Exec = startingTheAgentInATerminalIn(repo, &session)
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 		Expect(cmd.Run(nil, env)).To(Succeed())
 		Eventually(session.Screen, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
@@ -339,6 +367,50 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(session.DrawnAfterTyping("J")).Should(ContainSubstring("enter logs"))
 	})
 
+	It("sets up the folder it is run in, named after that folder, and starts nothing when nobody is there to ask", func() {
+		repo := filepath.Join(GinkgoT().TempDir(), "billing-api")
+		Expect(os.MkdirAll(repo, 0o700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.test/billing\n"), 0o600)).To(Succeed())
+		shannonInit := exec.Command(filepath.Join(shannonBin, nameExecutable("shannon")), "init")
+		shannonInit.Dir = repo
+
+		said, err := shannonInit.CombinedOutput()
+
+		Expect(err).NotTo(HaveOccurred(), string(said))
+		Expect(string(said)).To(Equal("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
+		Expect(filepath.Join(repo, ".pi", "test-runners.json")).To(BeAnExistingFile())
+	})
+
+	It("sets up a Node project with shannon init, then starts a session that lists its test script and is asked to fill in AGENTS.md", func() {
+		if runtime.GOOS == "windows" {
+			Skip("no pseudo-terminal to drive on Windows")
+		}
+		GinkgoT().Setenv("TMUX", "")
+		repo := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(repo, "package.json"), []byte(`{"scripts": {"test": "true"}}`), 0o600)).To(Succeed())
+		var session *terminal
+		env.Project, env.Interactive, env.Stdin = repo, true, strings.NewReader("y\n")
+		env.Exec = startingTheAgentInATerminalIn(repo, &session)
+		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
+
+		Expect(cmd.Run([]string{"init"}, env)).To(Succeed())
+
+		By("having written the project's files before the session started")
+		Expect(out.String()).To(ContainSubstring("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
+
+		By("starting a session that puts a request to the model without being asked for one")
+		requestsToTheModel := func() int {
+			mu.Lock()
+			defer mu.Unlock()
+			return len(completions)
+		}
+		Eventually(requestsToTheModel, timeToInstallTheAgentsPackages).Should(BeNumerically(">", 0))
+
+		By("listing the detected test script in the tests panel")
+		session.Type(ctrlQ)
+		Eventually(session.Screen).Should(ContainSubstring("· test"))
+	})
+
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 		out.Reset()
@@ -352,8 +424,10 @@ var _ = Describe("shannon, with its agent", func() {
 			Expect(c.headers.Get("cf-access-token")).To(Equal("cf-token"))
 			Expect(c.body).To(HaveKeyWithValue("model", "acme-coder-1"))
 		}
+		shippedRules, err := os.ReadFile(filepath.Join("..", "cmd", "agent", "AGENTS.md"))
+		Expect(err).NotTo(HaveOccurred())
 		Expect(completions[0].body["messages"]).To(ContainElement(
-			HaveKeyWithValue("content", ContainSubstring("You are Shannon, working in a developer's terminal.")),
+			HaveKeyWithValue("content", ContainSubstring(strings.TrimSpace(string(shippedRules)))),
 		))
 		Expect(completions[1].body["messages"]).To(ContainElement(SatisfyAll(
 			HaveKeyWithValue("role", "assistant"),
@@ -363,5 +437,35 @@ var _ = Describe("shannon, with its agent", func() {
 			HaveKeyWithValue("role", "tool"),
 			HaveKeyWithValue("content", ContainSubstring("Blocked: sed in-place edit")),
 		)))
+	})
+
+	It("hands a task to Claude Code when the model delegates to it, using the developer's own sign-in, and gives the model its answer", func() {
+		if runtime.GOOS == "windows" {
+			Skip("no pseudo-terminal to drive on Windows")
+		}
+		GinkgoT().Setenv("TMUX", "")
+		aSignedInClaudeCodeOnThePath()
+		theModelsFirstReply = askClaudeCode
+		repo := GinkgoT().TempDir()
+		var session *terminal
+		env.Exec = startingTheAgentInATerminalIn(repo, &session)
+		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
+		Expect(cmd.Run(nil, env)).To(Succeed())
+		Eventually(session.Screen, timeToInstallTheAgentsPackages).Should(ContainSubstring("Ponytail loaded"))
+
+		Eventually(session.DrawnAfterTyping("ask Claude Code whether the build is fine")).Should(ContainSubstring("fine"))
+		session.Type(enter)
+
+		whatTheModelWasTold := func() string {
+			mu.Lock()
+			defer mu.Unlock()
+			var told []any
+			for _, request := range completions {
+				told = append(told, request.body["messages"])
+			}
+			messages, _ := json.Marshal(told)
+			return string(messages)
+		}
+		Eventually(whatTheModelWasTold, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
 	})
 })

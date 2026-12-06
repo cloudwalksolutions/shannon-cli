@@ -213,7 +213,9 @@ var _ = Describe("shannon", func() {
 
 			Expect(run()).To(Succeed())
 
-			Expect(os.ReadFile(filepath.Join(dir, "AGENTS.md"))).To(HavePrefix("# Shannon\n\nYou are Shannon"))
+			shipped, err := os.ReadFile(filepath.Join("agent", "AGENTS.md"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.ReadFile(filepath.Join(dir, "AGENTS.md"))).To(Equal(shipped))
 			for _, file := range []string{
 				"edit-guard.json",
 				"extensions/block-unreviewable-edits.ts",
@@ -221,11 +223,29 @@ var _ = Describe("shannon", func() {
 				"extensions/devloop/defaults.json",
 				"agents/shannon.md",
 				"prompts/build.md",
+				"prompts/init.md",
 				"prompts/plan.md",
 				"prompts/pr.md",
 			} {
 				Expect(filepath.Join(dir, file)).To(BeAnExistingFile())
 			}
+		})
+
+		It("loads the developer's own rules after Shannon's on every start, and leaves their file alone", func() {
+			own := filepath.Join(home, ".shannon", "AGENTS.md")
+			Expect(os.MkdirAll(filepath.Dir(own), 0o700)).To(Succeed())
+			Expect(os.WriteFile(own, []byte("Prefer tabs.\n"), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+			Expect(run()).To(Succeed())
+
+			loaded, err := os.ReadFile(filepath.Join(home, ".shannon", "agent", "AGENTS.md"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(loaded)).To(SatisfyAll(
+				Not(Equal("Prefer tabs.\n")),
+				HaveSuffix("Prefer tabs.\n"),
+			))
+			Expect(os.ReadFile(own)).To(Equal([]byte("Prefer tabs.\n")))
 		})
 
 		It("keeps the permissions the user has changed since", func() {

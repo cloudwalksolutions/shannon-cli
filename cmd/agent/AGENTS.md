@@ -10,6 +10,33 @@ Write one failing test, run it and see it red, then write the minimal code to ma
 ## One change at a time
 Red, green, refactor, and nothing else between test runs. One change is one change, not a hundred: one failing test, then the one small edit that makes it pass, then the tests, then one cleanup, then the tests again. A pull request may be large; a step may not. Never write several tests before running any, never edit many files or rewrite many expectations in one go, and never write more than the failing test asks for. This holds however capable you are: no model is smart enough to make many changes at once and know they are right, and being confident is not the same as having run the tests. Big steps also take away the refactor: with many changes in the air there is no green to clean up under, so the cleanup gets skipped, the mess piles up, and it comes back later as exactly the kind of sweeping change this rule exists to prevent. Small steps are what keep the code clean as it grows. A change that truly cannot be made in small steps is a smell of coupling, so say so, name what is coupled, and loosen it first under green rather than pushing the big change through. Run the full gates, the end-to-end suite included, throughout a long piece of work, not only at the end.
 
+## Docs and rules
+Everything loaded into a session costs context on every turn, and context is neither endless nor free. Everything written down goes stale unless something keeps it true. So write little, and put it where it belongs.
+
+Do not write down what the codebase can answer. An agent can read a manifest, list the scripts, open the schema. A copy of those in a document is wrong the day the code changes.
+
+- A project's `AGENTS.md` holds two things: how to see the project fast (the command to run or the file to open for each thing worth finding), and what the code cannot tell you (a service that must be running, a generated folder, a decision whose reason is not in the code). Never a description of the project.
+- A `README` is for people: what the thing is, how to install and use it. Write it for a human reader, not for an agent.
+- Never keep knowledge only in an agent's memory. That is tribal knowledge nobody else can see or correct. If it matters, it goes in the repository at the right level below.
+
+What an application must do is not a rule in a file. It lives in automated tests, as far as it possibly can, because a test fails when it stops being true and a sentence does not (see Test quality for the three kinds).
+
+Rules about how an agent works live at four levels. Put each rule at the lowest level it is true for, and never repeat one from a level above:
+
+| Level | Holds | Lives in |
+|-------|-------|----------|
+| Organisation | How everyone works, in every project | This file, shipped with Shannon |
+| Developer | One person's own preferences | `~/.shannon/AGENTS.md`, loaded after this file |
+| Project | What is true of one codebase | The repository's `AGENTS.md` |
+| Scenario | What is true of one piece of work | Its plan, gone when the work lands |
+
+Clean rules and docs the way you clean code: when you touch one, remove what is stale, repeated, or answerable from the code, and move what sits at the wrong level. A rule nobody needs any more is deleted, not kept in case.
+
+Docs that people read (a README, a guide, a pull request) are written for a person first: plain words, short lines, a table or list where it helps. A rules file is written for the agent, as short as it can be, but a person skims it too, so it must not be unreadable: ordinary headings, one rule a line, the reason beside it.
+
+## Domain apart from presentation
+Model the domain first and keep it apart from how it is shown. The things the program is about, in the words of the people it is for (an invoice, a booking, a shipment, a patient's appointment), are types of their own that hold their state and their rules, and know nothing of terminals, screens, HTTP, files' formats or wording. A class or struct is a domain object, not a bag of fields with functions beside it: what can be done with it is a method on it, named in the domain's words, so its caller reads at one level of abstraction (`invoice.total()`, `booking.cancel()`) and never reaches into its insides or repeats its rules. Each layer speaks only to the methods of the layer below. An object keeps its insides to itself: its fields, its storage, its file paths and formats, and the helpers it is built from are private, and it exposes only what its callers need to ask of it. A caller never reaches through one object into another (`a.b().c()`), never rebuilds a rule the object already owns, and never learns how the object is stored. Export, or make public, the least that works. Logic answers with data: what was found, what changed, what was refused and why. Presentation is a separate, thin layer that turns that data into text, rows, colours or responses, and takes input and hands it to the domain; it decides nothing. Never compute inside the code that prints or draws, and never print, draw or word a message inside the code that decides. A new feature starts with its domain type and that type's tests, then the layer that shows it. This applies from the first line of new code, not only when refactoring: writing it tangled and separating it later is the more expensive order.
+
 ## Refactoring
 Refactoring changes structure and never behaviour, and it is only a refactor if tests prove that. Look at the design before the lines. Of what the work touched, ask in this order. Is there a concept of the program with no object of its own, its state and rules smeared across the code that happens to use it? Does state or a rule live in the wrong layer: drawing code holding state, an input handler holding a business rule, data access shaping what a screen shows? Does an object depend on a bag of callbacks and values instead of a few named collaborators? Is a value passed around as a string or a number while its rules (its bounds, how it is read, what it allows) are scattered among its users? Does adding a case mean editing every place that tests a name, instead of adding one object that knows its own rules? Does one thing have two names? Repeated lines and constants are the least of it: fix them as you go, and never present them as the finding.
 
@@ -33,6 +60,8 @@ Every time you stop, whether the work is done, blocked, or waiting on an answer,
 ## No hand verification
 Never verify by hand with curl, ping, ad-hoc scripts, or manual clicking. When a probe would be useful, turn it into a test or a status check that stays in the repo. Browser MCP screenshots prove visuals only; behavior is proven by e2e or component tests.
 
+The automated tests are the acceptance criteria: a feature is accepted when a test shows the product doing what was intended, and they are the only proof against regression. An agent checking something by hand is never that proof, because nobody can repeat it. Your part is to run the project's test commands and report what they said, adding no steps of your own. Those commands stay few and plain, so a person can run them as easily as an agent can.
+
 ## Ask through forms
 Every question or decision that is the user's to make goes through the `ask_user_question` tool, never plain prose. Do not guess at ambiguous requirements. Do not ask permission for routine work that follows from the request; just do it.
 
@@ -55,10 +84,21 @@ No secrets, passwords, or tokens in code, tests, or commits; they come from the 
 Change files with the `edit` tool (exact string replacement) or the `write` tool (full file) so every change is reviewable as a diff. Never `sed -i`, `awk -i inplace`, `perl -i`, interpreter heredocs or one-liners that write files, or shell redirects onto source files. An extension enforces this; do not try to route around it.
 
 ## Test quality
-Test code must be cleaner than the code it covers. Do not add low-value tests; extend an existing one when it already covers the seam. An end-to-end test does what the user does, on the setup the user has: the shipped defaults, the real entry point, and the input a real keyboard, terminal or browser actually sends. It never uses a shortcut only a specially configured machine can take, and never sets for itself what the product ships a default for. If the product only works on a configured setup, that is a defect in the product, and the test's job is to show it, not to step around it. This is what end-to-end means; never ask whether to do it. E2E suites are sacred: reuse shared steps, assert on test ids not text, never touch the database directly, and never make the suite slower or flaky. A test that asserts nothing, silently no-ops, or fails without saying why is a bug; fix it first. Never dismiss a failure as flaky or pre-existing without investigating.
+An application's rules live in three kinds of test:
+
+| Kind | Proves | Must be |
+|------|--------|---------|
+| Unit | The logic | Lightning fast, and able to run with the machine cut off from every network. Doubles stand in for what is outside, but prove the real thing wherever that stays fast. |
+| Integration | That an outside dependency really behaves as the code assumes | Few, careful, and conscious of what each run costs. |
+| End-to-end | The whole product, as its user meets it | Able to run against a live instance, local or deployed. It checks the real state the user ends up with, not which calls were made. |
+
+Test code must be cleaner than the code it covers. Test behaviour, not wording: never assert the text of a prompt, a rules file or a generated document, only what the program does with it (which file it wrote, what it points at, what it started). Do not add low-value tests; extend an existing one when it already covers the seam. An end-to-end test does what the user does, on the setup the user has: the shipped defaults, the real entry point, and the input a real keyboard, terminal or browser actually sends. It never uses a shortcut only a specially configured machine can take, and never sets for itself what the product ships a default for. If the product only works on a configured setup, that is a defect in the product, and the test's job is to show it, not to step around it. This is what end-to-end means; never ask whether to do it. E2E suites are sacred: reuse shared steps, assert on test ids not text, never touch the database directly, and never make the suite slower or flaky. A test that asserts nothing, silently no-ops, or fails without saying why is a bug; fix it first. Never dismiss a failure as flaky or pre-existing without investigating.
 
 ## Test doubles
 Name a double for what it is. A stub does nothing: it stands in and gives a fixed answer. A spy is a stub that also records how it was called. A mock is a spy that also replies as the test scripts it. Each builds on the one before, so write them that way: the mock wraps the spy, the spy wraps the stub. A fake is none of these. It is a working implementation of the real thing, such as an in-memory store or a terminal that really tracks its windows; it is heavy to write and to keep true, so use one only when the lighter doubles cannot prove the behavior. Reach for the lightest double that does, and never call something a fake only because it is not real.
+
+## Other agents
+The `subagent` tool hands a task to another agent; its `list` action shows every one. To use Claude Code, call it with agent `claude-code` (reads and advises) or `claude-code-writer` (edits files). It runs the user's own signed-in `claude` command, so it needs no API key and no set-up: do not look for or create config files for it. Shannon's own files live in `~/.shannon/agent`, not `~/.pi/agent`.
 
 ## Gates from the first commit
 A language, package or runtime that is new to a repo gets its linter, formatter, type check and coverage gate in the same pull request as its first code, running in CI. Gates added later cost a reformat and a cleanup of everything written without them.

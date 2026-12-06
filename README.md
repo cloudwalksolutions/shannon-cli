@@ -31,6 +31,7 @@ machine; the first `shannon` suggests it once if it isn't installed.
 | Command | What it does |
 |---------|--------------|
 | `shannon [args]` | Starts a session. Arguments go to the agent, e.g. `shannon --continue` or `shannon -p "fix the build"`. |
+| `shannon init` | Sets up the project you are in for Shannon. See [Setting up a project](#setting-up-a-project). |
 | `shannon login` | Signs in to Shannon through Cloudflare Access in your browser, as the person you are on Shannon's web app. |
 | `shannon update` | Updates shannon, the agent and its packages, `cloudflared` and, on Linux, Ollama. |
 | `shannon --version` | Prints shannon's version. |
@@ -40,6 +41,49 @@ yours; when it doesn't, `shannon` asks you to sign in again, even in the middle 
 
 Sessions start without the agent's list of loaded extensions and packages. To see it again, set
 `"quietStartup": false` in `~/.shannon/agent/settings.json`, or start once with `--verbose`.
+
+## Setting up a project
+
+Run `shannon init` in a project's folder. It never overwrites a file, and says what it did with
+each:
+
+| File | What `shannon init` does |
+|------|--------------------------|
+| `.pi/test-runners.json` | Lists a runner for each way of checking the project it finds, for devloop's [tests panel](#test-runners). |
+| `AGENTS.md` | Starts the project's notes for the agent, nearly empty: its name and what the file is for. It copies nothing out of the project. The session that `init` offers fills it in. |
+| `CLAUDE.md` | Only in a project that uses Claude (it has a `CLAUDE.md` or a `.claude` folder): what `CLAUDE.md` says moves into `AGENTS.md`, and `CLAUDE.md` is left as the one line `@AGENTS.md`, so both agents read the same file. |
+
+What it looks for:
+
+| The project has | Runner |
+|-----------------|--------|
+| `package.json` scripts named `test`, `test:…`, `lint` or `typecheck` | One per script, run with npm, or with pnpm, yarn or bun when their lockfile is there |
+| `go.mod` | `go test ./...` |
+| `Cargo.toml` | `cargo test` |
+| `pytest.ini`, `conftest.py`, or a `pyproject.toml` that configures pytest | `pytest` |
+| `deno.json` or `deno.jsonc` | `deno test` |
+| `pom.xml` | `mvn test` |
+| `gradlew` | `./gradlew test` |
+| A `.sln` or `.csproj` file | `dotnet test` |
+| `.rspec` | `bundle exec rspec` |
+| `phpunit.xml` or `phpunit.xml.dist` | `vendor/bin/phpunit` |
+| `mix.exs` | `mix test` |
+| `Package.swift` | `swift test` |
+| A `Makefile` with a `test` target | `make test` |
+
+It only looks in the folder you run it in, and only for what a file there plainly says. Anything
+else (a monorepo's packages, a custom script) you add to `.pi/test-runners.json` yourself.
+
+Then it offers to start a session that reads the project and fills in `AGENTS.md` with the fastest
+ways to see each part of it, and with what the code cannot tell. Say no, or run it where there is
+nobody to ask, and it stops after writing the files. To do that part later, type `/init` in any
+session.
+
+`AGENTS.md` is read at the start of every session, so keep it short: it should say where to look,
+not repeat what is there.
+
+A project on GitHub needs no `.pi/devloop.json`. One whose CI runs elsewhere chooses its
+[run provider](#run-providers) there.
 
 ## Choosing a model
 
@@ -52,10 +96,27 @@ With no local model, `shannon` offers once to download the one that fits your ma
 and to install Ollama first if it isn't installed. An Ollama that is installed but not running is
 left alone. To be asked again, delete `~/.shannon/local-declined`.
 
+## Handing a task to Claude Code
+
+If you have [Claude Code](https://claude.com/claude-code) installed and are signed in to it, a
+Shannon session can hand it a task. Ask in plain words, such as "ask Claude Code to review this
+plan". There is nothing to set up and no API key: Shannon runs your own `claude` command.
+
+| Asked to | Shannon uses | Claude Code can |
+|----------|--------------|-----------------|
+| Review, research or advise | `claude-code` | Read what Shannon hands it. It changes nothing. |
+| Make changes | `claude-code-writer` | Read and edit files in the project. It cannot run commands. |
+
+Two things to know:
+
+- Claude Code runs with your own user-level settings and hooks.
+- If `ANTHROPIC_API_KEY` is set in your shell, Claude Code uses that key instead of your sign-in.
+
 ## Files
 
 | Path | Holds |
 |------|-------|
+| `~/.shannon/AGENTS.md` | Your own rules, if you write the file. Shannon loads them after its own in every session and never changes the file. |
 | `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), its edit guard, sign-in and devloop extensions, the `shannon` subagent and the `/plan`, `/build` and `/pr` prompts are restored on every start; your settings, permission changes and extra packages are kept. |
 | `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your [devloop](#devloop) settings. The project's win, key by key. |
 | A project's `.pi/test-runners.json` | The runners of devloop's tests panel. |
