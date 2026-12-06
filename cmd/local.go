@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -89,7 +88,7 @@ func offerLocalModels(env Env, running bool) bool {
 	if _, err := exec.LookPath("ollama"); !running && err == nil {
 		return false
 	}
-	declined := filepath.Join(env.Home, ".shannon", "local-declined")
+	declined := env.shannonHome().file("local-declined")
 	i := slices.IndexFunc(ladder, func(r rung) bool { return env.Memory >= r.memory })
 	if _, err := os.Stat(declined); i < 0 || !env.Interactive || err == nil {
 		return false

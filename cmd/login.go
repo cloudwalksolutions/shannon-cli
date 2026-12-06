@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -55,7 +54,7 @@ func loadSession(env Env) (session, bool) {
 }
 
 func locateSession(env Env) string {
-	return filepath.Join(env.Home, ".shannon", "session.json")
+	return env.shannonHome().file("session.json")
 }
 
 type session struct {

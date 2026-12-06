@@ -16,7 +16,7 @@ func noticeNewerShannon(env Env) {
 	if os.Getenv("SHANNON_NO_UPDATE_CHECK") != "" || !semver.IsValid("v"+env.Version) {
 		return
 	}
-	checked := filepath.Join(env.Home, ".shannon", "update-check")
+	checked := env.shannonHome().file("update-check")
 	if info, err := os.Stat(checked); err == nil && time.Since(info.ModTime()) < 24*time.Hour {
 		return
 	}

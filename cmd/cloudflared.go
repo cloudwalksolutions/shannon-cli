@@ -11,7 +11,7 @@ func locateCloudflared(env Env) string {
 	if env.OS == "windows" {
 		name += ".exe"
 	}
-	return filepath.Join(env.Home, ".shannon", "bin", name)
+	return env.shannonHome().file("bin", name)
 }
 
 func ensureCloudflared(env Env) (string, error) {

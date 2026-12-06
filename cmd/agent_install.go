@@ -48,7 +48,7 @@ func runInstaller(env Env, url, whose string) error {
 		return fmt.Errorf("fetching %s installer: %s", whose, response.Status)
 	}
 	script, _ := io.ReadAll(response.Body)
-	saved := filepath.Join(env.Home, ".shannon", "installer"+path.Ext(url))
+	saved := env.shannonHome().file("installer" + path.Ext(url))
 	_ = os.MkdirAll(filepath.Dir(saved), 0o700)
 	if err := os.WriteFile(saved, script, 0o600); err != nil {
 		return err
