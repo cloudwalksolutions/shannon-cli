@@ -66,7 +66,7 @@ export class Dock {
 
   focus(): void {
     const handle = this.window?.handle;
-    if (handle?.isFocused()) this.window?.nextSection();
+    if (handle?.isFocused()) this.close();
     else if (handle) handle.focus();
     else this.show(true);
   }

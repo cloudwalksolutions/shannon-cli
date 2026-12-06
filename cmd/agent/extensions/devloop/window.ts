@@ -123,11 +123,6 @@ export class DevloopWindow implements Component {
     return y > top && y <= lastRow ? y - top - 1 : undefined;
   }
 
-  nextSection(): void {
-    this.at = (this.at + 1) % this.sections.length;
-    this.tui.requestRender();
-  }
-
   invalidate(): void {}
 
   stop(): void {
