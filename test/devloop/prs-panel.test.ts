@@ -184,6 +184,59 @@ describe("PrsPanel", () => {
     });
   });
 
+  it("edits the shown scope's searches on e, filled in with what they are, and lists its PRs again", async () => {
+    const filledIn: (string | undefined)[] = [];
+    const kept: unknown[] = [];
+    let loads = 0;
+    const panel = await openPrs({
+      loadPrs: async () => {
+        loads++;
+        return { currentBranch: "main", prs: [] };
+      },
+      ask: {
+        for: async (_question, now) => {
+          filledIn.push(now);
+          return "author:@me\nis:open";
+        },
+        whether: async () => true,
+      },
+      keepScopes: (yours) => kept.push(yours),
+    });
+
+    press(panel, "e");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ filledIn, kept, loads }).toEqual({
+      filledIn: ["mine"],
+      kept: [{ mine: ["author:@me", "is:open"] }],
+      loads: 2,
+    });
+  });
+
+  it("removes a scope of yours on d once confirmed, going back to the first, and says why another one stays", async () => {
+    const answers = ["team", "team:web"];
+    const panel = await openPrs({
+      loadPrs: async () => ({ currentBranch: "main", prs: [pr("1")] }),
+      ask: { for: async () => answers.shift(), whether: async () => true },
+    });
+    const unfocused = { focused: false, spin: 0, rows: 8 };
+    press(panel, "n");
+    await vi.advanceTimersByTimeAsync(0);
+    const onYours = panel.title();
+
+    press(panel, "d");
+    await vi.advanceTimersByTimeAsync(0);
+    const afterRemovingYours = { title: panel.title(), rows: panel.render(60, unfocused).length };
+    press(panel, "d");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ onYours, afterRemovingYours, afterRefusal: panel.render(60, unfocused).length }).toEqual({
+      onYours: "PRs · team",
+      afterRemovingYours: { title: "PRs · mine", rows: 1 },
+      afterRefusal: 2,
+    });
+  });
+
   it("stops loading once it is stopped", async () => {
     let loads = 0;
     const loadPrs = async () => ({ currentBranch: `b${++loads}`, prs: [] });

@@ -79,7 +79,26 @@ export class PrsPanel implements Panel {
       { key: "s", hint: "scope", act: () => this.nextScope() },
       { key: "r", hint: "refresh", act: () => this.host.refresh() },
       { key: "n", hint: "new scope", act: () => void this.addScope() },
+      { key: "e", hint: "edit scope", act: () => void this.editScope() },
+      { key: "d", hint: "delete scope", act: () => void this.removeScope() },
     ];
+  }
+
+  private async removeScope(): Promise<void> {
+    const { ask, scopes } = this.host;
+    const { scope } = this;
+    if (!(await ask.whether(`Remove the scope ${scope}?`))) return;
+    this.refusal = scopes.remove(scope);
+    if (!this.refusal) this.refresh();
+  }
+
+  private async editScope(): Promise<void> {
+    const { ask, scopes } = this.host;
+    const { scope } = this;
+    const searches = await ask.for(`Searches of ${scope}, one a line`, scopes.searchesOf(scope).join("\n"));
+    if (searches === undefined) return;
+    this.refusal = scopes.change(scope, searchesTyped(searches));
+    if (!this.refusal) this.refresh();
   }
 
   private async addScope(): Promise<void> {
