@@ -7,6 +7,8 @@ export type Exec = (
   options?: { cwd?: string; signal?: AbortSignal; timeout?: number },
 ) => Promise<{ stdout: string; stderr: string; code: number }>;
 
+export type Commands = (signal?: AbortSignal) => Exec;
+
 export type Row = Record<string, unknown>;
 
 const MAX_OUTPUT = 64 * 1024;

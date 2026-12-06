@@ -1,74 +1,168 @@
-import { type Paint, spread } from "./frame.ts";
-import { statusIcon } from "./icons.ts";
-import { RowList } from "./row-list.ts";
-import type { Run, RunsView } from "./runs.ts";
+import { BranchFollow } from "./branch-follow.ts";
+import type { FailureReports } from "./failure-reports.ts";
+import { note, type Paint } from "./frame.ts";
+import type { Output } from "./output.ts";
+import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
+import type { Pipeline } from "./pipeline.ts";
+import { poll } from "./poll.ts";
+import { RunRows } from "./run-rows.ts";
+import { isRunning, type Run, type RunsView } from "./runs.ts";
+import { Watch } from "./watch.ts";
 
-type Look = { focused: boolean; spin: number; rows: number; watched?: string };
+const SETTLE_MS = 250;
 
-const MINUTE = 60_000;
+export type RunsHost = {
+  pipeline: Pick<Pipeline, "runsOn" | "logsOf" | "hasLogs">;
+  notify(message: string, level: "info" | "error"): void;
+  idleMs: number;
+  watchMs: number;
+  reports: FailureReports;
+  showOutput(title: string, text: string, onClose: () => void): Output;
+  refresh(): void;
+  changed(): void;
+};
 
-const AGES: [atLeast: number, unit: string][] = [
-  [24 * 60 * MINUTE, "d"],
-  [60 * MINUTE, "h"],
-  [MINUTE, "m"],
-];
-
-function ago(ms: number): string {
-  const [size, unit] = AGES.find(([atLeast]) => ms >= atLeast) ?? [];
-  return size ? `${Math.floor(ms / size)}${unit}` : "now";
-}
-
-export class RunsPanel {
-  private branch = "";
-  private readonly list: RowList<Run>;
+export class RunsPanel implements Panel {
+  private readonly rows: RunRows;
+  private heading = "Runs";
+  private running = new Set<string>();
+  private readonly following = new BranchFollow(SETTLE_MS, () => this.switchBranch());
+  private watched?: Watch;
+  private notice?: string;
+  private stopPoll: () => void;
 
   constructor(
     private readonly theme: Paint,
-    private readonly now: () => number = Date.now,
+    private readonly host: RunsHost,
   ) {
-    this.list = new RowList(theme, (run) => run.id);
+    this.rows = new RunRows(theme);
+    this.stopPoll = this.poll();
   }
 
-  show({ branch, runs, error }: RunsView): void {
-    this.branch = branch;
-    this.list.show({ items: runs, error });
+  title(): string {
+    return this.heading;
   }
 
-  position(): string {
-    return this.list.position();
-  }
-
-  move(delta: number): boolean {
-    return this.list.move(delta);
-  }
-
-  chooseRow(row: number): void {
-    this.list.chooseRow(row);
-  }
-
-  toTop(): void {
-    this.list.toTop();
-  }
-
-  toBottom(): void {
-    this.list.toBottom();
-  }
-
-  chosen(): Run | undefined {
-    return this.list.chosen();
+  badge(): string {
+    return badgeOf(this.rows.position(), this.host.reports);
   }
 
   render(width: number, look: Look): string[] {
-    const { branch } = this;
-    const words = { loading: `Loading runs for ${branch}…`, empty: `No runs for ${branch}` };
-    return this.list.render(width, look, words, (run) => this.row(run, width, look));
+    const { notice } = this;
+    const rows = notice ? look.rows - 1 : look.rows;
+    const listed = this.rows.render(width, { ...look, rows, watched: this.watched?.run.id });
+    return notice ? [...listed, note(this.theme, notice, width)] : listed;
   }
 
-  private row(run: Run, width: number, { spin, watched }: Look): string {
-    const muted = (text: string) => this.theme.fg("muted", text);
-    const title = run.title ? muted(` ${run.title}`) : "";
-    const watching = run.id === watched ? muted(" · watching") : "";
-    const age = run.started === undefined ? "" : muted(ago(this.now() - run.started));
-    return spread(`${statusIcon(this.theme, run.status, spin)} ${run.name}${watching}${title}`, age, width);
+  move(delta: number): boolean {
+    this.notice = undefined;
+    return this.rows.move(delta);
+  }
+
+  chooseRow(row: number): void {
+    this.rows.chooseRow(row);
+  }
+
+  toTop(): void {
+    this.rows.toTop();
+  }
+
+  toBottom(): void {
+    this.rows.toBottom();
+  }
+
+  keys(): Key[] {
+    return [
+      { key: CONFIRM, hint: "logs", act: () => this.actOnChosen() },
+      { key: "w", hint: "watch", act: () => this.watchChosen() },
+      { key: "t", hint: "tell agent", act: () => this.host.reports.flip() },
+      { key: "r", hint: "refresh", act: () => this.host.refresh() },
+    ];
+  }
+
+  busy(): boolean {
+    return this.running.size > 0;
+  }
+
+  follow(branch?: string): void {
+    this.following.to(branch);
+  }
+
+  refresh(): void {
+    this.restartPoll();
+  }
+
+  stop(): void {
+    this.following.stop();
+    this.stopPoll();
+  }
+
+  private switchBranch(): void {
+    this.watched = undefined;
+    this.restartPoll();
+  }
+
+  actOnChosen(): void {
+    const { host } = this;
+    const run = this.rows.chosen();
+    if (!run) return;
+    if (!host.pipeline.hasLogs) {
+      this.notice = "This provider has no logs command";
+      return;
+    }
+    let stop = () => {};
+    const output = host.showOutput(`${run.name} logs`, "Loading logs…", () => stop());
+    stop = poll(
+      (signal) => host.pipeline.logsOf(run, signal),
+      (logs) => {
+        output.setText(logs);
+        if (!this.running.has(run.id)) stop();
+      },
+      () => host.watchMs,
+    );
+  }
+
+  private watchChosen(): void {
+    const run = this.rows.chosen();
+    if (!run) return;
+    const watchedAlready = run.id === this.watched?.run.id;
+    if (!watchedAlready && !isRunning(run)) return;
+    this.watched = watchedAlready ? undefined : new Watch(run);
+    this.restartPoll();
+  }
+
+  private restartPoll(): void {
+    this.following.showing(undefined);
+    this.stopPoll();
+    this.stopPoll = this.poll();
+  }
+
+  private poll(): () => void {
+    const { host } = this;
+    const { branch } = this.following;
+    const everyMs = () => (this.watched ? host.watchMs : host.idleMs);
+    return poll(
+      (signal) => host.pipeline.runsOn(branch, signal),
+      (view) => this.show(view),
+      everyMs,
+    );
+  }
+
+  private show(view: RunsView): void {
+    if (this.watched && view.items) this.checkWatched(this.watched, view.items, view.branch);
+    this.rows.show(view);
+    this.following.showing(view.branch);
+    this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
+    const running = view.items?.filter(isRunning) ?? [];
+    this.running = new Set(running.map((run) => run.id));
+    this.host.changed();
+  }
+
+  private checkWatched(watched: Watch, runs: Run[], branch: string): void {
+    const outcome = watched.outcomeOn(branch, runs);
+    if (!outcome) return;
+    this.watched = undefined;
+    this.host.notify(outcome.said, outcome.level);
+    if (outcome.failure) this.host.reports.report(outcome.failure);
   }
 }

@@ -10,7 +10,7 @@ const StateSchema = Type.Object({
   tellAgent: Type.Optional(Type.Object({ tests: Type.Optional(Type.Boolean()), runs: Type.Optional(Type.Boolean()) })),
 });
 
-type State = Static<typeof StateSchema>;
+export type State = Static<typeof StateSchema>;
 
 export function loadState(path: string): State {
   const saved = existsSync(path) ? parseJson(readFileSync(path, "utf8")) : undefined;

@@ -1,13 +1,13 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONFIRM, type Key, type Section } from "../../cmd/agent/extensions/devloop/section.ts";
+import { CONFIRM, type Key, type Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { DevloopWindow } from "../../cmd/agent/extensions/devloop/window.ts";
-import { mockKeybindings, spyFg, stubPaint, stubSection } from "./doubles.ts";
+import { mockKeybindings, spyFg, stubPaint, stubPanel } from "./doubles.ts";
 
-const threeSections = () => [stubSection("PRs"), stubSection("Runs"), stubSection("Tests")];
+const threePanels = () => [stubPanel("PRs"), stubPanel("Runs"), stubPanel("Tests")];
 
 function openWindow(
-  sections: Section[] = threeSections(),
+  panels: Panel[] = threePanels(),
   {
     terminalRows = 60,
     theme = stubPaint,
@@ -21,7 +21,7 @@ function openWindow(
     { requestRender: () => renders.count++, terminal: { rows: terminalRows } },
     theme,
     mockKeybindings,
-    sections,
+    panels,
     { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode: () => mode, showKeys },
   );
   window.handle = {
@@ -40,9 +40,9 @@ describe("DevloopWindow", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("starts the keyboard on the first section, moving its selection with j, k and the arrow keys", () => {
+  it("starts the keyboard on the first panel, moving its selection with j, k and the arrow keys", () => {
     const moves: string[] = [];
-    const moving = (title: string) => stubSection(title, { move: (delta) => moves.push(`${title} ${delta}`) > 0 });
+    const moving = (title: string) => stubPanel(title, { move: (delta) => moves.push(`${title} ${delta}`) > 0 });
     const { press } = openWindow([moving("PRs"), moving("Runs")]);
 
     for (const key of ["j", "tui.select.down", "k", "tui.select.up"]) press(key);
@@ -52,8 +52,8 @@ describe("DevloopWindow", () => {
 
   it("goes into the panel below on j at a panel's last row, landing on its first row", () => {
     const below: string[] = [];
-    const atItsLastRow = stubSection("PRs", { move: () => false });
-    const next = stubSection("Runs", {
+    const atItsLastRow = stubPanel("PRs", { move: () => false });
+    const next = stubPanel("Runs", {
       toTop: () => below.push("top"),
       move: (delta) => {
         below.push(`move ${delta}`);
@@ -70,14 +70,14 @@ describe("DevloopWindow", () => {
 
   it("goes into the panel above on k at a panel's first row, landing on its last row", () => {
     const above: string[] = [];
-    const previous = stubSection("PRs", {
+    const previous = stubPanel("PRs", {
       toBottom: () => above.push("bottom"),
       move: (delta) => {
         above.push(`move ${delta}`);
         return true;
       },
     });
-    const atItsFirstRow = stubSection("Runs", { move: () => false });
+    const atItsFirstRow = stubPanel("Runs", { move: () => false });
     const { press } = openWindow([previous, atItsFirstRow]);
     press("J");
 
@@ -89,7 +89,7 @@ describe("DevloopWindow", () => {
 
   it("moves to the panel below on J and the panel above on K, stopping at the first and last", () => {
     const moved: string[] = [];
-    const named = (title: string) => stubSection(title, { move: () => moved.push(title) > 0 });
+    const named = (title: string) => stubPanel(title, { move: () => moved.push(title) > 0 });
     const { press } = openWindow([named("PRs"), named("Runs"), named("Tests")]);
     const panelAfter = (...keys: string[]) => {
       for (const key of keys) press(key);
@@ -107,7 +107,7 @@ describe("DevloopWindow", () => {
 
   it("goes to the top of the panel on gg, not on one g or with another key between", () => {
     let tops = 0;
-    const { press } = openWindow([stubSection("PRs", { toTop: () => tops++ })]);
+    const { press } = openWindow([stubPanel("PRs", { toTop: () => tops++ })]);
     const topsAfter = (...keys: string[]) => {
       for (const key of keys) press(key);
       return tops;
@@ -120,7 +120,7 @@ describe("DevloopWindow", () => {
 
   it("goes to the bottom of the panel on G", () => {
     const went: string[] = [];
-    const { press } = openWindow([stubSection("PRs", { toBottom: () => went.push("bottom") })]);
+    const { press } = openWindow([stubPanel("PRs", { toBottom: () => went.push("bottom") })]);
 
     press("G");
 
@@ -135,10 +135,10 @@ describe("DevloopWindow", () => {
     expect(window.handle?.isFocused()).toBe(false);
   });
 
-  it("hands a key to the section that has the keyboard, enter included, drawing again only when it was one of its keys", () => {
+  it("hands a key to the panel that has the keyboard, enter included, drawing again only when it was one of its keys", () => {
     const acted: string[] = [];
     const keyed = (title: string) =>
-      stubSection(title, {
+      stubPanel(title, {
         keys: () => [
           { key: CONFIRM, hint: "open", act: () => acted.push(`${title} enter`) },
           { key: "w", hint: "watch", act: () => acted.push(`${title} w`) },
@@ -155,12 +155,12 @@ describe("DevloopWindow", () => {
     expect({ acted, drawn: renders.count - before }).toEqual({ acted: ["Runs enter", "Runs w"], drawn: 2 });
   });
 
-  it("writes its keys under the section that has the keyboard, and how to reach it under the others", () => {
+  it("writes its keys under the panel that has the keyboard, and how to reach it under the others", () => {
     const keys = (): Key[] => [
       { key: CONFIRM, hint: "open", act: () => {} },
       { key: "s", hint: "scope", act: () => {} },
     ];
-    const { window, press } = openWindow([stubSection("PRs", { keys }), stubSection("Runs", { keys })]);
+    const { window, press } = openWindow([stubPanel("PRs", { keys }), stubPanel("Runs", { keys })]);
     const hints = () =>
       window
         .render(40)
@@ -181,7 +181,7 @@ describe("DevloopWindow", () => {
       { key: CONFIRM, hint: "open", act: () => {} },
       { key: "s", hint: "scope", act: () => {} },
     ];
-    const { window } = openWindow([stubSection("PRs", { keys })]);
+    const { window } = openWindow([stubPanel("PRs", { keys })]);
     const bottomAt = (width: number) => stripVTControlCharacters(window.render(width).at(-1) ?? "");
 
     expect([bottomAt(40), bottomAt(24), bottomAt(23)]).toEqual([
@@ -191,13 +191,13 @@ describe("DevloopWindow", () => {
     ]);
   });
 
-  it("on ? hands the dock every key of the section with the keyboard, then the keys that move around", () => {
+  it("on ? hands the dock every key of the panel with the keyboard, then the keys that move around", () => {
     const keys = (): Key[] => [
       { key: CONFIRM, hint: "open", act: () => {} },
       { key: "s", hint: "scope", act: () => {} },
     ];
     const shown: { title: string; keys: string[][] }[] = [];
-    const { press } = openWindow([stubSection("PRs", { keys })], {
+    const { press } = openWindow([stubPanel("PRs", { keys })], {
       showKeys: (title, listed) => shown.push({ title, keys: listed }),
     });
 
@@ -218,10 +218,10 @@ describe("DevloopWindow", () => {
     ]);
   });
 
-  it("tells the section which of its rows was clicked, and nothing for a click on its border", () => {
+  it("tells the panel which of its rows was clicked, and nothing for a click on its border", () => {
     const chose: string[] = [];
     const threeRows = (title: string) =>
-      stubSection(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
+      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
     const { window } = openWindow([threeRows("PRs"), threeRows("Runs")]);
     window.render(30);
     const click = (y: number) => window.handleMouse({ type: "press", button: "left", x: 5, y, screenX: 0, width: 30 });
@@ -236,7 +236,7 @@ describe("DevloopWindow", () => {
   it("acts on the row double-clicked, not on a single click or a double-click on a border", () => {
     const acted: string[] = [];
     const threeRows = (title: string) =>
-      stubSection(title, { render: () => ["a", "b", "c"], actOnChosen: () => acted.push(title) });
+      stubPanel(title, { render: () => ["a", "b", "c"], actOnChosen: () => acted.push(title) });
     const { window } = openWindow([threeRows("PRs"), threeRows("Runs")]);
     window.render(30);
     const click = (y: number) => window.handleMouse({ type: "click", button: "left", x: 5, y, screenX: 0, width: 30 });
@@ -251,7 +251,7 @@ describe("DevloopWindow", () => {
 
   it("acts on each of two double-clicks made in quick succession, and not on two slow clicks", async () => {
     let acts = 0;
-    const { window } = openWindow([stubSection("PRs", { render: () => ["a"], actOnChosen: () => acts++ })]);
+    const { window } = openWindow([stubPanel("PRs", { render: () => ["a"], actOnChosen: () => acts++ })]);
     window.render(30);
     const click = () => window.handleMouse({ type: "click", button: "left", x: 5, y: 1, screenX: 0, width: 30 });
 
@@ -265,8 +265,8 @@ describe("DevloopWindow", () => {
     expect({ quick, afterTwoSlowClicks: acts }).toEqual({ quick: 2, afterTwoSlowClicks: 2 });
   });
 
-  it("moves the keyboard to the section clicked, leaving the wheel to the transcript", () => {
-    const { window } = openWindow(threeSections(), { theme: spyFg });
+  it("moves the keyboard to the panel clicked, leaving the wheel to the transcript", () => {
+    const { window } = openWindow(threePanels(), { theme: spyFg });
     const accented = () =>
       window
         .render(30)
@@ -293,10 +293,10 @@ describe("DevloopWindow", () => {
     });
   });
 
-  it("frames each section under its title, giving each a share of the terminal's rows and the width inside its frame", () => {
+  it("frames each panel under its title, giving each a share of the terminal's rows and the width inside its frame", () => {
     const asked: [number, number][] = [];
     const tall = (title: string) =>
-      stubSection(title, {
+      stubPanel(title, {
         render: (width, { rows }) => {
           asked.push([width, rows]);
           return Array.from({ length: 10 }, (_, i) => `${title} ${i + 1}`);
@@ -324,9 +324,9 @@ describe("DevloopWindow", () => {
     });
   });
 
-  it("lays its sections side by side, each a share of the width and as tall as the tallest", () => {
+  it("lays its panels side by side, each a share of the width and as tall as the tallest", () => {
     const rows = (title: string, count: number) =>
-      stubSection(title, { render: () => Array.from({ length: count }, (_, i) => `${title} ${i + 1}`) });
+      stubPanel(title, { render: () => Array.from({ length: count }, (_, i) => `${title} ${i + 1}`) });
     const { window } = openWindow([rows("PRs", 1), rows("Runs", 2)], { mode: "horizontal" });
 
     expect(window.render(40).map(stripVTControlCharacters)).toEqual([
@@ -337,10 +337,10 @@ describe("DevloopWindow", () => {
     ]);
   });
 
-  it("fills the terminal's height in vertical mode, each section taking an equal share however few rows it has", () => {
+  it("fills the terminal's height in vertical mode, each panel taking an equal share however few rows it has", () => {
     const asked: number[] = [];
     const short = (title: string) =>
-      stubSection(title, {
+      stubPanel(title, {
         render: (_width, { rows }) => {
           asked.push(rows);
           return [`${title} 1`];
@@ -357,10 +357,10 @@ describe("DevloopWindow", () => {
     });
   });
 
-  it("gives each section up to eight rows when they are side by side, not a third of the terminal", () => {
+  it("gives each panel up to eight rows when they are side by side, not a third of the terminal", () => {
     const asked: number[] = [];
     const tall = (title: string) =>
-      stubSection(title, {
+      stubPanel(title, {
         render: (_width, { rows }) => {
           asked.push(rows);
           return Array.from({ length: 12 }, (_, i) => `${title} ${i + 1}`);
@@ -373,10 +373,10 @@ describe("DevloopWindow", () => {
     expect({ asked, height }).toEqual({ asked: [8, 8, 8], height: 10 });
   });
 
-  it("finds the panel and row clicked by column when its sections are side by side", () => {
+  it("finds the panel and row clicked by column when its panels are side by side", () => {
     const chose: string[] = [];
     const threeRows = (title: string) =>
-      stubSection(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
+      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
     const { window } = openWindow([threeRows("PRs"), threeRows("Runs")], { mode: "horizontal" });
     window.render(40);
     const click = (x: number, y: number) =>
@@ -398,9 +398,9 @@ describe("DevloopWindow", () => {
     expect([dragStart, press(5)]).toEqual([{ capture: true }, { focus: true }]);
   });
 
-  it("spins while any section is busy, until it is stopped", async () => {
-    const busy = stubSection("Runs", { busy: () => true, render: (_width, { spin }) => [`spin ${spin}`] });
-    const { window, renders } = openWindow([stubSection("PRs"), busy]);
+  it("spins while any panel is busy, until it is stopped", async () => {
+    const busy = stubPanel("Runs", { busy: () => true, render: (_width, { spin }) => [`spin ${spin}`] });
+    const { window, renders } = openWindow([stubPanel("PRs"), busy]);
     const spin = () => window.render(20)[3];
 
     const first = spin();
@@ -417,7 +417,7 @@ describe("DevloopWindow", () => {
     });
   });
 
-  it("draws nothing again while no section is busy", async () => {
+  it("draws nothing again while no panel is busy", async () => {
     const { renders } = openWindow();
 
     await vi.advanceTimersByTimeAsync(800);
@@ -425,9 +425,9 @@ describe("DevloopWindow", () => {
     expect(renders.count).toBe(0);
   });
 
-  it("stops every section when it is stopped", () => {
+  it("stops every panel when it is stopped", () => {
     const stopped: string[] = [];
-    const stopping = (title: string) => stubSection(title, { stop: () => stopped.push(title) });
+    const stopping = (title: string) => stubPanel(title, { stop: () => stopped.push(title) });
     const { window } = openWindow([stopping("PRs"), stopping("Runs")]);
 
     window.stop();

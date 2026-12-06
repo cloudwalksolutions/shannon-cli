@@ -1,60 +1,121 @@
 import type { Paint } from "./frame.ts";
-import type { Pr, PrsView } from "./prs.ts";
-import { RowList } from "./row-list.ts";
+import { CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
+import { poll } from "./poll.ts";
+import { PrRows } from "./pr-rows.ts";
+import type { PrsView } from "./prs.ts";
+import type { PullRequests } from "./pull-requests.ts";
 
-const WORDS = { loading: "Loading PRs…", empty: "No open PRs" };
+export type PrsHost = {
+  pullRequests: Pick<PullRequests, "list" | "open" | "scopes">;
+  idleMs: number;
+  onChosen(branch?: string): void;
+  refresh(): void;
+  changed(): void;
+};
 
-export class PrsPanel {
-  private currentBranch = "";
-  private readonly list: RowList<Pr>;
+export class PrsPanel implements Panel {
+  private readonly rows: PrRows;
+  private scopeAt = 0;
+  private chose = false;
+  private stopPoll: () => void;
 
-  constructor(private readonly theme: Paint) {
-    this.list = new RowList(theme, (pr) => pr.id);
+  constructor(
+    theme: Paint,
+    private readonly host: PrsHost,
+  ) {
+    this.rows = new PrRows(theme);
+    this.stopPoll = this.poll();
   }
 
-  show({ currentBranch, prs, error }: PrsView): void {
-    this.currentBranch = currentBranch;
-    const here = (pr: Pr) => pr.branch === currentBranch;
-    this.list.show({ items: prs && [...prs.filter(here), ...prs.filter((pr) => !here(pr))], error });
+  title(): string {
+    return `PRs · ${this.scope}`;
   }
 
-  chosen(): Pr | undefined {
-    return this.list.chosen();
+  badge(): string {
+    return this.rows.position();
   }
 
-  position(): string {
-    return this.list.position();
+  render(width: number, look: Look): string[] {
+    return this.rows.render(width, { ...look, marked: this.chose });
   }
 
   move(delta: number): boolean {
-    return this.list.move(delta);
+    const moved = this.rows.move(delta);
+    if (moved) this.choose();
+    return moved;
   }
 
   chooseRow(row: number): void {
-    this.list.chooseRow(row);
+    this.rows.chooseRow(row);
+    this.choose();
   }
 
   toTop(): void {
-    this.list.toTop();
+    this.rows.toTop();
+    this.choose();
   }
 
   toBottom(): void {
-    this.list.toBottom();
+    this.rows.toBottom();
+    this.choose();
   }
 
-  render(width: number, look: { focused: boolean; rows: number; marked?: boolean }): string[] {
-    const chosen = look.marked && !look.focused ? this.chosen() : undefined;
-    const draft = this.theme.fg("muted", "draft · ");
-    return this.list.render(
-      width,
-      look,
-      WORDS,
-      (pr) => `${this.mark(pr, pr === chosen)} #${pr.id} ${pr.draft ? draft : ""}${pr.title}`,
+  actOnChosen(): void {
+    const pr = this.rows.chosen();
+    if (pr) void this.host.pullRequests.open(pr);
+  }
+
+  keys(): Key[] {
+    return [
+      { key: CONFIRM, hint: "open", act: () => this.actOnChosen() },
+      { key: "s", hint: "scope", act: () => this.nextScope() },
+      { key: "r", hint: "refresh", act: () => this.host.refresh() },
+    ];
+  }
+
+  busy(): boolean {
+    return false;
+  }
+
+  refresh(): void {
+    this.stopPoll();
+    this.stopPoll = this.poll();
+  }
+
+  stop(): void {
+    this.stopPoll();
+  }
+
+  private get scope(): string {
+    return this.host.pullRequests.scopes[this.scopeAt];
+  }
+
+  private nextScope(): void {
+    this.scopeAt = (this.scopeAt + 1) % this.host.pullRequests.scopes.length;
+    this.refresh();
+  }
+
+  private poll(): () => void {
+    const { scope, host } = this;
+    return poll(
+      (signal) => host.pullRequests.list(scope, signal),
+      (view) => this.show(view),
+      () => host.idleMs,
     );
   }
 
-  private mark(pr: Pr, chosen: boolean): string {
-    if (pr.branch === this.currentBranch) return this.theme.fg("accent", "●");
-    return chosen ? this.theme.fg("muted", "›") : " ";
+  private show(view: PrsView): void {
+    this.rows.show(view);
+    this.followChosen();
+    this.host.changed();
+  }
+
+  private choose(): void {
+    this.chose = true;
+    this.followChosen();
+  }
+
+  private followChosen(): void {
+    this.host.onChosen(this.chose ? this.rows.chosen()?.branch : undefined);
   }
 }

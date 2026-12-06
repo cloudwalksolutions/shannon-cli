@@ -1,7 +1,7 @@
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { cut, note, type Paint } from "./frame.ts";
 
-type Listed<T> = { items?: T[]; error?: string };
+export type Listing<T> = { items?: T[]; error?: string };
 
 type Words = { loading: string; empty?: string };
 
@@ -14,7 +14,7 @@ function briefly(error: string, width: number): string[] {
 }
 
 export class RowList<T> {
-  private listed: Listed<T> = {};
+  private listed: Listing<T> = {};
   private index = 0;
   private top = 0;
 
@@ -23,7 +23,7 @@ export class RowList<T> {
     private readonly key: (item: T) => string,
   ) {}
 
-  show(listed: Listed<T>): void {
+  show(listed: Listing<T>): void {
     const chosen = this.chosen();
     this.listed = listed;
     const kept = chosen === undefined ? -1 : this.items.findIndex((item) => this.key(item) === this.key(chosen));

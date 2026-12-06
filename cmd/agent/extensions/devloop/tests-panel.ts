@@ -1,102 +1,98 @@
-import { type Paint, spread } from "./frame.ts";
-import { statusIcon } from "./icons.ts";
-import { RowList } from "./row-list.ts";
-import type { Result, Runner } from "./runners.ts";
+import type { FailureReports } from "./failure-reports.ts";
+import { note, type Paint } from "./frame.ts";
+import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
+import { RunnerRows } from "./runner-rows.ts";
+import type { TestRunners } from "./test-runners.ts";
 
-const WORDS = { loading: "No test runners: add .pi/test-runners.json" };
+export type TestsHost = {
+  runners: TestRunners;
+  reports: FailureReports;
+  showOutput(title: string, text: string): void;
+};
 
-const seconds = (ms: number, digits: number) => `${(ms / 1000).toFixed(digits)}s`;
-
-export class TestsPanel {
-  private readonly startedAt = new Map<string, number>();
-  private readonly waiting = new Set<string>();
-  private readonly results = new Map<string, Result>();
-  private readonly list: RowList<Runner>;
+export class TestsPanel implements Panel {
+  private readonly rows: RunnerRows;
+  private askedToRun?: string;
 
   constructor(
     private readonly theme: Paint,
-    runners?: Runner[],
-    private readonly now: () => number = Date.now,
+    private readonly host: TestsHost,
   ) {
-    this.list = new RowList(theme, (runner) => runner.name);
-    this.list.show({ items: runners });
+    this.rows = new RunnerRows(theme, host.runners);
   }
 
-  queued(names: string[]): void {
-    for (const name of names) this.waiting.add(name);
+  title(): string {
+    return "Tests";
   }
 
-  started(name: string): void {
-    this.waiting.delete(name);
-    this.startedAt.set(name, this.now());
+  badge(): string {
+    return badgeOf(this.rows.position(), this.host.reports);
   }
 
-  stopped(name: string): void {
-    this.waiting.delete(name);
-    this.startedAt.delete(name);
-  }
-
-  isQueued(name: string): boolean {
-    return this.waiting.has(name);
-  }
-
-  finished(name: string, result: Result): void {
-    this.startedAt.delete(name);
-    this.results.set(name, result);
-  }
-
-  isRunning(name: string): boolean {
-    return this.startedAt.has(name);
-  }
-
-  anyRunning(): boolean {
-    return this.startedAt.size > 0;
-  }
-
-  lastResult(name: string): Result | undefined {
-    return this.results.get(name);
-  }
-
-  position(): string {
-    return this.list.position();
+  render(width: number, look: Look): string[] {
+    const asking = this.askedToRun !== undefined && this.askedToRun === this.rows.chosen()?.name;
+    if (!asking) return this.rows.render(width, look);
+    const listed = this.rows.render(width, { ...look, rows: look.rows - 1 });
+    return [...listed, note(this.theme, "Double click again to run", width)];
   }
 
   move(delta: number): boolean {
-    return this.list.move(delta);
+    return this.rows.move(delta);
   }
 
   chooseRow(row: number): void {
-    this.list.chooseRow(row);
+    this.rows.chooseRow(row);
   }
 
   toTop(): void {
-    this.list.toTop();
+    this.rows.toTop();
   }
 
   toBottom(): void {
-    this.list.toBottom();
+    this.rows.toBottom();
   }
 
-  chosen(): Runner | undefined {
-    return this.list.chosen();
+  actOnChosen(): void {
+    const runner = this.rows.chosen();
+    if (!runner) return;
+    const asked = this.askedToRun === runner.name;
+    this.askedToRun = undefined;
+    if (this.host.runners.stateOf(runner.name).last) this.showChosenOutput();
+    else if (asked) void this.host.runners.run(runner);
+    else this.askedToRun = runner.name;
   }
 
-  render(width: number, look: { focused: boolean; spin: number; rows: number }): string[] {
-    return this.list.render(width, look, WORDS, (runner) => this.row(runner, width, look.spin));
+  keys(): Key[] {
+    return [
+      { key: CONFIRM, hint: "run", act: () => this.runChosen() },
+      { key: "o", hint: "output", act: () => this.showChosenOutput() },
+      { key: "x", hint: "stop", act: () => this.stopChosen() },
+      { key: "t", hint: "tell agent", act: () => this.host.reports.flip() },
+      { key: "a", hint: "run all", act: () => void this.host.runners.runAll() },
+    ];
   }
 
-  private row({ name }: Runner, width: number, spin: number): string {
-    const startedAt = this.startedAt.get(name);
-    const result = this.results.get(name);
-    const status = startedAt === undefined ? (result?.status ?? "idle") : "running";
-    return spread(`${statusIcon(this.theme, status, spin)} ${name}`, this.timing(name), width);
+  busy(): boolean {
+    return this.host.runners.anyRunning();
   }
 
-  private timing(name: string): string {
-    const startedAt = this.startedAt.get(name);
-    const result = this.results.get(name);
-    if (startedAt !== undefined) return seconds(this.now() - startedAt, 0);
-    if (this.waiting.has(name)) return this.theme.fg("muted", "queued");
-    return result ? seconds(result.ms, 1) : "";
+  stop(): void {
+    this.host.runners.stopAll();
+  }
+
+  private showChosenOutput(): void {
+    const runner = this.rows.chosen();
+    const last = runner && this.host.runners.stateOf(runner.name).last;
+    if (last) this.host.showOutput(`${runner.name} output`, last.output);
+  }
+
+  private runChosen(): void {
+    const runner = this.rows.chosen();
+    if (runner) void this.host.runners.run(runner);
+  }
+
+  private stopChosen(): void {
+    const runner = this.rows.chosen();
+    if (runner) this.host.runners.stop(runner);
   }
 }

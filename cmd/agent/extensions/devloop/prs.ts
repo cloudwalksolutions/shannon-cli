@@ -1,5 +1,6 @@
 import { type Static, Type } from "typebox";
 import { type Exec, type Row, runFilled, runList, visibleText } from "./command.ts";
+import type { Listing } from "./row-list.ts";
 import { closed } from "./schema.ts";
 
 export const PrSourceSchema = closed({
@@ -18,7 +19,7 @@ export type PrSource = Static<typeof PrSourceSchema>;
 
 export type Pr = { id: string; title: string; branch: string; url: string; draft?: boolean };
 
-export type PrsView = { currentBranch: string; prs?: Pr[]; error?: string };
+export type PrsView = { currentBranch: string } & Listing<Pr>;
 
 export async function listPrs(exec: Exec, source: PrSource, searches: string[]): Promise<Pr[]> {
   const found = await Promise.all(searches.map((search) => runList(exec, source.list, { search })));

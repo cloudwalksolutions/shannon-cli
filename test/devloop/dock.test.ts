@@ -1,29 +1,12 @@
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
-import { Dock, type DockOptions } from "../../cmd/agent/extensions/devloop/dock.ts";
-import { alt, fakeUi, stubSection } from "./doubles.ts";
-
-const options: DockOptions = {
-  width: 35,
-  onWidth: () => {},
-  onMode: () => {},
-  showKeys: () => {},
-  keys: { toggle: "alt+o", focus: "alt+n", narrower: "alt+,", wider: "alt+.", lazygit: "alt+g", mode: "alt+m" },
-  lazygit: () => {},
-  sections: () => [stubSection("PRs"), stubSection("Runs")],
-};
-
-function openDock(how: "toggle" | "focus", given: Partial<DockOptions> = {}) {
-  const ui = fakeUi();
-  const dock = new Dock(ui, { ...options, ...given });
-  dock[how]();
-  return { ui, dock, press: (key: string) => ui.opened.at(-1)?.component.handleInput(key) };
-}
+import { newDock, openDock, options } from "./docks.ts";
+import { alt, fakeUi, stubPanel } from "./doubles.ts";
 
 describe("Dock", () => {
-  it("stops its sections once it is closed", () => {
+  it("stops its panels once it is closed", () => {
     let stops = 0;
-    const { ui, dock } = openDock("toggle", { sections: () => [stubSection("PRs", { stop: () => stops++ })] });
+    const { ui, dock } = openDock("toggle", { panels: () => [stubPanel("PRs", { stop: () => stops++ })] });
 
     dock.toggle();
 
@@ -69,13 +52,13 @@ describe("Dock", () => {
     expect({ press, whileDragging, widths }).toEqual({ press: { capture: true }, whileDragging: [], widths: [40] });
   });
 
-  it("shows itself again at the new width, keeping its window, focus and sections", () => {
+  it("shows itself again at the new width, keeping its window, focus and panels", () => {
     let built = 0;
-    const sections = () => {
+    const panels = () => {
       built++;
-      return [stubSection("PRs")];
+      return [stubPanel("PRs")];
     };
-    const { ui, dock } = openDock("focus", { sections });
+    const { ui, dock } = openDock("focus", { panels });
 
     dock.wider();
 
@@ -146,11 +129,11 @@ describe("Dock", () => {
     });
   });
 
-  it("in horizontal mode shows its sections side by side below the editor, taking the keyboard and handing it back", () => {
+  it("in horizontal mode shows its panels side by side below the editor, taking the keyboard and handing it back", () => {
     const ui = fakeUi();
     const editor = { name: "the editor" };
     ui.keyboard.owner = editor;
-    const dock = new Dock(ui, { ...options, mode: "horizontal" });
+    const dock = newDock(ui, { mode: "horizontal" });
 
     dock.focus();
     const shown = ui.widgets.get("devloop");
@@ -198,11 +181,11 @@ describe("Dock", () => {
     expect(modes).toEqual(["vertical", "horizontal", "float"]);
   });
 
-  it("on ? shows the keys of the section with the keyboard, then its own, in two columns", () => {
+  it("on ? shows the keys of the panel with the keyboard, then its own, in two columns", () => {
     const shown: { title: string; text: string }[] = [];
     const keys = () => [{ key: "w" as const, hint: "watch", act: () => {} }];
     const { press } = openDock("focus", {
-      sections: () => [stubSection("Runs", { keys })],
+      panels: () => [stubPanel("Runs", { keys })],
       showKeys: (title, text) => shown.push({ title, text }),
     });
 
@@ -230,7 +213,7 @@ describe("Dock", () => {
     const ui = fakeUi();
     const editor = { name: "the editor" };
     ui.keyboard.owner = editor;
-    const dock = new Dock(ui, { ...options, mode: "horizontal" });
+    const dock = newDock(ui, { mode: "horizontal" });
     dock.focus();
 
     dock.toggle();
@@ -241,7 +224,7 @@ describe("Dock", () => {
   it("leaves its width alone in horizontal mode, where the panels span the terminal", () => {
     const widths: number[] = [];
     const ui = fakeUi();
-    const dock = new Dock(ui, { ...options, mode: "horizontal", onWidth: (width) => widths.push(width) });
+    const dock = newDock(ui, { mode: "horizontal", onWidth: (width) => widths.push(width) });
     dock.focus();
 
     dock.wider();
@@ -263,9 +246,9 @@ describe("Dock", () => {
     });
   });
 
-  it("opens on the right at its width without taking the keyboard, framing its sections in order", () => {
-    const row = (title: string) => stubSection(title, { render: () => [`${title} row`] });
-    const { ui } = openDock("toggle", { width: 40, sections: () => [row("PRs"), row("Runs")] });
+  it("opens on the right at its width without taking the keyboard, framing its panels in order", () => {
+    const row = (title: string) => stubPanel(title, { render: () => [`${title} row`] });
+    const { ui } = openDock("toggle", { width: 40, panels: () => [row("PRs"), row("Runs")] });
 
     const [{ options: opened, shownWith, focused, component }] = ui.opened;
     expect({ overlay: opened.overlay, shownWith, focused }).toEqual({

@@ -1,36 +1,20 @@
-import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
-import { type Component, getKeybindings, matchesKey, type TUI } from "@earendil-works/pi-tui";
-import { type Config, DOCK_WIDTH, keysOf } from "./config.ts";
+import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
+import { matchesKey, type TUI } from "@earendil-works/pi-tui";
+import type { Config } from "./config.ts";
 import type { Paint } from "./frame.ts";
-import type { Section } from "./section.ts";
+import { KeysInARow } from "./key.ts";
+import type { Panel } from "./panel.ts";
+import { PLACEMENTS, type PlacementUi } from "./placement.ts";
+import { narrower, wider, withinBounds } from "./width.ts";
 import { DevloopWindow } from "./window.ts";
 
-const RESIZE_STEP = 5;
-
-const MIN_COLUMNS = 28;
-
-const BELOW_THE_EDITOR = "devloop";
-
-export type DockUi = Pick<ExtensionUIContext, "custom" | "setWidget">;
-
-type FocusTracking = TUI & { getFocusedComponent(): Component | null };
-
-function keyboardOf(tui: FocusTracking, window: DevloopWindow): NonNullable<DevloopWindow["handle"]> {
-  let before: Component | null = null;
-  const isFocused = () => tui.getFocusedComponent() === window;
-  return {
-    isFocused,
-    focus: () => {
-      if (!isFocused()) before = tui.getFocusedComponent();
-      tui.setFocus(window);
-    },
-    unfocus: () => tui.setFocus(before),
-  };
-}
+export type DockUi = PlacementUi;
 
 type Mode = Config["dock"]["mode"];
 
 const MODES: Mode[] = ["float", "vertical", "horizontal"];
+
+export type DockCommand = { keys: string; does: string; act(): void };
 
 export type DockOptions = {
   mode?: Mode;
@@ -39,8 +23,8 @@ export type DockOptions = {
   width: number;
   onWidth(width: number): void;
   keys: Config["keys"];
-  lazygit(): void;
-  sections(theme: Paint, changed: () => void): Section[];
+  commands: DockCommand[];
+  panels(theme: Paint, changed: () => void): Panel[];
 };
 
 function inTwoColumns(rows: string[][]): string {
@@ -48,14 +32,12 @@ function inTwoColumns(rows: string[][]): string {
   return rows.map(([first, second]) => `${first.padEnd(widest + 2)}${second}`).join("\n");
 }
 
-const withinBounds = (width: number) => Math.min(Math.max(Math.round(width), DOCK_WIDTH.min), DOCK_WIDTH.max);
-
 export class Dock {
   private window?: DevloopWindow;
   private hide?: () => void;
   private width: number;
   private mode: Mode;
-  private lazygitTyped = 0;
+  private readonly commands: { typing: KeysInARow; act(): void }[];
 
   constructor(
     private readonly ui: DockUi,
@@ -63,6 +45,7 @@ export class Dock {
   ) {
     this.width = withinBounds(options.width);
     this.mode = options.mode ?? "float";
+    this.commands = options.commands.map(({ keys, act }) => ({ typing: new KeysInARow(keys), act }));
   }
 
   toggle(): void {
@@ -78,15 +61,15 @@ export class Dock {
   }
 
   narrower(): void {
-    this.setWidth(this.width - RESIZE_STEP);
+    this.setWidth(narrower(this.width));
   }
 
   wider(): void {
-    this.setWidth(this.width + RESIZE_STEP);
+    this.setWidth(wider(this.width));
   }
 
   setWidth(width: number): void {
-    if (this.mode === "horizontal") return;
+    if (!PLACEMENTS[this.mode].hasWidth) return;
     this.width = withinBounds(width);
     this.options.onWidth(this.width);
     this.showAgain();
@@ -115,7 +98,7 @@ export class Dock {
 
   private handleKey(data: string): boolean {
     const { keys } = this.options;
-    if (this.typedTowardsLazygit(data)) return true;
+    if (this.typedTowardsACommand(data)) return true;
     if (matchesKey(data, keys.toggle)) this.close();
     else if (matchesKey(data, keys.focus)) this.focus();
     else if (matchesKey(data, keys.narrower)) this.narrower();
@@ -125,19 +108,15 @@ export class Dock {
     return true;
   }
 
-  private typedTowardsLazygit(data: string): boolean {
-    const sequence = keysOf(this.options.keys.lazygit);
-    const typed = this.lazygitTyped;
-    this.lazygitTyped = 0;
-    if (!matchesKey(data, sequence[typed])) return false;
-    if (typed + 1 === sequence.length) this.options.lazygit();
-    else this.lazygitTyped = typed + 1;
-    return true;
+  private typedTowardsACommand(data: string): boolean {
+    const typed = this.commands.map((command) => ({ command, typed: command.typing.typed(data) }));
+    for (const { command } of typed.filter((each) => each.typed === "whole")) command.act();
+    return typed.some((each) => each.typed !== "no");
   }
 
   private newWindow(tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matches">): DevloopWindow {
-    const sections = this.options.sections(theme, () => tui.requestRender());
-    return new DevloopWindow(tui, theme, keybindings, sections, {
+    const panels = this.options.panels(theme, () => tui.requestRender());
+    return new DevloopWindow(tui, theme, keybindings, panels, {
       resizeTo: (width) => this.setWidth(width),
       handleDockKey: (data) => this.handleKey(data),
       focusKey: this.options.keys.focus,
@@ -152,49 +131,15 @@ export class Dock {
       [`${keys.focus} ${keys.toggle}`, "hide the panels"],
       [`${keys.narrower} ${keys.wider}`, "narrower or wider"],
       [keys.mode, "float, vertical or horizontal"],
-      [keys.lazygit, "lazygit"],
+      ...this.options.commands.map((command) => [command.keys, command.does]),
     ];
   }
 
   private show(focus: boolean, open?: DevloopWindow): void {
-    if (this.mode === "horizontal") this.showBelowTheEditor(focus, open);
-    else this.showFloating(focus, open);
-  }
-
-  private showBelowTheEditor(focus: boolean, open?: DevloopWindow): void {
-    this.ui.setWidget(
-      BELOW_THE_EDITOR,
-      (tui, theme) => {
-        const window = open ?? this.newWindow(tui, theme, getKeybindings());
-        window.handle = keyboardOf(tui as FocusTracking, window);
-        if (focus) window.handle.focus();
-        this.window = window;
-        return window;
-      },
-      { placement: "belowEditor" },
-    );
-    this.hide = () => {
-      const handle = this.window?.handle;
-      if (handle?.isFocused()) handle.unfocus();
-      this.ui.setWidget(BELOW_THE_EDITOR, undefined);
+    const opened = (...where: Parameters<Dock["newWindow"]>) => {
+      this.window = open ?? this.newWindow(...where);
+      return this.window;
     };
-  }
-
-  private showFloating(focus: boolean, open?: DevloopWindow): void {
-    this.ui.custom<void>(
-      (tui, theme, keybindings, done) => {
-        this.window = open ?? this.newWindow(tui, theme, keybindings);
-        this.hide = () => done(undefined);
-        return this.window;
-      },
-      {
-        overlay: true,
-        overlayOptions: { anchor: "top-right", width: `${this.width}%`, minWidth: MIN_COLUMNS, nonCapturing: true },
-        onHandle: (handle) => {
-          if (this.window) this.window.handle = handle;
-          if (focus) handle.focus();
-        },
-      },
-    );
+    this.hide = PLACEMENTS[this.mode].place(this.ui, opened, { focus, width: this.width });
   }
 }

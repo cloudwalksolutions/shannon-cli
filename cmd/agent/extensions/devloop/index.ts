@@ -4,22 +4,24 @@ import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import type { Exec } from "./command.ts";
-import { hasModifier, needsExtendedKeys, resolveConfig, scopesInOrder } from "./config.ts";
+import { resolveConfig } from "./config.ts";
 import { Dock } from "./dock.ts";
-import { loadPrsView, loadRunsView } from "./feed.ts";
+import { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
+import { hasModifier, needsExtendedKeys } from "./key.ts";
 import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
 import { showOutput } from "./output.ts";
-import { openPr } from "./prs.ts";
-import { PrsSection } from "./prs-section.ts";
+import type { Panel } from "./panel.ts";
+import { Pipeline } from "./pipeline.ts";
+import { Preferences } from "./preferences.ts";
+import { PrsPanel } from "./prs-panel.ts";
+import { PullRequests } from "./pull-requests.ts";
 import { readRunners, runRunner } from "./runners.ts";
-import { runLogs } from "./runs.ts";
-import { RunsSection } from "./runs-section.ts";
+import { RunsPanel } from "./runs-panel.ts";
 import type { JsonFile } from "./schema.ts";
-import type { Section } from "./section.ts";
-import { loadState, saveState } from "./state.ts";
 import { openInTerminal, pauseScreen } from "./terminal.ts";
-import { TestsSection } from "./tests-section.ts";
+import { TestRunners } from "./test-runners.ts";
+import { TestsPanel } from "./tests-panel.ts";
 import { toggle } from "./toggle.ts";
 
 const QUICK_COMMAND_MS = 30_000;
@@ -40,63 +42,54 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const quickly = (signal?: AbortSignal): Exec => {
     return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
   };
-  const provider = config.providers[config.runs.provider];
-  const { logs } = provider;
-  const whyNot = (error: Error) => error.message;
-  const statePath = join(folders.agentDir, "devloop-state.json");
-  const saved = loadState(statePath);
-  const { prs } = config;
+  const pipeline = new Pipeline(config.providers[config.runs.provider], quickly);
+  const preferences = new Preferences(join(folders.agentDir, "devloop-state.json"), config);
   const idleMs = config.poll.idleSeconds * 1000;
-  const tellAgentAbout = (panel: "tests" | "runs") =>
-    toggle(saved.tellAgent?.[panel] ?? config[panel].tellAgent, (on) =>
-      saveState(statePath, { tellAgent: { [panel]: on } }),
-    );
-  const tellAgent = { tests: tellAgentAbout("tests"), runs: tellAgentAbout("runs") };
   const tell = (content: string) =>
     pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
-  const sectionsIn =
+  const reportsOf = (panel: "tests" | "runs") => {
+    const remember = (on: boolean) => preferences.remember({ tellAgent: { [panel]: on } });
+    return new FailureReports(toggle(preferences.tellsAgentAbout(panel), remember), tell);
+  };
+  const reports = { tests: reportsOf("tests"), runs: reportsOf("runs") };
+  const panelsIn =
     (ui: Ui) =>
-    (theme: Paint, changed: () => void): Section[] => {
+    (theme: Paint, changed: () => void): Panel[] => {
       const refresh = () => {
-        prsSection.refresh();
-        runsSection.refresh();
+        prsPanel.refresh();
+        runsPanel.refresh();
       };
-      const runsSection = new RunsSection(theme, {
-        loadRuns: (branch, signal) => loadRunsView(quickly(signal), provider, branch),
+      const runsPanel = new RunsPanel(theme, {
+        pipeline,
         notify: (message, level) => {
           process.stdout.write("\x07");
           ui.notify(message, level);
         },
-        tell,
         idleMs,
         watchMs: config.poll.watchSeconds * 1000,
-        tellAgent: tellAgent.runs,
-        loadLogs: logs && ((run, signal) => runLogs(quickly(signal), logs, run.id).catch(whyNot)),
+        reports: reports.runs,
         showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
         refresh,
         changed,
       });
-      const prsSection = new PrsSection(theme, {
-        loadPrs: (scope, signal) => loadPrsView(quickly(signal), prs, prs.scopes[scope]),
-        openPr: (pr) =>
-          void openPr(quickly(), prs, pr).catch((error: Error) =>
-            ui.notify(`Couldn't open PR #${pr.id}: ${error.message}`, "error"),
-          ),
-        scopes: scopesInOrder(prs),
+      const prsPanel = new PrsPanel(theme, {
+        pullRequests: new PullRequests(config.prs, quickly, (why) => ui.notify(why, "error")),
         idleMs,
-        onChosen: (branch) => runsSection.follow(branch),
+        onChosen: (branch) => runsPanel.follow(branch),
         refresh,
         changed,
       });
-      const testsSection = new TestsSection(theme, {
-        runTest: (runner, signal) => runRunner(exec, runner, signal),
-        tell,
+      const testsPanel = new TestsPanel(theme, {
+        runners: new TestRunners(runners, {
+          run: (runner, signal) => runRunner(exec, runner, signal),
+          reports: reports.tests,
+          changed,
+          now: Date.now,
+        }),
+        reports: reports.tests,
         showOutput: (title, text) => showOutput(ui, title, text),
-        runners,
-        tellAgent: tellAgent.tests,
-        changed,
       });
-      return [prsSection, runsSection, testsSection];
+      return [prsPanel, runsPanel, testsPanel];
     };
   const lazygitIn = (ui: Ui) =>
     openInTerminal(
@@ -113,14 +106,14 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   let dock: Dock | undefined;
   const dockIn = (ui: Ui) =>
     (dock ??= new Dock(ui, {
-      mode: saved.mode ?? config.dock.mode,
-      onMode: (mode) => saveState(statePath, { mode }),
+      mode: preferences.mode,
+      onMode: (mode) => preferences.remember({ mode }),
       showKeys: (title, text) => void showOutput(ui, title, text),
-      width: saved.width ?? Number.parseFloat(config.dock.width),
-      onWidth: (width) => saveState(statePath, { width }),
+      width: preferences.width,
+      onWidth: (width) => preferences.remember({ width }),
       keys: config.keys,
-      lazygit: () => void lazygitIn(ui),
-      sections: sectionsIn(ui),
+      commands: [{ keys: config.keys.lazygit, does: "lazygit", act: () => void lazygitIn(ui) }],
+      panels: panelsIn(ui),
     }));
 
   const warnOfKeysThatCannotArrive = async (ui: Ui) => {
@@ -153,6 +146,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   fromAnywhere(keys.focus, "Move the keyboard to devloop's panels, or hide them", (ui) => dockIn(ui).focus());
   fromAnywhere(keys.narrower, "Make devloop's panels narrower", (ui) => dockIn(ui).narrower());
   fromAnywhere(keys.wider, "Make devloop's panels wider", (ui) => dockIn(ui).wider());
+  fromAnywhere(keys.mode, "Change where devloop's panels sit", (ui) => dockIn(ui).nextMode());
   fromAnywhere(keys.lazygit, "Open lazygit in this project", lazygitIn);
 }
 

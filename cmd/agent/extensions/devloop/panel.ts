@@ -7,10 +7,10 @@ export type Look = { focused: boolean; spin: number; rows: number };
 
 export type Key = { key: KeyId | typeof CONFIRM; hint: string; act(): void };
 
-export const badgeOf = (position: string, tellAgent: Toggle) =>
+export const badgeOf = (position: string, tellAgent: Pick<Toggle, "isOn">) =>
   [position, `tell agent ${tellAgent.isOn() ? "on" : "off"}`].filter(Boolean).join(" · ");
 
-export type Section = {
+export type Panel = {
   title(): string;
   badge(): string;
   render(width: number, look: Look): string[];

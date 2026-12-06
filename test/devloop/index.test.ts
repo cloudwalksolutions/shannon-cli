@@ -77,6 +77,21 @@ describe("devloop extension", () => {
     });
   });
 
+  it("changes the mode from anywhere when the mode key is set to a chord", async () => {
+    const pi = spyPi();
+    const { ui, tui } = spySession();
+    devloop(pi as never, folders({ keys: { mode: "alt+m" } }));
+    await pi.pressed[KEYS.toggle](tui);
+
+    await pi.pressed["alt+m"]?.(tui);
+    await pi.pressed["alt+m"]?.(tui);
+
+    expect({ registered: pi.shortcuts.includes("alt+m"), belowTheEditor: ui.widgets.has("devloop") }).toEqual({
+      registered: true,
+      belowTheEditor: true,
+    });
+  });
+
   it("opens the dock already holding the keyboard on the configured focus key", async () => {
     const pi = spyPi();
     const { ui, tui } = spySession();

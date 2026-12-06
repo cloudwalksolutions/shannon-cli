@@ -1,0 +1,49 @@
+import { type KeyId, matchesKey } from "@earendil-works/pi-tui";
+
+const NAMED_KEYS =
+  "escape|esc|enter|return|tab|space|backspace|delete|insert|clear|home|end|pageUp|pageDown|up|down|left|right|f1[0-2]?|f[2-9]";
+
+const ONE_KEY = new RegExp(`\\+|^(${NAMED_KEYS})$`);
+
+const KEY_NAME = new RegExp(
+  `^((ctrl|shift|alt|super)\\+)*(${NAMED_KEYS}|[a-z0-9\`\\-=[\\]\\\\;',./!@#$%^&*()_+|~{}:<>?])$`,
+);
+
+const CTRL_KEYS_ANY_TERMINAL_SENDS = /^([a-z]|space|[@[\\\]^_-])$/;
+
+const modifiersOf = (key: string) => key.split("+").slice(0, -1);
+
+export const hasModifier = (key: KeyId) => key.includes("+");
+
+export function needsExtendedKeys(key: string): boolean {
+  const modifiers = modifiersOf(key);
+  if (modifiers.includes("super")) return true;
+  if (!modifiers.includes("ctrl")) return false;
+  return modifiers.includes("shift") || !CTRL_KEYS_ANY_TERMINAL_SENDS.test(key.split("+").at(-1) ?? "");
+}
+
+export const keysOf = (setting: KeyId): KeyId[] => (ONE_KEY.test(setting) ? [setting] : ([...setting] as KeyId[]));
+
+export class KeysInARow {
+  private readonly keys: KeyId[];
+  private at = 0;
+
+  constructor(setting: string) {
+    this.keys = keysOf(setting as KeyId);
+  }
+
+  typed(data: string): "whole" | "part" | "no" {
+    const at = this.at;
+    this.at = 0;
+    if (!matchesKey(data, this.keys[at])) return "no";
+    if (at + 1 === this.keys.length) return "whole";
+    this.at = at + 1;
+    return "part";
+  }
+}
+
+export function isKey(setting: string): boolean {
+  const modifiers = modifiersOf(setting);
+  const allKeys = keysOf(setting as KeyId).every((typed) => KEY_NAME.test(typed));
+  return allKeys && new Set(modifiers).size === modifiers.length;
+}
