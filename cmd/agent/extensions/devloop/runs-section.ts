@@ -3,20 +3,12 @@ import { note, type Paint } from "./frame.ts";
 import type { Output } from "./output.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { poll } from "./poll.ts";
-import type { Run, RunsView, Status } from "./runs.ts";
+import type { Run, RunsView } from "./runs.ts";
 import { RunsPanel } from "./runs-panel.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.ts";
-import { describeRunFailure } from "./tell-agent.ts";
+import { Watch } from "./watch.ts";
 
 const SETTLE_MS = 250;
-
-const ENDED: Record<Status, string> = {
-  running: "is running",
-  pass: "passed",
-  fail: "failed",
-  skipped: "was skipped",
-  unknown: "ended",
-};
 
 export type RunsHost = {
   pipeline: Pick<Pipeline, "runsOn" | "logsOf" | "hasLogs">;
@@ -35,7 +27,7 @@ export class RunsSection implements Section {
   private running = new Set<string>();
   private followed?: string;
   private shown?: string;
-  private watched?: Run;
+  private watched?: Watch;
   private notice?: string;
   private settling?: ReturnType<typeof setTimeout>;
   private stopPoll: () => void;
@@ -59,7 +51,7 @@ export class RunsSection implements Section {
   render(width: number, look: Look): string[] {
     const { notice } = this;
     const rows = notice ? look.rows - 1 : look.rows;
-    const listed = this.panel.render(width, { ...look, rows, watched: this.watched?.id });
+    const listed = this.panel.render(width, { ...look, rows, watched: this.watched?.run.id });
     return notice ? [...listed, note(this.theme, notice, width)] : listed;
   }
 
@@ -137,9 +129,10 @@ export class RunsSection implements Section {
 
   private watchChosen(): void {
     const run = this.panel.chosen();
-    const watchedAlready = run !== undefined && run.id === this.watched?.id;
-    if (!watchedAlready && run?.status !== "running") return;
-    this.watched = watchedAlready ? undefined : run;
+    if (!run) return;
+    const watchedAlready = run.id === this.watched?.run.id;
+    if (!watchedAlready && run.status !== "running") return;
+    this.watched = watchedAlready ? undefined : new Watch(run);
     this.restartPoll();
   }
 
@@ -169,16 +162,11 @@ export class RunsSection implements Section {
     this.host.changed();
   }
 
-  private checkWatched(watched: Run, runs: Run[], branch: string): void {
-    const now = runs.find((run) => run.id === watched.id);
-    if (now?.status === "running") return;
+  private checkWatched(watched: Watch, runs: Run[], branch: string): void {
+    const outcome = watched.outcomeOn(branch, runs);
+    if (!outcome) return;
     this.watched = undefined;
-    if (now) this.ended(now, branch);
-    else this.host.notify(`Stopped watching ${watched.name}: it is no longer listed on ${branch}`, "info");
-  }
-
-  private ended(run: Run, branch: string): void {
-    this.host.notify(`Run ${run.name} ${ENDED[run.status]} on ${branch}`, run.status === "fail" ? "error" : "info");
-    if (run.status === "fail") this.host.reports.report(describeRunFailure(run, branch));
+    this.host.notify(outcome.said, outcome.level);
+    if (outcome.failure) this.host.reports.report(outcome.failure);
   }
 }
