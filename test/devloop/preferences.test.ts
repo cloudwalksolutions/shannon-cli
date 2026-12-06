@@ -6,7 +6,7 @@ import { resolveConfig } from "../../cmd/agent/extensions/devloop/config.ts";
 import { Preferences } from "../../cmd/agent/extensions/devloop/preferences.ts";
 
 describe("Preferences", () => {
-  it("starts from the settings, then from what you last did, which the next session finds too", () => {
+  it("starts from the settings, then from what you last did, at once and in the next session too", () => {
     const path = join(mkdtempSync(join(tmpdir(), "devloop-")), "devloop-state.json");
     const { config } = resolveConfig([]);
     const seen = (preferences: Preferences) => ({
@@ -22,9 +22,11 @@ describe("Preferences", () => {
     first.remember({ mode: "horizontal" });
     first.remember({ tellAgent: { runs: false } });
 
-    expect([fromSettings, seen(new Preferences(path, config))]).toEqual([
+    const whatYouLastDid = { width: 45, mode: "horizontal", tests: true, runs: false };
+    expect([fromSettings, seen(first), seen(new Preferences(path, config))]).toEqual([
       { width: 35, mode: "float", tests: true, runs: true },
-      { width: 45, mode: "horizontal", tests: true, runs: false },
+      whatYouLastDid,
+      whatYouLastDid,
     ]);
   });
 });
