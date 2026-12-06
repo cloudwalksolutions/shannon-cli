@@ -1,5 +1,5 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
-import { type Component, matchesKey, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
+import { type Component, type KeyId, matchesKey, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
 import { KeysInARow } from "./key.ts";
 import type { Keyboard } from "./keyboard.ts";
@@ -24,12 +24,15 @@ type Docked = {
 
 const ALL_KEYS = "? keys";
 
-const MOVING_AROUND = [
-  ["j k", "row below or above, into the next panel past the last"],
-  ["J K", "panel below or above"],
-  ["gg G", "first or last row"],
-  ["space esc", "back to the chat"],
-];
+const ROW_BY_ROW = "row below or above, into the next panel past the last";
+
+const PANEL_BY_PANEL = "panel below or above";
+
+const TO_AN_END = "first or last row";
+
+const BACK_TO_THE_CHAT = "back to the chat";
+
+type Move = { key: string; does: string; pressedBy(data: string, ggTypedInFull: boolean): boolean; act(): void };
 
 const named = ({ key, hint }: Key) => [key === CONFIRM ? "enter" : key, hint];
 
@@ -134,20 +137,41 @@ export class DevloopWindow implements Component {
     const { keybindings } = this;
     const panel = this.panels[this.at];
     const toTop = this.toTopKeys.typed(data);
-    if (keybindings.matches(data, "tui.select.cancel") || matchesKey(data, "space"))
-      return () => this.keyboard.giveBack();
-    if (matchesKey(data, "?"))
-      return () => this.dock.showKeys(panel.title(), [...panel.keys().map(named), ...MOVING_AROUND]);
-    if (matchesKey(data, "shift+j")) return () => this.toPanel(this.at + 1);
-    if (matchesKey(data, "shift+k")) return () => this.toPanel(this.at - 1);
-    if (matchesKey(data, "shift+g")) return () => panel.toBottom();
-    if (toTop === "whole") return () => panel.toTop();
+    if (matchesKey(data, "?")) return () => this.dock.showKeys(panel.title(), this.everyKeyOf(panel));
     if (toTop === "part") return () => {};
-    if (matchesKey(data, "j") || keybindings.matches(data, "tui.select.down")) return () => this.step(1);
-    if (matchesKey(data, "k") || keybindings.matches(data, "tui.select.up")) return () => this.step(-1);
+    const move = this.moves(panel).find((each) => each.pressedBy(data, toTop === "whole"));
+    if (move) return move.act;
     const pressed = ({ key }: Key) => (key === CONFIRM ? keybindings.matches(data, key) : matchesKey(data, key));
     const key = panel.keys().find(pressed);
     return key && (() => key.act());
+  }
+
+  private moves(panel: Panel): Move[] {
+    const { keybindings } = this;
+    const typed = (key: KeyId, also?: Parameters<typeof keybindings.matches>[1]) => (data: string) =>
+      matchesKey(data, key) || (also !== undefined && keybindings.matches(data, also));
+    return [
+      { key: "j", does: ROW_BY_ROW, pressedBy: typed("j", "tui.select.down"), act: () => this.step(1) },
+      { key: "k", does: ROW_BY_ROW, pressedBy: typed("k", "tui.select.up"), act: () => this.step(-1) },
+      { key: "J", does: PANEL_BY_PANEL, pressedBy: typed("shift+j"), act: () => this.toPanel(this.at + 1) },
+      { key: "K", does: PANEL_BY_PANEL, pressedBy: typed("shift+k"), act: () => this.toPanel(this.at - 1) },
+      { key: "gg", does: TO_AN_END, pressedBy: (_data, typedInFull) => typedInFull, act: () => panel.toTop() },
+      { key: "G", does: TO_AN_END, pressedBy: typed("shift+g"), act: () => panel.toBottom() },
+      { key: "space", does: BACK_TO_THE_CHAT, pressedBy: typed("space"), act: () => this.keyboard.giveBack() },
+      {
+        key: "esc",
+        does: BACK_TO_THE_CHAT,
+        pressedBy: (data) => keybindings.matches(data, "tui.select.cancel"),
+        act: () => this.keyboard.giveBack(),
+      },
+    ];
+  }
+
+  private everyKeyOf(panel: Panel): string[][] {
+    const moves = this.moves(panel);
+    const done = [...new Set(moves.map(({ does }) => does))];
+    const keysThat = (does: string) => moves.filter((each) => each.does === does).map(({ key }) => key);
+    return [...panel.keys().map(named), ...done.map((does) => [keysThat(does).join(" "), does])];
   }
 
   private toPanel(at: number): void {
