@@ -278,7 +278,7 @@ var _ = Describe("shannon, with its agent", func() {
 		env.Exec = startingTheAgentInATerminalIn(repo, &session)
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 		Expect(cmd.Run(nil, env)).To(Succeed())
-		Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("(shannon) acme-coder-1"))
+		Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("This terminal does not send"))
 
 		Eventually(session.DrawnAfterTyping("ask Claude Code whether the build is fine")).Should(ContainSubstring("fine"))
 		session.Type(enter)
