@@ -26,7 +26,7 @@ describe("PullRequests", () => {
 
     expect({ scopes: pullRequests.scopes, listed, asked: calls.filter(([command]) => command === "prs") }).toEqual({
       scopes: ["all", "mine"],
-      listed: { currentBranch: "feature", prs: [{ id: "9", title: "Sign in", branch: "feature", url: "u" }] },
+      listed: { currentBranch: "feature", items: [{ id: "9", title: "Sign in", branch: "feature", url: "u" }] },
       asked: [["prs", "author:@me"]],
     });
   });

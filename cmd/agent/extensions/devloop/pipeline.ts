@@ -15,8 +15,7 @@ export class Pipeline {
   async runsOn(asked: string | undefined, signal?: AbortSignal): Promise<RunsView> {
     const exec = this.commands(signal);
     const on = asked === undefined ? await new Checkout(exec).currentBranch() : { name: asked };
-    const { branch, rows, error } = await listOn(on, (name) => listRuns(exec, this.provider, name));
-    return { branch, runs: rows, error };
+    return listOn(on, (name) => listRuns(exec, this.provider, name));
   }
 
   logsOf(run: Run, signal?: AbortSignal): Promise<string> {

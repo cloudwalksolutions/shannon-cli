@@ -22,8 +22,8 @@ describe("Pipeline", () => {
     const checkedOut = await pipeline.runsOn(undefined);
 
     expect({ named, checkedOut, asked: calls.filter(([command]) => command === "ci") }).toEqual({
-      named: { branch: "main", runs: [{ id: "1", name: "build", url: "", status: "pass" }] },
-      checkedOut: { branch: "feature", runs: [{ id: "1", name: "build", url: "", status: "pass" }] },
+      named: { branch: "main", items: [{ id: "1", name: "build", url: "", status: "pass" }] },
+      checkedOut: { branch: "feature", items: [{ id: "1", name: "build", url: "", status: "pass" }] },
       asked: [
         ["ci", "runs", "main"],
         ["ci", "runs", "feature"],
@@ -37,7 +37,7 @@ describe("Pipeline", () => {
     expect({
       view: await new Pipeline(provider, () => exec).runsOn("perf/cache"),
       commands: calls.map(([command]) => command),
-    }).toEqual({ view: { branch: "perf/cache", runs: [] }, commands: ["ci"] });
+    }).toEqual({ view: { branch: "perf/cache", items: [] }, commands: ["ci"] });
   });
 
   it("says why instead of listing when nothing is checked out, and keeps the branch beside the provider's error", async () => {

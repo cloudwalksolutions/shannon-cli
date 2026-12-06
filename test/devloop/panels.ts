@@ -42,7 +42,14 @@ export async function openPrs({
   ...given
 }: Partial<PrsGiven> = {}) {
   const panel = new PrsPanel(stubPaint, {
-    pullRequests: { list: loadPrs, open: async (pr) => openPr(pr), scopes },
+    pullRequests: {
+      list: async (scope, signal) => {
+        const { prs, ...view } = await loadPrs(scope, signal as AbortSignal);
+        return { ...view, items: prs };
+      },
+      open: async (pr) => openPr(pr),
+      scopes,
+    },
     idleMs: 60_000,
     onChosen: () => {},
     refresh: () => {},
@@ -62,7 +69,14 @@ export async function openRuns({
 }: Partial<RunsGiven> = {}) {
   const noLogs = async () => "";
   const panel = new RunsPanel(stubPaint, {
-    pipeline: { runsOn: loadRuns, logsOf: loadLogs ?? noLogs, hasLogs: loadLogs !== undefined },
+    pipeline: {
+      runsOn: async (branch, signal) => {
+        const { runs, ...view } = await loadRuns(branch, signal as AbortSignal);
+        return { ...view, items: runs };
+      },
+      logsOf: loadLogs ?? noLogs,
+      hasLogs: loadLogs !== undefined,
+    },
     notify: () => {},
     idleMs: 60_000,
     watchMs: 1000,

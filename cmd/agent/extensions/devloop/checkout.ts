@@ -1,4 +1,5 @@
 import { type Exec, whyItFailed } from "./command.ts";
+import type { Listing } from "./row-list.ts";
 
 export type Branch = { name: string } | { error: string };
 
@@ -19,10 +20,10 @@ export class Checkout {
 export async function listOn<T>(
   branch: Branch,
   list: (name: string) => Promise<T[]>,
-): Promise<{ branch: string; rows?: T[]; error?: string }> {
+): Promise<{ branch: string } & Listing<T>> {
   if ("error" in branch) return { branch: "", error: branch.error };
   try {
-    return { branch: branch.name, rows: await list(branch.name) };
+    return { branch: branch.name, items: await list(branch.name) };
   } catch (error) {
     return { branch: branch.name, error: (error as Error).message };
   }

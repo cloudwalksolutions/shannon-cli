@@ -35,7 +35,7 @@ describe("PrRows", () => {
 
   it("says when there are no PRs to show", () => {
     const rows = new PrRows(stubPaint);
-    rows.show({ currentBranch: "main", prs: [] });
+    rows.show({ currentBranch: "main", items: [] });
 
     expect(rows.render(40, idle)).toEqual(["No open PRs"]);
   });
@@ -44,7 +44,7 @@ describe("PrRows", () => {
     const rows = new PrRows(stubPaint);
     rows.show({
       currentBranch: "feat/login",
-      prs: [pr("12", "Speed up the build cache", "perf/cache"), pr("9", "Sign in with SSO", "feat/login")],
+      items: [pr("12", "Speed up the build cache", "perf/cache"), pr("9", "Sign in with SSO", "feat/login")],
     });
 
     expect(rows.render(24, idle).map(stripVTControlCharacters)).toEqual([
@@ -55,7 +55,7 @@ describe("PrRows", () => {
 
   it("shows at most eight PRs, scrolling to keep the chosen one in view", () => {
     const rows = new PrRows(stubPaint);
-    rows.show({ currentBranch: "main", prs: Array.from({ length: 12 }, (_, i) => pr(String(i + 1), "t")) });
+    rows.show({ currentBranch: "main", items: Array.from({ length: 12 }, (_, i) => pr(String(i + 1), "t")) });
     const first = rows.render(40, idle);
 
     rows.move(9);
@@ -71,7 +71,7 @@ describe("PrRows", () => {
     const rows = new PrRows(stubPaint);
     rows.show({
       currentBranch: "main",
-      prs: [
+      items: [
         { ...pr("1"), draft: true },
         { ...pr("2"), draft: false },
       ],
@@ -82,7 +82,7 @@ describe("PrRows", () => {
 
   it("keeps a quiet mark on the chosen PR while it is not focused, once a PR has been chosen", () => {
     const rows = new PrRows(stubPaint);
-    rows.show({ currentBranch: "main", prs: [pr("1"), pr("2")] });
+    rows.show({ currentBranch: "main", items: [pr("1"), pr("2")] });
     const before = rows.render(40, idle);
 
     rows.move(1);
@@ -96,7 +96,7 @@ describe("PrRows", () => {
 
   it("starts on the pinned PR and moves the selection, showing it while focused", () => {
     const rows = new PrRows(spyBg);
-    rows.show({ currentBranch: "feat/login", prs: [pr("12", "Cache", "perf/cache"), pr("9", "SSO", "feat/login")] });
+    rows.show({ currentBranch: "feat/login", items: [pr("12", "Cache", "perf/cache"), pr("9", "SSO", "feat/login")] });
     const first = rows.chosen()?.id;
 
     rows.move(1);

@@ -12,10 +12,10 @@ export class PrRows {
     this.list = new RowList(theme, (pr) => pr.id);
   }
 
-  show({ currentBranch, prs, error }: PrsView): void {
+  show({ currentBranch, items, error }: PrsView): void {
     this.currentBranch = currentBranch;
     const here = (pr: Pr) => pr.branch === currentBranch;
-    this.list.show({ items: prs && [...prs.filter(here), ...prs.filter((pr) => !here(pr))], error });
+    this.list.show({ items: items && [...items.filter(here), ...items.filter((pr) => !here(pr))], error });
   }
 
   chosen(): Pr | undefined {

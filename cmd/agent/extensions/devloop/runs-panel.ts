@@ -149,11 +149,11 @@ export class RunsPanel implements Panel {
   }
 
   private show(view: RunsView): void {
-    if (this.watched && view.runs) this.checkWatched(this.watched, view.runs, view.branch);
+    if (this.watched && view.items) this.checkWatched(this.watched, view.items, view.branch);
     this.rows.show(view);
     this.following.showing(view.branch);
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
-    const running = view.runs?.filter(isRunning) ?? [];
+    const running = view.items?.filter(isRunning) ?? [];
     this.running = new Set(running.map((run) => run.id));
     this.host.changed();
   }

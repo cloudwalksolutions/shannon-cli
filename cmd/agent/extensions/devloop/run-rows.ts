@@ -29,9 +29,9 @@ export class RunRows {
     this.list = new RowList(theme, (run) => run.id);
   }
 
-  show({ branch, runs, error }: RunsView): void {
+  show({ branch, ...listing }: RunsView): void {
     this.branch = branch;
-    this.list.show({ items: runs, error });
+    this.list.show(listing);
   }
 
   position(): string {

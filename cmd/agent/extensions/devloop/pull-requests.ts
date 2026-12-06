@@ -18,8 +18,8 @@ export class PullRequests {
     const exec = this.commands(signal);
     const searches = this.source.scopes[scope];
     const checkedOut = await new Checkout(exec).currentBranch();
-    const { branch, rows, error } = await listOn(checkedOut, () => listPrs(exec, this.source, searches));
-    return { currentBranch: branch, prs: rows, error };
+    const { branch, ...listing } = await listOn(checkedOut, () => listPrs(exec, this.source, searches));
+    return { currentBranch: branch, ...listing };
   }
 
   open(pr: Pr): Promise<void> {
