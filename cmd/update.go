@@ -52,8 +52,8 @@ func updateShannon(env Env) error {
 		fmt.Fprintln(env.Stdout, "shannon", env.Version, "is up to date")
 		return nil
 	}
-	archive := nameShannonArchive(name, version, env.OS, env.Arch)
-	asset, found := latest.asset(archive)
+	shannon := shannonPackagedFor(name, version, env.OS, env.Arch)
+	asset, found := latest.asset(shannon.asset)
 	if !found {
 		return fmt.Errorf("no shannon %s for %s/%s", version, env.OS, env.Arch)
 	}
@@ -61,7 +61,7 @@ func updateShannon(env Env) error {
 	if err != nil {
 		return err
 	}
-	data, err := unpackShannon(packed, env.OS)
+	data, err := shannon.unpack(packed)
 	if err != nil {
 		return err
 	}
@@ -72,19 +72,17 @@ func updateShannon(env Env) error {
 	return nil
 }
 
-func nameShannonArchive(name, version, goos, goarch string) string {
-	archive := name + "_" + version + "_" + goos + "_" + goarch
-	if goos == "windows" {
-		return archive + ".zip"
-	}
-	return archive + ".tar.gz"
+type packaged struct {
+	asset  string
+	unpack func(packed []byte) ([]byte, error)
 }
 
-func unpackShannon(packed []byte, goos string) ([]byte, error) {
+func shannonPackagedFor(name, version, goos, goarch string) packaged {
+	archive := name + "_" + version + "_" + goos + "_" + goarch
 	if goos == "windows" {
-		return unpackZip(packed, "shannon.exe")
+		return packaged{archive + ".zip", func(packed []byte) ([]byte, error) { return unpackZip(packed, "shannon.exe") }}
 	}
-	return unpackTgz(packed, "shannon")
+	return packaged{archive + ".tar.gz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "shannon") }}
 }
 
 func replaceSelf(self string, data []byte) error {
