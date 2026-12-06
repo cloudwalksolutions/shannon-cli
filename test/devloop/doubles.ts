@@ -30,6 +30,7 @@ export const stubSection = (title: string, given: Partial<Section> = {}): Sectio
   render: () => [],
   move: () => true,
   toTop: () => {},
+  toBottom: () => {},
   keys: () => [],
   busy: () => false,
   stop: () => {},

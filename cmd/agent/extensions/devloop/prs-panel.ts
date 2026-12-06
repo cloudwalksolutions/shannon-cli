@@ -34,6 +34,10 @@ export class PrsPanel {
     this.list.toTop();
   }
 
+  toBottom(): void {
+    this.list.toBottom();
+  }
+
   render(width: number, look: { focused: boolean; rows: number; marked?: boolean }): string[] {
     const chosen = look.marked && !look.focused ? this.chosen() : undefined;
     const draft = this.theme.fg("muted", "draft · ");

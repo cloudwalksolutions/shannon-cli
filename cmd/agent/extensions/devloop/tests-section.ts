@@ -46,6 +46,10 @@ export class TestsSection implements Section {
     this.panel.toTop();
   }
 
+  toBottom(): void {
+    this.panel.toBottom();
+  }
+
   keys(): Key[] {
     return [
       { key: CONFIRM, hint: "run", act: () => this.runChosen() },

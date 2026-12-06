@@ -69,6 +69,10 @@ export class TestsPanel {
     this.list.toTop();
   }
 
+  toBottom(): void {
+    this.list.toBottom();
+  }
+
   chosen(): Runner | undefined {
     return this.list.chosen();
   }

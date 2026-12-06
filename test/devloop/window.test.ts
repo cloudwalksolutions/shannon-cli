@@ -60,6 +60,25 @@ describe("DevloopWindow", () => {
     expect(below).toEqual(["top", "move 1"]);
   });
 
+  it("goes into the panel above on k at a panel's first row, landing on its last row", () => {
+    const above: string[] = [];
+    const previous = stubSection("PRs", {
+      toBottom: () => above.push("bottom"),
+      move: (delta) => {
+        above.push(`move ${delta}`);
+        return true;
+      },
+    });
+    const atItsFirstRow = stubSection("Runs", { move: () => false });
+    const { window, press } = openWindow([previous, atItsFirstRow]);
+    window.nextSection();
+
+    press("k");
+    press("k");
+
+    expect(above).toEqual(["bottom", "move -1"]);
+  });
+
   it("hands a key to the section that has the keyboard, enter included, drawing again only when it was one of its keys", () => {
     const acted: string[] = [];
     const keyed = (title: string) =>

@@ -62,6 +62,16 @@ describe("PrsSection", () => {
     expect({ at: section.badge(), named: chosen.at(-1) }).toEqual({ at: "1/2", named: "b1" });
   });
 
+  it("goes to its last row, naming that PR's branch", async () => {
+    const chosen: (string | undefined)[] = [];
+    const loadPrs = async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] });
+    const section = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
+
+    section.toBottom();
+
+    expect({ at: section.badge(), named: chosen.at(-1) }).toEqual({ at: "2/2", named: "b2" });
+  });
+
   it("says which PR of how many is chosen, and nothing while there are none", async () => {
     const some = await openPrs({ loadPrs: async () => ({ currentBranch: "main", prs: [pr("1"), pr("2"), pr("3")] }) });
     const none = await openPrs();

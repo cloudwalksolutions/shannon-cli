@@ -46,6 +46,10 @@ export class RunsPanel {
     this.list.toTop();
   }
 
+  toBottom(): void {
+    this.list.toBottom();
+  }
+
   chosen(): Run | undefined {
     return this.list.chosen();
   }

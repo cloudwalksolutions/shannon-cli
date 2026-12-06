@@ -16,6 +16,7 @@ export type Section = {
   render(width: number, look: Look): string[];
   move(delta: number): boolean;
   toTop(): void;
+  toBottom(): void;
   keys(): Key[];
   busy(): boolean;
   stop(): void;

@@ -72,6 +72,10 @@ export class RunsSection implements Section {
     this.panel.toTop();
   }
 
+  toBottom(): void {
+    this.panel.toBottom();
+  }
+
   keys(): Key[] {
     return [
       { key: CONFIRM, hint: "logs", act: () => this.openLogs() },

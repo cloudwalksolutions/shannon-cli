@@ -42,15 +42,18 @@ export class PrsSection implements Section {
 
   move(delta: number): boolean {
     const moved = this.panel.move(delta);
-    this.chose = true;
-    this.followChosen();
+    this.choose();
     return moved;
   }
 
   toTop(): void {
     this.panel.toTop();
-    this.chose = true;
-    this.followChosen();
+    this.choose();
+  }
+
+  toBottom(): void {
+    this.panel.toBottom();
+    this.choose();
   }
 
   keys(): Key[] {
@@ -101,6 +104,11 @@ export class PrsSection implements Section {
     this.panel.show(view);
     this.followChosen();
     this.host.changed();
+  }
+
+  private choose(): void {
+    this.chose = true;
+    this.followChosen();
   }
 
   private followChosen(): void {

@@ -41,6 +41,10 @@ export class RowList<T> {
     this.index = 0;
   }
 
+  toBottom(): void {
+    this.index = Math.max(this.items.length - 1, 0);
+  }
+
   chosen(): T | undefined {
     return this.items[this.index];
   }

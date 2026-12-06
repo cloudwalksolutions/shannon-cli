@@ -166,6 +166,14 @@ describe("TestsSection", () => {
     expect(section.badge()).toBe("1/2 · tell agent on");
   });
 
+  it("goes to its last row", () => {
+    const section = openTests({ runners: jestAndGo });
+
+    section.toBottom();
+
+    expect(section.badge()).toBe("2/2 · tell agent on");
+  });
+
   it("ignores a start for a runner that is already running", () => {
     let starts = 0;
     const runTest = () => {

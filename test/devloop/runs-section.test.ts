@@ -132,6 +132,14 @@ describe("RunsSection", () => {
     expect(section.badge()).toBe("1/2 · tell agent on");
   });
 
+  it("goes to its last row", async () => {
+    const section = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
+
+    section.toBottom();
+
+    expect(section.badge()).toBe("2/2 · tell agent on");
+  });
+
   it("is busy while any run is running", async () => {
     const withRun = (status: Status) =>
       openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci", status)] }) });
