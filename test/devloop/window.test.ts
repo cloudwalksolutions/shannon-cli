@@ -290,6 +290,22 @@ describe("DevloopWindow", () => {
     ]);
   });
 
+  it("gives each section up to eight rows when they are side by side, not a third of the terminal", () => {
+    const asked: number[] = [];
+    const tall = (title: string) =>
+      stubSection(title, {
+        render: (_width, { rows }) => {
+          asked.push(rows);
+          return Array.from({ length: 12 }, (_, i) => `${title} ${i + 1}`);
+        },
+      });
+    const { window } = openWindow([tall("PRs"), tall("Runs"), tall("Tests")], { terminalRows: 20, sideBySide: true });
+
+    const height = window.render(60).length;
+
+    expect({ asked, height }).toEqual({ asked: [8, 8, 8], height: 10 });
+  });
+
   it("finds the panel and row clicked by column when its sections are side by side", () => {
     const chose: string[] = [];
     const threeRows = (title: string) =>

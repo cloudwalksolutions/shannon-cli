@@ -164,8 +164,8 @@ export class DevloopWindow implements Component {
   }
 
   private rowsEach(): number {
-    const borders = 2 * this.sections.length;
-    const share = Math.floor((this.tui.terminal.rows - borders) / this.sections.length);
+    const stacked = this.dock.sideBySide ? 1 : this.sections.length;
+    const share = Math.floor((this.tui.terminal.rows - 2 * stacked) / stacked);
     return Math.min(Math.max(share, 1), MAX_ROWS_EACH);
   }
 
