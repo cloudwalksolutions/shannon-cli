@@ -1,11 +1,27 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dockModeNamed } from "../../cmd/agent/extensions/devloop/dock-mode.ts";
+import { Keyboard } from "../../cmd/agent/extensions/devloop/keyboard.ts";
 import { CONFIRM, type Key, type Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { DevloopWindow } from "../../cmd/agent/extensions/devloop/window.ts";
 import { literalKeybindings, stubPaint, stubPanel, taggedFg } from "./doubles.ts";
 
 const threePanels = () => [stubPanel("PRs"), stubPanel("Runs"), stubPanel("Tests")];
+
+function aKeyboardHeld() {
+  let focused = true;
+  const keyboard = new Keyboard();
+  keyboard.reachedThrough({
+    focus: () => {
+      focused = true;
+    },
+    unfocus: () => {
+      focused = false;
+    },
+    isFocused: () => focused,
+  });
+  return keyboard;
+}
 
 function openWindow(
   panels: Panel[] = threePanels(),
@@ -17,7 +33,7 @@ function openWindow(
   } = {},
 ) {
   const renders = { count: 0 };
-  let focused = true;
+  const keyboard = aKeyboardHeld();
   const window = new DevloopWindow(
     { requestRender: () => renders.count++, terminal: { rows: terminalRows } },
     theme,
@@ -28,19 +44,11 @@ function openWindow(
       handleDockKey: () => false,
       focusKey: "alt+n",
       layout: () => dockModeNamed(mode).layout,
+      keyboard,
       showKeys,
     },
   );
-  window.handle = {
-    focus: () => {
-      focused = true;
-    },
-    unfocus: () => {
-      focused = false;
-    },
-    isFocused: () => focused,
-  };
-  return { window, renders, press: (key: string) => window.handleInput(key) };
+  return { window, keyboard, renders, press: (key: string) => window.handleInput(key) };
 }
 
 describe("DevloopWindow", () => {
@@ -135,11 +143,11 @@ describe("DevloopWindow", () => {
   });
 
   it("gives the keyboard back to the chat on space", () => {
-    const { window, press } = openWindow();
+    const { keyboard, press } = openWindow();
 
     press(" ");
 
-    expect(window.handle?.isFocused()).toBe(false);
+    expect(keyboard.isHeld()).toBe(false);
   });
 
   it("hands a key to the panel that has the keyboard, enter included, drawing again only when it was one of its keys", () => {

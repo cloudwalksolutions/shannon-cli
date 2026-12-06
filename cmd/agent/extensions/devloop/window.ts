@@ -1,13 +1,8 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
-import {
-  type Component,
-  matchesKey,
-  type OverlayHandle,
-  type TuiMouseEvent,
-  visibleWidth,
-} from "@earendil-works/pi-tui";
+import { type Component, matchesKey, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
 import { KeysInARow } from "./key.ts";
+import type { Keyboard } from "./keyboard.ts";
 import type { Arranged, Layout } from "./layout.ts";
 import { CONFIRM, type Key, type Panel } from "./panel.ts";
 import { draggedTo } from "./width.ts";
@@ -23,6 +18,7 @@ type Docked = {
   handleDockKey(data: string): boolean;
   focusKey: string;
   layout(): Layout;
+  keyboard: Keyboard;
   showKeys(title: string, keys: string[][]): void;
 };
 
@@ -45,7 +41,7 @@ function hintsThatFit(keys: Key[], room: number): string {
 }
 
 export class DevloopWindow implements Component {
-  handle?: Pick<OverlayHandle, "focus" | "unfocus" | "isFocused">;
+  private readonly keyboard: Keyboard;
   private at = 0;
   private arranged: Arranged;
   private spin = 0;
@@ -62,12 +58,13 @@ export class DevloopWindow implements Component {
     private readonly panels: Panel[],
     private readonly dock: Docked,
   ) {
+    this.keyboard = dock.keyboard;
     this.arranged = { lines: [], panelAt: () => panels.length - 1, rowAt: () => undefined };
     this.spinner = setInterval(() => this.tick(), SPIN_MS);
   }
 
   render(width: number): string[] {
-    const hasKeyboard = this.handle?.isFocused() ?? false;
+    const hasKeyboard = this.keyboard.isHeld();
     const { layout } = this;
     const rows = layout.rowsEach(this.tui.terminal.rows, this.panels.length);
     const each = layout.columnsEach(width, this.panels.length);
@@ -108,7 +105,7 @@ export class DevloopWindow implements Component {
     this.at = this.arranged.panelAt(event.x, event.y);
     const row = this.arranged.rowAt(this.at, event.y);
     if (row !== undefined) this.panels[this.at].chooseRow(row);
-    this.handle?.focus();
+    this.keyboard.take();
     return { focus: true };
   }
 
@@ -138,7 +135,7 @@ export class DevloopWindow implements Component {
     const panel = this.panels[this.at];
     const toTop = this.toTopKeys.typed(data);
     if (keybindings.matches(data, "tui.select.cancel") || matchesKey(data, "space"))
-      return () => this.handle?.unfocus();
+      return () => this.keyboard.giveBack();
     if (matchesKey(data, "?"))
       return () => this.dock.showKeys(panel.title(), [...panel.keys().map(named), ...MOVING_AROUND]);
     if (matchesKey(data, "shift+j")) return () => this.toPanel(this.at + 1);

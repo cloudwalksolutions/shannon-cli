@@ -4,6 +4,7 @@ import type { Config } from "./config.ts";
 import { DOCK_MODES, type DockMode, dockModeAfter, dockModeNamed } from "./dock-mode.ts";
 import type { Paint } from "./frame.ts";
 import { KeysInARow } from "./key.ts";
+import { Keyboard } from "./keyboard.ts";
 import type { Panel } from "./panel.ts";
 import type { PlacementUi } from "./placement.ts";
 import { narrower, wider, withinBounds } from "./width.ts";
@@ -38,6 +39,7 @@ export class Dock {
   private hide?: () => void;
   private width: number;
   private mode: DockMode;
+  private readonly keyboard = new Keyboard();
   private readonly commands: { typing: KeysInARow; act(): void }[];
 
   constructor(
@@ -55,9 +57,8 @@ export class Dock {
   }
 
   focus(): void {
-    const handle = this.window?.handle;
-    if (handle?.isFocused()) this.close();
-    else if (handle) handle.focus();
+    if (this.keyboard.isHeld()) this.close();
+    else if (this.window) this.keyboard.take();
     else this.show(true);
   }
 
@@ -85,7 +86,7 @@ export class Dock {
   private showAgain(): void {
     const { window } = this;
     if (!window) return;
-    const focus = window.handle?.isFocused() ?? false;
+    const focus = this.keyboard.isHeld();
     this.hide?.();
     this.show(focus, window);
   }
@@ -93,6 +94,7 @@ export class Dock {
   close(): void {
     this.window?.stop();
     this.hide?.();
+    this.keyboard.reachedThroughNothing();
     this.window = undefined;
     this.hide = undefined;
   }
@@ -128,6 +130,7 @@ export class Dock {
       handleDockKey: (data) => this.handleKey(data),
       focusKey: this.options.keys.focus,
       layout: () => this.mode.layout,
+      keyboard: this.keyboard,
       showKeys: (title, keys) => this.options.showKeys(`${title} keys`, inTwoColumns([...keys, ...this.keysHelp()])),
     });
   }
@@ -147,6 +150,6 @@ export class Dock {
       this.window = open ?? this.newWindow(...where);
       return this.window;
     };
-    this.hide = this.mode.place(this.ui, opened, { focus, width: this.width });
+    this.hide = this.mode.place(this.ui, opened, { focus, width: this.width, keyboard: this.keyboard });
   }
 }
