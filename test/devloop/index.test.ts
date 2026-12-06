@@ -90,12 +90,12 @@ describe("devloop extension", () => {
     const first = spyPi();
     const { ui, tui } = spySession();
     devloop(first as never, where);
-    await first.pressed["alt+o"](tui);
+    await first.pressed[KEYS.toggle](tui);
     await first.pressed["alt+."](tui);
 
     const next = spyPi();
     devloop(next as never, where);
-    await next.pressed["alt+o"](tui);
+    await next.pressed[KEYS.toggle](tui);
 
     const [first35, widenedLive, nextSession] = ui.opened.map((entry) => entry.shownWith.width);
     expect({ first35, widenedLive, nextSession }).toEqual({ first35: "35%", widenedLive: "40%", nextSession: "40%" });
@@ -108,7 +108,7 @@ describe("devloop extension", () => {
     const { tui } = spySession();
     devloop(pi as never);
 
-    await pi.pressed["alt+o"](tui);
+    await pi.pressed[KEYS.toggle](tui);
     await pi.pressed["alt+."](tui);
 
     const kept = (folder: string) => existsSync(join(folder, "devloop-state.json"));
@@ -135,7 +135,7 @@ describe("devloop extension", () => {
     const { ui, tui } = spySession();
     devloop(pi as never, folders({}));
 
-    await pi.pressed["alt+o"]({ ...tui, mode: "rpc" });
+    await pi.pressed[KEYS.toggle]({ ...tui, mode: "rpc" });
 
     expect(ui.opened).toEqual([]);
   });
@@ -149,7 +149,7 @@ describe("devloop extension", () => {
       return new Promise(() => {});
     };
     devloop(pi as never, folders({}));
-    await pi.pressed["alt+o"](tui);
+    await pi.pressed[KEYS.toggle](tui);
 
     pi.handlers.session_shutdown({}, {});
 
@@ -164,7 +164,7 @@ describe("devloop extension", () => {
     const { ui, tui } = spySession();
     devloop(pi as never, folders({}));
 
-    await pi.pressed["alt+o"](tui);
+    await pi.pressed[KEYS.toggle](tui);
     pi.handlers.session_shutdown({}, {});
 
     expect(ui.opened[0].closed).toBe(true);
@@ -286,7 +286,7 @@ describe("devloop extension", () => {
     const { ui, tui } = spySession();
     pi.exec = async (command: string) => ({ stdout: command === "git" ? "main\n" : "[]", stderr: "", code: 0 });
     devloop(pi as never, folders({}));
-    await pi.pressed["alt+o"](tui);
+    await pi.pressed[KEYS.toggle](tui);
     const window = ui.opened[0].component;
 
     const framed = () =>
@@ -341,8 +341,8 @@ describe("devloop extension", () => {
     window.handleInput(NEXT_PANEL);
     window.handleInput("t");
 
-    await pi.pressed["alt+o"](tui);
-    await pi.pressed["alt+o"](tui);
+    await pi.pressed[KEYS.toggle](tui);
+    await pi.pressed[KEYS.toggle](tui);
 
     const titles = ui.opened
       .at(-1)
@@ -411,7 +411,7 @@ describe("devloop extension", () => {
       const pi = spyPi();
       const { ui, tui } = spySession();
       devloop(pi as never, folders(project));
-      await pi.pressed["alt+o"](tui);
+      await pi.pressed[KEYS.toggle](tui);
       return ui.opened[0].component.render(60).find((line) => line.includes("Runs"));
     };
 
