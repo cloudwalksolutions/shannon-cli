@@ -88,10 +88,10 @@ type Opened = {
   focused: boolean;
 };
 
-export function fakeUi(theme = stubPaint, terminalRows = 40) {
+export function fakeUi(theme = stubPaint, terminalRows = 40, terminal = { kittyProtocolActive: true }) {
   const opened: Opened[] = [];
   const renders = { count: 0 };
-  const tui = { requestRender: () => renders.count++, terminal: { rows: terminalRows } };
+  const tui = { requestRender: () => renders.count++, terminal: { rows: terminalRows, ...terminal } };
   const custom = (factory: (...args: unknown[]) => Component, options: Opened["options"] = {}) =>
     new Promise<void>((resolve) => {
       const { overlayOptions } = options as { overlayOptions: Shown | (() => Shown) };
@@ -109,5 +109,6 @@ export function fakeUi(theme = stubPaint, terminalRows = 40) {
         isFocused: () => entry.focused,
       });
     });
-  return { opened, renders, custom: custom as unknown as DockUi["custom"] };
+  const setWidget = (_key: string, factory?: (tui: unknown, theme: unknown) => unknown) => factory?.(tui, theme);
+  return { opened, renders, setWidget, custom: custom as unknown as DockUi["custom"] };
 }

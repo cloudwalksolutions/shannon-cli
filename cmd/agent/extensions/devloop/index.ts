@@ -4,10 +4,11 @@ import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import type { Exec } from "./command.ts";
-import { hasModifier, resolveConfig, scopesInOrder } from "./config.ts";
+import { hasModifier, needsExtendedKeys, resolveConfig, scopesInOrder } from "./config.ts";
 import { Dock } from "./dock.ts";
 import { loadPrsView, loadRunsView } from "./feed.ts";
 import type { Paint } from "./frame.ts";
+import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
 import { showOutput } from "./output.ts";
 import { openPr } from "./prs.ts";
 import { PrsSection } from "./prs-section.ts";
@@ -119,9 +120,17 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       sections: sectionsIn(ui),
     }));
 
-  pi.on("session_start", (_event, ctx) => {
+  const warnOfKeysThatCannotArrive = async (ui: Ui & Pick<ExtensionUIContext, "setWidget">) => {
+    const unsent = Object.entries(config.keys).filter(([, key]) => needsExtendedKeys(key));
+    const tmux = process.env.TMUX ? quickly() : undefined;
+    if (!unsent.length || (await sendsExtendedKeys(await terminalIn(ui), tmux))) return;
+    ui.notify(whatToDoAbout(unsent, config.keys.toggle, tmux !== undefined), "warning");
+  };
+
+  pi.on("session_start", async (_event, ctx) => {
     if (problems.length) ctx.ui.notify(["devloop config:", ...problems].join("\n"), "warning");
     if (config.openOnStart && ctx.mode === "tui") dockIn(ctx.ui).toggle();
+    if (ctx.mode === "tui") await warnOfKeysThatCannotArrive(ctx.ui);
   });
 
   pi.on("session_shutdown", () => dock?.close());

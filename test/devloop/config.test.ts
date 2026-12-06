@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { resolveConfig } from "../../cmd/agent/extensions/devloop/config.ts";
+import { needsExtendedKeys, resolveConfig } from "../../cmd/agent/extensions/devloop/config.ts";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
+
+describe("needsExtendedKeys", () => {
+  it("is true for keys a plain terminal has no bytes for, such as ctrl with punctuation or with shift", () => {
+    const needing = ["ctrl+,", "ctrl+1", "ctrl+shift+p", "super+k"];
+    const plain = ["ctrl+q", "ctrl+space", "ctrl+\\", "ctrl+-", "alt+o", "f5", "lg", ">"];
+
+    expect([needing.map(needsExtendedKeys), plain.map(needsExtendedKeys)]).toEqual([
+      needing.map(() => true),
+      plain.map(() => false),
+    ]);
+  });
+});
 
 describe("resolveConfig", () => {
   it("ships GitHub's fields for a draft PR, and for what a run is for and when it started", () => {
@@ -89,12 +101,12 @@ describe("resolveConfig", () => {
 
     expect([
       problemsWith({ keys: { toggle: "ctrl+ctrl+a" } }),
-      problemsWith({ keys: { wider: "ctrl+space" } }),
+      problemsWith({ keys: { wider: defaults.keys.focus } }),
       problemsWith({ runs: { provider: "toString" } }),
       problemsWith({ prs: { scope: "constructor" } }),
     ]).toEqual([
       ["keys.toggle is not a key: ctrl+ctrl+a (p)"],
-      ["keys.wider is also the key for focus: ctrl+space (p)"],
+      [`keys.wider is also the key for focus: ${defaults.keys.focus} (p)`],
       ["runs.provider names no provider in providers: toString (p)"],
       ["prs.scope names no scope in prs.scopes: constructor (p)"],
     ]);

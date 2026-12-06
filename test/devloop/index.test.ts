@@ -9,7 +9,7 @@ import { fakeUi } from "./doubles.ts";
 
 const KEYS = defaults.keys;
 
-const NEXT_PANEL = "\x00";
+const NEXT_PANEL = "J";
 
 type Ctx = Record<string, unknown>;
 
@@ -50,11 +50,13 @@ function folders(project: object, own: object = {}) {
   return { agentDir, cwd };
 }
 
-function spySession() {
-  const ui = fakeUi();
+function spySession(
+  terminal: { kittyProtocolActive: boolean; modifyOtherKeysActive?: boolean } = { kittyProtocolActive: true },
+) {
+  const ui = fakeUi(undefined, undefined, terminal);
   const notes: [string, string][] = [];
   const notify = (text: string, level: string) => notes.push([text, level]);
-  return { ui, notes, tui: { mode: "tui", ui: { custom: ui.custom, notify } } };
+  return { ui, notes, tui: { mode: "tui", ui: { custom: ui.custom, setWidget: ui.setWidget, notify } } };
 }
 
 describe("devloop extension", () => {
@@ -71,7 +73,7 @@ describe("devloop extension", () => {
 
     expect({ opened: ui.opened.length, shortcuts: pi.shortcuts }).toEqual({
       opened: 1,
-      shortcuts: ["alt+r", "ctrl+space"],
+      shortcuts: ["alt+r", KEYS.focus],
     });
   });
 
@@ -417,6 +419,52 @@ describe("devloop extension", () => {
 
     expect(await runsTitle({})).toContain("tell agent on");
     expect(await runsTitle({ runs: { tellAgent: false } })).toContain("tell agent off");
+  });
+
+  it("says at session start when the terminal cannot send one of its keys, and what to press instead", async () => {
+    vi.stubEnv("TMUX", "");
+    const pi = spyPi();
+    const { notes, tui } = spySession({ kittyProtocolActive: false });
+    devloop(pi as never, folders({}));
+
+    await pi.handlers.session_start({}, tui);
+
+    expect(notes).toEqual([
+      [
+        "This terminal does not send ctrl+, (keys.focus). Turn on extended keys in the terminal, or set another key in your devloop.json. Meanwhile ctrl+q shows the panels and a click gives them the keyboard.",
+        "warning",
+      ],
+    ]);
+  });
+
+  it("asks tmux, when inside it, whether it passes extended keys on", async () => {
+    const warningsWhenTmuxSays = async (extendedKeys: string) => {
+      vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
+      const pi = spyPi();
+      pi.exec = async (command: string) => ({
+        stdout: command === "tmux" ? `${extendedKeys}\n` : "",
+        stderr: "",
+        code: 0,
+      });
+      const { notes, tui } = spySession({ kittyProtocolActive: false, modifyOtherKeysActive: true });
+      devloop(pi as never, folders({}));
+      await pi.handlers.session_start({}, tui);
+      return notes.length;
+    };
+
+    expect([await warningsWhenTmuxSays("off"), await warningsWhenTmuxSays("on")]).toEqual([1, 0]);
+  });
+
+  it("names the tmux setting to change when tmux is what drops the key", async () => {
+    vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
+    const pi = spyPi();
+    pi.exec = async () => ({ stdout: "off\n", stderr: "", code: 0 });
+    const { notes, tui } = spySession({ kittyProtocolActive: false });
+    devloop(pi as never, folders({}));
+
+    await pi.handlers.session_start({}, tui);
+
+    expect(notes[0][0]).toContain("Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux");
   });
 
   it("warns at session start about a runners file it cannot use", () => {
