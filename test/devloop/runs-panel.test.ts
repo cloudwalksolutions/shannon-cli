@@ -65,12 +65,12 @@ describe("RunsPanel", () => {
     ]);
   });
 
-  it("opens the chosen run's logs when told to act on it", async () => {
+  it("opens the chosen run's logs when it is double-clicked", async () => {
     const { shown, showOutput } = spyOutput();
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", "fail")] });
     const panel = await openRuns({ loadRuns, loadLogs: async () => "build failed", showOutput });
 
-    panel.actOnChosen();
+    panel.doubleClicked();
     await vi.advanceTimersByTimeAsync(0);
 
     expect(shown).toEqual(["ci logs: Loading logs…", "build failed"]);

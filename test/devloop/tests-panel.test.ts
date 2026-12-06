@@ -149,14 +149,14 @@ describe("TestsPanel", () => {
     expect(panel.badge()).toBe("1/2 · tell agent on");
   });
 
-  it("shows the chosen runner's last output when told to act on it", async () => {
+  it("shows the chosen runner's last output when it is double-clicked", async () => {
     const shown: string[][] = [];
     const runTest = async (): Promise<Result> => ({ status: "pass", output: "2 passed\n", ms: 10 });
     const panel = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
     press(panel, CONFIRM);
     await vi.advanceTimersByTimeAsync(0);
 
-    panel.actOnChosen();
+    panel.doubleClicked();
 
     expect(shown).toEqual([["jest output", "2 passed\n"]]);
   });
@@ -169,9 +169,9 @@ describe("TestsPanel", () => {
     };
     const panel = openTests({ runTest });
 
-    panel.actOnChosen();
+    panel.doubleClicked();
     const asked = { starts, rows: panel.render(40, idle) };
-    panel.actOnChosen();
+    panel.doubleClicked();
 
     expect([asked, { starts, rows: panel.render(40, idle) }]).toEqual([
       { starts: 0, rows: ["· jest", "Double click again to run"] },
@@ -181,7 +181,7 @@ describe("TestsPanel", () => {
 
   it("forgets it asked for a second double click once another row is chosen", () => {
     const panel = openTests({ runners: jestAndGo });
-    panel.actOnChosen();
+    panel.doubleClicked();
 
     panel.move(1);
 

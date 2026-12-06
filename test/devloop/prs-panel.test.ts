@@ -104,11 +104,11 @@ describe("PrsPanel", () => {
     expect(opened).toEqual(["9"]);
   });
 
-  it("opens the chosen PR when told to act on it", async () => {
+  it("opens the chosen PR when it is double-clicked", async () => {
     const opened: string[] = [];
     const panel = await openPrs({ loadPrs: prsOnMain(pr("9")), openPr: (chosen) => opened.push(chosen.id) });
 
-    panel.actOnChosen();
+    panel.doubleClicked();
 
     expect(opened).toEqual(["9"]);
   });

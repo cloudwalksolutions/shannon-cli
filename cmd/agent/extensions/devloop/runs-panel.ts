@@ -72,7 +72,7 @@ export class RunsPanel implements Panel {
 
   keys(): Key[] {
     return [
-      { key: CONFIRM, hint: "logs", act: () => this.actOnChosen() },
+      { key: CONFIRM, hint: "logs", act: () => this.doubleClicked() },
       { key: "w", hint: "watch", act: () => this.watchChosen() },
       { key: "t", hint: "tell agent", act: () => this.host.reports.flip() },
       { key: "r", hint: "refresh", act: () => this.host.reloadAll() },
@@ -101,7 +101,7 @@ export class RunsPanel implements Panel {
     this.restartPoll();
   }
 
-  actOnChosen(): void {
+  doubleClicked(): void {
     const { host } = this;
     const run = this.rows.chosen();
     if (!run) return;

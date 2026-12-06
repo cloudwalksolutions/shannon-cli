@@ -122,7 +122,7 @@ export class DevloopWindow implements Component {
   private doubleClicked(x: number, y: number) {
     this.at = this.arranged.panelAt(x, y);
     if (this.arranged.rowAt(this.at, y) === undefined) return undefined;
-    this.panels[this.at].actOnChosen();
+    this.panels[this.at].doubleClicked();
     return { handled: true };
   }
 

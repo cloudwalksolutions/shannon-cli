@@ -58,7 +58,7 @@ export class TestsPanel implements Panel {
     this.rows.toBottom();
   }
 
-  actOnChosen(): void {
+  doubleClicked(): void {
     const runner = this.rows.chosen();
     if (!runner) return;
     const asked = this.askedToRun === runner.name;
