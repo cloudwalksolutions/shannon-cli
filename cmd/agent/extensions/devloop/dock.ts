@@ -30,8 +30,11 @@ function keyboardOf(tui: FocusTracking, window: DevloopWindow): NonNullable<Devl
 
 type Mode = Config["dock"]["mode"];
 
+const MODES: Mode[] = ["float", "vertical", "horizontal"];
+
 export type DockOptions = {
   mode?: Mode;
+  onMode(mode: Mode): void;
   width: number;
   onWidth(width: number): void;
   keys: Config["keys"];
@@ -80,6 +83,16 @@ export class Dock {
     if (this.mode === "horizontal") return;
     this.width = withinBounds(width);
     this.options.onWidth(this.width);
+    this.showAgain();
+  }
+
+  nextMode(): void {
+    this.mode = MODES[(MODES.indexOf(this.mode) + 1) % MODES.length];
+    this.options.onMode(this.mode);
+    this.showAgain();
+  }
+
+  private showAgain(): void {
     const { window } = this;
     if (!window) return;
     const focus = window.handle?.isFocused() ?? false;
@@ -101,6 +114,7 @@ export class Dock {
     else if (matchesKey(data, keys.focus)) this.focus();
     else if (matchesKey(data, keys.narrower)) this.narrower();
     else if (matchesKey(data, keys.wider)) this.wider();
+    else if (matchesKey(data, keys.mode)) this.nextMode();
     else return false;
     return true;
   }

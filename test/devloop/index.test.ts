@@ -103,6 +103,27 @@ describe("devloop extension", () => {
     expect({ first35, widenedLive, nextSession }).toEqual({ first35: "35%", widenedLive: "40%", nextSession: "40%" });
   });
 
+  it("changes mode on the configured key and opens the next session in the saved mode", async () => {
+    const where = folders({});
+    const first = spyPi();
+    const { ui, tui } = spySession();
+    devloop(first as never, where);
+    await first.pressed[KEYS.focus](tui);
+    ui.opened[0].component.handleInput(KEYS.mode);
+    ui.opened[0].component.handleInput(KEYS.mode);
+    await first.pressed[KEYS.toggle](tui);
+    const closedBelowTheEditor = !ui.widgets.has("devloop");
+
+    const next = spyPi();
+    devloop(next as never, where);
+    await next.pressed[KEYS.toggle](tui);
+
+    expect({ closedBelowTheEditor, opensBelowTheEditor: ui.widgets.has("devloop") }).toEqual({
+      closedBelowTheEditor: true,
+      opensBelowTheEditor: true,
+    });
+  });
+
   it("keeps its state in the agent's own folder, never the project", async () => {
     const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
     vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);

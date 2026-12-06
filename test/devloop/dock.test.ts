@@ -6,7 +6,8 @@ import { alt, fakeUi, stubSection } from "./doubles.ts";
 const options: DockOptions = {
   width: 35,
   onWidth: () => {},
-  keys: { toggle: "alt+o", focus: "alt+n", narrower: "alt+,", wider: "alt+.", lazygit: "alt+g" },
+  onMode: () => {},
+  keys: { toggle: "alt+o", focus: "alt+n", narrower: "alt+,", wider: "alt+.", lazygit: "alt+g", mode: "alt+m" },
   lazygit: () => {},
   sections: () => [stubSection("PRs"), stubSection("Runs")],
 };
@@ -165,6 +166,30 @@ describe("Dock", () => {
       afterSpace: editor,
       stillShown: false,
     });
+  });
+
+  it("changes from float to vertical to horizontal and back on its mode key, keeping its window and the keyboard", () => {
+    const modes: string[] = [];
+    const { ui, press } = openDock("focus", { onMode: (mode) => modes.push(mode) });
+    const window = ui.opened[0].component;
+    const afterTheModeKey = () => {
+      press(alt("m"));
+      const floating = ui.opened.find((entry) => !entry.closed);
+      const below = ui.widgets.get("devloop");
+      return {
+        rows: window.render(40).length,
+        floating: floating?.component === window,
+        belowTheEditor: below?.component === window,
+        hasKeyboard: floating?.focused ?? ui.keyboard.owner === window,
+      };
+    };
+
+    expect([afterTheModeKey(), afterTheModeKey(), afterTheModeKey()]).toEqual([
+      { rows: 40, floating: true, belowTheEditor: false, hasKeyboard: true },
+      { rows: 2, floating: false, belowTheEditor: true, hasKeyboard: true },
+      { rows: 4, floating: true, belowTheEditor: false, hasKeyboard: true },
+    ]);
+    expect(modes).toEqual(["vertical", "horizontal", "float"]);
   });
 
   it("hands the keyboard back when it is closed in horizontal mode while holding it", () => {

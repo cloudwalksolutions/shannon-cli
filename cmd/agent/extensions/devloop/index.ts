@@ -113,7 +113,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   let dock: Dock | undefined;
   const dockIn = (ui: Ui) =>
     (dock ??= new Dock(ui, {
-      mode: config.dock.mode,
+      mode: saved.mode ?? config.dock.mode,
+      onMode: (mode) => saveState(statePath, { mode }),
       width: saved.width ?? Number.parseFloat(config.dock.width),
       onWidth: (width) => saveState(statePath, { width }),
       keys: config.keys,
