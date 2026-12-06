@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -297,6 +298,20 @@ var _ = Describe("shannon, with its agent", func() {
 
 		By("having started without one extension's key clashing with another's")
 		Expect(session.Screen()).NotTo(ContainSubstring("Extension shortcut conflict"))
+	})
+
+	It("lays the panels side by side below the editor in horizontal mode, where they take the keyboard", func() {
+		horizontal := strings.Replace(yourOwnDevloopSettings, `"poll"`, `"dock": {"mode": "horizontal"}, "poll"`, 1)
+		session, _, _ := startSessionInAProject(horizontal)
+
+		By("showing the panels with Ctrl+Q, each beside the last")
+		session.Type(ctrlQ)
+		Eventually(session.Screen).Should(MatchRegexp(`╭─ PRs[^│╰]*╮\s*╭─ Runs[^│╰]*╮\s*╭─ Tests`))
+
+		By("moving the keyboard to them with Ctrl-comma, then to the runs with J")
+		session.Type(ctrlComma)
+		Eventually(session.Screen).Should(ContainSubstring("enter open · s scope"))
+		Eventually(session.DrawnAfterTyping("J")).Should(ContainSubstring("enter logs"))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {

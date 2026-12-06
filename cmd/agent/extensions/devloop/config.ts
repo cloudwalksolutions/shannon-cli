@@ -36,7 +36,10 @@ const Key = Type.Unsafe<KeyId>(Type.String());
 const ConfigSchema = closed({
   openOnStart: Type.Boolean(),
   poll: closed({ idleSeconds: Type.Number({ minimum: 1 }), watchSeconds: Type.Number({ minimum: 1 }) }),
-  dock: closed({ width: Type.TemplateLiteral("${number}%") }),
+  dock: closed({
+    width: Type.TemplateLiteral("${number}%"),
+    mode: Type.Union([Type.Literal("float"), Type.Literal("vertical"), Type.Literal("horizontal")]),
+  }),
   prs: closed({
     ...PrSourceSchema.properties,
     scope: Type.String(),
