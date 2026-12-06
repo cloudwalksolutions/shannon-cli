@@ -424,8 +424,10 @@ var _ = Describe("shannon, with its agent", func() {
 			Expect(c.headers.Get("cf-access-token")).To(Equal("cf-token"))
 			Expect(c.body).To(HaveKeyWithValue("model", "acme-coder-1"))
 		}
+		shippedRules, err := os.ReadFile(filepath.Join("..", "cmd", "agent", "AGENTS.md"))
+		Expect(err).NotTo(HaveOccurred())
 		Expect(completions[0].body["messages"]).To(ContainElement(
-			HaveKeyWithValue("content", ContainSubstring("You are Shannon, working in a developer's terminal.")),
+			HaveKeyWithValue("content", ContainSubstring(strings.TrimSpace(string(shippedRules)))),
 		))
 		Expect(completions[1].body["messages"]).To(ContainElement(SatisfyAll(
 			HaveKeyWithValue("role", "assistant"),

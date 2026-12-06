@@ -213,7 +213,9 @@ var _ = Describe("shannon", func() {
 
 			Expect(run()).To(Succeed())
 
-			Expect(os.ReadFile(filepath.Join(dir, "AGENTS.md"))).To(HavePrefix("# Shannon\n\nYou are Shannon"))
+			shipped, err := os.ReadFile(filepath.Join("agent", "AGENTS.md"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.ReadFile(filepath.Join(dir, "AGENTS.md"))).To(Equal(shipped))
 			for _, file := range []string{
 				"edit-guard.json",
 				"extensions/block-unreviewable-edits.ts",
