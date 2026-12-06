@@ -167,6 +167,18 @@ describe("Dock", () => {
     });
   });
 
+  it("leaves its width alone in horizontal mode, where the panels span the terminal", () => {
+    const widths: number[] = [];
+    const ui = fakeUi();
+    const dock = new Dock(ui, { ...options, mode: "horizontal", onWidth: (width) => widths.push(width) });
+    dock.focus();
+
+    dock.wider();
+    dock.narrower();
+
+    expect(widths).toEqual([]);
+  });
+
   it("gives the keyboard back to the editor on escape", () => {
     const { ui, press } = openDock("focus");
 

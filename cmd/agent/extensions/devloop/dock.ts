@@ -73,6 +73,7 @@ export class Dock {
   }
 
   setWidth(width: number): void {
+    if (this.options.mode === "horizontal") return;
     this.width = withinBounds(width);
     this.options.onWidth(this.width);
     const { window } = this;
