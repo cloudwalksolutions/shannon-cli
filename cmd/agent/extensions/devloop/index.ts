@@ -26,7 +26,7 @@ const QUICK_COMMAND_MS = 30_000;
 
 type Folders = { agentDir: string; cwd: string };
 
-type Ui = Pick<ExtensionUIContext, "custom" | "notify">;
+type Ui = Pick<ExtensionUIContext, "custom" | "notify" | "setWidget">;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
   const { config, problems: configProblems } = resolveConfig([
@@ -113,6 +113,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   let dock: Dock | undefined;
   const dockIn = (ui: Ui) =>
     (dock ??= new Dock(ui, {
+      mode: config.dock.mode,
       width: saved.width ?? Number.parseFloat(config.dock.width),
       onWidth: (width) => saveState(statePath, { width }),
       keys: config.keys,
@@ -120,7 +121,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       sections: sectionsIn(ui),
     }));
 
-  const warnOfKeysThatCannotArrive = async (ui: Ui & Pick<ExtensionUIContext, "setWidget">) => {
+  const warnOfKeysThatCannotArrive = async (ui: Ui) => {
     const unsent = Object.entries(config.keys).filter(([, key]) => needsExtendedKeys(key));
     const tmux = process.env.TMUX ? quickly() : undefined;
     if (!unsent.length || (await sendsExtendedKeys(await terminalIn(ui), tmux))) return;

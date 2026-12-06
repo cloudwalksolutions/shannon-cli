@@ -139,6 +139,34 @@ describe("Dock", () => {
     expect(acted).toEqual(["PRs", "Runs"]);
   });
 
+  it("in horizontal mode shows its sections side by side below the editor, taking the keyboard and handing it back", () => {
+    const ui = fakeUi();
+    const editor = { name: "the editor" };
+    ui.keyboard.owner = editor;
+    const dock = new Dock(ui, { ...options, mode: "horizontal" });
+
+    dock.focus();
+    const shown = ui.widgets.get("devloop");
+    const whileFocused = ui.keyboard.owner === shown?.component;
+    shown?.component.handleInput(" ");
+    const afterSpace = ui.keyboard.owner;
+    dock.toggle();
+
+    expect({
+      placement: shown?.options?.placement,
+      top: stripVTControlCharacters(shown?.component.render(40)[0] ?? ""),
+      whileFocused,
+      afterSpace,
+      stillShown: ui.widgets.has("devloop"),
+    }).toEqual({
+      placement: "belowEditor",
+      top: "╭─ PRs ────────────╮╭─ Runs ───────────╮",
+      whileFocused: true,
+      afterSpace: editor,
+      stillShown: false,
+    });
+  });
+
   it("gives the keyboard back to the editor on escape", () => {
     const { ui, press } = openDock("focus");
 
