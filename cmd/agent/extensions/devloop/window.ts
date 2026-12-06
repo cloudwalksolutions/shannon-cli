@@ -8,11 +8,10 @@ import {
 } from "@earendil-works/pi-tui";
 import type { Config } from "./config.ts";
 import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
+import { type Arranged, LAYOUTS, type Layout } from "./layout.ts";
 import { CONFIRM, type Key, type Section } from "./section.ts";
 
 const SPIN_MS = 80;
-
-const MAX_ROWS_EACH = 8;
 
 const DOUBLE_CLICK_MS = 500;
 
@@ -47,8 +46,7 @@ function hintsThatFit(keys: Key[], room: number): string {
 export class DevloopWindow implements Component {
   handle?: Pick<OverlayHandle, "focus" | "unfocus" | "isFocused">;
   private at = 0;
-  private bottoms: number[] = [];
-  private columnsEach = 0;
+  private arranged: Arranged;
   private spin = 0;
   private dragging = false;
   private draggedTo?: number;
@@ -63,20 +61,20 @@ export class DevloopWindow implements Component {
     private readonly sections: Section[],
     private readonly dock: Docked,
   ) {
+    this.arranged = { lines: [], panelAt: () => sections.length - 1, rowAt: () => undefined };
     this.spinner = setInterval(() => this.tick(), SPIN_MS);
   }
 
   render(width: number): string[] {
     const hasKeyboard = this.handle?.isFocused() ?? false;
-    const { sideBySide } = this;
-    const rows = this.rowsEach();
-    const each = sideBySide ? Math.floor(width / this.sections.length) : width;
+    const { layout } = this;
+    const rows = layout.rowsEach(this.tui.terminal.rows, this.sections.length);
+    const each = layout.columnsEach(width, this.sections.length);
     const focusedAt = (at: number) => hasKeyboard && at === this.at;
     const bodies = this.sections.map((section, at) =>
       section.render(innerWidth(each), { focused: focusedAt(at), spin: this.spin, rows }).slice(0, rows),
     );
-    const tallest = Math.max(...bodies.map((body) => body.length));
-    const fill = sideBySide ? tallest : this.dock.mode() === "vertical" ? rows : 0;
+    const fill = layout.rowsToFill(rows, Math.max(...bodies.map((body) => body.length)));
     const frames = this.sections.map((section, at) => {
       const focused = focusedAt(at);
       const footer = focused ? hintsThatFit(section.keys(), footerRoom(each)) : `${this.dock.focusKey} focus`;
@@ -84,14 +82,8 @@ export class DevloopWindow implements Component {
       const body = [...bodies[at], ...Array(Math.max(fill - bodies[at].length, 0)).fill("")];
       return frame(this.theme, edges, body, each);
     });
-    this.columnsEach = each;
-    if (sideBySide) {
-      this.bottoms = frames.map((lines) => lines.length);
-      return frames[0].map((_, line) => frames.map((lines) => lines[line]).join(""));
-    }
-    let bottom = 0;
-    this.bottoms = frames.map((lines) => (bottom += lines.length));
-    return frames.flat();
+    this.arranged = layout.arrange(frames, each);
+    return this.arranged.lines;
   }
 
   handleInput(data: string): void {
@@ -108,12 +100,12 @@ export class DevloopWindow implements Component {
     this.draggedTo = undefined;
     if (event.type === "click") return this.clicked(event.x, event.y);
     if (event.type !== "press" || event.button !== "left") return undefined;
-    if (event.x === 0 && !this.sideBySide) {
+    if (event.x === 0 && this.layout.dragsToResize) {
       this.dragging = true;
       return { capture: true };
     }
-    this.at = this.sectionAt(event.x, event.y);
-    const row = this.rowAt(event.y);
+    this.at = this.arranged.panelAt(event.x, event.y);
+    const row = this.arranged.rowAt(this.at, event.y);
     if (row !== undefined) this.sections[this.at].chooseRow(row);
     this.handle?.focus();
     return { focus: true };
@@ -127,23 +119,10 @@ export class DevloopWindow implements Component {
   }
 
   private doubleClicked(x: number, y: number) {
-    this.at = this.sectionAt(x, y);
-    if (this.rowAt(y) === undefined) return undefined;
+    this.at = this.arranged.panelAt(x, y);
+    if (this.arranged.rowAt(this.at, y) === undefined) return undefined;
     this.sections[this.at].actOnChosen();
     return { handled: true };
-  }
-
-  private sectionAt(x: number, y: number): number {
-    const last = this.sections.length - 1;
-    if (this.sideBySide) return Math.min(Math.floor(x / this.columnsEach), last);
-    const below = this.bottoms.findIndex((bottom) => y < bottom);
-    return below < 0 ? last : below;
-  }
-
-  private rowAt(y: number): number | undefined {
-    const top = this.sideBySide ? 0 : (this.bottoms[this.at - 1] ?? 0);
-    const lastRow = this.bottoms[this.at] - 2;
-    return y > top && y <= lastRow ? y - top - 1 : undefined;
   }
 
   invalidate(): void {}
@@ -185,15 +164,8 @@ export class DevloopWindow implements Component {
     else next.toBottom();
   }
 
-  private get sideBySide(): boolean {
-    return this.dock.mode() === "horizontal";
-  }
-
-  private rowsEach(): number {
-    const stacked = this.sideBySide ? 1 : this.sections.length;
-    const share = Math.floor((this.tui.terminal.rows - 2 * stacked) / stacked);
-    const most = this.dock.mode() === "vertical" ? share : MAX_ROWS_EACH;
-    return Math.max(Math.min(share, most), 1);
+  private get layout(): Layout {
+    return LAYOUTS[this.dock.mode()];
   }
 
   private drag({ type, x, screenX, width }: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {
