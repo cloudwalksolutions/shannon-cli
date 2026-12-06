@@ -82,10 +82,11 @@ These work while the panels have the keyboard:
 | Key | Setting | What it does |
 |-----|---------|--------------|
 | `<` `>` | `keys.narrower` `keys.wider` | Make the panels narrower or wider. Dragging their left border does the same. |
-| `gg` | `keys.lazygit` | Opens `lazygit` in the project. In tmux it opens beside the session; elsewhere it takes the terminal until you quit it. The setting is `"g"`: a key without a modifier is pressed twice. |
+| `lg` | `keys.lazygit` | Opens `lazygit` in the project. In tmux it opens beside the session; elsewhere it takes the terminal until you quit it. |
 
-A key you set with a modifier, such as `"ctrl+g"` or `"alt+g"`, works from anywhere; a key without
-one works only while the panels have the keyboard, so it never gets in the way of typing.
+A key you set with a modifier, such as `"ctrl+g"` or `"alt+g"`, works from anywhere. A setting
+without one works only while the panels have the keyboard, so it never gets in the way of typing,
+and can be several keys typed in a row, such as `"lg"`.
 
 Moving around while the panels have the keyboard:
 
@@ -93,7 +94,7 @@ Moving around while the panels have the keyboard:
 |-----|--------------|
 | `j` `k` or the arrow keys | Choose the row below or above. Past the last row, `j` goes into the panel below; past the first, `k` goes into the panel above. |
 | `J` `K` | Move to the panel below or above. |
-| `G` | Goes to the last row of the panel. |
+| `gg` `G` | Go to the first or the last row of the panel. |
 | `Space` or `Esc` | Gives the keyboard back to the chat. |
 
 The panel with the keyboard lists its keys in its bottom border.

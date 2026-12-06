@@ -24,6 +24,7 @@ export class DevloopWindow implements Component {
   private spin = 0;
   private dragging = false;
   private draggedTo?: number;
+  private typedG = false;
   private readonly spinner: ReturnType<typeof setInterval>;
 
   constructor(
@@ -89,11 +90,14 @@ export class DevloopWindow implements Component {
   private actionOn(data: string): (() => void) | undefined {
     const { keybindings } = this;
     const section = this.sections[this.at];
+    const afterG = this.typedG;
+    this.typedG = matchesKey(data, "g") && !afterG;
     if (keybindings.matches(data, "tui.select.cancel") || matchesKey(data, "space"))
       return () => this.handle?.unfocus();
     if (matchesKey(data, "shift+j")) return () => this.toPanel(this.at + 1);
     if (matchesKey(data, "shift+k")) return () => this.toPanel(this.at - 1);
     if (matchesKey(data, "shift+g")) return () => section.toBottom();
+    if (matchesKey(data, "g")) return afterG ? () => section.toTop() : () => {};
     if (matchesKey(data, "j") || keybindings.matches(data, "tui.select.down")) return () => this.step(1);
     if (matchesKey(data, "k") || keybindings.matches(data, "tui.select.up")) return () => this.step(-1);
     const pressed = ({ key }: Key) => (key === CONFIRM ? keybindings.matches(data, key) : matchesKey(data, key));

@@ -303,8 +303,17 @@ var _ = Describe("shannon, with its agent", func() {
 		press(keyEscape)
 		soon(shownSince(whileLogsOpen)).Should(ContainSubstring("✓ ci"))
 
+		By("moving to the tests, to their last row and back to their first")
+		press("J")
+		atTheTests := shownSoFar()
+		press("G")
+		soon(shownSince(atTheTests)).Should(ContainSubstring("2/2 · tell agent on"))
+		atTheLastRow := shownSoFar()
+		press("gg")
+		soon(shownSince(atTheLastRow)).Should(ContainSubstring("1/2 · tell agent on"))
+
 		By("running every test runner")
-		press("J", "a")
+		press("a")
 		soon(shownSince(0)).Should(SatisfyAll(
 			MatchRegexp(`✓ steady +\d+\.\ds`),
 			MatchRegexp(`✗ broken +\d+\.\ds`),

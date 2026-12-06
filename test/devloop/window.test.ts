@@ -97,6 +97,19 @@ describe("DevloopWindow", () => {
     ]);
   });
 
+  it("goes to the top of the panel on gg, not on one g or with another key between", () => {
+    let tops = 0;
+    const { press } = openWindow([stubSection("PRs", { toTop: () => tops++ })]);
+    const topsAfter = (...keys: string[]) => {
+      for (const key of keys) press(key);
+      return tops;
+    };
+
+    expect([topsAfter("g"), topsAfter("j", "g"), topsAfter("K", "g"), topsAfter("z"), topsAfter("g", "g")]).toEqual([
+      0, 0, 0, 0, 1,
+    ]);
+  });
+
   it("goes to the bottom of the panel on G", () => {
     const went: string[] = [];
     const { press } = openWindow([stubSection("PRs", { toBottom: () => went.push("bottom") })]);
