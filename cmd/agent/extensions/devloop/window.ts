@@ -53,11 +53,12 @@ export class DevloopWindow implements Component {
       section.render(innerWidth(each), { focused: focusedAt(at), spin: this.spin, rows }).slice(0, rows),
     );
     const tallest = Math.max(...bodies.map((body) => body.length));
+    const fill = sideBySide ? tallest : this.dock.mode === "vertical" ? rows : 0;
     const frames = this.sections.map((section, at) => {
       const focused = focusedAt(at);
       const footer = focused ? hintsFor(section.keys()) : `${this.dock.focusKey} focus`;
       const edges = { title: section.title(), badge: section.badge(), footer, focused };
-      const body = sideBySide ? [...bodies[at], ...Array(tallest - bodies[at].length).fill("")] : bodies[at];
+      const body = [...bodies[at], ...Array(Math.max(fill - bodies[at].length, 0)).fill("")];
       return frame(this.theme, edges, body, each);
     });
     this.columnsEach = each;
@@ -171,7 +172,8 @@ export class DevloopWindow implements Component {
   private rowsEach(): number {
     const stacked = this.sideBySide ? 1 : this.sections.length;
     const share = Math.floor((this.tui.terminal.rows - 2 * stacked) / stacked);
-    return Math.min(Math.max(share, 1), MAX_ROWS_EACH);
+    const most = this.dock.mode === "vertical" ? share : MAX_ROWS_EACH;
+    return Math.max(Math.min(share, most), 1);
   }
 
   private drag({ type, x, screenX, width }: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {

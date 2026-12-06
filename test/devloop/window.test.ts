@@ -290,6 +290,26 @@ describe("DevloopWindow", () => {
     ]);
   });
 
+  it("fills the terminal's height in vertical mode, each section taking an equal share however few rows it has", () => {
+    const asked: number[] = [];
+    const short = (title: string) =>
+      stubSection(title, {
+        render: (_width, { rows }) => {
+          asked.push(rows);
+          return [`${title} 1`];
+        },
+      });
+    const { window } = openWindow([short("PRs"), short("Runs")], { terminalRows: 30, mode: "vertical" });
+
+    const shown = window.render(20).map(stripVTControlCharacters);
+
+    expect({ asked, height: shown.length, runsTitleAt: shown.findIndex((row) => row.includes("Runs")) }).toEqual({
+      asked: [13, 13],
+      height: 30,
+      runsTitleAt: 15,
+    });
+  });
+
   it("gives each section up to eight rows when they are side by side, not a third of the terminal", () => {
     const asked: number[] = [];
     const tall = (title: string) =>
