@@ -31,6 +31,23 @@ describe("PullRequests", () => {
     });
   });
 
+  it("says why instead of listing when nothing is checked out, and keeps the branch beside a search's error", async () => {
+    const listedWith = (replies: Parameters<typeof mockExec>[0]) =>
+      new PullRequests(
+        source,
+        () => mockExec(replies).exec,
+        () => {},
+      ).list("mine");
+
+    expect([
+      await listedWith({ git: { stderr: "fatal: not a git repository\n", code: 128 } }),
+      await listedWith({ git: { stdout: "feat/login\n" }, prs: { stderr: "gh: not logged in\n", code: 4 } }),
+    ]).toEqual([
+      { currentBranch: "", error: "Not a git repository" },
+      { currentBranch: "feat/login", error: "gh: not logged in" },
+    ]);
+  });
+
   it("opens a PR, saying why when it could not", async () => {
     const said: string[] = [];
     const { exec } = mockExec({ prs: { stderr: "no browser", code: 1 } });

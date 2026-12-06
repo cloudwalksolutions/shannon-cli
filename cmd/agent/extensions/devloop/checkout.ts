@@ -1,0 +1,29 @@
+import { type Exec, whyItFailed } from "./command.ts";
+
+export type Branch = { name: string } | { error: string };
+
+export class Checkout {
+  constructor(private readonly exec: Exec) {}
+
+  async currentBranch(): Promise<Branch> {
+    try {
+      const git = await this.exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
+      if (git.code === 0) return { name: git.stdout.trim() };
+      return { error: /not a git repository/i.test(git.stderr) ? "Not a git repository" : whyItFailed("git", git) };
+    } catch (error) {
+      return { error: (error as Error).message };
+    }
+  }
+}
+
+export async function listOn<T>(
+  branch: Branch,
+  list: (name: string) => Promise<T[]>,
+): Promise<{ branch: string; rows?: T[]; error?: string }> {
+  if ("error" in branch) return { branch: "", error: branch.error };
+  try {
+    return { branch: branch.name, rows: await list(branch.name) };
+  } catch (error) {
+    return { branch: branch.name, error: (error as Error).message };
+  }
+}

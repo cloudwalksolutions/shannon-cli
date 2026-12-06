@@ -31,6 +31,28 @@ describe("Pipeline", () => {
     });
   });
 
+  it("lists the runs of the branch it is asked for without asking git", async () => {
+    const { exec, calls } = mockExec({ ci: { stdout: "[]" } });
+
+    expect({
+      view: await new Pipeline(provider, () => exec).runsOn("perf/cache"),
+      commands: calls.map(([command]) => command),
+    }).toEqual({ view: { branch: "perf/cache", runs: [] }, commands: ["ci"] });
+  });
+
+  it("says why instead of listing when nothing is checked out, and keeps the branch beside the provider's error", async () => {
+    const runsWith = (replies: Parameters<typeof mockExec>[0]) =>
+      new Pipeline(provider, () => mockExec(replies).exec).runsOn(undefined);
+
+    expect([
+      await runsWith({ git: { stderr: "fatal: not a git repository\n", code: 128 } }),
+      await runsWith({ git: { stdout: "feat/login\n" }, ci: { stderr: "ci: please log in\n", code: 4 } }),
+    ]).toEqual([
+      { branch: "", error: "Not a git repository" },
+      { branch: "feat/login", error: "ci: please log in" },
+    ]);
+  });
+
   it("gives a run's logs, or why they could not be read, and says when its provider has no logs", async () => {
     const working = mockExec({ ci: { stdout: "compiled\n" } });
     const broken = mockExec({ ci: { stderr: "no such run", code: 1 } });

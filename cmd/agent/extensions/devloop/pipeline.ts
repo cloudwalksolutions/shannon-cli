@@ -1,6 +1,6 @@
+import { Checkout, listOn } from "./checkout.ts";
 import type { Commands } from "./command.ts";
-import { loadRunsView } from "./feed.ts";
-import { type Provider, type Run, type RunsView, runLogs } from "./runs.ts";
+import { listRuns, type Provider, type Run, type RunsView, runLogs } from "./runs.ts";
 
 export class Pipeline {
   constructor(
@@ -12,8 +12,11 @@ export class Pipeline {
     return this.provider.logs !== undefined;
   }
 
-  runsOn(branch: string | undefined, signal?: AbortSignal): Promise<RunsView> {
-    return loadRunsView(this.commands(signal), this.provider, branch);
+  async runsOn(asked: string | undefined, signal?: AbortSignal): Promise<RunsView> {
+    const exec = this.commands(signal);
+    const on = asked === undefined ? await new Checkout(exec).currentBranch() : { name: asked };
+    const { branch, rows, error } = await listOn(on, (name) => listRuns(exec, this.provider, name));
+    return { branch, runs: rows, error };
   }
 
   logsOf(run: Run, signal?: AbortSignal): Promise<string> {
