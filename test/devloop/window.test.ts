@@ -166,8 +166,23 @@ describe("DevloopWindow", () => {
     press("tui.select.cancel");
 
     expect([withKeyboard, hints()]).toEqual([
-      ["╰─ enter open · s scope", "╰─ alt+n focus"],
+      ["╰─ enter open · s scope · ? keys", "╰─ alt+n focus"],
       ["╰─ alt+n focus", "╰─ alt+n focus"],
+    ]);
+  });
+
+  it("ends its keys with the one that lists them all, leaving out any that would not fit whole", () => {
+    const keys = (): Key[] => [
+      { key: CONFIRM, hint: "open", act: () => {} },
+      { key: "s", hint: "scope", act: () => {} },
+    ];
+    const { window } = openWindow([stubSection("PRs", { keys })]);
+    const bottomAt = (width: number) => stripVTControlCharacters(window.render(width).at(-1) ?? "");
+
+    expect([bottomAt(40), bottomAt(24), bottomAt(23)]).toEqual([
+      "╰─ enter open · s scope · ? keys ──────╯",
+      "╰─ enter open · ? keys ╯",
+      "╰─ ? keys ────────────╯",
     ]);
   });
 
@@ -272,7 +287,7 @@ describe("DevloopWindow", () => {
         "│ PRs 2                      │",
         "│ PRs 3                      │",
         "│ PRs 4                      │",
-        "╰────────────────────────────╯",
+        "╰─ ? keys ───────────────────╯",
       ],
     });
   });
@@ -286,7 +301,7 @@ describe("DevloopWindow", () => {
       "╭─ PRs ────────────╮╭─ Runs ───────────╮",
       "│ PRs 1            ││ Runs 1           │",
       "│                  ││ Runs 2           │",
-      "╰──────────────────╯╰─ alt+n focus ────╯",
+      "╰─ ? keys ─────────╯╰─ alt+n focus ────╯",
     ]);
   });
 
