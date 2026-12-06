@@ -6,7 +6,10 @@ import { mockKeybindings, spyFg, stubPaint, stubSection } from "./doubles.ts";
 
 const threeSections = () => [stubSection("PRs"), stubSection("Runs"), stubSection("Tests")];
 
-function openWindow(sections: Section[] = threeSections(), { terminalRows = 60, theme = stubPaint } = {}) {
+function openWindow(
+  sections: Section[] = threeSections(),
+  { terminalRows = 60, theme = stubPaint, sideBySide = false } = {},
+) {
   const renders = { count: 0 };
   let focused = true;
   const window = new DevloopWindow(
@@ -14,7 +17,7 @@ function openWindow(sections: Section[] = threeSections(), { terminalRows = 60, 
     theme,
     mockKeybindings,
     sections,
-    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n" },
+    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", sideBySide },
   );
   window.handle = {
     focus: () => {
@@ -272,6 +275,19 @@ describe("DevloopWindow", () => {
         "╰────────────────────────────╯",
       ],
     });
+  });
+
+  it("lays its sections side by side, each a share of the width and as tall as the tallest", () => {
+    const rows = (title: string, count: number) =>
+      stubSection(title, { render: () => Array.from({ length: count }, (_, i) => `${title} ${i + 1}`) });
+    const { window } = openWindow([rows("PRs", 1), rows("Runs", 2)], { sideBySide: true });
+
+    expect(window.render(40).map(stripVTControlCharacters)).toEqual([
+      "╭─ PRs ────────────╮╭─ Runs ───────────╮",
+      "│ PRs 1            ││ Runs 1           │",
+      "│                  ││ Runs 2           │",
+      "╰──────────────────╯╰─ alt+n focus ────╯",
+    ]);
   });
 
   it("takes a new click as a click when a drag's release never arrived", () => {

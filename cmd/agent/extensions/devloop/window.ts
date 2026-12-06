@@ -15,6 +15,7 @@ type Docked = {
   resizeTo(widthPercent: number): void;
   handleDockKey(data: string): boolean;
   focusKey: string;
+  sideBySide?: boolean;
 };
 
 const hintsFor = (keys: Key[]) => keys.map(({ key, hint }) => `${key === CONFIRM ? "enter" : key} ${hint}`).join(" · ");
@@ -42,14 +43,22 @@ export class DevloopWindow implements Component {
 
   render(width: number): string[] {
     const hasKeyboard = this.handle?.isFocused() ?? false;
+    const { sideBySide } = this.dock;
     const rows = this.rowsEach();
+    const each = sideBySide ? Math.floor(width / this.sections.length) : width;
+    const focusedAt = (at: number) => hasKeyboard && at === this.at;
+    const bodies = this.sections.map((section, at) =>
+      section.render(innerWidth(each), { focused: focusedAt(at), spin: this.spin, rows }).slice(0, rows),
+    );
+    const tallest = Math.max(...bodies.map((body) => body.length));
     const frames = this.sections.map((section, at) => {
-      const focused = hasKeyboard && at === this.at;
-      const body = section.render(innerWidth(width), { focused, spin: this.spin, rows });
+      const focused = focusedAt(at);
       const footer = focused ? hintsFor(section.keys()) : `${this.dock.focusKey} focus`;
       const edges = { title: section.title(), badge: section.badge(), footer, focused };
-      return frame(this.theme, edges, body.slice(0, rows), width);
+      const body = sideBySide ? [...bodies[at], ...Array(tallest - bodies[at].length).fill("")] : bodies[at];
+      return frame(this.theme, edges, body, each);
     });
+    if (sideBySide) return frames[0].map((_, line) => frames.map((lines) => lines[line]).join(""));
     let bottom = 0;
     this.bottoms = frames.map((lines) => (bottom += lines.length));
     return frames.flat();
