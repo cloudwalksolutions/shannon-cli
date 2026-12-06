@@ -63,9 +63,17 @@ export class RunsSection implements Section {
     return notice ? [...listed, note(this.theme, notice, width)] : listed;
   }
 
-  move(delta: number): void {
+  move(delta: number): boolean {
     this.notice = undefined;
-    this.panel.move(delta);
+    return this.panel.move(delta);
+  }
+
+  toTop(): void {
+    this.panel.toTop();
+  }
+
+  toBottom(): void {
+    this.panel.toBottom();
   }
 
   keys(): Key[] {

@@ -69,6 +69,12 @@ describe("resolveConfig", () => {
     expect(["5%", "200%", "20%", "80%"].map(problemsWith)).toEqual([outside, outside, [], []]);
   });
 
+  it("takes keys typed in a row as a setting, such as lg", () => {
+    const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys: { lazygit: "lg" } }) }]);
+
+    expect({ lazygit: config.keys.lazygit, problems }).toEqual({ lazygit: "lg", problems: [] });
+  });
+
   it("names each key that is not one the terminal can send, and keeps the defaults", () => {
     const keys = { toggle: "alt+oo", focus: "meta+n", narrower: "ctrl+shift+,", wider: "f5", lazygit: "alt+pageUp" };
 

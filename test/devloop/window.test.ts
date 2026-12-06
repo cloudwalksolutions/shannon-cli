@@ -34,12 +34,97 @@ describe("DevloopWindow", () => {
 
   it("starts the keyboard on the first section, moving its selection with j, k and the arrow keys", () => {
     const moves: string[] = [];
-    const moving = (title: string) => stubSection(title, { move: (delta) => moves.push(`${title} ${delta}`) });
+    const moving = (title: string) => stubSection(title, { move: (delta) => moves.push(`${title} ${delta}`) > 0 });
     const { press } = openWindow([moving("PRs"), moving("Runs")]);
 
     for (const key of ["j", "tui.select.down", "k", "tui.select.up"]) press(key);
 
     expect(moves).toEqual(["PRs 1", "PRs 1", "PRs -1", "PRs -1"]);
+  });
+
+  it("goes into the panel below on j at a panel's last row, landing on its first row", () => {
+    const below: string[] = [];
+    const atItsLastRow = stubSection("PRs", { move: () => false });
+    const next = stubSection("Runs", {
+      toTop: () => below.push("top"),
+      move: (delta) => {
+        below.push(`move ${delta}`);
+        return true;
+      },
+    });
+    const { press } = openWindow([atItsLastRow, next]);
+
+    press("j");
+    press("j");
+
+    expect(below).toEqual(["top", "move 1"]);
+  });
+
+  it("goes into the panel above on k at a panel's first row, landing on its last row", () => {
+    const above: string[] = [];
+    const previous = stubSection("PRs", {
+      toBottom: () => above.push("bottom"),
+      move: (delta) => {
+        above.push(`move ${delta}`);
+        return true;
+      },
+    });
+    const atItsFirstRow = stubSection("Runs", { move: () => false });
+    const { window, press } = openWindow([previous, atItsFirstRow]);
+    window.nextSection();
+
+    press("k");
+    press("k");
+
+    expect(above).toEqual(["bottom", "move -1"]);
+  });
+
+  it("moves to the panel below on J and the panel above on K, stopping at the first and last", () => {
+    const moved: string[] = [];
+    const named = (title: string) => stubSection(title, { move: () => moved.push(title) > 0 });
+    const { press } = openWindow([named("PRs"), named("Runs"), named("Tests")]);
+    const panelAfter = (...keys: string[]) => {
+      for (const key of keys) press(key);
+      press("j");
+      return moved.at(-1);
+    };
+
+    expect([panelAfter("K"), panelAfter("J"), panelAfter("J", "J"), panelAfter("K")]).toEqual([
+      "PRs",
+      "Runs",
+      "Tests",
+      "Runs",
+    ]);
+  });
+
+  it("goes to the top of the panel on gg, not on one g or with another key between", () => {
+    let tops = 0;
+    const { press } = openWindow([stubSection("PRs", { toTop: () => tops++ })]);
+    const topsAfter = (...keys: string[]) => {
+      for (const key of keys) press(key);
+      return tops;
+    };
+
+    expect([topsAfter("g"), topsAfter("j", "g"), topsAfter("K", "g"), topsAfter("z"), topsAfter("g", "g")]).toEqual([
+      0, 0, 0, 0, 1,
+    ]);
+  });
+
+  it("goes to the bottom of the panel on G", () => {
+    const went: string[] = [];
+    const { press } = openWindow([stubSection("PRs", { toBottom: () => went.push("bottom") })]);
+
+    press("G");
+
+    expect(went).toEqual(["bottom"]);
+  });
+
+  it("gives the keyboard back to the chat on space", () => {
+    const { window, press } = openWindow();
+
+    press(" ");
+
+    expect(window.handle?.isFocused()).toBe(false);
   });
 
   it("hands a key to the section that has the keyboard, enter included, drawing again only when it was one of its keys", () => {

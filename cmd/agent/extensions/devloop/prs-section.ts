@@ -40,10 +40,20 @@ export class PrsSection implements Section {
     return this.panel.render(width, { ...look, marked: this.chose });
   }
 
-  move(delta: number): void {
-    this.panel.move(delta);
-    this.chose = true;
-    this.followChosen();
+  move(delta: number): boolean {
+    const moved = this.panel.move(delta);
+    if (moved) this.choose();
+    return moved;
+  }
+
+  toTop(): void {
+    this.panel.toTop();
+    this.choose();
+  }
+
+  toBottom(): void {
+    this.panel.toBottom();
+    this.choose();
   }
 
   keys(): Key[] {
@@ -94,6 +104,11 @@ export class PrsSection implements Section {
     this.panel.show(view);
     this.followChosen();
     this.host.changed();
+  }
+
+  private choose(): void {
+    this.chose = true;
+    this.followChosen();
   }
 
   private followChosen(): void {

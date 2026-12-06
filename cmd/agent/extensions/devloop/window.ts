@@ -24,6 +24,7 @@ export class DevloopWindow implements Component {
   private spin = 0;
   private dragging = false;
   private draggedTo?: number;
+  private typedG = false;
   private readonly spinner: ReturnType<typeof setInterval>;
 
   constructor(
@@ -89,12 +90,31 @@ export class DevloopWindow implements Component {
   private actionOn(data: string): (() => void) | undefined {
     const { keybindings } = this;
     const section = this.sections[this.at];
-    if (keybindings.matches(data, "tui.select.cancel")) return () => this.handle?.unfocus();
-    if (matchesKey(data, "j") || keybindings.matches(data, "tui.select.down")) return () => section.move(1);
-    if (matchesKey(data, "k") || keybindings.matches(data, "tui.select.up")) return () => section.move(-1);
+    const afterG = this.typedG;
+    this.typedG = matchesKey(data, "g") && !afterG;
+    if (keybindings.matches(data, "tui.select.cancel") || matchesKey(data, "space"))
+      return () => this.handle?.unfocus();
+    if (matchesKey(data, "shift+j")) return () => this.toPanel(this.at + 1);
+    if (matchesKey(data, "shift+k")) return () => this.toPanel(this.at - 1);
+    if (matchesKey(data, "shift+g")) return () => section.toBottom();
+    if (matchesKey(data, "g")) return afterG ? () => section.toTop() : () => {};
+    if (matchesKey(data, "j") || keybindings.matches(data, "tui.select.down")) return () => this.step(1);
+    if (matchesKey(data, "k") || keybindings.matches(data, "tui.select.up")) return () => this.step(-1);
     const pressed = ({ key }: Key) => (key === CONFIRM ? keybindings.matches(data, key) : matchesKey(data, key));
     const key = section.keys().find(pressed);
     return key && (() => key.act());
+  }
+
+  private toPanel(at: number): void {
+    this.at = Math.min(Math.max(at, 0), this.sections.length - 1);
+  }
+
+  private step(delta: 1 | -1): void {
+    const next = this.sections[this.at + delta];
+    if (this.sections[this.at].move(delta) || !next) return;
+    this.at += delta;
+    if (delta > 0) next.toTop();
+    else next.toBottom();
   }
 
   private rowsEach(): number {

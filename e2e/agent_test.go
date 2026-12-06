@@ -44,7 +44,7 @@ const (
 	keyWider     = ">"
 	keyNarrower  = "<"
 	keyNextPanel = "\x00"
-	keyLazygit   = "g"
+	keyLazygit   = "lg"
 	keyEnter     = "\r"
 	keyEscape    = "\x1b"
 )
@@ -283,7 +283,7 @@ var _ = Describe("shannon, with its agent", func() {
 		soon(fileIn(repo, "opened")).Should(Equal("9\n"))
 
 		By("watching the running run until it ends")
-		press(keyNextPanel, "w")
+		press("j", "w")
 		soon(shownSince(0)).Should(ContainSubstring("ci · watching"))
 		beforeItEnded := shownSoFar()
 		setCi(repo, "success")
@@ -303,8 +303,17 @@ var _ = Describe("shannon, with its agent", func() {
 		press(keyEscape)
 		soon(shownSince(whileLogsOpen)).Should(ContainSubstring("✓ ci"))
 
+		By("moving to the tests, to their last row and back to their first")
+		press("J")
+		atTheTests := shownSoFar()
+		press("G")
+		soon(shownSince(atTheTests)).Should(ContainSubstring("2/2 · tell agent on"))
+		atTheLastRow := shownSoFar()
+		press("gg")
+		soon(shownSince(atTheLastRow)).Should(ContainSubstring("1/2 · tell agent on"))
+
 		By("running every test runner")
-		press(keyNextPanel, "a")
+		press("a")
 		soon(shownSince(0)).Should(SatisfyAll(
 			MatchRegexp(`✓ steady +\d+\.\ds`),
 			MatchRegexp(`✗ broken +\d+\.\ds`),

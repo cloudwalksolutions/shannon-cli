@@ -117,6 +117,29 @@ describe("RunsSection", () => {
     });
   });
 
+  it("says whether a move went anywhere", async () => {
+    const section = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
+
+    expect([section.move(-1), section.move(1), section.move(1)]).toEqual([false, true, false]);
+  });
+
+  it("goes to its first row", async () => {
+    const section = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
+    section.move(1);
+
+    section.toTop();
+
+    expect(section.badge()).toBe("1/2 · tell agent on");
+  });
+
+  it("goes to its last row", async () => {
+    const section = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
+
+    section.toBottom();
+
+    expect(section.badge()).toBe("2/2 · tell agent on");
+  });
+
   it("is busy while any run is running", async () => {
     const withRun = (status: Status) =>
       openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci", status)] }) });

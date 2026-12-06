@@ -151,6 +151,29 @@ describe("TestsSection", () => {
     });
   });
 
+  it("says whether a move went anywhere", () => {
+    const section = openTests({ runners: jestAndGo });
+
+    expect([section.move(-1), section.move(1), section.move(1)]).toEqual([false, true, false]);
+  });
+
+  it("goes to its first row", () => {
+    const section = openTests({ runners: jestAndGo });
+    section.move(1);
+
+    section.toTop();
+
+    expect(section.badge()).toBe("1/2 · tell agent on");
+  });
+
+  it("goes to its last row", () => {
+    const section = openTests({ runners: jestAndGo });
+
+    section.toBottom();
+
+    expect(section.badge()).toBe("2/2 · tell agent on");
+  });
+
   it("ignores a start for a runner that is already running", () => {
     let starts = 0;
     const runTest = () => {

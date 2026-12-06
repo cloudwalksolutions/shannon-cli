@@ -104,6 +104,28 @@ describe("Dock", () => {
     });
   });
 
+  it("opens lazygit when the keys of its setting are typed in a row, not with another key between", () => {
+    let lazygits = 0;
+    const keys = { ...options.keys, lazygit: "lg" as never };
+    const { press } = openDock("focus", { keys, lazygit: () => lazygits++ });
+    const opensAfter = (...pressed: string[]) => {
+      for (const key of pressed) press(key);
+      return lazygits;
+    };
+
+    expect([opensAfter("l"), opensAfter("j", "g"), opensAfter("g"), opensAfter("l", "g")]).toEqual([0, 0, 0, 1]);
+  });
+
+  it("takes a named key as one key, not as letters to type in a row", () => {
+    let lazygits = 0;
+    const keys = { ...options.keys, lazygit: "space" as const };
+    const { press } = openDock("focus", { keys, lazygit: () => lazygits++ });
+
+    press(" ");
+
+    expect(lazygits).toBe(1);
+  });
+
   it("moves the keyboard to the next section on its focus key", () => {
     const acted: string[] = [];
     const keyed = (title: string) =>
