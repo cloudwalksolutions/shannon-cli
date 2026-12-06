@@ -68,9 +68,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const panelsIn =
     (ui: Ui) =>
     (theme: Paint, changed: () => void): Panel[] => {
-      const refresh = () => {
-        prsPanel.refresh();
-        runsPanel.refresh();
+      const reloadAll = () => {
+        prsPanel.reload();
+        runsPanel.reload();
       };
       const runsPanel = new RunsPanel(theme, {
         pipeline,
@@ -82,7 +82,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         watchMs: config.poll.watchSeconds * 1000,
         reports: reports.runs,
         showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
-        refresh,
+        reloadAll,
         changed,
       });
       const prsPanel = new PrsPanel(theme, {
@@ -91,7 +91,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         ask: askThrough(ui),
         idleMs,
         onChosen: (branch) => runsPanel.follow(branch),
-        refresh,
+        reloadAll,
         changed,
       });
       const testsPanel = new TestsPanel(theme, {

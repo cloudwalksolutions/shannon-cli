@@ -199,17 +199,23 @@ describe("RunsPanel", () => {
     expect({ unmarked, loadsAfter: loads - whenStopped }).toEqual({ unmarked: ["⠋ ci"], loadsAfter: 0 });
   });
 
-  it("loads the runs again at once on r, asking its host to refresh", async () => {
-    let refreshes = 0;
-    let loads = 0;
-    const loadRuns = async (): Promise<RunsView> => ({ branch: `b${++loads}`, runs: [] });
-    const panel = await openRuns({ loadRuns, refresh: () => refreshes++ });
+  it("asks its host to reload every panel on r", async () => {
+    let reloads = 0;
+    const panel = await openRuns({ reloadAll: () => reloads++ });
 
     press(panel, "r");
-    panel.refresh();
+
+    expect(reloads).toBe(1);
+  });
+
+  it("loads the runs again at once when told to reload", async () => {
+    let loads = 0;
+    const panel = await openRuns({ loadRuns: async () => ({ branch: `b${++loads}`, runs: [] }) });
+
+    panel.reload();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect({ refreshes, loads }).toEqual({ refreshes: 1, loads: 2 });
+    expect(loads).toBe(2);
   });
 
   it("waits a moment before following a branch, so passing over PRs loads only the one stopped on", async () => {

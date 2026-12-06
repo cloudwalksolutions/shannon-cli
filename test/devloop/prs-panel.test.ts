@@ -132,20 +132,20 @@ describe("PrsPanel", () => {
     });
   });
 
-  it("asks its host to refresh on r", async () => {
-    let refreshes = 0;
-    const panel = await openPrs({ refresh: () => refreshes++ });
+  it("asks its host to reload every panel on r", async () => {
+    let reloads = 0;
+    const panel = await openPrs({ reloadAll: () => reloads++ });
 
     press(panel, "r");
 
-    expect(refreshes).toBe(1);
+    expect(reloads).toBe(1);
   });
 
-  it("loads the PRs again at once when refreshed", async () => {
+  it("loads the PRs again at once when told to reload", async () => {
     let loads = 0;
     const panel = await openPrs({ loadPrs: async () => ({ currentBranch: `b${++loads}`, prs: [] }) });
 
-    panel.refresh();
+    panel.reload();
     await vi.advanceTimersByTimeAsync(0);
 
     expect(loads).toBe(2);

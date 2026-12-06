@@ -18,7 +18,7 @@ export type RunsHost = {
   watchMs: number;
   reports: FailureReports;
   showOutput(title: string, text: string, onClose: () => void): Output;
-  refresh(): void;
+  reloadAll(): void;
   changed(): void;
 };
 
@@ -75,7 +75,7 @@ export class RunsPanel implements Panel {
       { key: CONFIRM, hint: "logs", act: () => this.actOnChosen() },
       { key: "w", hint: "watch", act: () => this.watchChosen() },
       { key: "t", hint: "tell agent", act: () => this.host.reports.flip() },
-      { key: "r", hint: "refresh", act: () => this.host.refresh() },
+      { key: "r", hint: "refresh", act: () => this.host.reloadAll() },
     ];
   }
 
@@ -87,7 +87,7 @@ export class RunsPanel implements Panel {
     this.following.to(branch);
   }
 
-  refresh(): void {
+  reload(): void {
     this.restartPoll();
   }
 

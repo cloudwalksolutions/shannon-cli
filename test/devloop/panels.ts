@@ -69,7 +69,7 @@ export async function openPrs({
     ask,
     idleMs: 60_000,
     onChosen: () => {},
-    refresh: () => {},
+    reloadAll: () => {},
     changed: () => {},
     ...given,
   });
@@ -99,7 +99,7 @@ export async function openRuns({
     watchMs: 1000,
     reports: new FailureReports(true, { send: tell, remember: rememberTelling }),
     showOutput: () => ({ setText: () => {} }),
-    refresh: () => {},
+    reloadAll: () => {},
     changed: () => {},
     ...given,
   });

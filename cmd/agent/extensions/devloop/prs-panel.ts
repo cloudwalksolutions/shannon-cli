@@ -13,7 +13,7 @@ export type PrsHost = {
   ask: Ask;
   idleMs: number;
   onChosen(branch?: string): void;
-  refresh(): void;
+  reloadAll(): void;
   changed(): void;
 };
 
@@ -77,7 +77,7 @@ export class PrsPanel implements Panel {
     return [
       { key: CONFIRM, hint: "open", act: () => this.actOnChosen() },
       { key: "s", hint: "scope", act: () => this.nextScope() },
-      { key: "r", hint: "refresh", act: () => this.host.refresh() },
+      { key: "r", hint: "refresh", act: () => this.host.reloadAll() },
       { key: "n", hint: "new scope", act: () => void this.addScope() },
       { key: "e", hint: "edit scope", act: () => void this.editScope() },
       { key: "d", hint: "delete scope", act: () => void this.removeScope() },
@@ -89,7 +89,7 @@ export class PrsPanel implements Panel {
     const { scope } = this;
     if (!(await ask.whether(`Remove the scope ${scope}?`))) return;
     this.refusal = scopes.remove(scope);
-    if (!this.refusal) this.refresh();
+    if (!this.refusal) this.reload();
   }
 
   private async editScope(): Promise<void> {
@@ -98,7 +98,7 @@ export class PrsPanel implements Panel {
     const searches = await ask.for(`Searches of ${scope}, one a line`, scopes.searchesOf(scope).join("\n"));
     if (searches === undefined) return;
     this.refusal = scopes.change(scope, searchesTyped(searches));
-    if (!this.refusal) this.refresh();
+    if (!this.refusal) this.reload();
   }
 
   private async addScope(): Promise<void> {
@@ -115,7 +115,7 @@ export class PrsPanel implements Panel {
     return false;
   }
 
-  refresh(): void {
+  reload(): void {
     this.stopPoll();
     this.stopPoll = this.poll();
   }
@@ -134,7 +134,7 @@ export class PrsPanel implements Panel {
 
   private switchTo(scope: string): void {
     this.shown = scope;
-    this.refresh();
+    this.reload();
   }
 
   private poll(): () => void {
