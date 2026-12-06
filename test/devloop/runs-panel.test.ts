@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { CONFIRM } from "../../cmd/agent/extensions/devloop/section.ts";
 import { toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
 import { press, run } from "./doubles.ts";
-import { openRuns, type RunsGiven } from "./sections.ts";
+import { openRuns, type RunsGiven } from "./panels.ts";
 
 const idle = { focused: false, spin: 0, rows: 8 };
 
@@ -18,7 +18,7 @@ function spyOutput() {
   return { shown, showOutput, closing };
 }
 
-describe("RunsSection", () => {
+describe("RunsPanel", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
@@ -26,9 +26,9 @@ describe("RunsSection", () => {
     const { shown, showOutput } = spyOutput();
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", "fail")] });
     const loadLogs = async (failed: { id: string }) => `logs of ${failed.id}`;
-    const section = await openRuns({ loadRuns, loadLogs, showOutput });
+    const panel = await openRuns({ loadRuns, loadLogs, showOutput });
 
-    press(section, CONFIRM);
+    press(panel, CONFIRM);
     const atOnce = [...shown];
     await vi.advanceTimersByTimeAsync(5000);
 
@@ -44,7 +44,7 @@ describe("RunsSection", () => {
       let status: Status = "running";
       let loads = 0;
       const signals: AbortSignal[] = [];
-      const section = await openRuns({
+      const panel = await openRuns({
         loadRuns: async () => ({ branch: "main", runs: [run("ci", status)] }),
         loadLogs: async (_run, signal) => {
           signals.push(signal);
@@ -53,7 +53,7 @@ describe("RunsSection", () => {
         showOutput,
         idleMs: 1000,
       });
-      press(section, CONFIRM);
+      press(panel, CONFIRM);
       await vi.advanceTimersByTimeAsync(2000);
       const whileRunning = loads;
       if (end === "closed") closing.close();
@@ -71,9 +71,9 @@ describe("RunsSection", () => {
   it("opens the chosen run's logs when told to act on it", async () => {
     const { shown, showOutput } = spyOutput();
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", "fail")] });
-    const section = await openRuns({ loadRuns, loadLogs: async () => "build failed", showOutput });
+    const panel = await openRuns({ loadRuns, loadLogs: async () => "build failed", showOutput });
 
-    section.actOnChosen();
+    panel.actOnChosen();
     await vi.advanceTimersByTimeAsync(0);
 
     expect(shown).toEqual(["ci logs: Loading logs…", "build failed"]);
@@ -81,13 +81,13 @@ describe("RunsSection", () => {
 
   it("says the provider has no logs command on enter, within its rows, until the next move", async () => {
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci"), run("lint"), run("docs")] });
-    const section = await openRuns({ loadRuns });
+    const panel = await openRuns({ loadRuns });
 
-    press(section, CONFIRM);
-    const said = section.render(40, { ...idle, rows: 3 });
-    section.move(1);
+    press(panel, CONFIRM);
+    const said = panel.render(40, { ...idle, rows: 3 });
+    panel.move(1);
 
-    expect([said, section.render(40, { ...idle, rows: 3 })]).toEqual([
+    expect([said, panel.render(40, { ...idle, rows: 3 })]).toEqual([
       ["✓ ci", "✓ lint", "This provider has no logs command"],
       ["✓ ci", "✓ lint", "✓ docs"],
     ]);
@@ -99,12 +99,12 @@ describe("RunsSection", () => {
       asked.push(branch);
       return { branch: branch ?? "b1", runs: [] };
     };
-    const section = await openRuns({ loadRuns });
+    const panel = await openRuns({ loadRuns });
 
-    section.follow("b2");
+    panel.follow("b2");
     await vi.advanceTimersByTimeAsync(250);
 
-    expect({ asked, title: section.title(), badge: section.badge() }).toEqual({
+    expect({ asked, title: panel.title(), badge: panel.badge() }).toEqual({
       asked: [undefined, "b2"],
       title: "Runs · b2",
       badge: "tell agent on",
@@ -112,35 +112,35 @@ describe("RunsSection", () => {
   });
 
   it("says whether a move went anywhere", async () => {
-    const section = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
+    const panel = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
 
-    expect([section.move(-1), section.move(1), section.move(1)]).toEqual([false, true, false]);
+    expect([panel.move(-1), panel.move(1), panel.move(1)]).toEqual([false, true, false]);
   });
 
   it("goes to its first row", async () => {
-    const section = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
-    section.move(1);
+    const panel = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
+    panel.move(1);
 
-    section.toTop();
+    panel.toTop();
 
-    expect(section.badge()).toBe("1/2 · tell agent on");
+    expect(panel.badge()).toBe("1/2 · tell agent on");
   });
 
   it("chooses the row clicked", async () => {
-    const section = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
-    section.render(40, idle);
+    const panel = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
+    panel.render(40, idle);
 
-    section.chooseRow(1);
+    panel.chooseRow(1);
 
-    expect(section.badge()).toBe("2/2 · tell agent on");
+    expect(panel.badge()).toBe("2/2 · tell agent on");
   });
 
   it("goes to its last row", async () => {
-    const section = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
+    const panel = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
 
-    section.toBottom();
+    panel.toBottom();
 
-    expect(section.badge()).toBe("2/2 · tell agent on");
+    expect(panel.badge()).toBe("2/2 · tell agent on");
   });
 
   it("is busy while any run is running", async () => {
@@ -156,9 +156,9 @@ describe("RunsSection", () => {
       loads++;
       return { branch: "main", runs: [run("ci", "pass")] };
     };
-    const section = await openRuns({ loadRuns });
+    const panel = await openRuns({ loadRuns });
 
-    press(section, "w");
+    press(panel, "w");
     await vi.advanceTimersByTimeAsync(5000);
 
     expect(loads).toBe(1);
@@ -171,9 +171,9 @@ describe("RunsSection", () => {
       loads++;
       return { branch: "main", runs: [run("ci", status)] };
     };
-    const section = await openRuns({ loadRuns });
+    const panel = await openRuns({ loadRuns });
 
-    press(section, "w");
+    press(panel, "w");
     await vi.advanceTimersByTimeAsync(3000);
     const whileWatching = loads;
     status = "pass";
@@ -189,12 +189,12 @@ describe("RunsSection", () => {
       loads++;
       return { branch: "main", runs: [run("ci", "running")] };
     };
-    const section = await openRuns({ loadRuns });
-    press(section, "w");
+    const panel = await openRuns({ loadRuns });
+    press(panel, "w");
     await vi.advanceTimersByTimeAsync(2000);
 
-    press(section, "w");
-    const unmarked = section.render(30, idle);
+    press(panel, "w");
+    const unmarked = panel.render(30, idle);
     await vi.advanceTimersByTimeAsync(0);
     const whenStopped = loads;
     await vi.advanceTimersByTimeAsync(5000);
@@ -206,10 +206,10 @@ describe("RunsSection", () => {
     let refreshes = 0;
     let loads = 0;
     const loadRuns = async (): Promise<RunsView> => ({ branch: `b${++loads}`, runs: [] });
-    const section = await openRuns({ loadRuns, refresh: () => refreshes++ });
+    const panel = await openRuns({ loadRuns, refresh: () => refreshes++ });
 
-    press(section, "r");
-    section.refresh();
+    press(panel, "r");
+    panel.refresh();
     await vi.advanceTimersByTimeAsync(0);
 
     expect({ refreshes, loads }).toEqual({ refreshes: 1, loads: 2 });
@@ -221,10 +221,10 @@ describe("RunsSection", () => {
       asked.push(branch);
       return { branch: branch ?? "b1", runs: [] };
     };
-    const section = await openRuns({ loadRuns });
+    const panel = await openRuns({ loadRuns });
 
-    section.follow("b2");
-    section.follow("b3");
+    panel.follow("b2");
+    panel.follow("b3");
     await vi.advanceTimersByTimeAsync(249);
     const before = [...asked];
     await vi.advanceTimersByTimeAsync(1);
@@ -238,15 +238,15 @@ describe("RunsSection", () => {
       loads++;
       return { branch, runs: [run("ci", "running")] };
     };
-    const section = await openRuns({ loadRuns });
-    press(section, "w");
+    const panel = await openRuns({ loadRuns });
+    press(panel, "w");
     await vi.advanceTimersByTimeAsync(0);
     const before = loads;
 
-    section.follow("main");
+    panel.follow("main");
     await vi.advanceTimersByTimeAsync(250);
 
-    expect({ loadedAgain: loads - before, row: section.render(30, idle) }).toEqual({
+    expect({ loadedAgain: loads - before, row: panel.render(30, idle) }).toEqual({
       loadedAgain: 0,
       row: ["⠋ ci · watching"],
     });
@@ -258,11 +258,11 @@ describe("RunsSection", () => {
       loads++;
       return { branch, runs: [{ ...run("ci", "running"), id: branch }] };
     };
-    const section = await openRuns({ loadRuns });
-    press(section, "w");
+    const panel = await openRuns({ loadRuns });
+    press(panel, "w");
     await vi.advanceTimersByTimeAsync(0);
 
-    section.follow("b2");
+    panel.follow("b2");
     await vi.advanceTimersByTimeAsync(250);
     const followed = loads;
     await vi.advanceTimersByTimeAsync(5000);
@@ -273,14 +273,14 @@ describe("RunsSection", () => {
   it("marks the watched run until it ends", async () => {
     let status: Status = "running";
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status)] });
-    const section = await openRuns({ loadRuns });
+    const panel = await openRuns({ loadRuns });
 
-    press(section, "w");
-    const watching = section.render(30, idle);
+    press(panel, "w");
+    const watching = panel.render(30, idle);
     status = "pass";
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect([watching, section.render(30, idle)]).toEqual([["⠋ ci · watching"], ["✓ ci"]]);
+    expect([watching, panel.render(30, idle)]).toEqual([["⠋ ci · watching"], ["✓ ci"]]);
   });
 
   it("stops watching a run that is no longer listed, saying so, and loads idly again", async () => {
@@ -291,8 +291,8 @@ describe("RunsSection", () => {
       loads++;
       return { branch: "main", runs: listed };
     };
-    const section = await openRuns({ loadRuns, notify: (message, level) => notes.push([message, level]) });
-    press(section, "w");
+    const panel = await openRuns({ loadRuns, notify: (message, level) => notes.push([message, level]) });
+    press(panel, "w");
     listed = [run("deploy", "running")];
 
     await vi.advanceTimersByTimeAsync(1000);
@@ -310,8 +310,8 @@ describe("RunsSection", () => {
       const notes: [string, string][] = [];
       let status: Status = "running";
       const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status)] });
-      const section = await openRuns({ loadRuns, notify: (message, level) => notes.push([message, level]) });
-      press(section, "w");
+      const panel = await openRuns({ loadRuns, notify: (message, level) => notes.push([message, level]) });
+      press(panel, "w");
       status = end;
       await vi.advanceTimersByTimeAsync(3000);
       return notes;
@@ -329,7 +329,7 @@ describe("RunsSection", () => {
     const saved: boolean[] = [];
     let status: Status = "running";
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status, "u/1")] });
-    const section = await openRuns({
+    const panel = await openRuns({
       loadRuns,
       tell: (message) => told.push(message),
       idleMs: 1000,
@@ -338,16 +338,16 @@ describe("RunsSection", () => {
     const failWatched = async () => {
       status = "running";
       await vi.advanceTimersByTimeAsync(1000);
-      press(section, "w");
+      press(panel, "w");
       status = "fail";
       await vi.advanceTimersByTimeAsync(1000);
     };
 
     await failWatched();
-    press(section, "t");
+    press(panel, "t");
     await failWatched();
 
-    expect({ told, saved, badge: section.badge() }).toEqual({
+    expect({ told, saved, badge: panel.badge() }).toEqual({
       told: ["Pipeline run ci failed on main: u/1"],
       saved: [false],
       badge: "1/1 · tell agent off",

@@ -1,12 +1,12 @@
 import { vi } from "vitest";
 import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
 import type { Pr, PrsView } from "../../cmd/agent/extensions/devloop/prs.ts";
-import { type PrsHost, PrsSection } from "../../cmd/agent/extensions/devloop/prs-section.ts";
+import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
 import type { Run, RunsView } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { type RunsHost, RunsSection } from "../../cmd/agent/extensions/devloop/runs-section.ts";
+import { type RunsHost, RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
-import { type TestsHost, TestsSection } from "../../cmd/agent/extensions/devloop/tests-section.ts";
+import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { type Toggle, toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
 import { stubPaint } from "./doubles.ts";
 
@@ -37,7 +37,7 @@ export async function openPrs({
   scopes = ["mine", "all"],
   ...given
 }: Partial<PrsGiven> = {}) {
-  const section = new PrsSection(stubPaint, {
+  const panel = new PrsPanel(stubPaint, {
     pullRequests: { list: loadPrs, open: async (pr) => openPr(pr), scopes },
     idleMs: 60_000,
     onChosen: () => {},
@@ -46,7 +46,7 @@ export async function openPrs({
     ...given,
   });
   await vi.advanceTimersByTimeAsync(0);
-  return section;
+  return panel;
 }
 
 export async function openRuns({
@@ -57,7 +57,7 @@ export async function openRuns({
   ...given
 }: Partial<RunsGiven> = {}) {
   const noLogs = async () => "";
-  const section = new RunsSection(stubPaint, {
+  const panel = new RunsPanel(stubPaint, {
     pipeline: { runsOn: loadRuns, logsOf: loadLogs ?? noLogs, hasLogs: loadLogs !== undefined },
     notify: () => {},
     idleMs: 60_000,
@@ -69,7 +69,7 @@ export async function openRuns({
     ...given,
   });
   await vi.advanceTimersByTimeAsync(0);
-  return section;
+  return panel;
 }
 
 const JEST = { name: "jest", command: ["npx", "jest"] };
@@ -85,5 +85,5 @@ export function openTests(given: Partial<TestsGiven> = {}) {
   const all = "runners" in given ? given.runners : [JEST];
   const reports = new FailureReports(tellAgent, tell);
   const runners = new TestRunners(all, { run: runTest, reports, changed, now: () => Date.now() });
-  return new TestsSection(stubPaint, { runners, reports, showOutput });
+  return new TestsPanel(stubPaint, { runners, reports, showOutput });
 }

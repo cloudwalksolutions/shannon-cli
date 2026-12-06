@@ -1,9 +1,9 @@
 import type { Paint } from "./frame.ts";
+import { CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import { poll } from "./poll.ts";
 import { PrRows } from "./pr-rows.ts";
 import type { PrsView } from "./prs.ts";
 import type { PullRequests } from "./pull-requests.ts";
-import { CONFIRM, type Key, type Look, type Section } from "./section.ts";
 
 export type PrsHost = {
   pullRequests: Pick<PullRequests, "list" | "open" | "scopes">;
@@ -13,7 +13,7 @@ export type PrsHost = {
   changed(): void;
 };
 
-export class PrsSection implements Section {
+export class PrsPanel implements Panel {
   private readonly rows: PrRows;
   private scopeAt = 0;
   private chose = false;

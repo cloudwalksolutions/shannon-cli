@@ -11,17 +11,17 @@ import type { Paint } from "./frame.ts";
 import { hasModifier, needsExtendedKeys } from "./key.ts";
 import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
 import { showOutput } from "./output.ts";
+import type { Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
 import { Preferences } from "./preferences.ts";
-import { PrsSection } from "./prs-section.ts";
+import { PrsPanel } from "./prs-panel.ts";
 import { PullRequests } from "./pull-requests.ts";
 import { readRunners, runRunner } from "./runners.ts";
-import { RunsSection } from "./runs-section.ts";
+import { RunsPanel } from "./runs-panel.ts";
 import type { JsonFile } from "./schema.ts";
-import type { Section } from "./section.ts";
 import { openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
-import { TestsSection } from "./tests-section.ts";
+import { TestsPanel } from "./tests-panel.ts";
 import { toggle } from "./toggle.ts";
 
 const QUICK_COMMAND_MS = 30_000;
@@ -52,14 +52,14 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     return new FailureReports(toggle(preferences.tellsAgentAbout(panel), remember), tell);
   };
   const reports = { tests: reportsOf("tests"), runs: reportsOf("runs") };
-  const sectionsIn =
+  const panelsIn =
     (ui: Ui) =>
-    (theme: Paint, changed: () => void): Section[] => {
+    (theme: Paint, changed: () => void): Panel[] => {
       const refresh = () => {
-        prsSection.refresh();
-        runsSection.refresh();
+        prsPanel.refresh();
+        runsPanel.refresh();
       };
-      const runsSection = new RunsSection(theme, {
+      const runsPanel = new RunsPanel(theme, {
         pipeline,
         notify: (message, level) => {
           process.stdout.write("\x07");
@@ -72,14 +72,14 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         refresh,
         changed,
       });
-      const prsSection = new PrsSection(theme, {
+      const prsPanel = new PrsPanel(theme, {
         pullRequests: new PullRequests(config.prs, quickly, (why) => ui.notify(why, "error")),
         idleMs,
-        onChosen: (branch) => runsSection.follow(branch),
+        onChosen: (branch) => runsPanel.follow(branch),
         refresh,
         changed,
       });
-      const testsSection = new TestsSection(theme, {
+      const testsPanel = new TestsPanel(theme, {
         runners: new TestRunners(runners, {
           run: (runner, signal) => runRunner(exec, runner, signal),
           reports: reports.tests,
@@ -89,7 +89,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         reports: reports.tests,
         showOutput: (title, text) => showOutput(ui, title, text),
       });
-      return [prsSection, runsSection, testsSection];
+      return [prsPanel, runsPanel, testsPanel];
     };
   const lazygitIn = (ui: Ui) =>
     openInTerminal(
@@ -113,7 +113,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       onWidth: (width) => preferences.remember({ width }),
       keys: config.keys,
       lazygit: () => void lazygitIn(ui),
-      sections: sectionsIn(ui),
+      panels: panelsIn(ui),
     }));
 
   const warnOfKeysThatCannotArrive = async (ui: Ui) => {

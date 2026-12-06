@@ -1,28 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
-import { CONFIRM } from "../../cmd/agent/extensions/devloop/section.ts";
 import { toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
 import { press } from "./doubles.ts";
-import { openTests } from "./sections.ts";
+import { openTests } from "./panels.ts";
 
 const idle = { focused: false, spin: 0, rows: 8 };
 
 const jestAndGo = ["jest", "go"].map((name) => ({ name, command: [name] }));
 
-describe("TestsSection", () => {
+describe("TestsPanel", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
   it("runs the chosen test runner on enter, busy and spinning until it reports how it went", async () => {
     const runTest = () =>
       new Promise<Result>((resolve) => setTimeout(() => resolve({ status: "pass", output: "", ms: 1200 }), 1000));
-    const section = openTests({ runTest });
+    const panel = openTests({ runTest });
 
-    press(section, CONFIRM);
-    const whileRunning = { busy: section.busy(), rows: section.render(16, idle) };
+    press(panel, CONFIRM);
+    const whileRunning = { busy: panel.busy(), rows: panel.render(16, idle) };
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect([whileRunning, { busy: section.busy(), rows: section.render(16, idle) }]).toEqual([
+    expect([whileRunning, { busy: panel.busy(), rows: panel.render(16, idle) }]).toEqual([
       { busy: true, rows: ["⠋ jest        0s"] },
       { busy: false, rows: ["✓ jest      1.2s"] },
     ]);
@@ -36,13 +36,13 @@ describe("TestsSection", () => {
       output: `run ${runs}\n`,
       ms: 10,
     });
-    const section = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
+    const panel = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
 
-    press(section, "o");
+    press(panel, "o");
     for (let again = 0; again < 2; again++) {
-      press(section, CONFIRM);
+      press(panel, CONFIRM);
       await vi.advanceTimersByTimeAsync(0);
-      press(section, "o");
+      press(panel, "o");
     }
 
     expect(shown).toEqual([
@@ -55,19 +55,19 @@ describe("TestsSection", () => {
     const told: string[] = [];
     const saved: boolean[] = [];
     const runTest = async (): Promise<Result> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
-    const section = openTests({
+    const panel = openTests({
       runTest,
       tell: (message) => told.push(message),
       tellAgent: toggle(true, (on) => saved.push(on)),
     });
 
-    press(section, CONFIRM);
+    press(panel, CONFIRM);
     await vi.advanceTimersByTimeAsync(0);
-    press(section, "t");
-    press(section, CONFIRM);
+    press(panel, "t");
+    press(panel, CONFIRM);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect({ told, saved, title: section.title(), badge: section.badge() }).toEqual({
+    expect({ told, saved, title: panel.title(), badge: panel.badge() }).toEqual({
       told: ["Test runner jest failed: npx jest\n\nexpected 2 to be 3"],
       saved: [false],
       title: "Tests",
@@ -84,10 +84,10 @@ describe("TestsSection", () => {
         signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
       );
     };
-    const section = openTests({ runTest, tell: (message) => told.push(message), runners: jestAndGo });
-    press(section, "a");
+    const panel = openTests({ runTest, tell: (message) => told.push(message), runners: jestAndGo });
+    press(panel, "a");
 
-    section.stop();
+    panel.stop();
     await vi.advanceTimersByTimeAsync(0);
 
     expect({ told, started }).toEqual({ told: [], started: ["jest"] });
@@ -102,14 +102,14 @@ describe("TestsSection", () => {
         signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
       );
     };
-    const section = openTests({ runTest, tell: (message) => told.push(message), runners: jestAndGo });
-    press(section, "a");
-    const waiting = section.render(16, idle);
+    const panel = openTests({ runTest, tell: (message) => told.push(message), runners: jestAndGo });
+    press(panel, "a");
+    const waiting = panel.render(16, idle);
 
-    press(section, "x");
+    press(panel, "x");
     await vi.advanceTimersByTimeAsync(0);
 
-    expect({ waiting, started, told, rows: section.render(16, idle) }).toEqual({
+    expect({ waiting, started, told, rows: panel.render(16, idle) }).toEqual({
       waiting: ["⠋ jest        0s", "· go      queued"],
       started: ["jest", "go"],
       told: [],
@@ -124,42 +124,42 @@ describe("TestsSection", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       return { status: "pass", output: "", ms: 100 };
     };
-    const section = openTests({ runTest, runners: jestAndGo });
-    press(section, "a");
-    section.move(1);
+    const panel = openTests({ runTest, runners: jestAndGo });
+    press(panel, "a");
+    panel.move(1);
 
-    press(section, "x");
+    press(panel, "x");
     await vi.advanceTimersByTimeAsync(500);
 
-    expect({ started, rows: section.render(16, idle) }).toEqual({
+    expect({ started, rows: panel.render(16, idle) }).toEqual({
       started: ["jest"],
       rows: ["✓ jest      0.1s", "· go"],
     });
   });
 
   it("says whether a move went anywhere", () => {
-    const section = openTests({ runners: jestAndGo });
+    const panel = openTests({ runners: jestAndGo });
 
-    expect([section.move(-1), section.move(1), section.move(1)]).toEqual([false, true, false]);
+    expect([panel.move(-1), panel.move(1), panel.move(1)]).toEqual([false, true, false]);
   });
 
   it("goes to its first row", () => {
-    const section = openTests({ runners: jestAndGo });
-    section.move(1);
+    const panel = openTests({ runners: jestAndGo });
+    panel.move(1);
 
-    section.toTop();
+    panel.toTop();
 
-    expect(section.badge()).toBe("1/2 · tell agent on");
+    expect(panel.badge()).toBe("1/2 · tell agent on");
   });
 
   it("shows the chosen runner's last output when told to act on it", async () => {
     const shown: string[][] = [];
     const runTest = async (): Promise<Result> => ({ status: "pass", output: "2 passed\n", ms: 10 });
-    const section = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
-    press(section, CONFIRM);
+    const panel = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
+    press(panel, CONFIRM);
     await vi.advanceTimersByTimeAsync(0);
 
-    section.actOnChosen();
+    panel.actOnChosen();
 
     expect(shown).toEqual([["jest output", "2 passed\n"]]);
   });
@@ -170,42 +170,42 @@ describe("TestsSection", () => {
       starts++;
       return new Promise<Result>(() => {});
     };
-    const section = openTests({ runTest });
+    const panel = openTests({ runTest });
 
-    section.actOnChosen();
-    const asked = { starts, rows: section.render(40, idle) };
-    section.actOnChosen();
+    panel.actOnChosen();
+    const asked = { starts, rows: panel.render(40, idle) };
+    panel.actOnChosen();
 
-    expect([asked, { starts, rows: section.render(40, idle) }]).toEqual([
+    expect([asked, { starts, rows: panel.render(40, idle) }]).toEqual([
       { starts: 0, rows: ["· jest", "Double click again to run"] },
       { starts: 1, rows: [`⠋ jest${" ".repeat(32)}0s`] },
     ]);
   });
 
   it("forgets it asked for a second double click once another row is chosen", () => {
-    const section = openTests({ runners: jestAndGo });
-    section.actOnChosen();
+    const panel = openTests({ runners: jestAndGo });
+    panel.actOnChosen();
 
-    section.move(1);
+    panel.move(1);
 
-    expect(section.render(40, idle)).toEqual(["· jest", "· go"]);
+    expect(panel.render(40, idle)).toEqual(["· jest", "· go"]);
   });
 
   it("chooses the row clicked", () => {
-    const section = openTests({ runners: jestAndGo });
-    section.render(40, idle);
+    const panel = openTests({ runners: jestAndGo });
+    panel.render(40, idle);
 
-    section.chooseRow(1);
+    panel.chooseRow(1);
 
-    expect(section.badge()).toBe("2/2 · tell agent on");
+    expect(panel.badge()).toBe("2/2 · tell agent on");
   });
 
   it("goes to its last row", () => {
-    const section = openTests({ runners: jestAndGo });
+    const panel = openTests({ runners: jestAndGo });
 
-    section.toBottom();
+    panel.toBottom();
 
-    expect(section.badge()).toBe("2/2 · tell agent on");
+    expect(panel.badge()).toBe("2/2 · tell agent on");
   });
 
   it("ignores a start for a runner that is already running", () => {
@@ -214,12 +214,12 @@ describe("TestsSection", () => {
       starts++;
       return new Promise<Result>(() => {});
     };
-    const section = openTests({ runTest });
+    const panel = openTests({ runTest });
 
-    press(section, CONFIRM);
-    press(section, CONFIRM);
-    press(section, CONFIRM);
-    press(section, "a");
+    press(panel, CONFIRM);
+    press(panel, CONFIRM);
+    press(panel, CONFIRM);
+    press(panel, "a");
 
     expect(starts).toBe(1);
   });
@@ -230,10 +230,10 @@ describe("TestsSection", () => {
       signal = given;
       return new Promise<Result>(() => {});
     };
-    const section = openTests({ runTest });
-    press(section, CONFIRM);
+    const panel = openTests({ runTest });
+    press(panel, CONFIRM);
 
-    section.stop();
+    panel.stop();
 
     expect(signal?.aborted).toBe(true);
   });
@@ -246,9 +246,9 @@ describe("TestsSection", () => {
       events.push(`end ${runner.name}`);
       return { status: "pass", output: "", ms: 100 };
     };
-    const section = openTests({ runTest, runners: jestAndGo });
+    const panel = openTests({ runTest, runners: jestAndGo });
 
-    press(section, "a");
+    press(panel, "a");
     await vi.advanceTimersByTimeAsync(200);
 
     expect(events).toEqual(["start jest", "end jest", "start go", "end go"]);

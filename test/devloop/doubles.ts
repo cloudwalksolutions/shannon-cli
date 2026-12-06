@@ -1,9 +1,9 @@
 import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
 import type { DockUi } from "../../cmd/agent/extensions/devloop/dock.ts";
 import type { Paint } from "../../cmd/agent/extensions/devloop/frame.ts";
+import type { Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
 import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
-import type { Section } from "../../cmd/agent/extensions/devloop/section.ts";
 
 export const stubPaint: Paint = { fg: (_token, text) => text, bg: (_token, text) => text };
 
@@ -24,7 +24,7 @@ export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({
   url: `https://gh/${id}`,
 });
 
-export const stubSection = (title: string, given: Partial<Section> = {}): Section => ({
+export const stubPanel = (title: string, given: Partial<Panel> = {}): Panel => ({
   title: () => title,
   badge: () => "",
   render: () => [],
@@ -39,8 +39,8 @@ export const stubSection = (title: string, given: Partial<Section> = {}): Sectio
   ...given,
 });
 
-export const press = (section: Pick<Section, "keys">, key: string) =>
-  section
+export const press = (panel: Pick<Panel, "keys">, key: string) =>
+  panel
     .keys()
     .find((entry) => entry.key === key)
     ?.act();

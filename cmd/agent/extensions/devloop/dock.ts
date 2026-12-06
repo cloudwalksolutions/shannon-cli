@@ -3,8 +3,8 @@ import { matchesKey, type TUI } from "@earendil-works/pi-tui";
 import type { Config } from "./config.ts";
 import type { Paint } from "./frame.ts";
 import { KeysInARow } from "./key.ts";
+import type { Panel } from "./panel.ts";
 import { PLACEMENTS, type PlacementUi } from "./placement.ts";
-import type { Section } from "./section.ts";
 import { narrower, wider, withinBounds } from "./width.ts";
 import { DevloopWindow } from "./window.ts";
 
@@ -22,7 +22,7 @@ export type DockOptions = {
   onWidth(width: number): void;
   keys: Config["keys"];
   lazygit(): void;
-  sections(theme: Paint, changed: () => void): Section[];
+  panels(theme: Paint, changed: () => void): Panel[];
 };
 
 function inTwoColumns(rows: string[][]): string {
@@ -113,8 +113,8 @@ export class Dock {
   }
 
   private newWindow(tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matches">): DevloopWindow {
-    const sections = this.options.sections(theme, () => tui.requestRender());
-    return new DevloopWindow(tui, theme, keybindings, sections, {
+    const panels = this.options.panels(theme, () => tui.requestRender());
+    return new DevloopWindow(tui, theme, keybindings, panels, {
       resizeTo: (width) => this.setWidth(width),
       handleDockKey: (data) => this.handleKey(data),
       focusKey: this.options.keys.focus,

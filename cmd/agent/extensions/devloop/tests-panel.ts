@@ -1,7 +1,7 @@
 import type { FailureReports } from "./failure-reports.ts";
 import { note, type Paint } from "./frame.ts";
+import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
-import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.ts";
 import type { TestRunners } from "./test-runners.ts";
 
 export type TestsHost = {
@@ -10,7 +10,7 @@ export type TestsHost = {
   showOutput(title: string, text: string): void;
 };
 
-export class TestsSection implements Section {
+export class TestsPanel implements Panel {
   private readonly rows: RunnerRows;
   private askedToRun?: string;
 

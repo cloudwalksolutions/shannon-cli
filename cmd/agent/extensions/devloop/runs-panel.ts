@@ -2,11 +2,11 @@ import { BranchFollow } from "./branch-follow.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import { note, type Paint } from "./frame.ts";
 import type { Output } from "./output.ts";
+import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { poll } from "./poll.ts";
 import { RunRows } from "./run-rows.ts";
 import type { Run, RunsView } from "./runs.ts";
-import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.ts";
 import { Watch } from "./watch.ts";
 
 const SETTLE_MS = 250;
@@ -22,7 +22,7 @@ export type RunsHost = {
   changed(): void;
 };
 
-export class RunsSection implements Section {
+export class RunsPanel implements Panel {
   private readonly rows: RunRows;
   private heading = "Runs";
   private running = new Set<string>();

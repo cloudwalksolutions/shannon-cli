@@ -10,7 +10,7 @@ import type { Config } from "./config.ts";
 import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
 import { KeysInARow } from "./key.ts";
 import { type Arranged, LAYOUTS, type Layout } from "./layout.ts";
-import { CONFIRM, type Key, type Section } from "./section.ts";
+import { CONFIRM, type Key, type Panel } from "./panel.ts";
 import { draggedTo } from "./width.ts";
 
 const SPIN_MS = 80;
@@ -60,27 +60,27 @@ export class DevloopWindow implements Component {
     private readonly tui: Rendering,
     private readonly theme: Paint,
     private readonly keybindings: Pick<KeybindingsManager, "matches">,
-    private readonly sections: Section[],
+    private readonly panels: Panel[],
     private readonly dock: Docked,
   ) {
-    this.arranged = { lines: [], panelAt: () => sections.length - 1, rowAt: () => undefined };
+    this.arranged = { lines: [], panelAt: () => panels.length - 1, rowAt: () => undefined };
     this.spinner = setInterval(() => this.tick(), SPIN_MS);
   }
 
   render(width: number): string[] {
     const hasKeyboard = this.handle?.isFocused() ?? false;
     const { layout } = this;
-    const rows = layout.rowsEach(this.tui.terminal.rows, this.sections.length);
-    const each = layout.columnsEach(width, this.sections.length);
+    const rows = layout.rowsEach(this.tui.terminal.rows, this.panels.length);
+    const each = layout.columnsEach(width, this.panels.length);
     const focusedAt = (at: number) => hasKeyboard && at === this.at;
-    const bodies = this.sections.map((section, at) =>
-      section.render(innerWidth(each), { focused: focusedAt(at), spin: this.spin, rows }).slice(0, rows),
+    const bodies = this.panels.map((panel, at) =>
+      panel.render(innerWidth(each), { focused: focusedAt(at), spin: this.spin, rows }).slice(0, rows),
     );
     const fill = layout.rowsToFill(rows, Math.max(...bodies.map((body) => body.length)));
-    const frames = this.sections.map((section, at) => {
+    const frames = this.panels.map((panel, at) => {
       const focused = focusedAt(at);
-      const footer = focused ? hintsThatFit(section.keys(), footerRoom(each)) : `${this.dock.focusKey} focus`;
-      const edges = { title: section.title(), badge: section.badge(), footer, focused };
+      const footer = focused ? hintsThatFit(panel.keys(), footerRoom(each)) : `${this.dock.focusKey} focus`;
+      const edges = { title: panel.title(), badge: panel.badge(), footer, focused };
       const body = [...bodies[at], ...Array(Math.max(fill - bodies[at].length, 0)).fill("")];
       return frame(this.theme, edges, body, each);
     });
@@ -108,7 +108,7 @@ export class DevloopWindow implements Component {
     }
     this.at = this.arranged.panelAt(event.x, event.y);
     const row = this.arranged.rowAt(this.at, event.y);
-    if (row !== undefined) this.sections[this.at].chooseRow(row);
+    if (row !== undefined) this.panels[this.at].chooseRow(row);
     this.handle?.focus();
     return { focus: true };
   }
@@ -123,44 +123,44 @@ export class DevloopWindow implements Component {
   private doubleClicked(x: number, y: number) {
     this.at = this.arranged.panelAt(x, y);
     if (this.arranged.rowAt(this.at, y) === undefined) return undefined;
-    this.sections[this.at].actOnChosen();
+    this.panels[this.at].actOnChosen();
     return { handled: true };
   }
 
   invalidate(): void {}
 
   stop(): void {
-    for (const section of this.sections) section.stop();
+    for (const panel of this.panels) panel.stop();
     clearInterval(this.spinner);
   }
 
   private actionOn(data: string): (() => void) | undefined {
     const { keybindings } = this;
-    const section = this.sections[this.at];
+    const panel = this.panels[this.at];
     const toTop = this.toTopKeys.typed(data);
     if (keybindings.matches(data, "tui.select.cancel") || matchesKey(data, "space"))
       return () => this.handle?.unfocus();
     if (matchesKey(data, "?"))
-      return () => this.dock.showKeys(section.title(), [...section.keys().map(named), ...MOVING_AROUND]);
+      return () => this.dock.showKeys(panel.title(), [...panel.keys().map(named), ...MOVING_AROUND]);
     if (matchesKey(data, "shift+j")) return () => this.toPanel(this.at + 1);
     if (matchesKey(data, "shift+k")) return () => this.toPanel(this.at - 1);
-    if (matchesKey(data, "shift+g")) return () => section.toBottom();
-    if (toTop === "whole") return () => section.toTop();
+    if (matchesKey(data, "shift+g")) return () => panel.toBottom();
+    if (toTop === "whole") return () => panel.toTop();
     if (toTop === "part") return () => {};
     if (matchesKey(data, "j") || keybindings.matches(data, "tui.select.down")) return () => this.step(1);
     if (matchesKey(data, "k") || keybindings.matches(data, "tui.select.up")) return () => this.step(-1);
     const pressed = ({ key }: Key) => (key === CONFIRM ? keybindings.matches(data, key) : matchesKey(data, key));
-    const key = section.keys().find(pressed);
+    const key = panel.keys().find(pressed);
     return key && (() => key.act());
   }
 
   private toPanel(at: number): void {
-    this.at = Math.min(Math.max(at, 0), this.sections.length - 1);
+    this.at = Math.min(Math.max(at, 0), this.panels.length - 1);
   }
 
   private step(delta: 1 | -1): void {
-    const next = this.sections[this.at + delta];
-    if (this.sections[this.at].move(delta) || !next) return;
+    const next = this.panels[this.at + delta];
+    if (this.panels[this.at].move(delta) || !next) return;
     this.at += delta;
     if (delta > 0) next.toTop();
     else next.toBottom();
@@ -181,7 +181,7 @@ export class DevloopWindow implements Component {
   }
 
   private tick(): void {
-    if (!this.sections.some((section) => section.busy())) return;
+    if (!this.panels.some((panel) => panel.busy())) return;
     this.spin++;
     this.tui.requestRender();
   }

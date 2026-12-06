@@ -1,30 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONFIRM } from "../../cmd/agent/extensions/devloop/section.ts";
+import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { pr, press } from "./doubles.ts";
-import { openPrs } from "./sections.ts";
+import { openPrs } from "./panels.ts";
 
-describe("PrsSection", () => {
+describe("PrsPanel", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
   it("names no branch until a PR is chosen, then the chosen PR's branch as soon as the choice changes", async () => {
     const chosen: (string | undefined)[] = [];
     const loadPrs = async () => ({ currentBranch: "my-feature", prs: [pr("1"), pr("2")] });
-    const section = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
+    const panel = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
 
-    section.move(1);
+    panel.move(1);
 
     expect(chosen).toEqual([undefined, "b2"]);
   });
 
   it("marks the PR whose runs are shown once one is chosen, while the keyboard is elsewhere", async () => {
-    const section = await openPrs({ loadPrs: async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] }) });
+    const panel = await openPrs({ loadPrs: async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] }) });
     const unfocused = { focused: false, spin: 0, rows: 8 };
-    const before = section.render(40, unfocused);
+    const before = panel.render(40, unfocused);
 
-    section.move(1);
+    panel.move(1);
 
-    expect([before, section.render(40, unfocused)]).toEqual([
+    expect([before, panel.render(40, unfocused)]).toEqual([
       ["  #1 t1", "  #2 t2"],
       ["  #1 t1", "› #2 t2"],
     ]);
@@ -33,49 +33,49 @@ describe("PrsSection", () => {
   it("names no branch for a move that goes nowhere", async () => {
     const chosen: (string | undefined)[] = [];
     const loadPrs = async () => ({ currentBranch: "main", prs: [pr("1")] });
-    const section = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
+    const panel = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
 
-    section.move(1);
+    panel.move(1);
 
     expect(chosen).toEqual([undefined]);
   });
 
   it("says whether a move went anywhere", async () => {
-    const section = await openPrs({ loadPrs: async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] }) });
+    const panel = await openPrs({ loadPrs: async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] }) });
 
-    expect([section.move(-1), section.move(1), section.move(1)]).toEqual([false, true, false]);
+    expect([panel.move(-1), panel.move(1), panel.move(1)]).toEqual([false, true, false]);
   });
 
   it("goes to its first row, naming that PR's branch", async () => {
     const chosen: (string | undefined)[] = [];
     const loadPrs = async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] });
-    const section = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
-    section.move(1);
+    const panel = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
+    panel.move(1);
 
-    section.toTop();
+    panel.toTop();
 
-    expect({ at: section.badge(), named: chosen.at(-1) }).toEqual({ at: "1/2", named: "b1" });
+    expect({ at: panel.badge(), named: chosen.at(-1) }).toEqual({ at: "1/2", named: "b1" });
   });
 
   it("chooses the row clicked, naming that PR's branch", async () => {
     const chosen: (string | undefined)[] = [];
     const loadPrs = async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] });
-    const section = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
-    section.render(40, { focused: false, spin: 0, rows: 8 });
+    const panel = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
+    panel.render(40, { focused: false, spin: 0, rows: 8 });
 
-    section.chooseRow(1);
+    panel.chooseRow(1);
 
-    expect({ at: section.badge(), named: chosen.at(-1) }).toEqual({ at: "2/2", named: "b2" });
+    expect({ at: panel.badge(), named: chosen.at(-1) }).toEqual({ at: "2/2", named: "b2" });
   });
 
   it("goes to its last row, naming that PR's branch", async () => {
     const chosen: (string | undefined)[] = [];
     const loadPrs = async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] });
-    const section = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
+    const panel = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
 
-    section.toBottom();
+    panel.toBottom();
 
-    expect({ at: section.badge(), named: chosen.at(-1) }).toEqual({ at: "2/2", named: "b2" });
+    expect({ at: panel.badge(), named: chosen.at(-1) }).toEqual({ at: "2/2", named: "b2" });
   });
 
   it("says which PR of how many is chosen, and nothing while there are none", async () => {
@@ -90,9 +90,9 @@ describe("PrsSection", () => {
   it("opens the chosen PR on enter", async () => {
     const opened: string[] = [];
     const loadPrs = async () => ({ currentBranch: "main", prs: [pr("9")] });
-    const section = await openPrs({ loadPrs, openPr: (chosen) => opened.push(chosen.id) });
+    const panel = await openPrs({ loadPrs, openPr: (chosen) => opened.push(chosen.id) });
 
-    press(section, CONFIRM);
+    press(panel, CONFIRM);
 
     expect(opened).toEqual(["9"]);
   });
@@ -100,9 +100,9 @@ describe("PrsSection", () => {
   it("opens the chosen PR when told to act on it", async () => {
     const opened: string[] = [];
     const loadPrs = async () => ({ currentBranch: "main", prs: [pr("9")] });
-    const section = await openPrs({ loadPrs, openPr: (chosen) => opened.push(chosen.id) });
+    const panel = await openPrs({ loadPrs, openPr: (chosen) => opened.push(chosen.id) });
 
-    section.actOnChosen();
+    panel.actOnChosen();
 
     expect(opened).toEqual(["9"]);
   });
@@ -113,15 +113,15 @@ describe("PrsSection", () => {
       asked.push(scope);
       return { currentBranch: "main", prs: [] };
     };
-    const section = await openPrs({ loadPrs });
+    const panel = await openPrs({ loadPrs });
 
-    press(section, "s");
+    press(panel, "s");
     await vi.advanceTimersByTimeAsync(0);
-    const switched = section.title();
-    press(section, "s");
+    const switched = panel.title();
+    press(panel, "s");
     await vi.advanceTimersByTimeAsync(0);
 
-    expect({ asked, switched, back: section.title() }).toEqual({
+    expect({ asked, switched, back: panel.title() }).toEqual({
       asked: ["mine", "all", "mine"],
       switched: "PRs · all",
       back: "PRs · mine",
@@ -132,10 +132,10 @@ describe("PrsSection", () => {
     let refreshes = 0;
     let loads = 0;
     const loadPrs = async () => ({ currentBranch: `b${++loads}`, prs: [] });
-    const section = await openPrs({ loadPrs, refresh: () => refreshes++ });
+    const panel = await openPrs({ loadPrs, refresh: () => refreshes++ });
 
-    press(section, "r");
-    section.refresh();
+    press(panel, "r");
+    panel.refresh();
     await vi.advanceTimersByTimeAsync(0);
 
     expect({ refreshes, loads }).toEqual({ refreshes: 1, loads: 2 });
@@ -144,9 +144,9 @@ describe("PrsSection", () => {
   it("stops loading once it is stopped", async () => {
     let loads = 0;
     const loadPrs = async () => ({ currentBranch: `b${++loads}`, prs: [] });
-    const section = await openPrs({ loadPrs, idleMs: 1000 });
+    const panel = await openPrs({ loadPrs, idleMs: 1000 });
 
-    section.stop();
+    panel.stop();
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(loads).toBe(1);
