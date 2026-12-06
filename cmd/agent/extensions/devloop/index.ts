@@ -126,26 +126,25 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
 
   pi.on("session_shutdown", () => dock?.close());
 
-  const onDock = (key: KeyId, description: string, act: (dock: Dock) => void) =>
+  const fromAnywhere = (key: KeyId, description: string, act: (ui: Ui) => unknown) => {
+    if (!hasModifier(key)) return;
     pi.registerShortcut(key, {
       description,
       handler: async (ctx) => {
-        if (ctx.mode === "tui") act(dockIn(ctx.ui));
+        if (ctx.mode === "tui") await act(ctx.ui);
       },
     });
+  };
+  const { keys } = config;
 
-  onDock(config.keys.toggle, "Show or hide devloop's PR, runs and tests panels", (dock) => dock.toggle());
-  onDock(config.keys.focus, "Move the keyboard to devloop's panels, or to the next one", (dock) => dock.focus());
-  onDock(config.keys.narrower, "Make devloop's panels narrower", (dock) => dock.narrower());
-  onDock(config.keys.wider, "Make devloop's panels wider", (dock) => dock.wider());
-
-  pi.registerShortcut(config.keys.lazygit, {
-    description: "Open lazygit in this project",
-    handler: async (ctx) => {
-      if (ctx.mode === "tui") await lazygitIn(ctx.ui);
-    },
-  });
+  fromAnywhere(keys.toggle, "Show or hide devloop's PR, runs and tests panels", (ui) => dockIn(ui).toggle());
+  fromAnywhere(keys.focus, "Move the keyboard to devloop's panels, or to the next one", (ui) => dockIn(ui).focus());
+  fromAnywhere(keys.narrower, "Make devloop's panels narrower", (ui) => dockIn(ui).narrower());
+  fromAnywhere(keys.wider, "Make devloop's panels wider", (ui) => dockIn(ui).wider());
+  fromAnywhere(keys.lazygit, "Open lazygit in this project", lazygitIn);
 }
+
+const hasModifier = (key: KeyId) => key.includes("+");
 
 function readFile(path: string): JsonFile {
   return { path, text: existsSync(path) ? readFileSync(path, "utf8") : undefined };

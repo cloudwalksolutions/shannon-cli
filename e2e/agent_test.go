@@ -40,10 +40,11 @@ const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"Al
 {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`
 
 const (
-	keyWider     = "\x1b."
-	keyNarrower  = "\x1b,"
-	keyNextPanel = "\x1bn"
-	keyLazygit   = "\x1bg"
+	keyPanels    = "\x11"
+	keyWider     = ">"
+	keyNarrower  = "<"
+	keyNextPanel = "\x00"
+	keyLazygit   = "g"
 	keyEnter     = "\r"
 	keyEscape    = "\x1b"
 )
@@ -51,7 +52,6 @@ const (
 const firstStart = 2 * time.Minute
 
 const devloopConfig = `{
-	"openOnStart": true,
 	"poll": {"watchSeconds": 1},
 	"prs": {
 		"list": ["printf", "%s", "[{\"number\": 9, \"title\": \"Sign in with SSO\", \"headRefName\": \"feature\", \"url\": \"\"}]"],
@@ -255,22 +255,28 @@ var _ = Describe("shannon, with its agent", func() {
 		state := fileIn(agentDir, "devloop-state.json")
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 
-		By("opening the panels when the session starts")
+		By("starting a session, which names the project's refused command")
 		Expect(cmd.Run(nil, env)).To(Succeed())
-		Eventually(shownSince(0), firstStart, 100*time.Millisecond).Should(SatisfyAll(
+		Eventually(shownSince(0), firstStart, 100*time.Millisecond).Should(ContainSubstring("Warning: devloop config:"))
+
+		By("opening the panels with their key")
+		press(keyPanels)
+		soon(shownSince(0)).Should(SatisfyAll(
 			ContainSubstring("● #9 Sign in with SSO"),
 			ContainSubstring("Runs · feature"),
 			MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ci`),
 			ContainSubstring("· steady"),
-			ContainSubstring("Warning: devloop config:"),
 		))
 
-		By("resizing from the editor, then from the panels")
+		By("moving the keyboard to the panels, which then show their keys")
+		press(keyNextPanel)
+		soon(shownSince(0)).Should(ContainSubstring("enter open · s scope"))
+
+		By("resizing the panels")
 		press(keyWider)
 		soon(state).Should(MatchJSON(`{"width": 40}`))
-		press(keyNextPanel, keyNarrower)
+		press(keyNarrower)
 		soon(state).Should(MatchJSON(`{"width": 35}`))
-		soon(shownSince(0)).Should(ContainSubstring("enter open · s scope"))
 
 		By("opening the chosen PR")
 		press(keyEnter)

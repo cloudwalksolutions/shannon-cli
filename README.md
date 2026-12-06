@@ -68,14 +68,24 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 ## Devloop
 
 Devloop docks three panels on the right of a session: the project's open PRs, the pipeline runs of
-the chosen PR's branch, and the project's test runners. It also puts `lazygit` one key away.
+the chosen PR's branch, and the project's test runners. It also puts `lazygit` two keys away.
+
+These two keys work from anywhere in a session, in any terminal:
 
 | Key | Setting | What it does |
 |-----|---------|--------------|
-| `Alt+O` | `keys.toggle` | Shows or hides the panels. |
-| `Alt+N` | `keys.focus` | Moves the keyboard to the panels, then on to the next panel. Clicking a panel does the same. |
-| `Alt+,` `Alt+.` | `keys.narrower` `keys.wider` | Make the panels narrower or wider. Dragging their left border does the same. |
-| `Alt+G` | `keys.lazygit` | Opens `lazygit` in the project. In tmux it opens beside the session; elsewhere it takes the terminal until you quit it. |
+| `Ctrl+Space` | `keys.focus` | Moves the keyboard to the panels, opening them if they are closed, then on to the next panel. Clicking a panel does the same. |
+| `Ctrl+Q` | `keys.toggle` | Shows or hides the panels. |
+
+These work while the panels have the keyboard:
+
+| Key | Setting | What it does |
+|-----|---------|--------------|
+| `<` `>` | `keys.narrower` `keys.wider` | Make the panels narrower or wider. Dragging their left border does the same. |
+| `g` | `keys.lazygit` | Opens `lazygit` in the project. In tmux it opens beside the session; elsewhere it takes the terminal until you quit it. |
+
+A key you set with a modifier, such as `"ctrl+g"` or `"alt+g"`, works from anywhere; a key without
+one works only while the panels have the keyboard, so it never gets in the way of typing.
 
 While a panel has the keyboard, `j`/`k` or the arrow keys choose a row and `Esc` goes back to the
 editor. The panel with the keyboard lists its keys in its bottom border.
@@ -96,9 +106,9 @@ editor. The panel with the keyboard lists its keys in its bottom border.
 Logs and output open over the session: `j`/`k`, `PgUp`/`PgDn`, `Home`/`End` or the mouse wheel
 scroll, and `Esc` closes. A run's logs are never sent to the agent.
 
-On macOS the `Alt` keys need the terminal to send Option as Meta: in Terminal, Settings → Profiles →
-Keyboard → "Use Option as Meta key"; in iTerm2, Settings → Profiles → Keys → Left Option key →
-Esc+.
+If you set a key to an `alt+` chord, a Mac terminal has to send Option as Meta for it to arrive: in
+Terminal, Settings → Profiles → Keyboard → "Use Option as Meta key"; in iTerm2, Settings → Profiles →
+Keys → Left Option key → Esc+.
 
 A watched run or a runner that fails is told to the agent on its next turn, while telling the agent
 is on for that panel.
@@ -125,9 +135,9 @@ make devloop run something. A project can still choose among the providers you d
 | `runs.provider` | `"github"` | Which entry of `providers` lists the runs. |
 | `providers.<name>` | `github` | Where runs come from. See [Run providers](#run-providers). |
 | `runs.tellAgent`, `tests.tellAgent` | `true` | Whether failures are told to the agent, until you press `t`. |
-| `lazygit.command` | `["lazygit"]` | The command `Alt+G` runs. |
+| `lazygit.command` | `["lazygit"]` | The command the lazygit key runs. |
 | `lazygit.tmux` | `"split"` | In tmux, `"split"` opens it beside the session and `"popup"` over it. |
-| `keys.*` | above | The keys, such as `"alt+o"` or `"ctrl+shift+p"`. |
+| `keys.*` | above | The keys, such as `"ctrl+q"` or `"g"`. |
 
 The panels' width and the two `tellAgent` settings are starting points: what you last did in the
 panels is remembered and wins over them.
