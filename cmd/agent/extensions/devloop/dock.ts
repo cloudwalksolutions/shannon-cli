@@ -35,12 +35,18 @@ const MODES: Mode[] = ["float", "vertical", "horizontal"];
 export type DockOptions = {
   mode?: Mode;
   onMode(mode: Mode): void;
+  showKeys(title: string, text: string): void;
   width: number;
   onWidth(width: number): void;
   keys: Config["keys"];
   lazygit(): void;
   sections(theme: Paint, changed: () => void): Section[];
 };
+
+function inTwoColumns(rows: string[][]): string {
+  const widest = Math.max(...rows.map(([first]) => first.length));
+  return rows.map(([first, second]) => `${first.padEnd(widest + 2)}${second}`).join("\n");
+}
 
 const withinBounds = (width: number) => Math.min(Math.max(Math.round(width), DOCK_WIDTH.min), DOCK_WIDTH.max);
 
@@ -136,7 +142,18 @@ export class Dock {
       handleDockKey: (data) => this.handleKey(data),
       focusKey: this.options.keys.focus,
       mode: () => this.mode,
+      showKeys: (title, keys) => this.options.showKeys(`${title} keys`, inTwoColumns([...keys, ...this.ownKeys()])),
     });
+  }
+
+  private ownKeys(): string[][] {
+    const { keys } = this.options;
+    return [
+      [`${keys.focus} ${keys.toggle}`, "hide the panels"],
+      [`${keys.narrower} ${keys.wider}`, "narrower or wider"],
+      [keys.mode, "float, vertical or horizontal"],
+      [keys.lazygit, "lazygit"],
+    ];
   }
 
   private show(focus: boolean, open?: DevloopWindow): void {

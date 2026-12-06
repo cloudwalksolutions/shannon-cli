@@ -23,12 +23,22 @@ type Docked = {
   handleDockKey(data: string): boolean;
   focusKey: string;
   mode(): Config["dock"]["mode"];
+  showKeys(title: string, keys: string[][]): void;
 };
 
 const ALL_KEYS = "? keys";
 
+const MOVING_AROUND = [
+  ["j k", "row below or above, into the next panel past the last"],
+  ["J K", "panel below or above"],
+  ["gg G", "first or last row"],
+  ["space esc", "back to the chat"],
+];
+
+const named = ({ key, hint }: Key) => [key === CONFIRM ? "enter" : key, hint];
+
 function hintsThatFit(keys: Key[], room: number): string {
-  const hints = keys.map(({ key, hint }) => `${key === CONFIRM ? "enter" : key} ${hint}`);
+  const hints = keys.map((key) => named(key).join(" "));
   const upTo = (count: number) => [...hints.slice(0, count), ALL_KEYS].join(" · ");
   const fitting = hints.filter((_, at) => visibleWidth(upTo(at + 1)) <= room).length;
   return upTo(fitting);
@@ -150,6 +160,8 @@ export class DevloopWindow implements Component {
     this.typedG = matchesKey(data, "g") && !afterG;
     if (keybindings.matches(data, "tui.select.cancel") || matchesKey(data, "space"))
       return () => this.handle?.unfocus();
+    if (matchesKey(data, "?"))
+      return () => this.dock.showKeys(section.title(), [...section.keys().map(named), ...MOVING_AROUND]);
     if (matchesKey(data, "shift+j")) return () => this.toPanel(this.at + 1);
     if (matchesKey(data, "shift+k")) return () => this.toPanel(this.at - 1);
     if (matchesKey(data, "shift+g")) return () => section.toBottom();

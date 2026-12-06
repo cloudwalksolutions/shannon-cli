@@ -7,6 +7,7 @@ const options: DockOptions = {
   width: 35,
   onWidth: () => {},
   onMode: () => {},
+  showKeys: () => {},
   keys: { toggle: "alt+o", focus: "alt+n", narrower: "alt+,", wider: "alt+.", lazygit: "alt+g", mode: "alt+m" },
   lazygit: () => {},
   sections: () => [stubSection("PRs"), stubSection("Runs")],
@@ -195,6 +196,34 @@ describe("Dock", () => {
       { rows: 4, floating: true, belowTheEditor: false, hasKeyboard: true },
     ]);
     expect(modes).toEqual(["vertical", "horizontal", "float"]);
+  });
+
+  it("on ? shows the keys of the section with the keyboard, then its own, in two columns", () => {
+    const shown: { title: string; text: string }[] = [];
+    const keys = () => [{ key: "w" as const, hint: "watch", act: () => {} }];
+    const { press } = openDock("focus", {
+      sections: () => [stubSection("Runs", { keys })],
+      showKeys: (title, text) => shown.push({ title, text }),
+    });
+
+    press("?");
+
+    expect(shown).toEqual([
+      {
+        title: "Runs keys",
+        text: [
+          "w            watch",
+          "j k          row below or above, into the next panel past the last",
+          "J K          panel below or above",
+          "gg G         first or last row",
+          "space esc    back to the chat",
+          "alt+n alt+o  hide the panels",
+          "alt+, alt+.  narrower or wider",
+          "alt+m        float, vertical or horizontal",
+          "alt+g        lazygit",
+        ].join("\n"),
+      },
+    ]);
   });
 
   it("hands the keyboard back when it is closed in horizontal mode while holding it", () => {

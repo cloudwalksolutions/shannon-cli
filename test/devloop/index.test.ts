@@ -87,6 +87,19 @@ describe("devloop extension", () => {
     expect(ui.opened[0].focused).toBe(true);
   });
 
+  it("lists every key of the panel with the keyboard over the session on ?", async () => {
+    const pi = spyPi();
+    const { ui, tui } = spySession();
+    devloop(pi as never, folders({}));
+    await pi.pressed[KEYS.focus](tui);
+
+    ui.opened[0].component.handleInput("?");
+
+    const list = ui.opened[1]?.component.render(80).map(stripVTControlCharacters).join("\n") ?? "nothing opened";
+    expect(list).toContain("PRs · mine keys");
+    expect(list).toContain(`${KEYS.lazygit}  `);
+  });
+
   it("widens on the configured key and opens the next session at the saved width", async () => {
     const where = folders({ dock: { width: "35%" } });
     const first = spyPi();

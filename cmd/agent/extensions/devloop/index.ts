@@ -115,6 +115,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     (dock ??= new Dock(ui, {
       mode: saved.mode ?? config.dock.mode,
       onMode: (mode) => saveState(statePath, { mode }),
+      showKeys: (title, text) => void showOutput(ui, title, text),
       width: saved.width ?? Number.parseFloat(config.dock.width),
       onWidth: (width) => saveState(statePath, { width }),
       keys: config.keys,

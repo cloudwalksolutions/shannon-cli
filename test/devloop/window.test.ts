@@ -8,7 +8,12 @@ const threeSections = () => [stubSection("PRs"), stubSection("Runs"), stubSectio
 
 function openWindow(
   sections: Section[] = threeSections(),
-  { terminalRows = 60, theme = stubPaint, mode = "float" as "float" | "vertical" | "horizontal" } = {},
+  {
+    terminalRows = 60,
+    theme = stubPaint,
+    mode = "float" as "float" | "vertical" | "horizontal",
+    showKeys = (_title: string, _keys: string[][]) => {},
+  } = {},
 ) {
   const renders = { count: 0 };
   let focused = true;
@@ -17,7 +22,7 @@ function openWindow(
     theme,
     mockKeybindings,
     sections,
-    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode: () => mode },
+    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode: () => mode, showKeys },
   );
   window.handle = {
     focus: () => {
@@ -183,6 +188,33 @@ describe("DevloopWindow", () => {
       "╰─ enter open · s scope · ? keys ──────╯",
       "╰─ enter open · ? keys ╯",
       "╰─ ? keys ────────────╯",
+    ]);
+  });
+
+  it("on ? hands the dock every key of the section with the keyboard, then the keys that move around", () => {
+    const keys = (): Key[] => [
+      { key: CONFIRM, hint: "open", act: () => {} },
+      { key: "s", hint: "scope", act: () => {} },
+    ];
+    const shown: { title: string; keys: string[][] }[] = [];
+    const { press } = openWindow([stubSection("PRs", { keys })], {
+      showKeys: (title, listed) => shown.push({ title, keys: listed }),
+    });
+
+    press("?");
+
+    expect(shown).toEqual([
+      {
+        title: "PRs",
+        keys: [
+          ["enter", "open"],
+          ["s", "scope"],
+          ["j k", "row below or above, into the next panel past the last"],
+          ["J K", "panel below or above"],
+          ["gg G", "first or last row"],
+          ["space esc", "back to the chat"],
+        ],
+      },
     ]);
   });
 
