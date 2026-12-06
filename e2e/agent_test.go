@@ -12,13 +12,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/creack/pty"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -34,24 +31,24 @@ const toolCall = `{"choices":[{"index":0,"delta":{"role":"assistant","reasoning_
 {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"sed -i.bak s/red/green/ notes.txt\"}"}}]}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 
-var escapes = regexp.MustCompile(`\x1b(\[[0-9;?<>=]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][0-9A-Za-z]|[=>78])`)
-
 const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"All done."}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`
 
 const (
-	keyPanels    = "\x11"
-	keyWider     = ">"
-	keyNarrower  = "<"
-	keyNextPanel = "\x00"
-	keyLazygit   = "lg"
-	keyEnter     = "\r"
-	keyEscape    = "\x1b"
+	ctrlQ     = "\x11"
+	ctrlSpace = "\x00"
+	enter     = "\r"
+	escape    = "\x1b"
 )
 
-const firstStart = 2 * time.Minute
+var (
+	theRun          = cell{column: 100, row: 5}
+	theSecondRunner = cell{column: 100, row: 9}
+)
 
-const devloopConfig = `{
+const timeToInstallTheAgentsPackages = 2 * time.Minute
+
+const yourOwnDevloopSettings = `{
 	"poll": {"watchSeconds": 1},
 	"prs": {
 		"list": ["printf", "%s", "[{\"number\": 9, \"title\": \"Sign in with SSO\", \"headRefName\": \"feature\", \"url\": \"\"}]"],
@@ -67,7 +64,7 @@ const devloopConfig = `{
 	"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-ran"]}
 }`
 
-func devloopProject() string {
+func projectWithTwoRunnersAndASettingsFileThatSetsACommand() string {
 	repo := GinkgoT().TempDir()
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "feature"},
@@ -87,18 +84,14 @@ func devloopProject() string {
 	return repo
 }
 
-func setCi(repo, status string) {
+func theRunBecomes(repo, status string) {
 	run := fmt.Sprintf(`[{"id": "1", "name": "ci", "status": %q, "url": ""}]`, status)
 	written := filepath.Join(repo, "runs.json.new")
 	Expect(os.WriteFile(written, []byte(run), 0o600)).To(Succeed())
 	Expect(os.Rename(written, filepath.Join(repo, "runs.json"))).To(Succeed())
 }
 
-func clickAt(column, row int) string {
-	return fmt.Sprintf("\x1b[<0;%d;%dM\x1b[<0;%d;%dm", column, row, column, row)
-}
-
-func fileIn(dir, name string) func() string {
+func contentsOf(dir, name string) func() string {
 	return func() string {
 		data, _ := os.ReadFile(filepath.Join(dir, name))
 		return string(data)
@@ -202,154 +195,98 @@ var _ = Describe("shannon, with its agent", func() {
 		}
 		agentDir := filepath.Join(home, ".shannon", "agent")
 		Expect(os.MkdirAll(agentDir, 0o700)).To(Succeed())
-		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(devloopConfig), 0o600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(yourOwnDevloopSettings), 0o600)).To(Succeed())
 		GinkgoT().Setenv("TMUX", "")
-		repo := devloopProject()
-		setCi(repo, "in_progress")
-		var (
-			screen   bytes.Buffer
-			screenMu sync.Mutex
-			terminal *os.File
-		)
+		repo := projectWithTwoRunnersAndASettingsFileThatSetsACommand()
+		theRunBecomes(repo, "in_progress")
+		var session *terminal
 		env.Exec = func(argv0 string, argv, environ []string) error {
 			agent := exec.Command(argv0, argv[1:]...)
 			agent.Env, agent.Dir = environ, repo
 			var err error
-			terminal, err = pty.StartWithSize(agent, &pty.Winsize{Cols: 120, Rows: 40})
-			if err != nil {
-				return err
-			}
-			DeferCleanup(func() {
-				_ = agent.Process.Kill()
-				_ = agent.Wait()
-				terminal.Close()
-			})
-			go func() {
-				chunk := make([]byte, 4096)
-				for {
-					n, err := terminal.Read(chunk)
-					screenMu.Lock()
-					screen.Write(chunk[:n])
-					screenMu.Unlock()
-					if err != nil {
-						return
-					}
-				}
-			}()
-			return nil
+			session, err = runInTerminal(agent)
+			return err
 		}
-		shownSince := func(start int) func() string {
-			return func() string {
-				screenMu.Lock()
-				defer screenMu.Unlock()
-				return escapes.ReplaceAllString(screen.String()[start:], "")
-			}
-		}
-		shownSoFar := func() int {
-			screenMu.Lock()
-			defer screenMu.Unlock()
-			return screen.Len()
-		}
-		press := func(keys ...string) {
-			_, _ = terminal.WriteString(strings.Join(keys, ""))
-		}
-		soon := func(actual func() string) AsyncAssertion {
-			return Eventually(actual, 10*time.Second, 100*time.Millisecond)
-		}
-		state := fileIn(agentDir, "devloop-state.json")
+		savedState := contentsOf(agentDir, "devloop-state.json")
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 
 		By("starting a session, which names the project's refused command")
 		Expect(cmd.Run(nil, env)).To(Succeed())
-		Eventually(shownSince(0), firstStart, 100*time.Millisecond).Should(ContainSubstring("Warning: devloop config:"))
+		Eventually(session.Screen, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
 
-		By("opening the panels with their key")
-		press(keyPanels)
-		soon(shownSince(0)).Should(SatisfyAll(
+		By("showing the panels with Ctrl+Q")
+		session.Type(ctrlQ)
+		Eventually(session.Screen).Should(SatisfyAll(
 			ContainSubstring("● #9 Sign in with SSO"),
 			ContainSubstring("Runs · feature"),
 			MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ci`),
 			ContainSubstring("· steady"),
 		))
 
-		By("moving the keyboard to the panels, which then show their keys")
-		press(keyNextPanel)
-		soon(shownSince(0)).Should(ContainSubstring("enter open · s scope"))
+		By("moving the keyboard to the panels with Ctrl+Space, which then show their keys")
+		session.Type(ctrlSpace)
+		Eventually(session.Screen).Should(ContainSubstring("enter open · s scope"))
 
-		By("resizing the panels")
-		press(keyWider)
-		soon(state).Should(MatchJSON(`{"width": 40}`))
-		press(keyNarrower)
-		soon(state).Should(MatchJSON(`{"width": 35}`))
+		By("making the panels wider, then narrower")
+		session.Type(">")
+		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
+		session.Type("<")
+		Eventually(savedState).Should(MatchJSON(`{"width": 35}`))
 
-		By("clicking the runs panel, which takes the keyboard, then going back up to the PRs")
-		press(clickAt(100, 5))
-		soon(shownSince(0)).Should(ContainSubstring("enter logs"))
-		press("K")
+		By("clicking the run, which gives the runs panel the keyboard, then going back up to the PRs")
+		session.Click(theRun)
+		Eventually(session.Screen).Should(ContainSubstring("enter logs"))
+		session.Type("K")
 
 		By("opening the chosen PR")
-		press(keyEnter)
-		soon(fileIn(repo, "opened")).Should(Equal("9\n"))
+		session.Type(enter)
+		Eventually(contentsOf(repo, "opened")).Should(Equal("9\n"))
 
 		By("watching the running run until it ends")
-		press("j", "w")
-		soon(shownSince(0)).Should(ContainSubstring("ci · watching"))
-		beforeItEnded := shownSoFar()
-		setCi(repo, "success")
-		soon(shownSince(beforeItEnded)).Should(SatisfyAll(
+		session.Type("j", "w")
+		Eventually(session.Screen).Should(ContainSubstring("ci · watching"))
+		Eventually(session.DrawnAfter(func() { theRunBecomes(repo, "success") })).Should(SatisfyAll(
 			ContainSubstring("✓ ci"),
 			ContainSubstring("Run ci passed on feature"),
 			ContainSubstring("\x07"),
 		))
 
-		By("reading the run's logs, then closing them")
-		press(keyEnter)
-		soon(shownSince(0)).Should(SatisfyAll(
+		By("reading the run's logs with Enter, then closing them with Escape")
+		session.Type(enter)
+		Eventually(session.Screen).Should(SatisfyAll(
 			ContainSubstring("ci logs"),
 			ContainSubstring("compiled in 4s"),
 		))
-		whileLogsOpen := shownSoFar()
-		press(keyEscape)
-		soon(shownSince(whileLogsOpen)).Should(ContainSubstring("✓ ci"))
+		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
 
 		By("double-clicking the run, which opens its logs again")
-		logsClosed := shownSoFar()
-		press(clickAt(100, 5), clickAt(100, 5))
-		soon(shownSince(logsClosed)).Should(ContainSubstring("compiled in 4s"))
-		logsOpenAgain := shownSoFar()
-		press(keyEscape)
-		soon(shownSince(logsOpenAgain)).Should(ContainSubstring("✓ ci"))
+		Eventually(session.DrawnAfterDoubleClicking(theRun)).Should(ContainSubstring("compiled in 4s"))
+		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
 
 		By("moving to the tests, to their last row and back to their first")
-		press("J")
-		atTheTests := shownSoFar()
-		press("G")
-		soon(shownSince(atTheTests)).Should(ContainSubstring("2/2 · tell agent on"))
-		atTheLastRow := shownSoFar()
-		press("gg")
-		soon(shownSince(atTheLastRow)).Should(ContainSubstring("1/2 · tell agent on"))
+		session.Type("J")
+		Eventually(session.DrawnAfterTyping("G")).Should(ContainSubstring("2/2 · tell agent on"))
+		Eventually(session.DrawnAfterTyping("gg")).Should(ContainSubstring("1/2 · tell agent on"))
 
-		By("clicking the second runner's row, which chooses it")
-		atTheFirstRow := shownSoFar()
-		press(clickAt(100, 9))
-		soon(shownSince(atTheFirstRow)).Should(ContainSubstring("2/2 · tell agent on"))
+		By("clicking the second runner, which chooses it")
+		Eventually(session.DrawnAfterClicking(theSecondRunner)).Should(ContainSubstring("2/2 · tell agent on"))
 
 		By("running every test runner")
-		press("a")
-		soon(shownSince(0)).Should(SatisfyAll(
+		session.Type("a")
+		Eventually(session.Screen).Should(SatisfyAll(
 			MatchRegexp(`✓ steady +\d+\.\ds`),
 			MatchRegexp(`✗ broken +\d+\.\ds`),
 		))
 
 		By("handing the terminal to lazygit and taking it back")
-		press(keyLazygit)
-		soon(fileIn(repo, "lazygit-ran")).Should(Equal("ran\n"))
-		Expect(fileIn(repo, "lazygit-hijacked")()).To(BeEmpty())
-		press(keyWider)
-		soon(state).Should(MatchJSON(`{"width": 40}`))
+		session.Type("lg")
+		Eventually(contentsOf(repo, "lazygit-ran")).Should(Equal("ran\n"))
+		Expect(contentsOf(repo, "lazygit-hijacked")()).To(BeEmpty())
+		session.Type(">")
+		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
 
 		By("having started without one extension's key clashing with another's")
-		Expect(shownSince(0)()).NotTo(ContainSubstring("Extension shortcut conflict"))
+		Expect(session.Screen()).NotTo(ContainSubstring("Extension shortcut conflict"))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
