@@ -1,5 +1,6 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, matchesKey, type OverlayHandle, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import type { Config } from "./config.ts";
 import { frame, innerWidth, type Paint } from "./frame.ts";
 import { CONFIRM, type Key, type Section } from "./section.ts";
 
@@ -15,7 +16,7 @@ type Docked = {
   resizeTo(widthPercent: number): void;
   handleDockKey(data: string): boolean;
   focusKey: string;
-  sideBySide?: boolean;
+  mode?: Config["dock"]["mode"];
 };
 
 const hintsFor = (keys: Key[]) => keys.map(({ key, hint }) => `${key === CONFIRM ? "enter" : key} ${hint}`).join(" · ");
@@ -44,7 +45,7 @@ export class DevloopWindow implements Component {
 
   render(width: number): string[] {
     const hasKeyboard = this.handle?.isFocused() ?? false;
-    const { sideBySide } = this.dock;
+    const { sideBySide } = this;
     const rows = this.rowsEach();
     const each = sideBySide ? Math.floor(width / this.sections.length) : width;
     const focusedAt = (at: number) => hasKeyboard && at === this.at;
@@ -83,7 +84,7 @@ export class DevloopWindow implements Component {
     this.draggedTo = undefined;
     if (event.type === "click") return this.clicked(event.x, event.y);
     if (event.type !== "press" || event.button !== "left") return undefined;
-    if (event.x === 0 && !this.dock.sideBySide) {
+    if (event.x === 0 && !this.sideBySide) {
       this.dragging = true;
       return { capture: true };
     }
@@ -110,13 +111,13 @@ export class DevloopWindow implements Component {
 
   private sectionAt(x: number, y: number): number {
     const last = this.sections.length - 1;
-    if (this.dock.sideBySide) return Math.min(Math.floor(x / this.columnsEach), last);
+    if (this.sideBySide) return Math.min(Math.floor(x / this.columnsEach), last);
     const below = this.bottoms.findIndex((bottom) => y < bottom);
     return below < 0 ? last : below;
   }
 
   private rowAt(y: number): number | undefined {
-    const top = this.dock.sideBySide ? 0 : (this.bottoms[this.at - 1] ?? 0);
+    const top = this.sideBySide ? 0 : (this.bottoms[this.at - 1] ?? 0);
     const lastRow = this.bottoms[this.at] - 2;
     return y > top && y <= lastRow ? y - top - 1 : undefined;
   }
@@ -163,8 +164,12 @@ export class DevloopWindow implements Component {
     else next.toBottom();
   }
 
+  private get sideBySide(): boolean {
+    return this.dock.mode === "horizontal";
+  }
+
   private rowsEach(): number {
-    const stacked = this.dock.sideBySide ? 1 : this.sections.length;
+    const stacked = this.sideBySide ? 1 : this.sections.length;
     const share = Math.floor((this.tui.terminal.rows - 2 * stacked) / stacked);
     return Math.min(Math.max(share, 1), MAX_ROWS_EACH);
   }

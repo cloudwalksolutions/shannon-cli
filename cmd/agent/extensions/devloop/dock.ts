@@ -117,7 +117,7 @@ export class Dock {
       resizeTo: (width) => this.setWidth(width),
       handleDockKey: (data) => this.handleKey(data),
       focusKey: this.options.keys.focus,
-      sideBySide: this.options.mode === "horizontal",
+      mode: this.options.mode,
     });
   }
 

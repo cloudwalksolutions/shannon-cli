@@ -8,7 +8,7 @@ const threeSections = () => [stubSection("PRs"), stubSection("Runs"), stubSectio
 
 function openWindow(
   sections: Section[] = threeSections(),
-  { terminalRows = 60, theme = stubPaint, sideBySide = false } = {},
+  { terminalRows = 60, theme = stubPaint, mode = "float" as "float" | "vertical" | "horizontal" } = {},
 ) {
   const renders = { count: 0 };
   let focused = true;
@@ -17,7 +17,7 @@ function openWindow(
     theme,
     mockKeybindings,
     sections,
-    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", sideBySide },
+    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode },
   );
   window.handle = {
     focus: () => {
@@ -280,7 +280,7 @@ describe("DevloopWindow", () => {
   it("lays its sections side by side, each a share of the width and as tall as the tallest", () => {
     const rows = (title: string, count: number) =>
       stubSection(title, { render: () => Array.from({ length: count }, (_, i) => `${title} ${i + 1}`) });
-    const { window } = openWindow([rows("PRs", 1), rows("Runs", 2)], { sideBySide: true });
+    const { window } = openWindow([rows("PRs", 1), rows("Runs", 2)], { mode: "horizontal" });
 
     expect(window.render(40).map(stripVTControlCharacters)).toEqual([
       "╭─ PRs ────────────╮╭─ Runs ───────────╮",
@@ -299,7 +299,7 @@ describe("DevloopWindow", () => {
           return Array.from({ length: 12 }, (_, i) => `${title} ${i + 1}`);
         },
       });
-    const { window } = openWindow([tall("PRs"), tall("Runs"), tall("Tests")], { terminalRows: 20, sideBySide: true });
+    const { window } = openWindow([tall("PRs"), tall("Runs"), tall("Tests")], { terminalRows: 20, mode: "horizontal" });
 
     const height = window.render(60).length;
 
@@ -310,7 +310,7 @@ describe("DevloopWindow", () => {
     const chose: string[] = [];
     const threeRows = (title: string) =>
       stubSection(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
-    const { window } = openWindow([threeRows("PRs"), threeRows("Runs")], { sideBySide: true });
+    const { window } = openWindow([threeRows("PRs"), threeRows("Runs")], { mode: "horizontal" });
     window.render(40);
     const click = (x: number, y: number) =>
       window.handleMouse({ type: "press", button: "left", x, y, screenX: x, width: 40 });
