@@ -89,7 +89,8 @@ export class DevloopWindow implements Component {
   private actionOn(data: string): (() => void) | undefined {
     const { keybindings } = this;
     const section = this.sections[this.at];
-    if (keybindings.matches(data, "tui.select.cancel")) return () => this.handle?.unfocus();
+    if (keybindings.matches(data, "tui.select.cancel") || matchesKey(data, "space"))
+      return () => this.handle?.unfocus();
     if (matchesKey(data, "shift+j")) return () => this.toPanel(this.at + 1);
     if (matchesKey(data, "shift+k")) return () => this.toPanel(this.at - 1);
     if (matchesKey(data, "shift+g")) return () => section.toBottom();

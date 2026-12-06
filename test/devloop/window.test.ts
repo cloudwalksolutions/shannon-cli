@@ -106,6 +106,14 @@ describe("DevloopWindow", () => {
     expect(went).toEqual(["bottom"]);
   });
 
+  it("gives the keyboard back to the chat on space", () => {
+    const { window, press } = openWindow();
+
+    press(" ");
+
+    expect(window.handle?.isFocused()).toBe(false);
+  });
+
   it("hands a key to the section that has the keyboard, enter included, drawing again only when it was one of its keys", () => {
     const acted: string[] = [];
     const keyed = (title: string) =>
