@@ -13,32 +13,46 @@ import (
 	"strings"
 )
 
-func locateAgent(env Env) string {
+func locateAgent(env Env) (string, bool) {
 	name := "pi"
 	if env.OS == "windows" {
 		name += ".cmd"
 	}
-	return filepath.Join(env.Agent, "bin", name)
+	for _, installedIn := range []string{agentDir(env), env.Agent} {
+		launcher := filepath.Join(installedIn, "bin", name)
+		if _, err := os.Stat(launcher); err == nil {
+			return launcher, true
+		}
+	}
+	return "", false
 }
 
 func ensureAgent(env Env) (string, error) {
-	launcher := locateAgent(env)
-	if _, err := os.Stat(launcher); err == nil {
+	if launcher, installed := locateAgent(env); installed {
 		return launcher, nil
 	}
 	if !env.Interactive {
 		return "", errors.New("run shannon in a terminal once to finish setting up")
 	}
-	if err := runInstaller(env, env.AgentInstaller, "the agent's"); err != nil {
+	intoShannonsFolder := func(installer *exec.Cmd) error {
+		installer.Env = append(installer.Env, agentDirVariable(env))
+		return runCutOffFromTheTerminal(env, installer)
+	}
+	if err := withInstaller(env, env.AgentInstaller, "the agent's", intoShannonsFolder); err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(launcher); err != nil {
+	launcher, installed := locateAgent(env)
+	if !installed {
 		return "", errors.New("the agent's installer finished without installing it")
 	}
 	return launcher, nil
 }
 
 func runInstaller(env Env, url, whose string) error {
+	return withInstaller(env, url, whose, (*exec.Cmd).Run)
+}
+
+func withInstaller(env Env, url, whose string, run func(installer *exec.Cmd) error) error {
 	response, err := http.Get(url)
 	if err != nil {
 		return err
@@ -59,5 +73,5 @@ func runInstaller(env Env, url, whose string) error {
 	installer.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool {
 		return strings.HasPrefix(variable, "PI_CODING_AGENT_DIR=")
 	})
-	return installer.Run()
+	return run(installer)
 }

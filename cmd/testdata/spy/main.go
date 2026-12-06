@@ -9,10 +9,11 @@ import (
 )
 
 type script struct {
-	Log     string
-	LogName bool
-	LogEnv  string
-	Replies []struct {
+	Log        string
+	LogName    bool
+	LogSession bool
+	LogEnv     string
+	Replies    []struct {
 		Prefix  string
 		Out     string
 		Exit    int
@@ -30,6 +31,9 @@ func main() {
 		line := args
 		if s.LogName {
 			line = strings.TrimSpace(strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") + " " + args)
+		}
+		if s.LogSession {
+			line += " session=" + session()
 		}
 		if s.LogEnv != "" {
 			line += " " + s.LogEnv + "=" + os.Getenv(s.LogEnv)

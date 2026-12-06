@@ -55,11 +55,7 @@ func keepAgentSettingsAsShannonNeeds(dir string, model Model, agent string) erro
 	path := filepath.Join(dir, "settings.json")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		data, err = json.Marshal(map[string]any{
-			"defaultProvider":      "shannon",
-			"defaultModel":         model.ID,
-			"defaultThinkingLevel": "off",
-		})
+		data, err = []byte("{}"), nil
 	}
 	if err != nil {
 		return err
@@ -70,6 +66,9 @@ func keepAgentSettingsAsShannonNeeds(dir string, model Model, agent string) erro
 	}
 	settings.keepOurPackagesBesideTheirs()
 	delete(settings, "selfUpdateCommand")
+	settings.unlessChosen("defaultProvider", "shannon")
+	settings.unlessChosen("defaultModel", model.ID)
+	settings.unlessChosen("defaultThinkingLevel", "off")
 	settings.unlessChosen("quietStartup", true)
 	if shell := shellTheAgentWasInstalledWith(agent); shell != "" {
 		settings.unlessChosen("shellPath", shell)
