@@ -15,6 +15,7 @@ type Env struct {
 	Version         string
 	Self            string
 	Home            string
+	Project         string
 	OS              string
 	Arch            string
 	Releases        string
@@ -43,6 +44,8 @@ func Run(args []string, env Env) error {
 			return printToken(env)
 		case "update":
 			return update(env)
+		case "init":
+			return initProject(env)
 		case "--version":
 			fmt.Fprintln(env.Stdout, "shannon", env.Version)
 			return nil
