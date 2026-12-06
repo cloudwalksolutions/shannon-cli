@@ -2,15 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
-import { press } from "./doubles.ts";
+import { answering, declining, idle, press, pressAndSettle } from "./doubles.ts";
 import { openTests } from "./panels.ts";
-
-const idle = { focused: false, spin: 0, rows: 8 };
-
-const answering = (...answers: (string | undefined)[]) => ({
-  for: async () => answers.shift(),
-  whether: async () => true,
-});
 
 const jestAndGo = ["jest", "go"].map((name) => ({ name, command: [name] }));
 
@@ -263,8 +256,7 @@ describe("TestsPanel", () => {
     const kept: unknown[] = [];
     const panel = openTests({ ask: answering("lint", "npm run lint", "web"), keep: (list) => kept.push(list) });
 
-    press(panel, "n");
-    await vi.advanceTimersByTimeAsync(0);
+    await pressAndSettle(panel, "n");
 
     expect({ rows: panel.render(60, idle), kept }).toEqual({
       rows: ["· jest", "· lint"],
@@ -277,18 +269,20 @@ describe("TestsPanel", () => {
     });
   });
 
-  it("removes the chosen runner on d once that is confirmed, and leaves it when it is not", async () => {
-    const afterD = async (confirmed: boolean) => {
-      const panel = openTests({
-        runners: jestAndGo,
-        ask: { for: async () => undefined, whether: async () => confirmed },
-      });
-      press(panel, "d");
-      await vi.advanceTimersByTimeAsync(0);
-      return panel.render(60, idle);
-    };
+  it("removes the chosen runner on d once that is confirmed", async () => {
+    const panel = openTests({ runners: jestAndGo, ask: answering() });
 
-    expect([await afterD(true), await afterD(false)]).toEqual([["· go"], ["· jest", "· go"]]);
+    await pressAndSettle(panel, "d");
+
+    expect(panel.render(60, idle)).toEqual(["· go"]);
+  });
+
+  it("keeps the chosen runner when removing it is not confirmed", async () => {
+    const panel = openTests({ runners: jestAndGo, ask: declining });
+
+    await pressAndSettle(panel, "d");
+
+    expect(panel.render(60, idle)).toEqual(["· jest", "· go"]);
   });
 
   it("edits the chosen runner on e, each question filled in with what it has now", async () => {
@@ -307,8 +301,7 @@ describe("TestsPanel", () => {
       },
     });
 
-    press(panel, "e");
-    await vi.advanceTimersByTimeAsync(0);
+    await pressAndSettle(panel, "e");
 
     expect({ filledIn, kept }).toEqual({
       filledIn: ["jest", "npx jest", "web"],
@@ -316,24 +309,27 @@ describe("TestsPanel", () => {
     });
   });
 
-  it("says under the list why a new runner was refused, until the next move, and adds nothing when an answer is cancelled", async () => {
+  it("says under the list why a new runner was refused, until the next move", async () => {
     const kept: unknown[] = [];
-    const typed = (...answers: (string | undefined)[]) =>
-      openTests({ ask: answering(...answers), keep: (list) => kept.push(list) });
-    const refused = typed("jest", "npx vitest", "");
-    const cancelled = typed("lint", undefined);
+    const panel = openTests({ ask: answering("jest", "npx vitest", ""), keep: (list) => kept.push(list) });
 
-    press(refused, "n");
-    press(cancelled, "n");
-    await vi.advanceTimersByTimeAsync(0);
-    const whenRefused = refused.render(60, idle).length;
-    refused.move(1);
+    await pressAndSettle(panel, "n");
+    const [, why] = panel.render(60, idle);
+    panel.move(1);
 
-    expect({ whenRefused, afterAMove: refused.render(60, idle), cancelled: cancelled.render(60, idle), kept }).toEqual({
-      whenRefused: 2,
+    expect({ saidWhy: why?.includes("jest"), afterAMove: panel.render(60, idle), kept }).toEqual({
+      saidWhy: true,
       afterAMove: ["· jest"],
-      cancelled: ["· jest"],
       kept: [],
     });
+  });
+
+  it("adds nothing when a question about the new runner is left unanswered", async () => {
+    const kept: unknown[] = [];
+    const panel = openTests({ ask: answering("lint", undefined), keep: (list) => kept.push(list) });
+
+    await pressAndSettle(panel, "n");
+
+    expect({ rows: panel.render(60, idle), kept }).toEqual({ rows: ["· jest"], kept: [] });
   });
 });
