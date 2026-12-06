@@ -17,8 +17,11 @@ var packages = []any{
 	"npm:@juicesharp/rpiv-todo",
 	"npm:@dietrichgebert/ponytail",
 	"npm:@juicesharp/rpiv-ask-user-question",
-	"npm:@pi-archimedes/image-paste",
 	"npm:pi-background-tasks@2.6.9",
+}
+
+var retired = []any{
+	"npm:@pi-archimedes/image-paste",
 }
 
 func settle(dir string, model Model, agent string) error {
@@ -41,7 +44,7 @@ func settle(dir string, model Model, agent string) error {
 	theirs, _ := settings["packages"].([]any)
 	merged := slices.Clone(packages)
 	for _, source := range theirs {
-		if !slices.Contains(merged, source) {
+		if !slices.Contains(merged, source) && !slices.Contains(retired, source) {
 			merged = append(merged, source)
 		}
 	}

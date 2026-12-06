@@ -325,6 +325,9 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(fileIn(repo, "lazygit-hijacked")()).To(BeEmpty())
 		press(keyWider)
 		soon(state).Should(MatchJSON(`{"width": 40}`))
+
+		By("having started without one extension's key clashing with another's")
+		Expect(shownSince(0)()).NotTo(ContainSubstring("Extension shortcut conflict"))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
