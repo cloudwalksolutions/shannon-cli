@@ -18,11 +18,13 @@ var version = "dev"
 
 func main() {
 	home, err := os.UserHomeDir()
+	project, _ := os.Getwd()
 	if err == nil {
 		err = cmd.Run(os.Args[1:], cmd.Env{
 			Version:         version,
 			Self:            locateSelf(),
 			Home:            home,
+			Project:         project,
 			OS:              runtime.GOOS,
 			Arch:            runtime.GOARCH,
 			Releases:        "https://api.github.com",

@@ -94,6 +94,16 @@ func theRunBecomes(repo, status string) {
 	Expect(os.Rename(written, filepath.Join(repo, "runs.json"))).To(Succeed())
 }
 
+func startingTheAgentInATerminalIn(repo string, session **terminal) cmd.Exec {
+	return func(argv0 string, argv, environ []string) error {
+		agent := exec.Command(argv0, argv[1:]...)
+		agent.Env, agent.Dir = environ, repo
+		started, err := runInTerminal(agent)
+		*session = started
+		return err
+	}
+}
+
 func contentsOf(dir, name string) func() string {
 	return func() string {
 		data, _ := os.ReadFile(filepath.Join(dir, name))
@@ -202,13 +212,7 @@ var _ = Describe("shannon, with its agent", func() {
 		GinkgoT().Setenv("TMUX", "")
 		repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
 		theRunBecomes(repo, "in_progress")
-		env.Exec = func(argv0 string, argv, environ []string) error {
-			agent := exec.Command(argv0, argv[1:]...)
-			agent.Env, agent.Dir = environ, repo
-			var err error
-			session, err = runInTerminal(agent)
-			return err
-		}
+		env.Exec = startingTheAgentInATerminalIn(repo, &session)
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 		Expect(cmd.Run(nil, env)).To(Succeed())
 		Eventually(session.Screen, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
@@ -337,6 +341,58 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(session.DrawnAfterTyping("m")).Should(ContainSubstring("enter open · s scope"))
 		Eventually(savedState).Should(MatchJSON(`{"mode": "vertical"}`))
 		Eventually(session.DrawnAfterTyping("J")).Should(ContainSubstring("enter logs"))
+	})
+
+	It("sets up the folder it is run in, named after that folder, and starts nothing when nobody is there to ask", func() {
+		repo := filepath.Join(GinkgoT().TempDir(), "billing-api")
+		Expect(os.MkdirAll(repo, 0o700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.test/billing\n"), 0o600)).To(Succeed())
+		shannonInit := exec.Command(filepath.Join(shannonBin, nameExecutable("shannon")), "init")
+		shannonInit.Dir = repo
+
+		said, err := shannonInit.CombinedOutput()
+
+		Expect(err).NotTo(HaveOccurred(), string(said))
+		Expect(string(said)).To(Equal("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
+		Expect(contentsOf(repo, "AGENTS.md")()).To(HavePrefix("# billing-api\n"))
+	})
+
+	It("sets up a Node project with shannon init, then starts a session that lists its test script and is asked to fill in AGENTS.md", func() {
+		if runtime.GOOS == "windows" {
+			Skip("no pseudo-terminal to drive on Windows")
+		}
+		GinkgoT().Setenv("TMUX", "")
+		repo := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(repo, "package.json"), []byte(`{"scripts": {"test": "true"}}`), 0o600)).To(Succeed())
+		var session *terminal
+		env.Project, env.Interactive, env.Stdin = repo, true, strings.NewReader("y\n")
+		env.Exec = startingTheAgentInATerminalIn(repo, &session)
+		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
+
+		Expect(cmd.Run([]string{"init"}, env)).To(Succeed())
+
+		By("having written the project's files before the session started")
+		Expect(out.String()).To(ContainSubstring("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
+		Expect(contentsOf(repo, "AGENTS.md")()).To(ContainSubstring("- test: `npm run test`"))
+
+		By("asking the model to fill in AGENTS.md, with the init prompt written out in full")
+		firstMessages := func() any {
+			mu.Lock()
+			defer mu.Unlock()
+			if len(completions) == 0 {
+				return nil
+			}
+			return completions[0].body["messages"]
+		}
+		Eventually(firstMessages, timeToInstallTheAgentsPackages).Should(ContainElement(
+			HaveKeyWithValue("content", ContainElement(
+				HaveKeyWithValue("text", ContainSubstring("Fill in this project's `AGENTS.md`")),
+			)),
+		))
+
+		By("listing the detected test script in the tests panel")
+		session.Type(ctrlQ)
+		Eventually(session.Screen).Should(ContainSubstring("· test"))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
