@@ -237,9 +237,9 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(session.Screen).Should(ContainSubstring("enter open · s scope"))
 
 		By("making the panels wider, then narrower")
-		session.Type(">")
+		Eventually(session.DrawnAfterTyping(">")).Should(ContainSubstring("enter open · s scope"))
 		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
-		session.Type("<")
+		Eventually(session.DrawnAfterTyping("<")).Should(ContainSubstring("enter open · s scope"))
 		Eventually(savedState).Should(MatchJSON(`{"width": 35}`))
 
 		By("clicking the run, which gives the runs panel the keyboard, then going back up to the PRs")
