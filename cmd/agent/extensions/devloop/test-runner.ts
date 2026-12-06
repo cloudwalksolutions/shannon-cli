@@ -44,6 +44,8 @@ export class TestRunner {
     this.startedAt = this.world.now();
     const stopped = AbortSignal.any([everythingStops, stopping.signal]);
     const result = await this.world.run(this.definition, stopped);
+    if (stopping.signal.aborted && this.stopping === stopping && this.result?.status === "stopped")
+      this.result = { ...this.result, output: result.output };
     if (stopped.aborted) return false;
     this.result = result;
     this.startedAt = undefined;
@@ -68,6 +70,8 @@ export class TestRunner {
   stop(): void {
     this.stopping?.abort();
     this.waiting = false;
+    const ms = this.elapsed();
+    if (ms !== undefined) this.result = { status: "stopped", output: "", ms };
     this.startedAt = undefined;
   }
 }

@@ -33,7 +33,7 @@ describe("TestRunner", () => {
     ]);
   });
 
-  it("stops at once, stopping its command, and keeps no result of the stopped run", async () => {
+  it("is stopped at once, stopping its command", async () => {
     const signals: AbortSignal[] = [];
     const runner = runnerThat((signal) => {
       signals.push(signal);
@@ -42,10 +42,45 @@ describe("TestRunner", () => {
     void runner.run();
 
     runner.stop();
-    const atOnce = { status: runner.status, commandStopped: signals[0].aborted };
-    await vi.advanceTimersByTimeAsync(1000);
 
-    expect([atOnce, runner.status]).toEqual([{ status: "idle", commandStopped: true }, "idle"]);
+    expect({ status: runner.status, commandStopped: signals[0].aborted }).toEqual({
+      status: "stopped",
+      commandStopped: true,
+    });
+  });
+
+  it("keeps what its command had printed when it was stopped, and how long it ran", async () => {
+    const runner = runnerThat(
+      (signal) =>
+        new Promise<Result>((resolve) =>
+          signal.addEventListener("abort", () => resolve({ status: "fail", output: "3 of 9 specs\n", ms: 300 })),
+        ),
+    );
+    void runner.run();
+    await vi.advanceTimersByTimeAsync(300);
+
+    runner.stop();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(runner.last).toEqual({ status: "stopped", output: "3 of 9 specs\n", ms: 300 });
+  });
+
+  it("keeps a later stopped run's output apart from an earlier one whose command ends late", async () => {
+    const endings: ((output: string) => void)[] = [];
+    const runner = runnerThat(
+      () => new Promise<Result>((resolve) => endings.push((output) => resolve({ status: "fail", output, ms: 0 }))),
+    );
+    void runner.run();
+    runner.stop();
+    void runner.run();
+    runner.stop();
+
+    endings[1]("second");
+    await vi.advanceTimersByTimeAsync(0);
+    endings[0]("first");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(runner.last?.output).toBe("second");
   });
 
   it("starts its command once while it is running, saying whether this start ran to its end", async () => {

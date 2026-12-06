@@ -9,7 +9,7 @@ export const RunnerSchema = Type.Object({
 
 export type Runner = Static<typeof RunnerSchema>;
 
-export type Result = { status: "pass" | "fail"; output: string; ms: number };
+export type Result = { status: "pass" | "fail" | "stopped"; output: string; ms: number };
 
 export function runnerTyped(name: string, command: string, folder: string): Runner {
   const cwd = folder.trim();
