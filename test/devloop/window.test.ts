@@ -290,6 +290,22 @@ describe("DevloopWindow", () => {
     ]);
   });
 
+  it("finds the panel and row clicked by column when its sections are side by side", () => {
+    const chose: string[] = [];
+    const threeRows = (title: string) =>
+      stubSection(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
+    const { window } = openWindow([threeRows("PRs"), threeRows("Runs")], { sideBySide: true });
+    window.render(40);
+    const click = (x: number, y: number) =>
+      window.handleMouse({ type: "press", button: "left", x, y, screenX: x, width: 40 });
+
+    click(0, 1);
+    click(25, 3);
+    click(25, 0);
+
+    expect(chose).toEqual(["PRs 0", "Runs 2"]);
+  });
+
   it("takes a new click as a click when a drag's release never arrived", () => {
     const { window } = openWindow();
     const press = (x: number) => window.handleMouse({ type: "press", button: "left", x, y: 1, screenX: x, width: 30 });

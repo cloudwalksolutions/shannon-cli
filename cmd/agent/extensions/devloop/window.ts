@@ -24,11 +24,12 @@ export class DevloopWindow implements Component {
   handle?: Pick<OverlayHandle, "focus" | "unfocus" | "isFocused">;
   private at = 0;
   private bottoms: number[] = [];
+  private columnsEach = 0;
   private spin = 0;
   private dragging = false;
   private draggedTo?: number;
   private typedG = false;
-  private firstClick?: { y: number; at: number };
+  private firstClick?: { x: number; y: number; at: number };
   private readonly spinner: ReturnType<typeof setInterval>;
 
   constructor(
@@ -58,7 +59,11 @@ export class DevloopWindow implements Component {
       const body = sideBySide ? [...bodies[at], ...Array(tallest - bodies[at].length).fill("")] : bodies[at];
       return frame(this.theme, edges, body, each);
     });
-    if (sideBySide) return frames[0].map((_, line) => frames.map((lines) => lines[line]).join(""));
+    this.columnsEach = each;
+    if (sideBySide) {
+      this.bottoms = frames.map((lines) => lines.length);
+      return frames[0].map((_, line) => frames.map((lines) => lines[line]).join(""));
+    }
     let bottom = 0;
     this.bottoms = frames.map((lines) => (bottom += lines.length));
     return frames.flat();
@@ -76,40 +81,42 @@ export class DevloopWindow implements Component {
     if (this.dragging && event.type !== "press") return this.drag(event);
     this.dragging = false;
     this.draggedTo = undefined;
-    if (event.type === "click") return this.clicked(event.y);
+    if (event.type === "click") return this.clicked(event.x, event.y);
     if (event.type !== "press" || event.button !== "left") return undefined;
-    if (event.x === 0) {
+    if (event.x === 0 && !this.dock.sideBySide) {
       this.dragging = true;
       return { capture: true };
     }
-    this.at = this.sectionAt(event.y);
+    this.at = this.sectionAt(event.x, event.y);
     const row = this.rowAt(event.y);
     if (row !== undefined) this.sections[this.at].chooseRow(row);
     this.handle?.focus();
     return { focus: true };
   }
 
-  private clicked(y: number) {
+  private clicked(x: number, y: number) {
     const first = this.firstClick;
-    const second = first !== undefined && first.y === y && Date.now() - first.at <= DOUBLE_CLICK_MS;
-    this.firstClick = second ? undefined : { y, at: Date.now() };
-    return second ? this.doubleClicked(y) : undefined;
+    const second = first !== undefined && first.x === x && first.y === y && Date.now() - first.at <= DOUBLE_CLICK_MS;
+    this.firstClick = second ? undefined : { x, y, at: Date.now() };
+    return second ? this.doubleClicked(x, y) : undefined;
   }
 
-  private doubleClicked(y: number) {
-    this.at = this.sectionAt(y);
+  private doubleClicked(x: number, y: number) {
+    this.at = this.sectionAt(x, y);
     if (this.rowAt(y) === undefined) return undefined;
     this.sections[this.at].actOnChosen();
     return { handled: true };
   }
 
-  private sectionAt(y: number): number {
+  private sectionAt(x: number, y: number): number {
+    const last = this.sections.length - 1;
+    if (this.dock.sideBySide) return Math.min(Math.floor(x / this.columnsEach), last);
     const below = this.bottoms.findIndex((bottom) => y < bottom);
-    return below < 0 ? this.sections.length - 1 : below;
+    return below < 0 ? last : below;
   }
 
   private rowAt(y: number): number | undefined {
-    const top = this.bottoms[this.at - 1] ?? 0;
+    const top = this.dock.sideBySide ? 0 : (this.bottoms[this.at - 1] ?? 0);
     const lastRow = this.bottoms[this.at] - 2;
     return y > top && y <= lastRow ? y - top - 1 : undefined;
   }
