@@ -76,6 +76,7 @@ function spySession(
 describe("devloop extension", () => {
   afterEach(() => {
     for (const pi of started.splice(0)) pi.handlers.session_shutdown({}, {});
+    vi.restoreAllMocks();
   });
 
   it("toggles the dock on the key the project's config names", async () => {
@@ -168,7 +169,9 @@ describe("devloop extension", () => {
 
   it("keeps its state in the agent's own folder, never the project", async () => {
     const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
+    const project = mkdtempSync(join(tmpdir(), "repo-"));
     vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+    vi.spyOn(process, "cwd").mockReturnValue(project);
     const pi = spyPi();
     const { ui, tui } = spySession();
     devloop(pi as never);
@@ -177,7 +180,7 @@ describe("devloop extension", () => {
     ui.opened[0].component.handleInput(KEYS.wider);
 
     const kept = (folder: string) => existsSync(join(folder, "devloop-state.json"));
-    expect({ agent: kept(agentDir), project: kept(process.cwd()) || kept(join(process.cwd(), ".pi")) }).toEqual({
+    expect({ agent: kept(agentDir), project: kept(project) || kept(join(project, ".pi")) }).toEqual({
       agent: true,
       project: false,
     });

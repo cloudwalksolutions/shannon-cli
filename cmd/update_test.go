@@ -164,6 +164,40 @@ var _ = Describe("shannon update", func() {
 		Expect(os.ReadFile(filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")))).To(Equal([]byte("cloudflared 2026.12.1")))
 	})
 
+	It("installs its agent when shannon was never started on this machine", func() {
+		publishShannon("v1.2.3", []byte("shannon 1.2.3"))
+		launcher := installMockAgent(home)
+		Expect(os.RemoveAll(locateAgentDir(home))).To(Succeed())
+		Expect(os.RemoveAll(filepath.Join(home, ".shannon"))).To(Succeed())
+		script, _ := json.Marshal(map[string]any{"Replies": []map[string]any{{"Prefix": "", "Install": launcher}}})
+		Expect(os.WriteFile(filepath.Join(home, "script.json"), script, 0o600)).To(Succeed())
+		installer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprint(w, "install the agent")
+		}))
+		DeferCleanup(installer.Close)
+		shell := filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
+		Expect(os.WriteFile(shell, mock, 0o755)).To(Succeed())
+
+		Expect(cmd.Run([]string{"update"}, cmd.Env{
+			Version:        "1.2.3",
+			Self:           self,
+			Home:           home,
+			OS:             runtime.GOOS,
+			Arch:           runtime.GOARCH,
+			Releases:       serveReleases(releases).URL,
+			Agent:          locateAgentDir(home),
+			Deployment:     example,
+			AgentInstaller: installer.URL + "/install",
+			Shell:          []string{shell},
+			Interactive:    true,
+			Stdin:          bytes.NewReader(nil),
+			Stdout:         stdout,
+			Stderr:         GinkgoWriter,
+		})).To(Succeed())
+
+		Expect(launcher).To(BeAnExistingFile())
+	})
+
 	It("keeps itself when it is the latest, and still updates its tools", func() {
 		publishShannon("v1.2.3", []byte("shannon 1.2.3, again"))
 
