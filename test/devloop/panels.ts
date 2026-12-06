@@ -1,14 +1,18 @@
 import { vi } from "vitest";
 import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
-import type { Pr, PrsView } from "../../cmd/agent/extensions/devloop/prs.ts";
+import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
-import type { Run, RunsView } from "../../cmd/agent/extensions/devloop/runs.ts";
+import type { Run } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { type RunsHost, RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
 import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { type Toggle, toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
 import { stubPaint } from "./doubles.ts";
+
+export type PrsView = { currentBranch: string; prs?: Pr[]; error?: string };
+
+export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
 export type PrsGiven = Omit<PrsHost, "pullRequests"> & {
   loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;

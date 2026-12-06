@@ -1,24 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
-import { Dock, type DockOptions } from "../../cmd/agent/extensions/devloop/dock.ts";
+import { newDock, openDock, options } from "./docks.ts";
 import { alt, fakeUi, stubPanel } from "./doubles.ts";
-
-const options: DockOptions = {
-  width: 35,
-  onWidth: () => {},
-  onMode: () => {},
-  showKeys: () => {},
-  keys: { toggle: "alt+o", focus: "alt+n", narrower: "alt+,", wider: "alt+.", lazygit: "alt+g", mode: "alt+m" },
-  lazygit: () => {},
-  panels: () => [stubPanel("PRs"), stubPanel("Runs")],
-};
-
-function openDock(how: "toggle" | "focus", given: Partial<DockOptions> = {}) {
-  const ui = fakeUi();
-  const dock = new Dock(ui, { ...options, ...given });
-  dock[how]();
-  return { ui, dock, press: (key: string) => ui.opened.at(-1)?.component.handleInput(key) };
-}
 
 describe("Dock", () => {
   it("stops its panels once it is closed", () => {
@@ -150,7 +133,7 @@ describe("Dock", () => {
     const ui = fakeUi();
     const editor = { name: "the editor" };
     ui.keyboard.owner = editor;
-    const dock = new Dock(ui, { ...options, mode: "horizontal" });
+    const dock = newDock(ui, { mode: "horizontal" });
 
     dock.focus();
     const shown = ui.widgets.get("devloop");
@@ -230,7 +213,7 @@ describe("Dock", () => {
     const ui = fakeUi();
     const editor = { name: "the editor" };
     ui.keyboard.owner = editor;
-    const dock = new Dock(ui, { ...options, mode: "horizontal" });
+    const dock = newDock(ui, { mode: "horizontal" });
     dock.focus();
 
     dock.toggle();
@@ -241,7 +224,7 @@ describe("Dock", () => {
   it("leaves its width alone in horizontal mode, where the panels span the terminal", () => {
     const widths: number[] = [];
     const ui = fakeUi();
-    const dock = new Dock(ui, { ...options, mode: "horizontal", onWidth: (width) => widths.push(width) });
+    const dock = newDock(ui, { mode: "horizontal", onWidth: (width) => widths.push(width) });
     dock.focus();
 
     dock.wider();
