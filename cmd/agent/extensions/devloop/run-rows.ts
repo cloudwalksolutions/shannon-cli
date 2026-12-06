@@ -1,7 +1,7 @@
 import { type Paint, spread } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
 import { RowList } from "./row-list.ts";
-import type { Run, RunsView } from "./runs.ts";
+import { type Run, type RunsView, worstStatusNow } from "./runs.ts";
 
 type Look = { focused: boolean; spin: number; rows: number; watched?: string };
 
@@ -32,6 +32,10 @@ export class RunRows {
   show({ branch, ...listing }: RunsView): void {
     this.branch = branch;
     this.list.show(listing);
+  }
+
+  summary(): string {
+    return this.list.summary((runs) => `${statusIcon(this.theme, worstStatusNow(runs) ?? "idle", 0)} ${this.branch}`);
   }
 
   position(): string {

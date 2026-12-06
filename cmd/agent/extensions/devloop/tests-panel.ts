@@ -1,6 +1,7 @@
 import type { Ask } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import { listWithNote, type Paint } from "./frame.ts";
+import { statusIcon } from "./icons.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
 import { type Runner, runnerTyped } from "./runners.ts";
@@ -31,6 +32,17 @@ export class TestsPanel implements Panel {
 
   badge(): string {
     return badgeOf(this.rows.position(), this.host.reports);
+  }
+
+  summary(): string | undefined {
+    const { runners } = this.host;
+    if (!runners.all) return undefined;
+    const running = runners.count("running");
+    if (running > 0) return `Tests ${statusIcon(this.theme, "running", 0)} ${running} running`;
+    const counted = (["pass", "fail"] as const)
+      .filter((status) => runners.count(status) > 0)
+      .map((status) => `${runners.count(status)}${statusIcon(this.theme, status, 0)}`);
+    return `Tests ${counted.join(" ") || statusIcon(this.theme, "idle", 0)}`;
   }
 
   render(width: number, look: Look): string[] {

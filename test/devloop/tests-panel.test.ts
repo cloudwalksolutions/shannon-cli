@@ -251,6 +251,35 @@ describe("TestsPanel", () => {
     expect(signal?.aborted).toBe(true);
   });
 
+  it("sums itself up as nothing run yet until a runner has run", () => {
+    expect(openTests().summary()).toBe("Tests ·");
+  });
+
+  it("sums itself up as how many runners passed and how many failed", async () => {
+    const runTest = async (runner: { name: string }): Promise<Result> => ({
+      status: runner.name === "go" ? "fail" : "pass",
+      output: "",
+      ms: 1,
+    });
+    const panel = openTests({ runTest, runners: [...jestAndGo, { name: "lint", command: ["lint"] }] });
+
+    await pressAndSettle(panel, "a");
+
+    expect(panel.summary()).toBe("Tests 2✓ 1✗");
+  });
+
+  it("sums itself up as how many runners are running while any is", () => {
+    const panel = openTests({ runTest: () => new Promise<Result>(() => {}), runners: jestAndGo });
+
+    press(panel, CONFIRM);
+
+    expect(panel.summary()).toBe("Tests ⠋ 1 running");
+  });
+
+  it("has nothing to sum up in a project with no runners file", () => {
+    expect(openTests({ runners: undefined }).summary()).toBeUndefined();
+  });
+
   it("runs every runner on a, one after another", async () => {
     const events: string[] = [];
     const runTest = async (runner: { name: string }): Promise<Result> => {

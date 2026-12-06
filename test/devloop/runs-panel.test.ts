@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { idle, press, run } from "./doubles.ts";
-import { openRuns, type RunsGiven, type RunsView } from "./panels.ts";
+import { openRuns, type RunsGiven, type RunsView, runsOnMain } from "./panels.ts";
 
 function spyOutput() {
   const shown: string[] = [];
@@ -355,5 +355,30 @@ describe("RunsPanel", () => {
       saved: [false],
       badge: "1/1 · tell agent off",
     });
+  });
+
+  it("sums itself up as how the followed branch's run went", async () => {
+    const panel = await openRuns({ loadRuns: runsOnMain(run("ci", "pass")) });
+
+    expect(panel.summary()).toBe("Runs ✓ main");
+  });
+
+  it("sums itself up as failed when any workflow's newest run failed, whichever is listed first", async () => {
+    const panel = await openRuns({ loadRuns: runsOnMain(run("lint", "pass"), run("ci", "fail")) });
+
+    expect(panel.summary()).toBe("Runs ✗ main");
+  });
+
+  it("leaves a workflow's older runs out of its summing up", async () => {
+    const olderFailure = { ...run("ci", "fail"), id: "ci before the fix" };
+    const panel = await openRuns({ loadRuns: runsOnMain(run("ci", "pass"), olderFailure) });
+
+    expect(panel.summary()).toBe("Runs ✓ main");
+  });
+
+  it("sums itself up with no mark for a branch that has no runs", async () => {
+    const panel = await openRuns({ loadRuns: runsOnMain() });
+
+    expect(panel.summary()).toBe("Runs · main");
   });
 });

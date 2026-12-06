@@ -278,6 +278,24 @@ describe("PrsPanel", () => {
     expect({ title: panel.title(), kept }).toEqual({ title: "PRs · mine", kept: [] });
   });
 
+  it("sums itself up as how many PRs the shown scope lists", async () => {
+    const panel = await openPrs({ loadPrs: prsOnMain(pr("1"), pr("2")) });
+
+    expect(panel.summary()).toBe("PRs 2 mine");
+  });
+
+  it("sums itself up as still loading until its first list is in", async () => {
+    const panel = await openPrs({ loadPrs: () => new Promise(() => {}) });
+
+    expect(panel.summary()).toBe("PRs …");
+  });
+
+  it("sums itself up as failed when its list could not be loaded", async () => {
+    const panel = await openPrs({ loadPrs: async () => ({ currentBranch: "main", error: "gh: not signed in" }) });
+
+    expect(panel.summary()).toBe("PRs !");
+  });
+
   it("stops loading once it is stopped", async () => {
     let loads = 0;
     const loadPrs = async () => ({ currentBranch: `b${++loads}`, prs: [] });

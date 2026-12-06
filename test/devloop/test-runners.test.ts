@@ -95,6 +95,21 @@ describe("TestRunners", () => {
     });
   });
 
+  it("counts its runners by how each one stands", async () => {
+    const endings: Record<string, Promise<Result>> = {
+      jest: resultIn(0, passed),
+      go: resultIn(0, failed),
+      lint: resultIn(1000, passed),
+    };
+    const { runners, the } = testRunners((runner) => endings[runner.name], [jest, go, lint, { ...lint, name: "e2e" }]);
+    for (const name of ["jest", "go", "lint"]) void runners.run(the(name));
+    await vi.advanceTimersByTimeAsync(0);
+
+    const counted = (["pass", "fail", "running", "idle", "stopped"] as const).map((status) => runners.count(status));
+
+    expect(counted).toEqual([1, 1, 1, 1, 0]);
+  });
+
   it("adds a runner after the others, keeps the new list, and says it changed", () => {
     const { runners, listed, kept, changes } = testRunners(() => resultIn(0, passed));
 

@@ -47,6 +47,10 @@ export class RunsPanel implements Panel {
     return badgeOf(this.rows.position(), this.host.reports);
   }
 
+  summary(): string {
+    return `Runs ${this.rows.summary()}`;
+  }
+
   render(width: number, look: Look): string[] {
     return listWithNote(this.theme, this.notice, { width, rows: look.rows }, (rows) =>
       this.rows.render(width, { ...look, rows, watched: this.watched?.run.id }),
