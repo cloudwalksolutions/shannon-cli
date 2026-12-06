@@ -8,7 +8,12 @@ const threeSections = () => [stubSection("PRs"), stubSection("Runs"), stubSectio
 
 function openWindow(
   sections: Section[] = threeSections(),
-  { terminalRows = 60, theme = stubPaint, mode = "float" as "float" | "vertical" | "horizontal" } = {},
+  {
+    terminalRows = 60,
+    theme = stubPaint,
+    mode = "float" as "float" | "vertical" | "horizontal",
+    showKeys = (_title: string, _keys: string[][]) => {},
+  } = {},
 ) {
   const renders = { count: 0 };
   let focused = true;
@@ -17,7 +22,7 @@ function openWindow(
     theme,
     mockKeybindings,
     sections,
-    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode: () => mode },
+    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode: () => mode, showKeys },
   );
   window.handle = {
     focus: () => {
@@ -166,8 +171,50 @@ describe("DevloopWindow", () => {
     press("tui.select.cancel");
 
     expect([withKeyboard, hints()]).toEqual([
-      ["╰─ enter open · s scope", "╰─ alt+n focus"],
+      ["╰─ enter open · s scope · ? keys", "╰─ alt+n focus"],
       ["╰─ alt+n focus", "╰─ alt+n focus"],
+    ]);
+  });
+
+  it("ends its keys with the one that lists them all, leaving out any that would not fit whole", () => {
+    const keys = (): Key[] => [
+      { key: CONFIRM, hint: "open", act: () => {} },
+      { key: "s", hint: "scope", act: () => {} },
+    ];
+    const { window } = openWindow([stubSection("PRs", { keys })]);
+    const bottomAt = (width: number) => stripVTControlCharacters(window.render(width).at(-1) ?? "");
+
+    expect([bottomAt(40), bottomAt(24), bottomAt(23)]).toEqual([
+      "╰─ enter open · s scope · ? keys ──────╯",
+      "╰─ enter open · ? keys ╯",
+      "╰─ ? keys ────────────╯",
+    ]);
+  });
+
+  it("on ? hands the dock every key of the section with the keyboard, then the keys that move around", () => {
+    const keys = (): Key[] => [
+      { key: CONFIRM, hint: "open", act: () => {} },
+      { key: "s", hint: "scope", act: () => {} },
+    ];
+    const shown: { title: string; keys: string[][] }[] = [];
+    const { press } = openWindow([stubSection("PRs", { keys })], {
+      showKeys: (title, listed) => shown.push({ title, keys: listed }),
+    });
+
+    press("?");
+
+    expect(shown).toEqual([
+      {
+        title: "PRs",
+        keys: [
+          ["enter", "open"],
+          ["s", "scope"],
+          ["j k", "row below or above, into the next panel past the last"],
+          ["J K", "panel below or above"],
+          ["gg G", "first or last row"],
+          ["space esc", "back to the chat"],
+        ],
+      },
     ]);
   });
 
@@ -272,7 +319,7 @@ describe("DevloopWindow", () => {
         "│ PRs 2                      │",
         "│ PRs 3                      │",
         "│ PRs 4                      │",
-        "╰────────────────────────────╯",
+        "╰─ ? keys ───────────────────╯",
       ],
     });
   });
@@ -286,7 +333,7 @@ describe("DevloopWindow", () => {
       "╭─ PRs ────────────╮╭─ Runs ───────────╮",
       "│ PRs 1            ││ Runs 1           │",
       "│                  ││ Runs 2           │",
-      "╰──────────────────╯╰─ alt+n focus ────╯",
+      "╰─ ? keys ─────────╯╰─ alt+n focus ────╯",
     ]);
   });
 

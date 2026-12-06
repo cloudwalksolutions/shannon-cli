@@ -1,7 +1,13 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
-import { type Component, matchesKey, type OverlayHandle, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import {
+  type Component,
+  matchesKey,
+  type OverlayHandle,
+  type TuiMouseEvent,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import type { Config } from "./config.ts";
-import { frame, innerWidth, type Paint } from "./frame.ts";
+import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
 import { CONFIRM, type Key, type Section } from "./section.ts";
 
 const SPIN_MS = 80;
@@ -17,9 +23,26 @@ type Docked = {
   handleDockKey(data: string): boolean;
   focusKey: string;
   mode(): Config["dock"]["mode"];
+  showKeys(title: string, keys: string[][]): void;
 };
 
-const hintsFor = (keys: Key[]) => keys.map(({ key, hint }) => `${key === CONFIRM ? "enter" : key} ${hint}`).join(" · ");
+const ALL_KEYS = "? keys";
+
+const MOVING_AROUND = [
+  ["j k", "row below or above, into the next panel past the last"],
+  ["J K", "panel below or above"],
+  ["gg G", "first or last row"],
+  ["space esc", "back to the chat"],
+];
+
+const named = ({ key, hint }: Key) => [key === CONFIRM ? "enter" : key, hint];
+
+function hintsThatFit(keys: Key[], room: number): string {
+  const hints = keys.map((key) => named(key).join(" "));
+  const upTo = (count: number) => [...hints.slice(0, count), ALL_KEYS].join(" · ");
+  const fitting = hints.filter((_, at) => visibleWidth(upTo(at + 1)) <= room).length;
+  return upTo(fitting);
+}
 
 export class DevloopWindow implements Component {
   handle?: Pick<OverlayHandle, "focus" | "unfocus" | "isFocused">;
@@ -56,7 +79,7 @@ export class DevloopWindow implements Component {
     const fill = sideBySide ? tallest : this.dock.mode() === "vertical" ? rows : 0;
     const frames = this.sections.map((section, at) => {
       const focused = focusedAt(at);
-      const footer = focused ? hintsFor(section.keys()) : `${this.dock.focusKey} focus`;
+      const footer = focused ? hintsThatFit(section.keys(), footerRoom(each)) : `${this.dock.focusKey} focus`;
       const edges = { title: section.title(), badge: section.badge(), footer, focused };
       const body = [...bodies[at], ...Array(Math.max(fill - bodies[at].length, 0)).fill("")];
       return frame(this.theme, edges, body, each);
@@ -137,6 +160,8 @@ export class DevloopWindow implements Component {
     this.typedG = matchesKey(data, "g") && !afterG;
     if (keybindings.matches(data, "tui.select.cancel") || matchesKey(data, "space"))
       return () => this.handle?.unfocus();
+    if (matchesKey(data, "?"))
+      return () => this.dock.showKeys(section.title(), [...section.keys().map(named), ...MOVING_AROUND]);
     if (matchesKey(data, "shift+j")) return () => this.toPanel(this.at + 1);
     if (matchesKey(data, "shift+k")) return () => this.toPanel(this.at - 1);
     if (matchesKey(data, "shift+g")) return () => section.toBottom();

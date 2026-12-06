@@ -111,7 +111,7 @@ Moving around while the panels have the keyboard:
 | `gg` `G` | Go to the first or the last row of the panel. |
 | `Space` or `Esc` | Gives the keyboard back to the chat. |
 
-The panel with the keyboard lists its keys in its bottom border.
+The panel with the keyboard lists its keys in its bottom border, as many as fit. `?` lists them all.
 
 With the mouse: a click gives that panel the keyboard and chooses the row under it. A double-click
 acts on the row: it opens a PR, shows a run's logs, or shows a runner's last output. A runner with no

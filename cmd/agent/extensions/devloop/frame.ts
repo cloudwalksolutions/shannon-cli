@@ -7,6 +7,8 @@ export type Edges = { title: string; badge?: string; footer?: string; focused?: 
 
 export const innerWidth = (width: number) => Math.max(width - 4, 0);
 
+export const footerRoom = (width: number) => Math.max(innerWidth(width) - 1, 0);
+
 export const cut = (text: string, width: number, pad = false) => truncateToWidth(text, width, "…", pad);
 
 const dashes = (count: number) => "─".repeat(Math.max(count, 0));
@@ -19,7 +21,7 @@ export function frame(theme: Paint, edges: Edges, body: string[], width: number)
   const heading = cut(title, Math.max(inner - 1 - badgeWidth, 0));
   const afterTitle = dashes(width - 5 - visibleWidth(heading) - badgeWidth);
   const corner = badge ? `${border("─ ")}${theme.fg("muted", badge)}${border(" ─╮")}` : border("╮");
-  const hints = cut(footer ?? "", Math.max(inner - 1, 0));
+  const hints = cut(footer ?? "", footerRoom(width));
   const bottom = footer
     ? `${border("╰─ ")}${theme.fg("muted", hints)} ${border(`${dashes(width - 5 - visibleWidth(hints))}╯`)}`
     : border(`╰${dashes(width - 2)}╯`);

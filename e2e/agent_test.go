@@ -236,6 +236,13 @@ var _ = Describe("shannon, with its agent", func() {
 		session.Type(ctrlComma)
 		Eventually(session.Screen).Should(ContainSubstring("enter open · s scope"))
 
+		By("listing every key of the PRs panel with ?, then closing the list with Escape")
+		Eventually(session.DrawnAfterTyping("?")).Should(SatisfyAll(
+			ContainSubstring("PRs · mine keys"),
+			ContainSubstring("back to the chat"),
+		))
+		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("enter open · s scope"))
+
 		By("making the panels wider, then narrower")
 		Eventually(session.DrawnAfterTyping(">")).Should(ContainSubstring("enter open · s scope"))
 		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
