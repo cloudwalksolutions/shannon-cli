@@ -7,11 +7,11 @@ import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 
 export const stubPaint: Paint = { fg: (_token, text) => text, bg: (_token, text) => text };
 
-export const spyFg: Paint = { ...stubPaint, fg: (token, text) => `<${token}>${text}` };
+export const taggedFg: Paint = { ...stubPaint, fg: (token, text) => `<${token}>${text}` };
 
-export const spyBg: Paint = { ...stubPaint, bg: (_token, text) => `[${text}]` };
+export const bracketedBg: Paint = { ...stubPaint, bg: (_token, text) => `[${text}]` };
 
-export const mockKeybindings = { matches: (data: string, action: string) => data === action };
+export const literalKeybindings = { matches: (data: string, action: string) => data === action };
 
 export const alt = (key: string) => `\x1b${key}`;
 
@@ -58,7 +58,7 @@ export function spyExec(exec: Exec = stubExec) {
   return { exec: spied, calls };
 }
 
-export function mockExec(replies: Record<string, Reply>) {
+export function spyExecAnswering(replies: Record<string, Reply>) {
   return spyExec(async (command, args, options) => ({
     ...(await stubExec(command, args, options)),
     ...replies[command],
@@ -110,7 +110,7 @@ export function fakeUi(theme = stubPaint, terminalRows = 40, terminal = { kittyP
         entry.closed = true;
         resolve();
       };
-      entry.component = factory(tui, theme, mockKeybindings, done);
+      entry.component = factory(tui, theme, literalKeybindings, done);
       opened.push(entry);
       (options.onHandle as ((handle: unknown) => void) | undefined)?.({
         focus: () => (entry.focused = true),

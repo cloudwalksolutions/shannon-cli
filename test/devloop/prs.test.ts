@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { listPrs, openPr, type PrSource } from "../../cmd/agent/extensions/devloop/prs.ts";
-import { mockExec, spyExec } from "./doubles.ts";
+import { spyExec, spyExecAnswering } from "./doubles.ts";
 
 const github: PrSource = {
   list: ["gh", "pr", "list", "--search", "{search}", "--json", "number,title,headRefName,url"],
@@ -10,7 +10,7 @@ const github: PrSource = {
 
 describe("openPr", () => {
   it("fails with the command's own error when it exits non-zero", async () => {
-    const { exec } = mockExec({ gh: { stderr: "gh: no browser found\n", code: 1 } });
+    const { exec } = spyExecAnswering({ gh: { stderr: "gh: no browser found\n", code: 1 } });
 
     await expect(openPr(exec, github, { id: "9", title: "SSO", branch: "b", url: "u" })).rejects.toThrow(
       "gh: no browser found",
@@ -37,7 +37,7 @@ describe("listPrs", () => {
       { number: 1, title: "WIP", headRefName: "a", url: "u", isDraft: true },
       { number: 2, title: "Ready", headRefName: "b", url: "u", isDraft: false },
     ];
-    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify(rows) } });
 
     const prs = await listPrs(exec, source, ["is:open"]);
 
@@ -45,7 +45,7 @@ describe("listPrs", () => {
   });
 
   it("fails with a search's own error", async () => {
-    const { exec } = mockExec({ gh: { stderr: "gh: not logged in", code: 4 } });
+    const { exec } = spyExecAnswering({ gh: { stderr: "gh: not logged in", code: 4 } });
 
     await expect(listPrs(exec, github, ["author:@me"])).rejects.toThrow("gh: not logged in");
   });
@@ -57,7 +57,7 @@ describe("listPrs", () => {
       headRefName: "feat/\x1b[31mred",
       url: "u",
     };
-    const { exec } = mockExec({ gh: { stdout: JSON.stringify([row]) } });
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify([row]) } });
 
     expect(await listPrs(exec, github, ["author:@me"])).toEqual([
       { id: "4", title: "Clear the screen", branch: "feat/red", url: "u" },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Pipeline } from "../../cmd/agent/extensions/devloop/pipeline.ts";
 import type { Provider } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { mockExec, run } from "./doubles.ts";
+import { run, spyExecAnswering } from "./doubles.ts";
 
 const provider: Provider = {
   list: ["ci", "runs", "{branch}"],
@@ -12,7 +12,7 @@ const provider: Provider = {
 
 describe("Pipeline", () => {
   it("lists the runs on the branch it is asked for, or on the checked-out one when asked for none", async () => {
-    const { exec, calls } = mockExec({
+    const { exec, calls } = spyExecAnswering({
       git: { stdout: "feature\n" },
       ci: { stdout: JSON.stringify([{ id: "1", name: "build", status: "ok" }]) },
     });
@@ -32,7 +32,7 @@ describe("Pipeline", () => {
   });
 
   it("lists the runs of the branch it is asked for without asking git", async () => {
-    const { exec, calls } = mockExec({ ci: { stdout: "[]" } });
+    const { exec, calls } = spyExecAnswering({ ci: { stdout: "[]" } });
 
     expect({
       view: await new Pipeline(provider, () => exec).runsOn("perf/cache"),
@@ -41,8 +41,8 @@ describe("Pipeline", () => {
   });
 
   it("says why instead of listing when nothing is checked out, and keeps the branch beside the provider's error", async () => {
-    const runsWith = (replies: Parameters<typeof mockExec>[0]) =>
-      new Pipeline(provider, () => mockExec(replies).exec).runsOn(undefined);
+    const runsWith = (replies: Parameters<typeof spyExecAnswering>[0]) =>
+      new Pipeline(provider, () => spyExecAnswering(replies).exec).runsOn(undefined);
 
     expect([
       await runsWith({ git: { stderr: "fatal: not a git repository\n", code: 128 } }),
@@ -54,8 +54,8 @@ describe("Pipeline", () => {
   });
 
   it("gives a run's logs, or why they could not be read, and says when its provider has no logs", async () => {
-    const working = mockExec({ ci: { stdout: "compiled\n" } });
-    const broken = mockExec({ ci: { stderr: "no such run", code: 1 } });
+    const working = spyExecAnswering({ ci: { stdout: "compiled\n" } });
+    const broken = spyExecAnswering({ ci: { stderr: "no such run", code: 1 } });
     const { logs: _none, ...withoutLogs } = provider;
 
     expect({

@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIRM, type Key, type Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { DevloopWindow } from "../../cmd/agent/extensions/devloop/window.ts";
-import { mockKeybindings, spyFg, stubPaint, stubPanel } from "./doubles.ts";
+import { literalKeybindings, stubPaint, stubPanel, taggedFg } from "./doubles.ts";
 
 const threePanels = () => [stubPanel("PRs"), stubPanel("Runs"), stubPanel("Tests")];
 
@@ -20,7 +20,7 @@ function openWindow(
   const window = new DevloopWindow(
     { requestRender: () => renders.count++, terminal: { rows: terminalRows } },
     theme,
-    mockKeybindings,
+    literalKeybindings,
     panels,
     { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode: () => mode, showKeys },
   );
@@ -266,7 +266,7 @@ describe("DevloopWindow", () => {
   });
 
   it("moves the keyboard to the panel clicked, leaving the wheel to the transcript", () => {
-    const { window } = openWindow(threePanels(), { theme: spyFg });
+    const { window } = openWindow(threePanels(), { theme: taggedFg });
     const accented = () =>
       window
         .render(30)

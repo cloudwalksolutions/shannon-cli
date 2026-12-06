@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { PrRows } from "../../cmd/agent/extensions/devloop/pr-rows.ts";
-import { pr, spyBg, stubPaint } from "./doubles.ts";
+import { bracketedBg, pr, stubPaint } from "./doubles.ts";
 
 const idle = { focused: false, rows: 8 };
 
@@ -95,7 +95,7 @@ describe("PrRows", () => {
   });
 
   it("starts on the pinned PR and moves the selection, showing it while focused", () => {
-    const rows = new PrRows(spyBg);
+    const rows = new PrRows(bracketedBg);
     rows.show({ currentBranch: "feat/login", items: [pr("12", "Cache", "perf/cache"), pr("9", "SSO", "feat/login")] });
     const first = rows.chosen()?.id;
 

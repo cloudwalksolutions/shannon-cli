@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PullRequests } from "../../cmd/agent/extensions/devloop/pull-requests.ts";
 import { Scopes } from "../../cmd/agent/extensions/devloop/scopes.ts";
-import { mockExec, pr } from "./doubles.ts";
+import { pr, spyExecAnswering } from "./doubles.ts";
 
 const source = {
   list: ["prs", "{search}"],
@@ -13,7 +13,7 @@ const scopes = new Scopes("all", { mine: ["author:@me"], all: ["is:open"] }, {},
 
 describe("PullRequests", () => {
   it("lists a scope's PRs beside the checked-out branch, its configured scope first", async () => {
-    const { exec, calls } = mockExec({
+    const { exec, calls } = spyExecAnswering({
       git: { stdout: "feature\n" },
       prs: { stdout: JSON.stringify([{ number: 9, title: "Sign in", branch: "feature", url: "u" }]) },
     });
@@ -34,11 +34,11 @@ describe("PullRequests", () => {
   });
 
   it("says why instead of listing when nothing is checked out, and keeps the branch beside a search's error", async () => {
-    const listedWith = (replies: Parameters<typeof mockExec>[0]) =>
+    const listedWith = (replies: Parameters<typeof spyExecAnswering>[0]) =>
       new PullRequests(
         source,
         scopes,
-        () => mockExec(replies).exec,
+        () => spyExecAnswering(replies).exec,
         () => {},
       ).list("mine");
 
@@ -53,7 +53,7 @@ describe("PullRequests", () => {
 
   it("opens a PR, saying why when it could not", async () => {
     const said: string[] = [];
-    const { exec } = mockExec({ prs: { stderr: "no browser", code: 1 } });
+    const { exec } = spyExecAnswering({ prs: { stderr: "no browser", code: 1 } });
     const pullRequests = new PullRequests(
       source,
       scopes,

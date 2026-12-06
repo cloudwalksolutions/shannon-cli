@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { RunnerRows } from "../../cmd/agent/extensions/devloop/runner-rows.ts";
 import type { RunnerState } from "../../cmd/agent/extensions/devloop/test-runners.ts";
-import { spyBg, stubPaint } from "./doubles.ts";
+import { bracketedBg, stubPaint } from "./doubles.ts";
 
 const idle = { focused: false, spin: 0, rows: 8 };
 
@@ -48,7 +48,7 @@ describe("RunnerRows", () => {
   });
 
   it("chooses a runner with move, showing the choice while focused", () => {
-    const rows = new RunnerRows(spyBg, stubRunners({ jest: {}, go: {} }));
+    const rows = new RunnerRows(bracketedBg, stubRunners({ jest: {}, go: {} }));
 
     rows.move(1);
 

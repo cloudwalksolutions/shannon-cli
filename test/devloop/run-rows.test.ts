@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { RunRows } from "../../cmd/agent/extensions/devloop/run-rows.ts";
-import { run, spyBg, spyFg, stubPaint } from "./doubles.ts";
+import { bracketedBg, run, stubPaint, taggedFg } from "./doubles.ts";
 
 const idle = { focused: false, spin: 0, rows: 8 };
 const focused = { focused: true, spin: 0, rows: 8 };
@@ -19,7 +19,7 @@ describe("RunRows", () => {
   });
 
   it("lists each run with its status icon in the theme's color", () => {
-    const rows = new RunRows(spyFg);
+    const rows = new RunRows(taggedFg);
     rows.show({
       branch: "main",
       items: [run("ci", "pass"), run("lint", "fail"), run("docs", "skipped"), run("deploy", "unknown")],
@@ -100,7 +100,7 @@ describe("RunRows", () => {
   });
 
   it("stops the selection at the first and last run", () => {
-    const rows = new RunRows(spyBg);
+    const rows = new RunRows(bracketedBg);
     rows.show({ branch: "main", items: [run("ci", "pass"), run("lint", "pass")] });
 
     rows.move(-1);
@@ -114,7 +114,7 @@ describe("RunRows", () => {
   });
 
   it("keeps the chosen run selected when a refresh adds a newer one above it", () => {
-    const rows = new RunRows(spyBg);
+    const rows = new RunRows(bracketedBg);
     rows.show({ branch: "main", items: [run("ci", "pass"), run("lint", "pass")] });
     rows.move(1);
 
@@ -124,7 +124,7 @@ describe("RunRows", () => {
   });
 
   it("falls back to the last run when the chosen one is gone", () => {
-    const rows = new RunRows(spyBg);
+    const rows = new RunRows(bracketedBg);
     rows.show({ branch: "main", items: [run("ci", "pass"), run("lint", "pass"), run("docs", "pass")] });
     rows.move(2);
 
@@ -134,7 +134,7 @@ describe("RunRows", () => {
   });
 
   it("shows no selection while it is not focused", () => {
-    const rows = new RunRows(spyBg);
+    const rows = new RunRows(bracketedBg);
     rows.show({ branch: "main", items: [run("ci", "pass")] });
 
     expect(rows.render(80, idle)).toEqual(["✓ ci"]);
