@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -13,12 +15,32 @@ import (
 
 var _ = Describe("shannon init", func() {
 	var (
-		project string
-		stdout  bytes.Buffer
+		home     string
+		project  string
+		stdout   bytes.Buffer
+		launched *launch
 	)
 
+	initProjectAnswering := func(typed string, interactive bool) error {
+		return cmd.Run([]string{"init"}, cmd.Env{
+			Home:        home,
+			Project:     project,
+			OS:          runtime.GOOS,
+			Agent:       locateAgentDir(home),
+			Deployment:  example,
+			Interactive: interactive,
+			Stdin:       strings.NewReader(typed),
+			Stdout:      &stdout,
+			Stderr:      &stdout,
+			Exec: func(argv0 string, argv, env []string) error {
+				launched = &launch{argv0, argv, env}
+				return nil
+			},
+		})
+	}
+
 	initProject := func() error {
-		return cmd.Run([]string{"init"}, cmd.Env{Home: GinkgoT().TempDir(), Project: project, Stdout: &stdout})
+		return initProjectAnswering("", false)
 	}
 
 	has := func(name, contents string) {
@@ -34,9 +56,37 @@ var _ = Describe("shannon init", func() {
 	}
 
 	BeforeEach(func() {
+		home = GinkgoT().TempDir()
 		project = GinkgoT().TempDir()
 		stdout.Reset()
+		launched = nil
 	})
+
+	It("offers to fill in AGENTS.md, and on a yes starts a session on its init prompt", func() {
+		agent := installMockAgent(home)
+		installMockCloudflared(home)
+
+		Expect(initProjectAnswering("\n", true)).To(Succeed())
+
+		Expect(stdout.String()).To(HaveSuffix("Fill in AGENTS.md with Shannon now? [Y/n] "))
+		Expect(launched).NotTo(BeNil())
+		Expect(launched.argv0).To(Equal(agent))
+		Expect(launched.argv).To(Equal([]string{"pi", "/init"}))
+	})
+
+	DescribeTable("starts no session when the offer is turned down",
+		func(typed string) {
+			installMockAgent(home)
+			installMockCloudflared(home)
+
+			Expect(initProjectAnswering(typed, true)).To(Succeed())
+
+			Expect(launched).To(BeNil())
+		},
+		Entry("with n", "n\n"),
+		Entry("with No", "No\n"),
+		Entry("when the input ends without an answer", ""),
+	)
 
 	DescribeTable("gives the project a runner for each way of testing it that it finds",
 		func(files map[string]string, runners string) {

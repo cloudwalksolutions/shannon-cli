@@ -221,6 +221,7 @@ var _ = Describe("shannon", func() {
 				"extensions/devloop/defaults.json",
 				"agents/shannon.md",
 				"prompts/build.md",
+				"prompts/init.md",
 				"prompts/plan.md",
 				"prompts/pr.md",
 			} {

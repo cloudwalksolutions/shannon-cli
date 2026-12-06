@@ -1,6 +1,10 @@
 package cmd
 
-import "fmt"
+import (
+	"bufio"
+	"fmt"
+	"strings"
+)
 
 var said = map[outcome]string{
 	wrote:           "Wrote %s",
@@ -9,10 +13,21 @@ var said = map[outcome]string{
 	moved:           "Moved what %s said into AGENTS.md, and linked it there",
 }
 
+const initPrompt = "/init"
+
 func initProject(env Env) error {
 	steps, err := project(env.Project).setUp()
 	for _, step := range steps {
 		fmt.Fprintf(env.Stdout, said[step.did]+"\n", step.file)
 	}
-	return err
+	if err != nil || !env.Interactive || !agreesTo(env, "Fill in AGENTS.md with Shannon now?") {
+		return err
+	}
+	return startSession([]string{initPrompt}, env)
+}
+
+func agreesTo(env Env, offer string) bool {
+	fmt.Fprint(env.Stderr, offer+" [Y/n] ")
+	answer, err := bufio.NewReader(env.Stdin).ReadString('\n')
+	return err == nil && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(answer)), "n")
 }

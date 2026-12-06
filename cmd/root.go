@@ -51,6 +51,10 @@ func Run(args []string, env Env) error {
 			return nil
 		}
 	}
+	return startSession(args, env)
+}
+
+func startSession(args []string, env Env) error {
 	dir := agentDir(env)
 	if err := restore(dir); err != nil {
 		return err
