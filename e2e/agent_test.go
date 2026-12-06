@@ -32,6 +32,27 @@ const toolCall = `{"choices":[{"index":0,"delta":{"role":"assistant","reasoning_
 {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"sed -i.bak s/red/green/ notes.txt\"}"}}]}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 
+const askClaudeCode = `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"subagent","arguments":"{\"agent\":\"claude-code\",\"task\":\"Is the build fine?\"}"}}]}}]}
+{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
+
+const claudeCodesHelp = "Claude Code - starts an interactive session --print --input-format stream-json --verbose --permission-mode acceptEdits plan --tools --strict-mcp-config --mcp-config --setting-sources --no-session-persistence --disable-slash-commands --no-chrome"
+
+const claudeCodesAnswer = `{"type":"result","subtype":"success","is_error":false,"result":"Claude Code says the build is fine."}`
+
+func aSignedInClaudeCodeOnThePath() {
+	dir := GinkgoT().TempDir()
+	claude := filepath.Join(dir, nameExecutable("claude"))
+	Expect(os.WriteFile(claude, mockTool, 0o755)).To(Succeed())
+	script, err := json.Marshal(map[string]any{"Replies": []map[string]string{
+		{"Prefix": "--version", "Out": "2.1.337 (Claude Code)"},
+		{"Prefix": "--help", "Out": claudeCodesHelp},
+		{"Prefix": "-p", "Out": claudeCodesAnswer},
+	}})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(os.WriteFile(claude+".json", script, 0o600)).To(Succeed())
+	GinkgoT().Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"All done."}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`
 
@@ -121,6 +142,8 @@ var _ = Describe("shannon, with its agent", func() {
 		shannon     *httptest.Server
 		mu          sync.Mutex
 		completions []completion
+
+		theModelsFirstReply string
 	)
 
 	stream := func(w http.ResponseWriter, chunks string) {
@@ -137,6 +160,7 @@ var _ = Describe("shannon, with its agent", func() {
 		agent = filepath.Join(realHome, ".pi", "agent")
 		home = GinkgoT().TempDir()
 		completions = nil
+		theModelsFirstReply = toolCall
 
 		cloudflared := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
 		Expect(os.MkdirAll(filepath.Dir(cloudflared), 0o700)).To(Succeed())
@@ -161,7 +185,7 @@ var _ = Describe("shannon, with its agent", func() {
 				first := len(completions) == 1
 				mu.Unlock()
 				if first {
-					stream(w, toolCall)
+					stream(w, theModelsFirstReply)
 				} else {
 					stream(w, answer)
 				}
@@ -419,5 +443,35 @@ var _ = Describe("shannon, with its agent", func() {
 			HaveKeyWithValue("role", "tool"),
 			HaveKeyWithValue("content", ContainSubstring("Blocked: sed in-place edit")),
 		)))
+	})
+
+	It("hands a task to Claude Code when the model delegates to it, using the developer's own sign-in, and gives the model its answer", func() {
+		if runtime.GOOS == "windows" {
+			Skip("no pseudo-terminal to drive on Windows")
+		}
+		GinkgoT().Setenv("TMUX", "")
+		aSignedInClaudeCodeOnThePath()
+		theModelsFirstReply = askClaudeCode
+		repo := GinkgoT().TempDir()
+		var session *terminal
+		env.Exec = startingTheAgentInATerminalIn(repo, &session)
+		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
+		Expect(cmd.Run(nil, env)).To(Succeed())
+		Eventually(session.Screen, timeToInstallTheAgentsPackages).Should(ContainSubstring("Ponytail loaded"))
+
+		Eventually(session.DrawnAfterTyping("ask Claude Code whether the build is fine")).Should(ContainSubstring("fine"))
+		session.Type(enter)
+
+		whatTheModelWasTold := func() string {
+			mu.Lock()
+			defer mu.Unlock()
+			var told []any
+			for _, request := range completions {
+				told = append(told, request.body["messages"])
+			}
+			messages, _ := json.Marshal(told)
+			return string(messages)
+		}
+		Eventually(whatTheModelWasTold, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
 	})
 })
