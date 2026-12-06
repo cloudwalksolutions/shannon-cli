@@ -94,6 +94,10 @@ func setCi(repo, status string) {
 	Expect(os.Rename(written, filepath.Join(repo, "runs.json"))).To(Succeed())
 }
 
+func clickAt(column, row int) string {
+	return fmt.Sprintf("\x1b[<0;%d;%dM\x1b[<0;%d;%dm", column, row, column, row)
+}
+
 func fileIn(dir, name string) func() string {
 	return func() string {
 		data, _ := os.ReadFile(filepath.Join(dir, name))
@@ -277,6 +281,11 @@ var _ = Describe("shannon, with its agent", func() {
 		soon(state).Should(MatchJSON(`{"width": 40}`))
 		press(keyNarrower)
 		soon(state).Should(MatchJSON(`{"width": 35}`))
+
+		By("clicking the runs panel, which takes the keyboard, then going back up to the PRs")
+		press(clickAt(100, 5))
+		soon(shownSince(0)).Should(ContainSubstring("enter logs"))
+		press("K")
 
 		By("opening the chosen PR")
 		press(keyEnter)
