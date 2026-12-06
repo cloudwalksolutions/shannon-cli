@@ -27,7 +27,7 @@ function testRunners(run: (runner: Runner, signal: AbortSignal) => Promise<Resul
     reports,
     changed: () => changes.count++,
     now: () => Date.now(),
-    keep: (list) => kept.push(list),
+    file: { save: (list) => kept.push(list) },
   });
   const the = (name: string) => runners.all?.find((runner) => runner.definition.name === name) as TestRunner;
   const listed = () => runners.all?.map((runner) => runner.definition);

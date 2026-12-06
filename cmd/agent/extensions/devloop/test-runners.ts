@@ -1,5 +1,6 @@
 import type { FailureReports } from "./failure-reports.ts";
 import type { Result, Runner } from "./runners.ts";
+import type { RunnersFile } from "./runners-file.ts";
 import { TestRunner } from "./test-runner.ts";
 
 type World = {
@@ -7,7 +8,7 @@ type World = {
   reports: FailureReports;
   changed(): void;
   now(): number;
-  keep(runners: Runner[]): void;
+  file: Pick<RunnersFile, "save">;
 };
 
 export class TestRunners {
@@ -82,7 +83,7 @@ export class TestRunners {
 
   private become(list: TestRunner[]): void {
     this.list = list;
-    this.world.keep(list.map((runner) => runner.definition));
+    this.world.file.save(list.map((runner) => runner.definition));
     this.world.changed();
   }
 

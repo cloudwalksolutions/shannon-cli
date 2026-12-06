@@ -1,32 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readRunners, runRunner } from "../../cmd/agent/extensions/devloop/runners.ts";
-
-describe("readRunners", () => {
-  it("names a file that is not JSON, listing no runners", () => {
-    expect(readRunners({ path: ".pi/test-runners.json", text: "{ runners: " })).toEqual({
-      runners: [],
-      problems: ["The file is not valid JSON (.pi/test-runners.json)"],
-    });
-  });
-
-  it("names the field that is wrong, listing no runners", () => {
-    const text = JSON.stringify({ runners: [{ name: "jest", command: "npx jest" }] });
-
-    expect(readRunners({ path: "r.json", text })).toEqual({
-      runners: [],
-      problems: ["runners.0.command must be array (r.json)"],
-    });
-  });
-
-  it("tells a missing file apart from one that lists its runners", () => {
-    const runners = [{ name: "specs", command: ["go", "test", "./..."] }];
-
-    expect([
-      readRunners({ path: "r.json" }),
-      readRunners({ path: "r.json", text: JSON.stringify({ runners }) }),
-    ]).toEqual([{ problems: [] }, { runners, problems: [] }]);
-  });
-});
+import { runRunner } from "../../cmd/agent/extensions/devloop/runners.ts";
 
 describe("runRunner", () => {
   it("fails a runner whose command exits non-zero, keeping what it printed", async () => {

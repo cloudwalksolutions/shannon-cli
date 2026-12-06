@@ -17,7 +17,8 @@ import { Pipeline } from "./pipeline.ts";
 import { Preferences } from "./preferences.ts";
 import { PrsPanel } from "./prs-panel.ts";
 import { PullRequests } from "./pull-requests.ts";
-import { readRunners, runRunner, writeRunners } from "./runners.ts";
+import { runRunner } from "./runners.ts";
+import { RunnersFile } from "./runners-file.ts";
 import { RunsPanel } from "./runs-panel.ts";
 import type { JsonFile } from "./schema.ts";
 import { Scopes } from "./scopes.ts";
@@ -46,8 +47,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     (yours) => keepScopes(readFile(yourSettings.path), yours),
     scopesIn(projectsSettings),
   );
-  const runnersFile = join(folders.cwd, ".pi", "test-runners.json");
-  const { runners, problems: runnerProblems } = readRunners(readFile(runnersFile));
+  const runnersFile = new RunnersFile(join(folders.cwd, ".pi", "test-runners.json"));
+  const { runners, problems: runnerProblems } = runnersFile.load();
   const problems = [...configProblems, ...runnerProblems];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
@@ -99,7 +100,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
           reports: reports.tests,
           changed,
           now: Date.now,
-          keep: (list) => writeRunners(runnersFile, list),
+          file: runnersFile,
         }),
         reports: reports.tests,
         showOutput: (title, text) => showOutput(ui, title, text),

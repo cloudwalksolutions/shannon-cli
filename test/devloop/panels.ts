@@ -121,6 +121,12 @@ export function openTests(given: Partial<TestsGiven> = {}) {
   } = given;
   const all = "runners" in given ? given.runners : [JEST];
   const reports = new FailureReports(true, { send: tell, remember: rememberTelling });
-  const runners = new TestRunners(all, { run: runTest, reports, changed, now: () => Date.now(), keep });
+  const runners = new TestRunners(all, {
+    run: runTest,
+    reports,
+    changed,
+    now: () => Date.now(),
+    file: { save: keep },
+  });
   return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
 }
