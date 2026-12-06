@@ -1,5 +1,9 @@
 import { isRunning, type Run, type Status } from "./runs.ts";
-import { describeRunFailure } from "./tell-agent.ts";
+
+function failureReport(run: Run, branch: string): string {
+  const failed = `Pipeline run ${run.name} failed on ${branch}`;
+  return run.url ? `${failed}: ${run.url}` : failed;
+}
 
 const ENDED: Record<Status, string> = {
   running: "is running",
@@ -20,7 +24,7 @@ export class Watch {
     if (isRunning(now)) return undefined;
     const said = `Run ${now.name} ${ENDED[now.status]} on ${branch}`;
     return now.status === "fail"
-      ? { said, level: "error", failure: describeRunFailure(now, branch) }
+      ? { said, level: "error", failure: failureReport(now, branch) }
       : { said, level: "info" };
   }
 }

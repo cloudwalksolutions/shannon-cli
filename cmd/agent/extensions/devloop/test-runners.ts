@@ -1,8 +1,6 @@
 import type { FailureReports } from "./failure-reports.ts";
 import type { Result, Runner } from "./runners.ts";
-import { describeTestFailure } from "./tell-agent.ts";
-
-export type RunnerState = { startedAt?: number; queued: boolean; last?: Result };
+import { TestRunner } from "./test-runner.ts";
 
 type World = {
   run(runner: Runner, signal: AbortSignal): Promise<Result>;
@@ -13,104 +11,89 @@ type World = {
 };
 
 export class TestRunners {
-  private readonly startedAt = new Map<string, number>();
-  private readonly waiting = new Set<string>();
-  private readonly results = new Map<string, Result>();
-  private readonly stopping = new Map<string, AbortController>();
   private readonly stoppingAll = new AbortController();
+  private list: TestRunner[] | undefined;
 
   constructor(
-    private list: Runner[] | undefined,
+    definitions: Runner[] | undefined,
     private readonly world: World,
-  ) {}
+  ) {
+    this.list = definitions?.map((definition) => new TestRunner(definition, world));
+  }
 
-  get all(): Runner[] | undefined {
+  get all(): TestRunner[] | undefined {
     return this.list;
   }
 
-  add(runner: Runner): string | undefined {
-    const refusal = this.whyNot(runner);
+  add(definition: Runner): string | undefined {
+    const refusal = this.whyNot(definition);
     if (refusal) return refusal;
-    this.become([...(this.list ?? []), runner]);
+    this.become([...this.runners, new TestRunner(definition, this.world)]);
     return undefined;
   }
 
-  change(from: Runner, to: Runner): string | undefined {
-    const refusal = this.whyNotWhileRunning(from) ?? this.whyNot(to, from);
+  change(runner: TestRunner, to: Runner): string | undefined {
+    const refusal = this.whyNotWhileRunning(runner) ?? this.whyNot(to, runner);
     if (refusal) return refusal;
-    this.results.delete(from.name);
-    this.become((this.list ?? []).map((other) => (other.name === from.name ? to : other)));
+    this.become(this.runners.map((other) => (other === runner ? new TestRunner(to, this.world) : other)));
     return undefined;
   }
 
-  remove(runner: Runner): string | undefined {
+  remove(runner: TestRunner): string | undefined {
     const refusal = this.whyNotWhileRunning(runner);
     if (refusal) return refusal;
-    this.results.delete(runner.name);
-    this.become((this.list ?? []).filter((other) => other.name !== runner.name));
+    this.become(this.runners.filter((other) => other !== runner));
     return undefined;
-  }
-
-  private whyNotWhileRunning({ name }: Runner): string | undefined {
-    return this.startedAt.has(name) ? `Stop ${name} first` : undefined;
-  }
-
-  private become(list: Runner[]): void {
-    this.list = list;
-    this.world.keep(list);
-    this.world.changed();
-  }
-
-  private whyNot({ name, command }: Runner, replacing?: Runner): string | undefined {
-    if (!name) return "A runner needs a name";
-    if (command.length === 0) return "A runner needs a command";
-    const taken = this.list?.some((other) => other.name === name && other.name !== replacing?.name);
-    return taken ? `There is already a runner called ${name}` : undefined;
-  }
-
-  stateOf(name: string): RunnerState {
-    return { startedAt: this.startedAt.get(name), queued: this.waiting.has(name), last: this.results.get(name) };
   }
 
   anyRunning(): boolean {
-    return this.startedAt.size > 0;
+    return this.runners.some((runner) => runner.status === "running");
   }
 
-  async run(runner: Runner): Promise<void> {
-    const { name } = runner;
-    if (this.startedAt.has(name)) return;
-    const stopping = new AbortController();
-    this.stopping.set(name, stopping);
-    this.waiting.delete(name);
-    this.startedAt.set(name, this.world.now());
-    const result = await this.world.run(runner, AbortSignal.any([this.stoppingAll.signal, stopping.signal]));
+  async run(runner: TestRunner): Promise<void> {
+    if (runner.status === "running") return;
+    const finished = await runner.run(this.stoppingAll.signal);
     if (this.stoppingAll.signal.aborted) return;
-    if (!stopping.signal.aborted) this.finished(runner, result);
+    const failure = finished && runner.failureReport();
+    if (failure) this.world.reports.report(failure);
     this.world.changed();
   }
 
   async runAll(): Promise<void> {
-    const waiting = (this.all ?? []).filter(({ name }) => !this.startedAt.has(name));
-    for (const { name } of waiting) this.waiting.add(name);
+    const waiting = this.runners.filter((runner) => runner.status !== "running");
+    for (const runner of waiting) runner.queue();
     for (const runner of waiting) {
       if (this.stoppingAll.signal.aborted) return;
-      if (this.waiting.has(runner.name)) await this.run(runner);
+      if (runner.isQueued) await this.run(runner);
     }
   }
 
-  stop({ name }: Runner): void {
-    this.stopping.get(name)?.abort();
-    this.waiting.delete(name);
-    this.startedAt.delete(name);
+  stop(runner: TestRunner): void {
+    runner.stop();
   }
 
   stopAll(): void {
     this.stoppingAll.abort();
   }
 
-  private finished(runner: Runner, result: Result): void {
-    this.startedAt.delete(runner.name);
-    this.results.set(runner.name, result);
-    if (result.status === "fail") this.world.reports.report(describeTestFailure(runner, result.output));
+  private get runners(): TestRunner[] {
+    return this.list ?? [];
+  }
+
+  private become(list: TestRunner[]): void {
+    this.list = list;
+    this.world.keep(list.map((runner) => runner.definition));
+    this.world.changed();
+  }
+
+  private whyNotWhileRunning(runner: TestRunner): string | undefined {
+    return runner.status === "running" ? `Stop ${runner.definition.name} first` : undefined;
+  }
+
+  private whyNot({ name, command }: Runner, replacing?: TestRunner): string | undefined {
+    if (!name) return "A runner needs a name";
+    if (command.length === 0) return "A runner needs a command";
+    const taken = this.runners.some((other) => other.definition.name === name && other !== replacing);
+    return taken ? `There is already a runner called ${name}` : undefined;
   }
 }

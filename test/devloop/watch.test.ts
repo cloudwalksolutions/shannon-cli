@@ -25,4 +25,10 @@ describe("Watch", () => {
       { said: "Stopped watching ci: it is no longer listed on main", level: "info" },
     ]);
   });
+
+  it("reports a failed run without a page to read by its name and branch alone", () => {
+    const watch = new Watch(run("ci", "running"));
+
+    expect(watch.outcomeOn("main", [run("ci", "fail")])?.failure).toBe("Pipeline run ci failed on main");
+  });
 });
