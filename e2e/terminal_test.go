@@ -13,6 +13,7 @@ import (
 
 	"github.com/creack/pty"
 	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
 var escapeCodes = regexp.MustCompile(`\x1b(\[[0-9;?<>=]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)|[()][0-9A-Za-z]|[=>78])`)
@@ -31,7 +32,7 @@ func runInTerminal(program *exec.Cmd) (*terminal, error) {
 	session := &terminal{keyboard: keyboard}
 	DeferCleanup(func() {
 		if CurrentSpecReport().Failed() {
-			GinkgoWriter.Println("Everything the terminal drew:\n" + session.Screen())
+			GinkgoWriter.Println("Everything the terminal drew:\n" + session.EverythingDrawn())
 		}
 		_ = program.Process.Kill()
 		_ = program.Wait()
@@ -55,7 +56,8 @@ func (t *terminal) keepReading() {
 }
 
 func (t *terminal) Type(keys ...string) {
-	_, _ = t.keyboard.WriteString(strings.Join(keys, ""))
+	_, err := t.keyboard.WriteString(strings.Join(keys, ""))
+	Expect(err).NotTo(HaveOccurred(), "the agent is no longer reading its terminal")
 }
 
 type cell struct{ column, row int }
@@ -69,7 +71,7 @@ func (t *terminal) DoubleClick(at cell) {
 	t.Click(at)
 }
 
-func (t *terminal) Screen() string {
+func (t *terminal) EverythingDrawn() string {
 	return t.drawnSince(0)
 }
 
