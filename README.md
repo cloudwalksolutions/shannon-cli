@@ -60,8 +60,19 @@ What it looks for:
 | `package.json` scripts named `test`, `test:…`, `lint` or `typecheck` | One per script, run with npm, or with pnpm, yarn or bun when their lockfile is there |
 | `go.mod` | `go test ./...` |
 | `Cargo.toml` | `cargo test` |
-| `pyproject.toml` or `pytest.ini` | `pytest` |
+| `pytest.ini`, `conftest.py`, or a `pyproject.toml` that configures pytest | `pytest` |
+| `deno.json` or `deno.jsonc` | `deno test` |
+| `pom.xml` | `mvn test` |
+| `gradlew` | `./gradlew test` |
+| A `.sln` or `.csproj` file | `dotnet test` |
+| `.rspec` | `bundle exec rspec` |
+| `phpunit.xml` or `phpunit.xml.dist` | `vendor/bin/phpunit` |
+| `mix.exs` | `mix test` |
+| `Package.swift` | `swift test` |
 | A `Makefile` with a `test` target | `make test` |
+
+It only looks in the folder you run it in, and only for what a file there plainly says. Anything
+else (a monorepo's packages, a custom script) you add to `.pi/test-runners.json` yourself.
 
 Then it offers to start a session that reads the project and fills in `AGENTS.md` with the fastest
 ways to see each part of it, and with what the code cannot tell. Say no, or run it where there is
