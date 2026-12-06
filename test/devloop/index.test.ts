@@ -71,7 +71,7 @@ describe("devloop extension", () => {
 
     expect({ opened: ui.opened.length, shortcuts: pi.shortcuts }).toEqual({
       opened: 1,
-      shortcuts: ["alt+r", "ctrl+space", "alt+,", "alt+.", "alt+g"],
+      shortcuts: ["alt+r", "ctrl+space", "alt+,", "alt+g"],
     });
   });
 
@@ -90,8 +90,8 @@ describe("devloop extension", () => {
     const first = spyPi();
     const { ui, tui } = spySession();
     devloop(first as never, where);
-    await first.pressed[KEYS.toggle](tui);
-    await first.pressed["alt+."](tui);
+    await first.pressed[KEYS.focus](tui);
+    ui.opened[0].component.handleInput(KEYS.wider);
 
     const next = spyPi();
     devloop(next as never, where);
@@ -105,11 +105,11 @@ describe("devloop extension", () => {
     const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
     vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
     const pi = spyPi();
-    const { tui } = spySession();
+    const { ui, tui } = spySession();
     devloop(pi as never);
 
-    await pi.pressed[KEYS.toggle](tui);
-    await pi.pressed["alt+."](tui);
+    await pi.pressed[KEYS.focus](tui);
+    ui.opened[0].component.handleInput(KEYS.wider);
 
     const kept = (folder: string) => existsSync(join(folder, "devloop-state.json"));
     expect({ agent: kept(agentDir), project: kept(process.cwd()) || kept(join(process.cwd(), ".pi")) }).toEqual({

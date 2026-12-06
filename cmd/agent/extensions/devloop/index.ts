@@ -126,13 +126,15 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
 
   pi.on("session_shutdown", () => dock?.close());
 
-  const onDock = (key: KeyId, description: string, act: (dock: Dock) => void) =>
+  const onDock = (key: KeyId, description: string, act: (dock: Dock) => void) => {
+    if (!worksAnywhere(key)) return;
     pi.registerShortcut(key, {
       description,
       handler: async (ctx) => {
         if (ctx.mode === "tui") act(dockIn(ctx.ui));
       },
     });
+  };
 
   onDock(config.keys.toggle, "Show or hide devloop's PR, runs and tests panels", (dock) => dock.toggle());
   onDock(config.keys.focus, "Move the keyboard to devloop's panels, or to the next one", (dock) => dock.focus());
@@ -146,6 +148,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     },
   });
 }
+
+const worksAnywhere = (key: KeyId) => key.includes("+");
 
 function readFile(path: string): JsonFile {
   return { path, text: existsSync(path) ? readFileSync(path, "utf8") : undefined };

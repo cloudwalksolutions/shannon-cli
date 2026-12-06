@@ -41,7 +41,7 @@ const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"Al
 
 const (
 	keyPanels    = "\x11"
-	keyWider     = "\x1b."
+	keyWider     = ">"
 	keyNarrower  = "\x1b,"
 	keyNextPanel = "\x00"
 	keyLazygit   = "\x1bg"
@@ -268,12 +268,15 @@ var _ = Describe("shannon, with its agent", func() {
 			ContainSubstring("· steady"),
 		))
 
-		By("resizing from the editor, then from the panels")
+		By("moving the keyboard to the panels, which then show their keys")
+		press(keyNextPanel)
+		soon(shownSince(0)).Should(ContainSubstring("enter open · s scope"))
+
+		By("resizing the panels")
 		press(keyWider)
 		soon(state).Should(MatchJSON(`{"width": 40}`))
-		press(keyNextPanel, keyNarrower)
+		press(keyNarrower)
 		soon(state).Should(MatchJSON(`{"width": 35}`))
-		soon(shownSince(0)).Should(ContainSubstring("enter open · s scope"))
 
 		By("opening the chosen PR")
 		press(keyEnter)
