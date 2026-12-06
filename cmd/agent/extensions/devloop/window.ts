@@ -7,6 +7,8 @@ const SPIN_MS = 80;
 
 const MAX_ROWS_EACH = 8;
 
+const DOUBLE_CLICK_MS = 500;
+
 type Rendering = { requestRender(): void; terminal: { rows: number } };
 
 type Docked = {
@@ -25,6 +27,7 @@ export class DevloopWindow implements Component {
   private dragging = false;
   private draggedTo?: number;
   private typedG = false;
+  private firstClick?: { y: number; at: number };
   private readonly spinner: ReturnType<typeof setInterval>;
 
   constructor(
@@ -60,11 +63,11 @@ export class DevloopWindow implements Component {
     this.tui.requestRender();
   }
 
-  handleMouse(event: Pick<TuiMouseEvent, "type" | "button" | "x" | "y" | "screenX" | "width" | "clickCount">) {
+  handleMouse(event: Pick<TuiMouseEvent, "type" | "button" | "x" | "y" | "screenX" | "width">) {
     if (this.dragging && event.type !== "press") return this.drag(event);
     this.dragging = false;
     this.draggedTo = undefined;
-    if (event.type === "click" && event.clickCount === 2) return this.doubleClicked(event.y);
+    if (event.type === "click") return this.clicked(event.y);
     if (event.type !== "press" || event.button !== "left") return undefined;
     if (event.x === 0) {
       this.dragging = true;
@@ -75,6 +78,13 @@ export class DevloopWindow implements Component {
     if (row !== undefined) this.sections[this.at].chooseRow(row);
     this.handle?.focus();
     return { focus: true };
+  }
+
+  private clicked(y: number) {
+    const first = this.firstClick;
+    const second = first !== undefined && first.y === y && Date.now() - first.at <= DOUBLE_CLICK_MS;
+    this.firstClick = second ? undefined : { y, at: Date.now() };
+    return second ? this.doubleClicked(y) : undefined;
   }
 
   private doubleClicked(y: number) {

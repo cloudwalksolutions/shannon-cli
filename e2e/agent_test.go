@@ -271,6 +271,10 @@ var _ = Describe("shannon, with its agent", func() {
 		By("clicking the second runner, which chooses it")
 		Eventually(session.DrawnAfterClicking(theSecondRunner)).Should(ContainSubstring("2/2 · tell agent on"))
 
+		By("double-clicking that runner, which asks for a second double-click and then runs it")
+		Eventually(session.DrawnAfterDoubleClicking(theSecondRunner)).Should(ContainSubstring("Double click again to run"))
+		Eventually(session.DrawnAfterDoubleClicking(theSecondRunner)).Should(MatchRegexp(`✗ broken +\d+\.\ds`))
+
 		By("running every test runner")
 		session.Type("a")
 		Eventually(session.Screen).Should(SatisfyAll(
