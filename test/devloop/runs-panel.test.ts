@@ -2,10 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
-import { press, run } from "./doubles.ts";
+import { idle, press, run } from "./doubles.ts";
 import { openRuns, type RunsGiven, type RunsView } from "./panels.ts";
-
-const idle = { focused: false, spin: 0, rows: 8 };
 
 function spyOutput() {
   const shown: string[] = [];

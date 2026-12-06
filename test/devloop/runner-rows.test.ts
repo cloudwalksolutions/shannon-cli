@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { RunnerRows } from "../../cmd/agent/extensions/devloop/runner-rows.ts";
 import type { RunnerState } from "../../cmd/agent/extensions/devloop/test-runners.ts";
-import { bracketedBg, stubPaint } from "./doubles.ts";
-
-const idle = { focused: false, spin: 0, rows: 8 };
+import { bracketedBg, idle, stubPaint } from "./doubles.ts";
 
 const waiting: RunnerState = { queued: false };
 

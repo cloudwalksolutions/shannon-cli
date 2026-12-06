@@ -2,9 +2,8 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { RunRows } from "../../cmd/agent/extensions/devloop/run-rows.ts";
-import { bracketedBg, run, stubPaint, taggedFg } from "./doubles.ts";
+import { bracketedBg, idle, run, stubPaint, taggedFg } from "./doubles.ts";
 
-const idle = { focused: false, spin: 0, rows: 8 };
 const focused = { focused: true, spin: 0, rows: 8 };
 
 describe("RunRows", () => {
