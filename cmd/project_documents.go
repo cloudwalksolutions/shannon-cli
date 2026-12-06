@@ -11,10 +11,21 @@ func runnersDocument(runners []runner) []byte {
 	return append(written, '\n')
 }
 
-func factsDocument(name string, runners []runner) []byte {
-	var commands strings.Builder
-	for _, runner := range runners {
-		fmt.Fprintf(&commands, "- %s: `%s`\n", runner.Name, strings.Join(runner.Command, " "))
+const factsLayout = `# %s
+
+How to see this project for yourself, and what its code cannot tell you.
+Nothing here repeats what the code already answers.
+
+## Where to look
+
+%s
+## What the code cannot tell you
+`
+
+func factsDocument(name string, whereToLook []signpost) []byte {
+	var places strings.Builder
+	for _, signpost := range whereToLook {
+		fmt.Fprintf(&places, "- %s: `%s`\n", signpost.shows, signpost.file)
 	}
-	return fmt.Appendf(nil, "# %s\n\n## What this is\n\n## Commands\n\n%s\n## Where things live\n", name, &commands)
+	return fmt.Appendf(nil, factsLayout, name, &places)
 }

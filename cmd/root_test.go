@@ -229,6 +229,23 @@ var _ = Describe("shannon", func() {
 			}
 		})
 
+		It("loads the developer's own rules after Shannon's on every start, and leaves their file alone", func() {
+			own := filepath.Join(home, ".shannon", "AGENTS.md")
+			Expect(os.MkdirAll(filepath.Dir(own), 0o700)).To(Succeed())
+			Expect(os.WriteFile(own, []byte("Prefer tabs.\n"), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+			Expect(run()).To(Succeed())
+
+			loaded, err := os.ReadFile(filepath.Join(home, ".shannon", "agent", "AGENTS.md"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(loaded)).To(SatisfyAll(
+				HavePrefix("# Shannon\n\nYou are Shannon"),
+				HaveSuffix("\n# Your own rules\n\nPrefer tabs.\n"),
+			))
+			Expect(os.ReadFile(own)).To(Equal([]byte("Prefer tabs.\n")))
+		})
+
 		It("keeps the permissions the user has changed since", func() {
 			permissions := filepath.Join(home, ".shannon", "agent", "extensions", "pi-permission-system", "config.json")
 			Expect(run()).To(Succeed())

@@ -373,7 +373,7 @@ var _ = Describe("shannon, with its agent", func() {
 
 		By("having written the project's files before the session started")
 		Expect(out.String()).To(ContainSubstring("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
-		Expect(contentsOf(repo, "AGENTS.md")()).To(ContainSubstring("- test: `npm run test`"))
+		Expect(contentsOf(repo, "AGENTS.md")()).To(ContainSubstring("- Its scripts and dependencies: `package.json`"))
 
 		By("asking the model to fill in AGENTS.md, with the init prompt written out in full")
 		firstMessages := func() any {

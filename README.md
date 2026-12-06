@@ -50,7 +50,7 @@ each:
 | File | What `shannon init` does |
 |------|--------------------------|
 | `.pi/test-runners.json` | Lists a runner for each way of checking the project it finds, for devloop's [tests panel](#test-runners). |
-| `AGENTS.md` | Starts the project's facts for the agent: its name, the commands found, and headings for what it is and where things live. |
+| `AGENTS.md` | Starts the project's notes for the agent: where to look for each thing it found (which file shows what), and a heading for what the code cannot tell. It copies nothing out of the project, so it cannot go stale. |
 | `CLAUDE.md` | Only in a project that uses Claude (it has a `CLAUDE.md` or a `.claude` folder): what `CLAUDE.md` says moves into `AGENTS.md`, and `CLAUDE.md` is left as the one line `@AGENTS.md`, so both agents read the same file. |
 
 What it looks for:
@@ -63,9 +63,13 @@ What it looks for:
 | `pyproject.toml` or `pytest.ini` | `pytest` |
 | A `Makefile` with a `test` target | `make test` |
 
-Then it offers to start a session that reads the project and fills in `AGENTS.md`. Say no, or run
-it where there is nobody to ask, and it stops after writing the files. To do that part later, type
-`/init` in any session.
+Then it offers to start a session that reads the project and fills in `AGENTS.md` with the fastest
+ways to see each part of it, and with what the code cannot tell. Say no, or run it where there is
+nobody to ask, and it stops after writing the files. To do that part later, type `/init` in any
+session.
+
+`AGENTS.md` is read at the start of every session, so keep it short: it should say where to look,
+not repeat what is there.
 
 A project on GitHub needs no `.pi/devloop.json`. One whose CI runs elsewhere chooses its
 [run provider](#run-providers) there.
@@ -85,6 +89,7 @@ left alone. To be asked again, delete `~/.shannon/local-declined`.
 
 | Path | Holds |
 |------|-------|
+| `~/.shannon/AGENTS.md` | Your own rules, if you write the file. Shannon loads them after its own in every session and never changes the file. |
 | `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), its edit guard, sign-in and devloop extensions, the `shannon` subagent and the `/plan`, `/build` and `/pr` prompts are restored on every start; your settings, permission changes and extra packages are kept. |
 | `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your [devloop](#devloop) settings. The project's win, key by key. |
 | A project's `.pi/test-runners.json` | The runners of devloop's tests panel. |

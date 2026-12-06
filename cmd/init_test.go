@@ -177,25 +177,45 @@ var _ = Describe("shannon init", func() {
 		),
 	)
 
-	It("writes an AGENTS.md of the project's facts: its name, how it is checked, and headings for the rest", func() {
+	It("writes an AGENTS.md that points at where to look in the project, and copies nothing out of it", func() {
 		project = filepath.Join(project, "billing-api")
 		has("go.mod", "module example.test/billing\n")
 		has("Makefile", "test:\n\tgo test ./...\n")
+		has("README.md", "# Billing\n")
 
 		Expect(initProject()).To(Succeed())
 
 		Expect(read("AGENTS.md")).To(Equal(`# billing-api
 
-## What this is
+How to see this project for yourself, and what its code cannot tell you.
+Nothing here repeats what the code already answers.
 
-## Commands
+## Where to look
 
-- go test: ` + "`go test ./...`" + `
-- make test: ` + "`make test`" + `
+- How it is checked: ` + "`.pi/test-runners.json`" + `
+- What it is, for people: ` + "`README.md`" + `
+- Its module and dependencies: ` + "`go.mod`" + `
+- Its tasks: ` + "`Makefile`" + `
 
-## Where things live
+## What the code cannot tell you
 `))
 		Expect(stdout.String()).To(ContainSubstring("Wrote AGENTS.md\n"))
+	})
+
+	It("points at a Node, Rust or Python project's own manifest, and at what CI runs", func() {
+		has("package.json", "{}")
+		has("Cargo.toml", "[package]\n")
+		has("pyproject.toml", "[project]\n")
+		has(".github/workflows/ci.yml", "on: push\n")
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(read("AGENTS.md")).To(ContainSubstring(`
+- Its scripts and dependencies: ` + "`package.json`" + `
+- Its crate and dependencies: ` + "`Cargo.toml`" + `
+- Its package and tools: ` + "`pyproject.toml`" + `
+- What CI runs: ` + "`.github/workflows`" + `
+`))
 	})
 
 	It("moves what a CLAUDE.md says into AGENTS.md, after the project's own, and leaves CLAUDE.md linking to it", func() {

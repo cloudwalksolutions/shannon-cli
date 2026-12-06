@@ -56,7 +56,7 @@ func Run(args []string, env Env) error {
 
 func startSession(args []string, env Env) error {
 	dir := agentDir(env)
-	if err := restore(dir); err != nil {
+	if err := restore(dir, ownRules(env)); err != nil {
 		return err
 	}
 	noticeNewerShannon(env)

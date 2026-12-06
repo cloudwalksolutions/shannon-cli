@@ -51,7 +51,7 @@ func (p project) setUpFacts() ([]step, error) {
 	if p.has(factsFile) {
 		return []step{{factsFile, kept}}, nil
 	}
-	return []step{{factsFile, wrote}}, p.write(factsFile, factsDocument(p.name(), p.runners()))
+	return []step{{factsFile, wrote}}, p.write(factsFile, factsDocument(p.name(), p.whereToLook()))
 }
 
 func (p project) setUpClaude() ([]step, error) {

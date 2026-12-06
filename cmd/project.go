@@ -24,6 +24,29 @@ func (p project) runners() []runner {
 	return slices.Concat(p.runnersOfItsToolchains(), p.runnersOfItsScripts(), p.runnersOfItsMakefile())
 }
 
+type signpost struct{ shows, file string }
+
+var signposts = []signpost{
+	{"How it is checked", runnersFile},
+	{"What it is, for people", "README.md"},
+	{"Its module and dependencies", "go.mod"},
+	{"Its scripts and dependencies", "package.json"},
+	{"Its crate and dependencies", "Cargo.toml"},
+	{"Its package and tools", "pyproject.toml"},
+	{"Its tasks", "Makefile"},
+	{"What CI runs", ".github/workflows"},
+}
+
+func (p project) whereToLook() []signpost {
+	var standing []signpost
+	for _, signpost := range signposts {
+		if p.has(signpost.file) {
+			standing = append(standing, signpost)
+		}
+	}
+	return standing
+}
+
 func (p project) has(file string) bool {
 	_, err := os.Stat(p.path(file))
 	return err == nil

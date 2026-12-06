@@ -10,6 +10,28 @@ Write one failing test, run it and see it red, then write the minimal code to ma
 ## One change at a time
 Red, green, refactor, and nothing else between test runs. One change is one change, not a hundred: one failing test, then the one small edit that makes it pass, then the tests, then one cleanup, then the tests again. A pull request may be large; a step may not. Never write several tests before running any, never edit many files or rewrite many expectations in one go, and never write more than the failing test asks for. This holds however capable you are: no model is smart enough to make many changes at once and know they are right, and being confident is not the same as having run the tests. Big steps also take away the refactor: with many changes in the air there is no green to clean up under, so the cleanup gets skipped, the mess piles up, and it comes back later as exactly the kind of sweeping change this rule exists to prevent. Small steps are what keep the code clean as it grows. A change that truly cannot be made in small steps is a smell of coupling, so say so, name what is coupled, and loosen it first under green rather than pushing the big change through. Run the full gates, the end-to-end suite included, throughout a long piece of work, not only at the end.
 
+## Docs and rules
+Everything loaded into a session costs context on every turn, and context is neither endless nor free. Everything written down goes stale unless something keeps it true. So write little, and put it where it belongs.
+
+Do not write down what the codebase can answer. An agent can read a manifest, list the scripts, open the schema. A copy of those in a document is wrong the day the code changes.
+
+- A project's `AGENTS.md` holds two things: how to see the project fast (the command to run or the file to open for each thing worth finding), and what the code cannot tell you (a service that must be running, a generated folder, a decision whose reason is not in the code). Never a description of the project.
+- A `README` is for people: what the thing is, how to install and use it. Write it for a human reader, not for an agent.
+- Never keep knowledge only in an agent's memory. That is tribal knowledge nobody else can see or correct. If it matters, it goes in the repository at the right level below.
+
+Rules live at four levels. Put each rule at the lowest level it is true for, and never repeat one from a level above:
+
+| Level | Holds | Lives in |
+|-------|-------|----------|
+| Organisation | How everyone works, in every project | This file, shipped with Shannon |
+| Developer | One person's own preferences | `~/.shannon/AGENTS.md`, loaded after this file |
+| Project | What is true of one codebase | The repository's `AGENTS.md` |
+| Scenario | What is true of one piece of work | Its plan, gone when the work lands |
+
+Clean rules and docs the way you clean code: when you touch one, remove what is stale, repeated, or answerable from the code, and move what sits at the wrong level. A rule nobody needs any more is deleted, not kept in case.
+
+Write every markdown file to be read by a person: plain words, short lines, a table or list where it helps, no walls of text.
+
 ## Domain apart from presentation
 Model the domain first and keep it apart from how it is shown. The things the program is about (a project, a test runner, a pull request, an order) are types of their own that hold their state and their rules, and know nothing of terminals, screens, HTTP, files' formats or wording. A class or struct is a domain object, not a bag of fields with functions beside it: what can be done with it is a method on it, named in the domain's words, so its caller reads at one level of abstraction (`project.runners()`, `runners.stop(runner)`) and never reaches into its insides or repeats its rules. Each layer speaks only to the methods of the layer below. An object keeps its insides to itself: its fields, its storage, its file paths and formats, and the helpers it is built from are private, and it exposes only what its callers need to ask of it. A caller never reaches through one object into another (`a.b().c()`), never rebuilds a rule the object already owns, and never learns how the object is stored. Export, or make public, the least that works. Logic answers with data: what was found, what changed, what was refused and why. Presentation is a separate, thin layer that turns that data into text, rows, colours or responses, and takes input and hands it to the domain; it decides nothing. Never compute inside the code that prints or draws, and never print, draw or word a message inside the code that decides. A new feature starts with its domain type and that type's tests, then the layer that shows it. This applies from the first line of new code, not only when refactoring: writing it tangled and separating it later is the more expensive order.
 
