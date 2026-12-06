@@ -15,13 +15,14 @@ var packages = []any{
 	"npm:@gotgenes/pi-permission-system",
 	"npm:@plannotator/pi-extension",
 	"npm:@juicesharp/rpiv-todo",
-	"npm:@dietrichgebert/ponytail",
 	"npm:@juicesharp/rpiv-ask-user-question",
-	"npm:pi-background-tasks@2.6.9",
+	"npm:pi-background-tasks@2.6.10",
 }
 
 var retired = []any{
 	"npm:@pi-archimedes/image-paste",
+	"npm:@dietrichgebert/ponytail",
+	"npm:pi-background-tasks@2.6.9",
 }
 
 type agentSettings map[string]any
