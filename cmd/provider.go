@@ -43,7 +43,7 @@ func buildShannonProvider(deployment Deployment, cloudflared string) provider {
 	}
 }
 
-func provide(dir string, ours map[string]*provider) error {
+func keepOnlyTheseOfOurProviders(dir string, ours map[string]*provider) error {
 	path := filepath.Join(dir, "models.json")
 	file := map[string]any{}
 	if data, err := os.ReadFile(path); err == nil {

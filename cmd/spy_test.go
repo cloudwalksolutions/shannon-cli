@@ -17,15 +17,15 @@ type reply struct {
 	Exit   int
 }
 
-var mock []byte
+var scriptedSpy []byte
 
 var _ = BeforeSuite(func() {
-	built := filepath.Join(GinkgoT().TempDir(), nameExecutable("mock"))
-	build := exec.Command("go", "build", "-o", built, "./testdata/mock")
+	built := filepath.Join(GinkgoT().TempDir(), nameExecutable("spy"))
+	build := exec.Command("go", "build", "-o", built, "./testdata/spy")
 	build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
 	Expect(build.Run()).To(Succeed())
 	var err error
-	mock, err = os.ReadFile(built)
+	scriptedSpy, err = os.ReadFile(built)
 	Expect(err).NotTo(HaveOccurred())
 })
 
@@ -40,43 +40,43 @@ func locateAgentDir(home string) string {
 	return filepath.Join(home, ".pi", "agent")
 }
 
-func installMockAgent(home string) string {
-	return installMockAgentFor(home, runtime.GOOS)
+func installSpyAgent(home string) string {
+	return installSpyAgentFor(home, runtime.GOOS)
 }
 
-func installMockAgentFor(home, goos string) string {
+func installSpyAgentFor(home, goos string) string {
 	launcher := filepath.Join(locateAgentDir(home), "bin", "pi")
 	if goos == "windows" {
 		launcher += ".cmd"
 	}
 	Expect(os.MkdirAll(filepath.Dir(launcher), 0o700)).To(Succeed())
-	Expect(os.WriteFile(launcher, mock, 0o755)).To(Succeed())
+	Expect(os.WriteFile(launcher, scriptedSpy, 0o755)).To(Succeed())
 	return launcher
 }
 
-func installMockTool(name string) {
+func installSpyTool(name string) {
 	bin := GinkgoT().TempDir()
-	Expect(os.WriteFile(filepath.Join(bin, nameExecutable(name)), mock, 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(bin, nameExecutable(name)), scriptedSpy, 0o755)).To(Succeed())
 	GinkgoT().Setenv("PATH", bin)
 }
 
-func installMockCloudflared(home string) {
-	installMockCloudflaredFor(home, runtime.GOOS)
+func installSpyCloudflared(home string) {
+	installSpyCloudflaredFor(home, runtime.GOOS)
 }
 
-func installMockCloudflaredFor(home, goos string) {
+func installSpyCloudflaredFor(home, goos string) {
 	name := "cloudflared"
 	if goos == "windows" {
 		name += ".exe"
 	}
 	bin := filepath.Join(home, ".shannon", "bin")
 	Expect(os.MkdirAll(bin, 0o700)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(bin, name), mock, 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(bin, name), scriptedSpy, 0o755)).To(Succeed())
 }
 
-func scriptMockTools(bin string, replies ...reply) {
+func scriptSpyTools(bin string, replies ...reply) {
 	script, _ := json.Marshal(map[string]any{"Log": filepath.Join(bin, "calls"), "Replies": replies})
 	path := filepath.Join(bin, "script.json")
 	Expect(os.WriteFile(path, script, 0o600)).To(Succeed())
-	GinkgoT().Setenv("MOCK_SCRIPT", path)
+	GinkgoT().Setenv("SPY_SCRIPT", path)
 }

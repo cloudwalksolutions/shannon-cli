@@ -132,8 +132,8 @@ var _ = Describe("shannon, with local models", func() {
 
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
-		installMockAgent(home)
-		installMockCloudflared(home)
+		installSpyAgent(home)
+		installSpyCloudflared(home)
 		stderr = &bytes.Buffer{}
 		launched = nil
 		interactive, memory, answer = false, 0, ""
@@ -147,7 +147,7 @@ var _ = Describe("shannon, with local models", func() {
 		}))
 		DeferCleanup(installer.Close)
 		shell = filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
-		Expect(os.WriteFile(shell, mock, 0o755)).To(Succeed())
+		Expect(os.WriteFile(shell, scriptedSpy, 0o755)).To(Succeed())
 		GinkgoT().Setenv("PATH", GinkgoT().TempDir())
 	})
 
@@ -158,7 +158,7 @@ var _ = Describe("shannon, with local models", func() {
 			script, _ := json.Marshal(map[string]any{"Replies": []map[string]any{{"Prefix": "", "Install": installs, "Exit": exit}}})
 			path := filepath.Join(home, "script.json")
 			Expect(os.WriteFile(path, script, 0o600)).To(Succeed())
-			GinkgoT().Setenv("MOCK_SCRIPT", path)
+			GinkgoT().Setenv("SPY_SCRIPT", path)
 		}
 
 		BeforeEach(func() {
@@ -200,7 +200,7 @@ var _ = Describe("shannon, with local models", func() {
 		)
 
 		It("leaves an Ollama that is installed but stopped alone", func() {
-			installMockTool("ollama")
+			installSpyTool("ollama")
 
 			Expect(run()).To(Succeed())
 

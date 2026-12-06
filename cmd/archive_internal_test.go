@@ -38,10 +38,11 @@ func packArchive(goos string, files map[string]string) []byte {
 var _ = Describe("a shannon release", func() {
 	DescribeTable("is the archive built for each machine, holding its binary beside the docs",
 		func(goos, goarch, archive, binary string) {
-			Expect(nameShannonArchive("shannon-cli", "1.2.4", goos, goarch)).To(Equal(archive))
+			shannon := shannonPackagedFor("shannon-cli", "1.2.4", goos, goarch)
 
-			unpacked, err := unpackShannon(packArchive(goos, map[string]string{"README.md": "docs", binary: "the binary"}), goos)
+			unpacked, err := shannon.unpack(packArchive(goos, map[string]string{"README.md": "docs", binary: "the binary"}))
 
+			Expect(shannon.asset).To(Equal(archive))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(unpacked)).To(Equal("the binary"))
 		},
@@ -52,7 +53,7 @@ var _ = Describe("a shannon release", func() {
 
 	DescribeTable("says when its archive cannot give up the binary",
 		func(goos string, packed []byte, reason string) {
-			_, err := unpackShannon(packed, goos)
+			_, err := shannonPackagedFor("shannon-cli", "1.2.4", goos, "amd64").unpack(packed)
 
 			Expect(err).To(MatchError(ContainSubstring(reason)))
 		},

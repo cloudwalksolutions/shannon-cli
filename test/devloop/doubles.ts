@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
 import type { DockUi } from "../../cmd/agent/extensions/devloop/dock.ts";
 import type { Paint } from "../../cmd/agent/extensions/devloop/frame.ts";
@@ -7,11 +8,11 @@ import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 
 export const stubPaint: Paint = { fg: (_token, text) => text, bg: (_token, text) => text };
 
-export const spyFg: Paint = { ...stubPaint, fg: (token, text) => `<${token}>${text}` };
+export const taggedFg: Paint = { ...stubPaint, fg: (token, text) => `<${token}>${text}` };
 
-export const spyBg: Paint = { ...stubPaint, bg: (_token, text) => `[${text}]` };
+export const bracketedBg: Paint = { ...stubPaint, bg: (_token, text) => `[${text}]` };
 
-export const mockKeybindings = { matches: (data: string, action: string) => data === action };
+export const literalKeybindings = { matches: (data: string, action: string) => data === action };
 
 export const alt = (key: string) => `\x1b${key}`;
 
@@ -30,7 +31,7 @@ export const stubPanel = (title: string, given: Partial<Panel> = {}): Panel => (
   render: () => [],
   move: () => true,
   chooseRow: () => {},
-  actOnChosen: () => {},
+  doubleClicked: () => {},
   toTop: () => {},
   toBottom: () => {},
   keys: () => [],
@@ -45,6 +46,20 @@ export const press = (panel: Pick<Panel, "keys">, key: string) =>
     .find((entry) => entry.key === key)
     ?.act();
 
+export async function pressAndSettle(panel: Pick<Panel, "keys">, key: string) {
+  press(panel, key);
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+export const idle = { focused: false, spin: 0, rows: 8 };
+
+export const answering = (...answers: (string | undefined)[]) => ({
+  for: async () => answers.shift(),
+  whether: async () => true,
+});
+
+export const declining = { for: async () => undefined, whether: async () => false };
+
 type Reply = { stdout?: string; stderr?: string; code?: number };
 
 export const stubExec: Exec = async () => ({ stdout: "", stderr: "", code: 0 });
@@ -58,7 +73,7 @@ export function spyExec(exec: Exec = stubExec) {
   return { exec: spied, calls };
 }
 
-export function mockExec(replies: Record<string, Reply>) {
+export function spyExecAnswering(replies: Record<string, Reply>) {
   return spyExec(async (command, args, options) => ({
     ...(await stubExec(command, args, options)),
     ...replies[command],
@@ -110,7 +125,7 @@ export function fakeUi(theme = stubPaint, terminalRows = 40, terminal = { kittyP
         entry.closed = true;
         resolve();
       };
-      entry.component = factory(tui, theme, mockKeybindings, done);
+      entry.component = factory(tui, theme, literalKeybindings, done);
       opened.push(entry);
       (options.onHandle as ((handle: unknown) => void) | undefined)?.({
         focus: () => (entry.focused = true),

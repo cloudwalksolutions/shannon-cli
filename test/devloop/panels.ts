@@ -8,19 +8,27 @@ import { type RunsHost, RunsPanel } from "../../cmd/agent/extensions/devloop/run
 import { Scopes, type Searches } from "../../cmd/agent/extensions/devloop/scopes.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
 import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
-import { type Toggle, toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
-import { stubPaint } from "./doubles.ts";
+import { declining, stubPaint } from "./doubles.ts";
 
 export type PrsView = { currentBranch: string; prs?: Pr[]; error?: string };
 
 export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
-export type PrsGiven = Omit<PrsHost, "pullRequests" | "scopes"> & {
+export type PrsGiven = Omit<PrsHost, "pullRequests"> & {
   keepScopes(yours: Searches): void;
   loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;
   openPr(pr: Pr): void;
-  scopes: string[];
+  scopeNames: string[];
+  yourScopes: Searches;
 };
+
+export const prsOnMain =
+  (...prs: Pr[]) =>
+  async (): Promise<PrsView> => ({ currentBranch: "main", prs });
+
+export const runsOnMain =
+  (...runs: Run[]) =>
+  async (): Promise<RunsView> => ({ branch: "main", runs });
 
 export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> &
   ToldOrNot & {
@@ -28,26 +36,27 @@ export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> &
     loadLogs?(run: Run, signal: AbortSignal): Promise<string>;
   };
 
-type ToldOrNot = { tell(message: string): void; tellAgent: Toggle };
+type ToldOrNot = { tell(message: string): void; rememberTelling(on: boolean): void };
 
 export type TestsGiven = Pick<TestsHost, "showOutput" | "ask"> &
   ToldOrNot & {
     keep(runners: Runner[]): void;
     runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
     runners?: Runner[];
-    changed(): void;
+    redraw(): void;
   };
 
 export async function openPrs({
-  loadPrs = async () => ({ currentBranch: "main", prs: [] }),
+  loadPrs = prsOnMain(),
   openPr = () => {},
-  scopes: names = ["mine", "all"],
+  scopeNames: names = ["mine", "all"],
+  yourScopes = {},
   keepScopes = () => {},
-  ask = { for: async () => undefined, whether: async () => false },
+  ask = declining,
   ...given
 }: Partial<PrsGiven> = {}) {
   const shipped = Object.fromEntries(names.map((name) => [name, [name]]));
-  const scopes = new Scopes(names[0], shipped, {}, keepScopes);
+  const scopes = new Scopes(names[0], shipped, yourScopes, keepScopes);
   const panel = new PrsPanel(stubPaint, {
     pullRequests: {
       list: async (scope, signal) => {
@@ -55,16 +64,13 @@ export async function openPrs({
         return { ...view, items: prs };
       },
       open: async (pr) => openPr(pr),
-      get scopes() {
-        return scopes.names();
-      },
     },
     scopes,
     ask,
     idleMs: 60_000,
-    onChosen: () => {},
-    refresh: () => {},
-    changed: () => {},
+    showRunsOf: () => {},
+    reloadAll: () => {},
+    redraw: () => {},
     ...given,
   });
   await vi.advanceTimersByTimeAsync(0);
@@ -73,8 +79,8 @@ export async function openPrs({
 
 export async function openRuns({
   tell = () => {},
-  tellAgent = toggle(true, () => {}),
-  loadRuns = async () => ({ branch: "main", runs: [] }),
+  rememberTelling = () => {},
+  loadRuns = runsOnMain(),
   loadLogs,
   ...given
 }: Partial<RunsGiven> = {}) {
@@ -91,10 +97,10 @@ export async function openRuns({
     notify: () => {},
     idleMs: 60_000,
     watchMs: 1000,
-    reports: new FailureReports(tellAgent, tell),
+    reports: new FailureReports(true, { send: tell, remember: rememberTelling }),
     showOutput: () => ({ setText: () => {} }),
-    refresh: () => {},
-    changed: () => {},
+    reloadAll: () => {},
+    redraw: () => {},
     ...given,
   });
   await vi.advanceTimersByTimeAsync(0);
@@ -106,15 +112,21 @@ const JEST = { name: "jest", command: ["npx", "jest"] };
 export function openTests(given: Partial<TestsGiven> = {}) {
   const {
     tell = () => {},
-    tellAgent = toggle(true, () => {}),
+    rememberTelling = () => {},
     runTest = async () => ({ status: "pass", output: "", ms: 0 }),
-    changed = () => {},
+    redraw = () => {},
     showOutput = () => {},
     keep = () => {},
-    ask = { for: async () => undefined, whether: async () => false },
+    ask = declining,
   } = given;
   const all = "runners" in given ? given.runners : [JEST];
-  const reports = new FailureReports(tellAgent, tell);
-  const runners = new TestRunners(all, { run: runTest, reports, changed, now: () => Date.now(), keep });
+  const reports = new FailureReports(true, { send: tell, remember: rememberTelling });
+  const runners = new TestRunners(all, {
+    run: runTest,
+    reports,
+    redraw,
+    now: () => Date.now(),
+    file: { save: keep },
+  });
   return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
 }

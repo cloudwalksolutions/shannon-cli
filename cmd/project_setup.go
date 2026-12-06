@@ -55,23 +55,23 @@ func (p project) setUpFacts() ([]step, error) {
 }
 
 func (p project) setUpClaude() ([]step, error) {
-	said := strings.TrimSpace(p.read(claudeFile))
-	alreadyLinked := said == linkToFacts
-	usesClaude := said != "" || p.has(claudeFolder)
+	claudeSays := strings.TrimSpace(p.read(claudeFile))
+	alreadyLinked := claudeSays == linkToFacts
+	usesClaude := claudeSays != "" || p.has(claudeFolder)
 	switch {
 	case alreadyLinked || !usesClaude:
 		return nil, nil
-	case said == "":
+	case claudeSays == "":
 		return []step{{claudeFile, wrote}}, p.linkClaudeToFacts()
 	}
-	if err := p.addToFacts(said); err != nil {
+	if err := p.addToFacts(claudeSays); err != nil {
 		return nil, err
 	}
 	return []step{{claudeFile, moved}}, p.linkClaudeToFacts()
 }
 
-func (p project) addToFacts(said string) error {
-	return p.write(factsFile, []byte(p.read(factsFile)+"\n"+said+"\n"))
+func (p project) addToFacts(more string) error {
+	return p.write(factsFile, []byte(p.read(factsFile)+"\n"+more+"\n"))
 }
 
 func (p project) linkClaudeToFacts() error {

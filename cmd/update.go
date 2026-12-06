@@ -16,7 +16,7 @@ func noticeNewerShannon(env Env) {
 	if os.Getenv("SHANNON_NO_UPDATE_CHECK") != "" || !semver.IsValid("v"+env.Version) {
 		return
 	}
-	checked := filepath.Join(env.Home, ".shannon", "update-check")
+	checked := env.shannonHome().file("update-check")
 	if info, err := os.Stat(checked); err == nil && time.Since(info.ModTime()) < 24*time.Hour {
 		return
 	}
@@ -34,14 +34,21 @@ func update(env Env) error {
 	return updateTools(env)
 }
 
+var packageManagers = []struct {
+	installsUnder string
+	upgrade       []string
+}{
+	{"/Caskroom/", []string{"brew", "upgrade", "--cask"}},
+	{"/scoop/apps/", []string{"scoop", "update"}},
+}
+
 func updateShannon(env Env) error {
 	name := path.Base(env.Deployment.Repository)
 	installedAt := filepath.ToSlash(env.Self)
-	switch {
-	case strings.Contains(installedAt, "/Caskroom/"):
-		return runAttached(env, nil, "brew", "upgrade", "--cask", name)
-	case strings.Contains(installedAt, "/scoop/apps/"):
-		return runAttached(env, nil, "scoop", "update", name)
+	for _, manager := range packageManagers {
+		if strings.Contains(installedAt, manager.installsUnder) {
+			return runAttached(env, nil, manager.upgrade[0], append(manager.upgrade[1:], name)...)
+		}
 	}
 	latest, err := findLatestRelease(env, env.Deployment.Repository)
 	if err != nil {
@@ -52,16 +59,16 @@ func updateShannon(env Env) error {
 		fmt.Fprintln(env.Stdout, "shannon", env.Version, "is up to date")
 		return nil
 	}
-	archive := nameShannonArchive(name, version, env.OS, env.Arch)
-	asset, found := findAsset(latest, archive)
+	shannon := shannonPackagedFor(name, version, env.OS, env.Arch)
+	asset, found := latest.asset(shannon.asset)
 	if !found {
 		return fmt.Errorf("no shannon %s for %s/%s", version, env.OS, env.Arch)
 	}
-	packed, err := downloadAsset(asset)
+	packed, err := asset.download()
 	if err != nil {
 		return err
 	}
-	data, err := unpackShannon(packed, env.OS)
+	data, err := shannon.unpack(packed)
 	if err != nil {
 		return err
 	}
@@ -72,19 +79,17 @@ func updateShannon(env Env) error {
 	return nil
 }
 
-func nameShannonArchive(name, version, goos, goarch string) string {
-	archive := name + "_" + version + "_" + goos + "_" + goarch
-	if goos == "windows" {
-		return archive + ".zip"
-	}
-	return archive + ".tar.gz"
+type packaged struct {
+	asset  string
+	unpack func(packed []byte) ([]byte, error)
 }
 
-func unpackShannon(packed []byte, goos string) ([]byte, error) {
+func shannonPackagedFor(name, version, goos, goarch string) packaged {
+	archive := name + "_" + version + "_" + goos + "_" + goarch
 	if goos == "windows" {
-		return unpackZip(packed, "shannon.exe")
+		return packaged{archive + ".zip", func(packed []byte) ([]byte, error) { return unpackZip(packed, "shannon.exe") }}
 	}
-	return unpackTgz(packed, "shannon")
+	return packaged{archive + ".tar.gz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "shannon") }}
 }
 
 func replaceSelf(self string, data []byte) error {

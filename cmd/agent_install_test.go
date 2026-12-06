@@ -63,15 +63,15 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		})
 		path := filepath.Join(home, "script.json")
 		Expect(os.WriteFile(path, script, 0o600)).To(Succeed())
-		GinkgoT().Setenv("MOCK_SCRIPT", path)
+		GinkgoT().Setenv("SPY_SCRIPT", path)
 	}
 
 	BeforeEach(func() {
 		home = GinkgoT().TempDir()
 		agent = filepath.Join(home, ".pi", "agent")
 		shell = filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
-		Expect(os.WriteFile(shell, mock, 0o755)).To(Succeed())
-		installMockCloudflared(home)
+		Expect(os.WriteFile(shell, scriptedSpy, 0o755)).To(Succeed())
+		installSpyCloudflared(home)
 		fetched, interactive, missing, launched = 0, true, false, nil
 		installer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			fetched++
@@ -97,7 +97,7 @@ var _ = Describe("shannon, before its agent is installed", func() {
 
 	It("does not install it again once it is installed", func() {
 		Expect(os.MkdirAll(filepath.Dir(launcher()), 0o700)).To(Succeed())
-		Expect(os.WriteFile(launcher(), mock, 0o755)).To(Succeed())
+		Expect(os.WriteFile(launcher(), scriptedSpy, 0o755)).To(Succeed())
 
 		Expect(run()).To(Succeed())
 

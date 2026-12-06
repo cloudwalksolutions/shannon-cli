@@ -19,6 +19,18 @@ describe("Scopes", () => {
     });
   });
 
+  it("names the scope after another, going round to the first after the last", () => {
+    const { scopes: listed } = scopes({ team: ["team:web"] });
+
+    expect(["mine", "all", "team"].map((name) => listed.after(name))).toEqual(["all", "team", "mine"]);
+  });
+
+  it("stands in the first scope for one that is not there", () => {
+    const { scopes: listed } = scopes();
+
+    expect([listed.orFirst("all"), listed.orFirst("gone"), listed.orFirst(undefined)]).toEqual(["all", "mine", "mine"]);
+  });
+
   it("adds a scope as one of yours and keeps it, refusing one with no name, no searches or a name in use", () => {
     const { scopes: listed, kept } = scopes();
 

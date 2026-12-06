@@ -1,10 +1,27 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dockModeNamed } from "../../cmd/agent/extensions/devloop/dock-mode.ts";
+import { Keyboard } from "../../cmd/agent/extensions/devloop/keyboard.ts";
 import { CONFIRM, type Key, type Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { DevloopWindow } from "../../cmd/agent/extensions/devloop/window.ts";
-import { mockKeybindings, spyFg, stubPaint, stubPanel } from "./doubles.ts";
+import { literalKeybindings, stubPaint, stubPanel, taggedFg } from "./doubles.ts";
 
 const threePanels = () => [stubPanel("PRs"), stubPanel("Runs"), stubPanel("Tests")];
+
+function aKeyboardHeld() {
+  let focused = true;
+  const keyboard = new Keyboard();
+  keyboard.reachedThrough({
+    focus: () => {
+      focused = true;
+    },
+    unfocus: () => {
+      focused = false;
+    },
+    isFocused: () => focused,
+  });
+  return keyboard;
+}
 
 function openWindow(
   panels: Panel[] = threePanels(),
@@ -16,24 +33,22 @@ function openWindow(
   } = {},
 ) {
   const renders = { count: 0 };
-  let focused = true;
+  const keyboard = aKeyboardHeld();
   const window = new DevloopWindow(
     { requestRender: () => renders.count++, terminal: { rows: terminalRows } },
     theme,
-    mockKeybindings,
+    literalKeybindings,
     panels,
-    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode: () => mode, showKeys },
+    {
+      resizeTo() {},
+      handleDockKey: () => false,
+      focusKey: "alt+n",
+      layout: () => dockModeNamed(mode).layout,
+      keyboard,
+      showKeys,
+    },
   );
-  window.handle = {
-    focus: () => {
-      focused = true;
-    },
-    unfocus: () => {
-      focused = false;
-    },
-    isFocused: () => focused,
-  };
-  return { window, renders, press: (key: string) => window.handleInput(key) };
+  return { window, keyboard, renders, press: (key: string) => window.handleInput(key) };
 }
 
 describe("DevloopWindow", () => {
@@ -128,11 +143,11 @@ describe("DevloopWindow", () => {
   });
 
   it("gives the keyboard back to the chat on space", () => {
-    const { window, press } = openWindow();
+    const { keyboard, press } = openWindow();
 
     press(" ");
 
-    expect(window.handle?.isFocused()).toBe(false);
+    expect(keyboard.isHeld()).toBe(false);
   });
 
   it("hands a key to the panel that has the keyboard, enter included, drawing again only when it was one of its keys", () => {
@@ -236,7 +251,7 @@ describe("DevloopWindow", () => {
   it("acts on the row double-clicked, not on a single click or a double-click on a border", () => {
     const acted: string[] = [];
     const threeRows = (title: string) =>
-      stubPanel(title, { render: () => ["a", "b", "c"], actOnChosen: () => acted.push(title) });
+      stubPanel(title, { render: () => ["a", "b", "c"], doubleClicked: () => acted.push(title) });
     const { window } = openWindow([threeRows("PRs"), threeRows("Runs")]);
     window.render(30);
     const click = (y: number) => window.handleMouse({ type: "click", button: "left", x: 5, y, screenX: 0, width: 30 });
@@ -251,7 +266,7 @@ describe("DevloopWindow", () => {
 
   it("acts on each of two double-clicks made in quick succession, and not on two slow clicks", async () => {
     let acts = 0;
-    const { window } = openWindow([stubPanel("PRs", { render: () => ["a"], actOnChosen: () => acts++ })]);
+    const { window } = openWindow([stubPanel("PRs", { render: () => ["a"], doubleClicked: () => acts++ })]);
     window.render(30);
     const click = () => window.handleMouse({ type: "click", button: "left", x: 5, y: 1, screenX: 0, width: 30 });
 
@@ -266,7 +281,7 @@ describe("DevloopWindow", () => {
   });
 
   it("moves the keyboard to the panel clicked, leaving the wheel to the transcript", () => {
-    const { window } = openWindow(threePanels(), { theme: spyFg });
+    const { window } = openWindow(threePanels(), { theme: taggedFg });
     const accented = () =>
       window
         .render(30)

@@ -8,13 +8,13 @@ import type { PullRequests } from "./pull-requests.ts";
 import { type Scopes, searchesTyped } from "./scopes.ts";
 
 export type PrsHost = {
-  pullRequests: Pick<PullRequests, "list" | "open" | "scopes">;
-  scopes: Pick<Scopes, "add" | "change" | "remove" | "searchesOf">;
+  pullRequests: Pick<PullRequests, "list" | "open">;
+  scopes: Pick<Scopes, "after" | "orFirst" | "add" | "change" | "remove" | "searchesOf">;
   ask: Ask;
   idleMs: number;
-  onChosen(branch?: string): void;
-  refresh(): void;
-  changed(): void;
+  showRunsOf(branch?: string): void;
+  reloadAll(): void;
+  redraw(): void;
 };
 
 export class PrsPanel implements Panel {
@@ -68,16 +68,16 @@ export class PrsPanel implements Panel {
     this.choose();
   }
 
-  actOnChosen(): void {
+  doubleClicked(): void {
     const pr = this.rows.chosen();
     if (pr) void this.host.pullRequests.open(pr);
   }
 
   keys(): Key[] {
     return [
-      { key: CONFIRM, hint: "open", act: () => this.actOnChosen() },
+      { key: CONFIRM, hint: "open", act: () => this.doubleClicked() },
       { key: "s", hint: "scope", act: () => this.nextScope() },
-      { key: "r", hint: "refresh", act: () => this.host.refresh() },
+      { key: "r", hint: "refresh", act: () => this.host.reloadAll() },
       { key: "n", hint: "new scope", act: () => void this.addScope() },
       { key: "e", hint: "edit scope", act: () => void this.editScope() },
       { key: "d", hint: "delete scope", act: () => void this.removeScope() },
@@ -89,7 +89,7 @@ export class PrsPanel implements Panel {
     const { scope } = this;
     if (!(await ask.whether(`Remove the scope ${scope}?`))) return;
     this.refusal = scopes.remove(scope);
-    if (!this.refusal) this.refresh();
+    if (!this.refusal) this.reload();
   }
 
   private async editScope(): Promise<void> {
@@ -98,7 +98,7 @@ export class PrsPanel implements Panel {
     const searches = await ask.for(`Searches of ${scope}, one a line`, scopes.searchesOf(scope).join("\n"));
     if (searches === undefined) return;
     this.refusal = scopes.change(scope, searchesTyped(searches));
-    if (!this.refusal) this.refresh();
+    if (!this.refusal) this.reload();
   }
 
   private async addScope(): Promise<void> {
@@ -115,7 +115,7 @@ export class PrsPanel implements Panel {
     return false;
   }
 
-  refresh(): void {
+  reload(): void {
     this.stopPoll();
     this.stopPoll = this.poll();
   }
@@ -125,18 +125,16 @@ export class PrsPanel implements Panel {
   }
 
   private get scope(): string {
-    const { scopes } = this.host.pullRequests;
-    return this.shown !== undefined && scopes.includes(this.shown) ? this.shown : scopes[0];
+    return this.host.scopes.orFirst(this.shown);
   }
 
   private nextScope(): void {
-    const { scopes } = this.host.pullRequests;
-    this.switchTo(scopes[(scopes.indexOf(this.scope) + 1) % scopes.length]);
+    this.switchTo(this.host.scopes.after(this.scope));
   }
 
   private switchTo(scope: string): void {
     this.shown = scope;
-    this.refresh();
+    this.reload();
   }
 
   private poll(): () => void {
@@ -151,7 +149,7 @@ export class PrsPanel implements Panel {
   private show(view: PrsView): void {
     this.rows.show(view);
     this.followChosen();
-    this.host.changed();
+    this.host.redraw();
   }
 
   private choose(): void {
@@ -160,6 +158,6 @@ export class PrsPanel implements Panel {
   }
 
   private followChosen(): void {
-    this.host.onChosen(this.chose ? this.rows.chosen()?.branch : undefined);
+    this.host.showRunsOf(this.chose ? this.rows.chosen()?.branch : undefined);
   }
 }

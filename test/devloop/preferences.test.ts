@@ -1,32 +1,59 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveConfig } from "../../cmd/agent/extensions/devloop/config.ts";
 import { Preferences } from "../../cmd/agent/extensions/devloop/preferences.ts";
 
+const { config } = resolveConfig([]);
+
+const fromSettings = { width: 35, mode: "float", tests: true, runs: true };
+
+const aFile = () => join(mkdtempSync(join(tmpdir(), "devloop-")), "devloop-state.json");
+
+const seen = (preferences: Preferences) => ({
+  width: preferences.width,
+  mode: preferences.mode,
+  tests: preferences.tellsAgentAbout("tests"),
+  runs: preferences.tellsAgentAbout("runs"),
+});
+
 describe("Preferences", () => {
   it("starts from the settings, then from what you last did, at once and in the next session too", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "devloop-")), "devloop-state.json");
-    const { config } = resolveConfig([]);
-    const seen = (preferences: Preferences) => ({
-      width: preferences.width,
-      mode: preferences.mode,
-      tests: preferences.tellsAgentAbout("tests"),
-      runs: preferences.tellsAgentAbout("runs"),
-    });
+    const path = aFile();
     const first = new Preferences(path, config);
-    const fromSettings = seen(first);
+    const atFirst = seen(first);
 
-    first.remember({ width: 45 });
-    first.remember({ mode: "horizontal" });
-    first.remember({ tellAgent: { runs: false } });
+    first.rememberWidth(45);
+    first.rememberMode("horizontal");
+    first.rememberTelling("runs", false);
 
     const whatYouLastDid = { width: 45, mode: "horizontal", tests: true, runs: false };
-    expect([fromSettings, seen(first), seen(new Preferences(path, config))]).toEqual([
-      { width: 35, mode: "float", tests: true, runs: true },
+    expect([atFirst, seen(first), seen(new Preferences(path, config))]).toEqual([
+      fromSettings,
       whatYouLastDid,
       whatYouLastDid,
     ]);
+  });
+
+  it("remembers telling the agent for each panel apart", () => {
+    const path = aFile();
+    const preferences = new Preferences(path, config);
+
+    preferences.rememberTelling("tests", false);
+    preferences.rememberTelling("runs", false);
+    preferences.rememberTelling("tests", true);
+
+    expect(seen(new Preferences(path, config))).toEqual({ ...fromSettings, runs: false });
+  });
+
+  it.each([
+    ["is not JSON", "{ width"],
+    ["holds something it did not write", '{"width":"wide"}'],
+  ])("starts from the settings when its file %s", (_how, text) => {
+    const path = aFile();
+    writeFileSync(path, text);
+
+    expect(seen(new Preferences(path, config))).toEqual(fromSettings);
   });
 });

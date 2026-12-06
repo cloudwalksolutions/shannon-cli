@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Checkout } from "../../cmd/agent/extensions/devloop/checkout.ts";
-import { mockExec } from "./doubles.ts";
+import { spyExecAnswering } from "./doubles.ts";
 
 describe("Checkout", () => {
   it("names the branch that is checked out", async () => {
-    const { exec } = mockExec({ git: { stdout: "feat/login\n" } });
+    const { exec } = spyExecAnswering({ git: { stdout: "feat/login\n" } });
 
     expect(await new Checkout(exec).currentBranch()).toEqual({ name: "feat/login" });
   });
@@ -18,19 +18,19 @@ describe("Checkout", () => {
   });
 
   it("says git failed, with its exit code, when git says nothing about why", async () => {
-    const { exec } = mockExec({ git: { code: 128 } });
+    const { exec } = spyExecAnswering({ git: { code: 128 } });
 
     expect(await new Checkout(exec).currentBranch()).toEqual({ error: "git exited with 128" });
   });
 
   it("says plainly when the folder is not a git repository", async () => {
-    const { exec } = mockExec({ git: { stderr: "fatal: not a git repository\n", code: 128 } });
+    const { exec } = spyExecAnswering({ git: { stderr: "fatal: not a git repository\n", code: 128 } });
 
     expect(await new Checkout(exec).currentBranch()).toEqual({ error: "Not a git repository" });
   });
 
   it("shows git's own words for any other failure", async () => {
-    const { exec } = mockExec({ git: { stderr: "fatal: detected dubious ownership\n", code: 128 } });
+    const { exec } = spyExecAnswering({ git: { stderr: "fatal: detected dubious ownership\n", code: 128 } });
 
     expect(await new Checkout(exec).currentBranch()).toEqual({ error: "fatal: detected dubious ownership" });
   });

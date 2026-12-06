@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 )
 
 func suggestTars(env Env) {
@@ -14,7 +13,7 @@ func suggestTars(env Env) {
 	if _, err := exec.LookPath("tars"); err == nil {
 		return
 	}
-	suggested := filepath.Join(env.Home, ".shannon", "tars-suggested")
+	suggested := env.shannonHome().file("tars-suggested")
 	if _, err := os.Stat(suggested); err == nil {
 		return
 	}

@@ -5,21 +5,39 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
-import { fakeUi } from "./doubles.ts";
+import { type Component, fakeUi } from "./doubles.ts";
 
 const KEYS = defaults.keys;
 
 const NEXT_PANEL = "J";
 
+const ENTER = "tui.select.confirm";
+
+const PANELS = ["prs", "runs", "tests"] as const;
+
+const INSIDE_TMUX = "/tmp/tmux-501/default,1,0";
+
 type Ctx = Record<string, unknown>;
 
 type Handlers = Record<string, (event: unknown, ctx: unknown) => unknown>;
 
-const started: { handlers: Handlers }[] = [];
+type Reply = { stdout: string; stderr: string; code: number };
 
 type ExecOptions = { timeout?: number; signal?: AbortSignal };
 
-function spyPi() {
+type PiExec = (command: string, args: string[], options?: ExecOptions) => Promise<Reply>;
+
+type Folders = { agentDir: string; cwd: string };
+
+type Terminal = { kittyProtocolActive: boolean; modifyOtherKeysActive?: boolean };
+
+const printing = (stdout = ""): Reply => ({ stdout, stderr: "", code: 0 });
+
+const failingWith = (stderr: string): Reply => ({ stdout: "", stderr, code: 1 });
+
+const started: { handlers: Handlers }[] = [];
+
+function spyPi(exec: PiExec = async () => printing()) {
   const shortcuts: string[] = [];
   const pressed: Record<string, (ctx: Ctx) => unknown> = {};
   const handlers: Handlers = {};
@@ -35,13 +53,13 @@ function spyPi() {
       pressed[key] = options.handler;
     },
     on: (event: string, handler: Handlers[string]) => (handlers[event] = handler),
-    exec: async (_command: string, _args: string[], _options?: ExecOptions) => ({ stdout: "", stderr: "", code: 0 }),
+    exec,
   };
   started.push(pi);
   return pi;
 }
 
-function folders(project: object, own: object = {}) {
+function folders(project: object = {}, own: object = {}): Folders {
   const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
   const cwd = mkdtempSync(join(tmpdir(), "repo-"));
   mkdirSync(join(cwd, ".pi"));
@@ -50,9 +68,16 @@ function folders(project: object, own: object = {}) {
   return { agentDir, cwd };
 }
 
-function spySession(
-  terminal: { kittyProtocolActive: boolean; modifyOtherKeysActive?: boolean } = { kittyProtocolActive: true },
-) {
+const runnersFileOf = (where: Folders) => join(where.cwd, ".pi", "test-runners.json");
+
+function withRunners(where: Folders, ...runners: object[]): Folders {
+  writeFileSync(runnersFileOf(where), JSON.stringify({ runners }));
+  return where;
+}
+
+const kept = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+
+function spySession(terminal: Terminal = { kittyProtocolActive: true }) {
   const ui = fakeUi(undefined, undefined, terminal);
   const notes: [string, string][] = [];
   const notify = (text: string, level: string) => notes.push([text, level]);
@@ -64,14 +89,36 @@ function spySession(
     return answers.shift();
   };
   const confirm = async () => true;
-  return {
-    ui,
-    notes,
-    answers,
-    filledIn,
-    tui: { mode: "tui", ui: { custom: ui.custom, setWidget: ui.setWidget, notify, input, editor, confirm } },
-  };
+  const ctx: Ctx = { mode: "tui", ui: { custom: ui.custom, setWidget: ui.setWidget, notify, input, editor, confirm } };
+  return { ui, notes, answers, filledIn, ctx };
 }
+
+type Given = { where?: Folders; exec?: PiExec; terminal?: Terminal };
+
+function devloopIn({ where = folders(), exec, terminal }: Given = {}) {
+  const session = spySession(terminal);
+  const pi = spyPi(exec);
+  devloop(pi as never, where);
+  const press = async (key: string, ctx = session.ctx) => {
+    await pi.pressed[key](ctx);
+  };
+  const window = () => session.ui.opened[0].component;
+  const withKeyboardOn = async (panel: (typeof PANELS)[number]) => {
+    await press(KEYS.focus);
+    for (let along = 0; along < PANELS.indexOf(panel); along++) window().handleInput(NEXT_PANEL);
+    return window();
+  };
+  const sessionStarts = () => pi.handlers.session_start({}, session.ctx);
+  return { pi, where, ...session, press, window, withKeyboardOn, sessionStarts };
+}
+
+const ghListing =
+  ({ prs = [], runs = [] }: { prs?: object[]; runs?: object[] }): PiExec =>
+  async (_command, args) =>
+    printing(JSON.stringify(args[0] === "pr" ? prs : args[0] === "run" ? runs : []));
+
+const drawn = (component: Component | undefined, width: number) =>
+  component?.render(width).map(stripVTControlCharacters) ?? [];
 
 describe("devloop extension", () => {
   afterEach(() => {
@@ -80,11 +127,9 @@ describe("devloop extension", () => {
   });
 
   it("toggles the dock on the key the project's config names", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
-    devloop(pi as never, folders({ keys: { toggle: "alt+r" } }));
+    const { pi, ui, press } = devloopIn({ where: folders({ keys: { toggle: "alt+r" } }) });
 
-    await pi.pressed["alt+r"](tui);
+    await press("alt+r");
 
     expect({ opened: ui.opened.length, shortcuts: pi.shortcuts }).toEqual({
       opened: 1,
@@ -93,131 +138,110 @@ describe("devloop extension", () => {
   });
 
   it("changes the mode from anywhere when the mode key is set to a chord", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
-    devloop(pi as never, folders({ keys: { mode: "alt+m" } }));
-    await pi.pressed[KEYS.toggle](tui);
+    const { ui, press } = devloopIn({ where: folders({ keys: { mode: "alt+m" } }) });
+    await press(KEYS.toggle);
 
-    await pi.pressed["alt+m"]?.(tui);
-    await pi.pressed["alt+m"]?.(tui);
+    await press("alt+m");
+    await press("alt+m");
 
-    expect({ registered: pi.shortcuts.includes("alt+m"), belowTheEditor: ui.widgets.has("devloop") }).toEqual({
-      registered: true,
-      belowTheEditor: true,
-    });
+    expect(ui.widgets.has("devloop")).toBe(true);
   });
 
   it("opens the dock already holding the keyboard on the configured focus key", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
-    devloop(pi as never, folders({ keys: { focus: "alt+f" } }));
+    const { ui, press } = devloopIn({ where: folders({ keys: { focus: "alt+f" } }) });
 
-    await pi.pressed["alt+f"](tui);
+    await press("alt+f");
 
     expect(ui.opened[0].focused).toBe(true);
   });
 
   it("lists every key of the panel with the keyboard over the session on ?", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
-    devloop(pi as never, folders({}));
-    await pi.pressed[KEYS.focus](tui);
+    const { ui, withKeyboardOn } = devloopIn();
+    const window = await withKeyboardOn("prs");
 
-    ui.opened[0].component.handleInput("?");
+    window.handleInput("?");
 
-    const list = ui.opened[1]?.component.render(80).map(stripVTControlCharacters).join("\n") ?? "nothing opened";
+    const list = drawn(ui.opened[1]?.component, 80).join("\n");
     expect(list).toContain("PRs · mine keys");
     expect(list).toContain(`${KEYS.lazygit}  `);
   });
 
   it("widens on the configured key and opens the next session at the saved width", async () => {
     const where = folders({ dock: { width: "35%" } });
-    const first = spyPi();
-    const { ui, tui } = spySession();
-    devloop(first as never, where);
-    await first.pressed[KEYS.focus](tui);
-    ui.opened[0].component.handleInput(KEYS.wider);
+    const first = devloopIn({ where });
+    (await first.withKeyboardOn("prs")).handleInput(KEYS.wider);
 
-    const next = spyPi();
-    devloop(next as never, where);
-    await next.pressed[KEYS.toggle](tui);
+    const next = devloopIn({ where });
+    await next.press(KEYS.toggle);
 
-    const [first35, widenedLive, nextSession] = ui.opened.map((entry) => entry.shownWith.width);
-    expect({ first35, widenedLive, nextSession }).toEqual({ first35: "35%", widenedLive: "40%", nextSession: "40%" });
+    const widthsShown = (session: typeof first) => session.ui.opened.map((entry) => entry.shownWith.width);
+    expect({ first: widthsShown(first), next: widthsShown(next) }).toEqual({ first: ["35%", "40%"], next: ["40%"] });
   });
 
   it("changes mode on the configured key and opens the next session in the saved mode", async () => {
-    const where = folders({});
-    const first = spyPi();
-    const { ui, tui } = spySession();
-    devloop(first as never, where);
-    await first.pressed[KEYS.focus](tui);
-    ui.opened[0].component.handleInput(KEYS.mode);
-    ui.opened[0].component.handleInput(KEYS.mode);
-    await first.pressed[KEYS.toggle](tui);
-    const closedBelowTheEditor = !ui.widgets.has("devloop");
+    const where = folders();
+    const first = devloopIn({ where });
+    const window = await first.withKeyboardOn("prs");
+    window.handleInput(KEYS.mode);
+    window.handleInput(KEYS.mode);
+    await first.press(KEYS.toggle);
+    const closedBelowTheEditor = !first.ui.widgets.has("devloop");
 
-    const next = spyPi();
-    devloop(next as never, where);
-    await next.pressed[KEYS.toggle](tui);
+    const next = devloopIn({ where });
+    await next.press(KEYS.toggle);
 
-    expect({ closedBelowTheEditor, opensBelowTheEditor: ui.widgets.has("devloop") }).toEqual({
+    expect({ closedBelowTheEditor, opensBelowTheEditor: next.ui.widgets.has("devloop") }).toEqual({
       closedBelowTheEditor: true,
       opensBelowTheEditor: true,
     });
   });
 
-  it("keeps its state in the agent's own folder, never the project", async () => {
+  it("keeps what it remembers in the agent's own folder, never the project, when it is not told its folders", async () => {
     const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
     const project = mkdtempSync(join(tmpdir(), "repo-"));
     vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
     vi.spyOn(process, "cwd").mockReturnValue(project);
     const pi = spyPi();
-    const { ui, tui } = spySession();
+    const { ui, ctx } = spySession();
     devloop(pi as never);
 
-    await pi.pressed[KEYS.focus](tui);
+    await pi.pressed[KEYS.focus](ctx);
     ui.opened[0].component.handleInput(KEYS.wider);
 
-    const kept = (folder: string) => existsSync(join(folder, "devloop-state.json"));
-    expect({ agent: kept(agentDir), project: kept(project) || kept(join(project, ".pi")) }).toEqual({
+    const remembered = (folder: string) => existsSync(join(folder, "devloop-state.json"));
+    expect({ agent: remembered(agentDir), project: remembered(project) || remembered(join(project, ".pi")) }).toEqual({
       agent: true,
       project: false,
     });
   });
 
-  it("opens the dock when the session starts only if the config asks", () => {
-    const opensOnStart = (project: object) => {
-      const pi = spyPi();
-      const { ui, tui } = spySession();
-      devloop(pi as never, folders(project));
-      pi.handlers.session_start({}, tui);
-      return ui.opened.length;
-    };
+  it.each([
+    ["stays closed", {}, 0],
+    ["opens", { openOnStart: true }, 1],
+  ])("%s when the session starts with the config %j", (_does, project, opened) => {
+    const { ui, sessionStarts } = devloopIn({ where: folders(project) });
 
-    expect([opensOnStart({}), opensOnStart({ openOnStart: true })]).toEqual([0, 1]);
+    sessionStarts();
+
+    expect(ui.opened).toHaveLength(opened);
   });
 
   it("opens nothing outside the interactive UI", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
-    devloop(pi as never, folders({}));
+    const { ui, ctx, press } = devloopIn();
 
-    await pi.pressed[KEYS.toggle]({ ...tui, mode: "rpc" });
+    await press(KEYS.toggle, { ...ctx, mode: "rpc" });
 
     expect(ui.opened).toEqual([]);
   });
 
   it("limits how long a polled command may take, and cancels the ones still going at shutdown", async () => {
-    const pi = spyPi();
-    const { tui } = spySession();
     const given: ExecOptions[] = [];
-    pi.exec = (_command, _args, options = {}) => {
+    const neverEnding: PiExec = (_command, _args, options = {}) => {
       given.push(options);
       return new Promise(() => {});
     };
-    devloop(pi as never, folders({}));
-    await pi.pressed[KEYS.toggle](tui);
+    const { pi, press } = devloopIn({ exec: neverEnding });
+    await press(KEYS.toggle);
 
     pi.handlers.session_shutdown({}, {});
 
@@ -228,94 +252,66 @@ describe("devloop extension", () => {
   });
 
   it("closes an open dock when the session shuts down", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
-    devloop(pi as never, folders({}));
+    const { pi, ui, press } = devloopIn();
 
-    await pi.pressed[KEYS.toggle](tui);
+    await press(KEYS.toggle);
     pi.handlers.session_shutdown({}, {});
 
     expect(ui.opened[0].closed).toBe(true);
   });
 
   it("says why the chosen PR could not be opened", async () => {
-    const pi = spyPi();
-    const { ui, notes, tui } = spySession();
-    const found = JSON.stringify([{ number: 9, title: "SSO", headRefName: "main", url: "u" }]);
-    pi.exec = async (_command: string, args: string[]) => {
-      if (args.includes("view")) return { stdout: "", stderr: "gh: no browser found\n", code: 1 };
-      return { stdout: args[0] === "pr" ? found : "[]", stderr: "", code: 0 };
-    };
-    devloop(pi as never, folders({}));
-    await pi.pressed[KEYS.focus](tui);
-    const window = ui.opened[0].component;
+    const listing = ghListing({ prs: [{ number: 9, title: "SSO", headRefName: "main", url: "u" }] });
+    const exec: PiExec = async (command, args) =>
+      args.includes("view") ? failingWith("gh: no browser found\n") : listing(command, args);
+    const { notes, withKeyboardOn } = devloopIn({ exec });
+    const window = await withKeyboardOn("prs");
     await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("#9 SSO"));
 
-    window.handleInput("tui.select.confirm");
+    window.handleInput(ENTER);
 
     await vi.waitFor(() => expect(notes).toEqual([["Couldn't open PR #9: gh: no browser found", "error"]]));
   });
 
   it("adds a runner typed into the tests panel to the project's runners file, beside the ones it had", async () => {
-    const pi = spyPi();
-    const { ui, tui, answers } = spySession();
-    const where = folders({});
-    const runnersFile = join(where.cwd, ".pi", "test-runners.json");
-    writeFileSync(runnersFile, JSON.stringify({ runners: [{ name: "jest", command: ["jest"] }] }));
-    devloop(pi as never, where);
-    await pi.pressed[KEYS.focus](tui);
-    const window = ui.opened[0].component;
-    window.handleInput(NEXT_PANEL);
-    window.handleInput(NEXT_PANEL);
+    const jest = { name: "jest", command: ["jest"] };
+    const { where, answers, withKeyboardOn } = devloopIn({ where: withRunners(folders(), jest) });
+    const window = await withKeyboardOn("tests");
 
     answers.push("lint", "npm run lint", "");
     window.handleInput("n");
 
     await vi.waitFor(() =>
-      expect(JSON.parse(readFileSync(runnersFile, "utf8"))).toEqual({
-        runners: [
-          { name: "jest", command: ["jest"] },
-          { name: "lint", command: ["npm", "run", "lint"] },
-        ],
+      expect(kept(runnersFileOf(where))).toEqual({
+        runners: [jest, { name: "lint", command: ["npm", "run", "lint"] }],
       }),
     );
   });
 
   it("asks about an edited runner with its name and command already filled in, and saves what comes back", async () => {
-    const pi = spyPi();
-    const { ui, tui, answers, filledIn } = spySession();
-    const where = folders({});
-    const runnersFile = join(where.cwd, ".pi", "test-runners.json");
-    writeFileSync(runnersFile, JSON.stringify({ runners: [{ name: "jest", command: ["npx", "jest"] }] }));
-    devloop(pi as never, where);
-    await pi.pressed[KEYS.focus](tui);
-    const window = ui.opened[0].component;
-    window.handleInput(NEXT_PANEL);
-    window.handleInput(NEXT_PANEL);
+    const jest = { name: "jest", command: ["npx", "jest"] };
+    const { where, answers, filledIn, withKeyboardOn } = devloopIn({ where: withRunners(folders(), jest) });
+    const window = await withKeyboardOn("tests");
 
     answers.push("unit", "npx vitest run", "");
     window.handleInput("e");
 
     await vi.waitFor(() =>
-      expect(JSON.parse(readFileSync(runnersFile, "utf8"))).toEqual({
-        runners: [{ name: "unit", command: ["npx", "vitest", "run"] }],
-      }),
+      expect(kept(runnersFileOf(where))).toEqual({ runners: [{ name: "unit", command: ["npx", "vitest", "run"] }] }),
     );
     expect(filledIn.slice(0, 2)).toEqual(["jest", "npx jest"]);
   });
 
   it("adds a scope typed into the PRs panel to your own settings file, leaving its other settings as they were", async () => {
-    const pi = spyPi();
-    const { tui, ui, answers } = spySession();
-    const where = folders({}, { poll: { idleSeconds: 30 }, prs: { scope: "all" } });
-    devloop(pi as never, where);
-    await pi.pressed[KEYS.focus](tui);
+    const yours = { poll: { idleSeconds: 30 }, prs: { scope: "all" } };
+    const { where, answers, withKeyboardOn } = devloopIn({ where: folders({}, yours) });
+    const window = await withKeyboardOn("prs");
 
     answers.push("team", "team:web");
-    ui.opened[0].component.handleInput("n");
+    window.handleInput("n");
 
     await vi.waitFor(() =>
-      expect(JSON.parse(readFileSync(join(where.agentDir, "devloop.json"), "utf8"))).toEqual({
+      expect(kept(join(where.agentDir, "devloop.json"))).toEqual({
         poll: { idleSeconds: 30 },
         prs: { scope: "all", scopes: { team: ["team:web"] } },
       }),
@@ -323,21 +319,13 @@ describe("devloop extension", () => {
   });
 
   it("tells the agent on its next turn when a test runner fails", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
-    const where = folders({});
-    writeFileSync(
-      join(where.cwd, ".pi", "test-runners.json"),
-      JSON.stringify({ runners: [{ name: "jest", command: ["jest"] }] }),
-    );
-    pi.exec = async () => ({ stdout: "", stderr: "expected 2 to be 3", code: 1 });
-    devloop(pi as never, where);
-    await pi.pressed[KEYS.focus](tui);
-    const window = ui.opened[0].component;
+    const { pi, withKeyboardOn } = devloopIn({
+      where: withRunners(folders(), { name: "jest", command: ["jest"] }),
+      exec: async () => failingWith("expected 2 to be 3"),
+    });
+    const window = await withKeyboardOn("tests");
 
-    window.handleInput(NEXT_PANEL);
-    window.handleInput(NEXT_PANEL);
-    window.handleInput("tui.select.confirm");
+    window.handleInput(ENTER);
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
     expect(pi.sent[0]).toEqual([
@@ -347,20 +335,19 @@ describe("devloop extension", () => {
   });
 
   it("lists the runs of the PR chosen in the PRs panel", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
-    const found = JSON.stringify([
-      { number: 1, title: "Cache", headRefName: "perf/cache", url: "u" },
-      { number: 2, title: "SSO", headRefName: "feat/login", url: "u" },
-    ]);
+    const listing = ghListing({
+      prs: [
+        { number: 1, title: "Cache", headRefName: "perf/cache", url: "u" },
+        { number: 2, title: "SSO", headRefName: "feat/login", url: "u" },
+      ],
+    });
     const listedFor: string[] = [];
-    pi.exec = async (_command: string, args: string[]) => {
+    const exec: PiExec = async (command, args) => {
       if (args[0] === "run") listedFor.push(args[args.indexOf("--branch") + 1]);
-      return { stdout: args[0] === "pr" ? found : "[]", stderr: "", code: 0 };
+      return listing(command, args);
     };
-    devloop(pi as never, folders({}));
-    await pi.pressed[KEYS.focus](tui);
-    const window = ui.opened[0].component;
+    const { withKeyboardOn } = devloopIn({ exec });
+    const window = await withKeyboardOn("prs");
     await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("#2 SSO"));
 
     window.handleInput("j");
@@ -368,43 +355,36 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(listedFor.at(-1)).toBe("feat/login"));
   });
 
-  it("shows the chosen run's logs from the provider's logs command, or why they could not be read", async () => {
-    const logsShownWhen = async (logs: { stdout: string; stderr: string; code: number }) => {
-      const pi = spyPi();
-      const { ui, tui } = spySession();
-      const listed = JSON.stringify([{ databaseId: 7, name: "ci", status: "completed", conclusion: "failure" }]);
-      pi.exec = async (_command: string, args: string[]) => {
-        if (args.join(" ") === "run view 7 --log") return logs;
-        return { stdout: args[0] === "run" ? listed : "[]", stderr: "", code: 0 };
-      };
-      devloop(pi as never, folders({}));
-      await pi.pressed[KEYS.focus](tui);
-      const window = ui.opened[0].component;
-      window.handleInput(NEXT_PANEL);
-      await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("ci"));
-      window.handleInput("tui.select.confirm");
-      const output = () => ui.opened.at(-1)?.component.render(40).map(stripVTControlCharacters)[1];
-      await vi.waitFor(() => expect(output()).not.toContain("Loading logs"));
-      return output();
-    };
+  it.each([
+    ["shows the chosen run's logs", printing("build\tstep 1 failed\n"), "│ build step 1 failed                  │"],
+    [
+      "says why the chosen run's logs could not be read",
+      failingWith("run 7 has no logs yet\n"),
+      "│ run 7 has no logs yet                │",
+    ],
+  ])("%s, from the provider's logs command", async (_does, logs, shown) => {
+    const listing = ghListing({ runs: [{ databaseId: 7, name: "ci", status: "completed", conclusion: "failure" }] });
+    const exec: PiExec = async (command, args) =>
+      args.join(" ") === "run view 7 --log" ? logs : listing(command, args);
+    const { ui, withKeyboardOn } = devloopIn({ exec });
+    const window = await withKeyboardOn("runs");
+    await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("ci"));
 
-    expect([
-      await logsShownWhen({ stdout: "build\tstep 1 failed\n", stderr: "", code: 0 }),
-      await logsShownWhen({ stdout: "", stderr: "run 7 has no logs yet\n", code: 1 }),
-    ]).toEqual(["│ build step 1 failed                  │", "│ run 7 has no logs yet                │"]);
+    window.handleInput(ENTER);
+
+    const output = () => drawn(ui.opened.at(-1)?.component, 40)[1];
+    await vi.waitFor(() => expect(output()).not.toContain("Loading logs"));
+    expect(output()).toBe(shown);
   });
 
   it("lists both the PRs and the runs again on r, from either panel", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
     const listed: string[] = [];
-    pi.exec = async (_command: string, args: string[]) => {
+    const exec: PiExec = async (_command, args) => {
       if (args[1] === "list") listed.push(args[0]);
-      return { stdout: "[]", stderr: "", code: 0 };
+      return printing("[]");
     };
-    devloop(pi as never, folders({ prs: { scopes: { mine: ["author:@me"] } } }));
-    await pi.pressed[KEYS.focus](tui);
-    const window = ui.opened[0].component;
+    const { withKeyboardOn } = devloopIn({ where: folders({ prs: { scopes: { mine: ["author:@me"] } } }), exec });
+    const window = await withKeyboardOn("prs");
     await vi.waitFor(() => expect(listed).toHaveLength(2));
 
     window.handleInput("r");
@@ -416,17 +396,11 @@ describe("devloop extension", () => {
   });
 
   it("frames the PRs over the runs over the tests", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
-    pi.exec = async (command: string) => ({ stdout: command === "git" ? "main\n" : "[]", stderr: "", code: 0 });
-    devloop(pi as never, folders({}));
-    await pi.pressed[KEYS.toggle](tui);
-    const window = ui.opened[0].component;
+    const { press, window } = devloopIn({ exec: async (command) => printing(command === "git" ? "main\n" : "[]") });
+    await press(KEYS.toggle);
 
     const framed = () =>
-      window
-        .render(50)
-        .map(stripVTControlCharacters)
+      drawn(window(), 50)
         .filter((row) => !row.startsWith("╰"))
         .map((row) => row.match(/^(?:╭─|│) (.*?)(?: ─.*| *│)$/)?.[1]);
 
@@ -443,123 +417,85 @@ describe("devloop extension", () => {
   });
 
   it("shows a runner's last output over the session on o", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
-    const where = folders({});
-    writeFileSync(
-      join(where.cwd, ".pi", "test-runners.json"),
-      JSON.stringify({ runners: [{ name: "jest", command: ["jest"] }] }),
-    );
-    pi.exec = async () => ({ stdout: "", stderr: "expected 2 to be 3", code: 1 });
-    devloop(pi as never, where);
-    await pi.pressed[KEYS.focus](tui);
-    const window = ui.opened[0].component;
-    window.handleInput(NEXT_PANEL);
-    window.handleInput(NEXT_PANEL);
-    window.handleInput("tui.select.confirm");
+    const { pi, ui, withKeyboardOn } = devloopIn({
+      where: withRunners(folders(), { name: "jest", command: ["jest"] }),
+      exec: async () => failingWith("expected 2 to be 3"),
+    });
+    const window = await withKeyboardOn("tests");
+    window.handleInput(ENTER);
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
     window.handleInput("o");
 
-    const shown = ui.opened.at(-1)?.component.render(30).map(stripVTControlCharacters);
-    expect(shown?.slice(0, 2)).toEqual(["╭─ jest output ────── 1-1/1 ─╮", "│ expected 2 to be 3         │"]);
+    expect(drawn(ui.opened.at(-1)?.component, 30).slice(0, 2)).toEqual([
+      "╭─ jest output ────── 1-1/1 ─╮",
+      "│ expected 2 to be 3         │",
+    ]);
   });
 
   it("keeps telling the agent turned off with t after the panels are closed and opened again", async () => {
-    const pi = spyPi();
-    const { ui, tui } = spySession();
-    devloop(pi as never, folders({}));
-    await pi.pressed[KEYS.focus](tui);
-    const window = ui.opened[0].component;
-    window.handleInput(NEXT_PANEL);
-    window.handleInput(NEXT_PANEL);
-    window.handleInput("t");
+    const { ui, press, withKeyboardOn } = devloopIn();
+    (await withKeyboardOn("tests")).handleInput("t");
 
-    await pi.pressed[KEYS.toggle](tui);
-    await pi.pressed[KEYS.toggle](tui);
+    await press(KEYS.toggle);
+    await press(KEYS.toggle);
 
-    const titles = ui.opened
-      .at(-1)
-      ?.component.render(40)
-      .filter((line) => line.includes("╭"));
-    expect(titles?.map((title) => title.includes("tell agent on"))).toEqual([false, true, false]);
+    const titles = drawn(ui.opened.at(-1)?.component, 40).filter((line) => line.includes("╭"));
+    expect(titles.map((title) => title.includes("tell agent on"))).toEqual([false, true, false]);
   });
 
   it("remembers telling the agent turned off with t into the next session, over the config", async () => {
     const where = folders({ tests: { tellAgent: true } });
-    const openOnTests = async () => {
-      const pi = spyPi();
-      const { ui, tui } = spySession();
-      devloop(pi as never, where);
-      await pi.pressed[KEYS.focus](tui);
-      const window = ui.opened[0].component;
-      window.handleInput(NEXT_PANEL);
-      window.handleInput(NEXT_PANEL);
-      return window;
-    };
 
-    (await openOnTests()).handleInput("t");
+    (await devloopIn({ where }).withKeyboardOn("tests")).handleInput("t");
 
-    const testsTitle = (await openOnTests()).render(40).find((line) => line.includes("Tests"));
-    expect(testsTitle).toContain("tell agent off");
+    const nextSession = await devloopIn({ where }).withKeyboardOn("tests");
+    expect(nextSession.render(40).find((line) => line.includes("Tests"))).toContain("tell agent off");
   });
 
   it("keeps one panel's saved choice about telling the agent when the other panel's is changed", async () => {
-    const where = folders({});
-    const openOn = async (panelsAlong: number) => {
-      const pi = spyPi();
-      const { ui, tui } = spySession();
-      devloop(pi as never, where);
-      await pi.pressed[KEYS.focus](tui);
-      const window = ui.opened[0].component;
-      for (let moves = 0; moves < panelsAlong; moves++) window.handleInput(NEXT_PANEL);
-      return window;
-    };
+    const where = folders();
 
-    (await openOn(1)).handleInput("t");
-    (await openOn(2)).handleInput("t");
+    (await devloopIn({ where }).withKeyboardOn("runs")).handleInput("t");
+    (await devloopIn({ where }).withKeyboardOn("tests")).handleInput("t");
 
-    const titles = (await openOn(0)).render(40).filter((line) => /Runs|Tests/.test(line));
+    const nextSession = await devloopIn({ where }).withKeyboardOn("prs");
+    const titles = nextSession.render(40).filter((line) => /Runs|Tests/.test(line));
     expect(titles.map((title) => title.includes("tell agent off"))).toEqual([true, true]);
   });
 
   it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
-    vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
-    const pi = spyPi();
-    const { tui } = spySession();
+    vi.stubEnv("TMUX", INSIDE_TMUX);
     const calls: string[][] = [];
-    pi.exec = async (command: string, args: string[]) => {
+    const exec: PiExec = async (command, args) => {
       calls.push([command, ...args]);
-      return { stdout: "", stderr: "", code: 0 };
+      return printing();
     };
     const where = folders({ keys: { lazygit: "alt+l" } }, { lazygit: { command: ["gitui"], tmux: "split" } });
-    devloop(pi as never, where);
+    const { press } = devloopIn({ where, exec });
 
-    await pi.pressed["alt+l"](tui);
+    await press("alt+l");
 
     expect(calls).toEqual([["tmux", "split-window", "-h", "-c", where.cwd, "gitui"]]);
   });
 
-  it("tells the agent about failed runs only if the config says so", async () => {
-    const runsTitle = async (project: object) => {
-      const pi = spyPi();
-      const { ui, tui } = spySession();
-      devloop(pi as never, folders(project));
-      await pi.pressed[KEYS.toggle](tui);
-      return ui.opened[0].component.render(60).find((line) => line.includes("Runs"));
-    };
+  it.each([
+    ["on", {}],
+    ["off", { runs: { tellAgent: false } }],
+  ])("starts with telling the agent about runs %s when the config is %j", async (onOrOff, project) => {
+    const { press, window } = devloopIn({ where: folders(project) });
 
-    expect(await runsTitle({})).toContain("tell agent on");
-    expect(await runsTitle({ runs: { tellAgent: false } })).toContain("tell agent off");
+    await press(KEYS.toggle);
+
+    const runsTitle = drawn(window(), 60).find((line) => line.includes("Runs"));
+    expect(runsTitle).toContain(`tell agent ${onOrOff}`);
   });
 
   it("says at session start when the terminal cannot send one of its keys, and what to press instead", async () => {
     vi.stubEnv("TMUX", "");
-    const pi = spyPi();
-    const { notes, tui } = spySession({ kittyProtocolActive: false });
-    devloop(pi as never, folders({}));
+    const { notes, sessionStarts } = devloopIn({ terminal: { kittyProtocolActive: false } });
 
-    await pi.handlers.session_start({}, tui);
+    await sessionStarts();
 
     expect(notes).toEqual([
       [
@@ -569,57 +505,48 @@ describe("devloop extension", () => {
     ]);
   });
 
-  it("asks tmux, when inside it, whether it passes extended keys on", async () => {
-    const warningsWhenTmuxSays = async (extendedKeys: string) => {
-      vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
-      const pi = spyPi();
-      pi.exec = async (command: string) => ({
-        stdout: command === "tmux" ? `${extendedKeys}\n` : "",
-        stderr: "",
-        code: 0,
-      });
-      const { notes, tui } = spySession({ kittyProtocolActive: false, modifyOtherKeysActive: true });
-      devloop(pi as never, folders({}));
-      await pi.handlers.session_start({}, tui);
-      return notes.length;
-    };
+  it.each([
+    ["warns", "off", 1],
+    ["does not warn", "on", 0],
+  ])("%s when tmux says its extended keys are %s", async (_does, extendedKeys, warnings) => {
+    vi.stubEnv("TMUX", INSIDE_TMUX);
+    const { notes, sessionStarts } = devloopIn({
+      exec: async (command) => printing(command === "tmux" ? `${extendedKeys}\n` : ""),
+      terminal: { kittyProtocolActive: false, modifyOtherKeysActive: true },
+    });
 
-    expect([await warningsWhenTmuxSays("off"), await warningsWhenTmuxSays("on")]).toEqual([1, 0]);
+    await sessionStarts();
+
+    expect(notes).toHaveLength(warnings);
   });
 
   it("names the tmux setting to change when tmux is what drops the key", async () => {
-    vi.stubEnv("TMUX", "/tmp/tmux-501/default,1,0");
-    const pi = spyPi();
-    pi.exec = async () => ({ stdout: "off\n", stderr: "", code: 0 });
-    const { notes, tui } = spySession({ kittyProtocolActive: false });
-    devloop(pi as never, folders({}));
+    vi.stubEnv("TMUX", INSIDE_TMUX);
+    const { notes, sessionStarts } = devloopIn({
+      exec: async () => printing("off\n"),
+      terminal: { kittyProtocolActive: false },
+    });
 
-    await pi.handlers.session_start({}, tui);
+    await sessionStarts();
 
     expect(notes[0][0]).toContain("Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux");
   });
 
   it("warns at session start about a runners file it cannot use", () => {
-    const pi = spyPi();
-    const { notes, tui } = spySession();
-    const where = folders({});
-    writeFileSync(join(where.cwd, ".pi", "test-runners.json"), "{ runners: ");
-    devloop(pi as never, where);
+    const where = folders();
+    writeFileSync(runnersFileOf(where), "{ runners: ");
+    const { notes, sessionStarts } = devloopIn({ where });
 
-    pi.handlers.session_start({}, tui);
+    sessionStarts();
 
-    expect(notes).toEqual([
-      [`devloop config:\nThe file is not valid JSON (${join(where.cwd, ".pi", "test-runners.json")})`, "warning"],
-    ]);
+    expect(notes).toEqual([[`devloop config:\nThe file is not valid JSON (${runnersFileOf(where)})`, "warning"]]);
   });
 
   it("warns once at session start about every config problem, each on its own line with its file last", () => {
-    const pi = spyPi();
-    const { notes, tui } = spySession();
     const where = folders({ poll: { idleSeconds: 0, watchSeconds: 0 } });
-    devloop(pi as never, where);
+    const { notes, sessionStarts } = devloopIn({ where });
 
-    pi.handlers.session_start({}, tui);
+    sessionStarts();
 
     const file = join(where.cwd, ".pi", "devloop.json");
     expect(notes).toEqual([

@@ -1,5 +1,5 @@
 import type { KeyId } from "@earendil-works/pi-tui";
-import type { Toggle } from "./toggle.ts";
+import type { FailureReports } from "./failure-reports.ts";
 
 export const CONFIRM = "tui.select.confirm";
 
@@ -7,7 +7,7 @@ export type Look = { focused: boolean; spin: number; rows: number };
 
 export type Key = { key: KeyId | typeof CONFIRM; hint: string; act(): void };
 
-export const badgeOf = (position: string, tellAgent: Pick<Toggle, "isOn">) =>
+export const badgeOf = (position: string, tellAgent: Pick<FailureReports, "isOn">) =>
   [position, `tell agent ${tellAgent.isOn() ? "on" : "off"}`].filter(Boolean).join(" · ");
 
 export type Panel = {
@@ -16,7 +16,7 @@ export type Panel = {
   render(width: number, look: Look): string[];
   move(delta: number): boolean;
   chooseRow(row: number): void;
-  actOnChosen(): void;
+  doubleClicked(): void;
   toTop(): void;
   toBottom(): void;
   keys(): Key[];

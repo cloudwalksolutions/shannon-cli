@@ -1,20 +1,20 @@
 import { type Paint, spread } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
 import { RowList } from "./row-list.ts";
-import type { Runner } from "./runners.ts";
-import type { RunnerState, TestRunners } from "./test-runners.ts";
+import type { TestRunner } from "./test-runner.ts";
 
 const WORDS = { loading: "No test runners: add .pi/test-runners.json" };
 
 const seconds = (ms: number, digits: number) => `${(ms / 1000).toFixed(digits)}s`;
 
-export class RunnerRows {
+type Shown = Pick<TestRunner, "name" | "status" | "elapsed" | "isQueued" | "last">;
+
+export class RunnerRows<Runner extends Shown = TestRunner> {
   private readonly list: RowList<Runner>;
 
   constructor(
     private readonly theme: Paint,
-    private readonly runners: Pick<TestRunners, "all" | "stateOf">,
-    private readonly now: () => number = Date.now,
+    private readonly runners: { all: Runner[] | undefined },
   ) {
     this.list = new RowList(theme, (runner) => runner.name);
     this.list.show({ items: runners.all });
@@ -49,15 +49,14 @@ export class RunnerRows {
     return this.list.render(width, look, WORDS, (runner) => this.row(runner, width, look.spin));
   }
 
-  private row({ name }: Runner, width: number, spin: number): string {
-    const state = this.runners.stateOf(name);
-    const status = state.startedAt === undefined ? (state.last?.status ?? "idle") : "running";
-    return spread(`${statusIcon(this.theme, status, spin)} ${name}`, this.timing(state), width);
+  private row(runner: Runner, width: number, spin: number): string {
+    return spread(`${statusIcon(this.theme, runner.status, spin)} ${runner.name}`, this.timing(runner), width);
   }
 
-  private timing({ startedAt, queued, last }: RunnerState): string {
-    if (startedAt !== undefined) return seconds(this.now() - startedAt, 0);
-    if (queued) return this.theme.fg("muted", "queued");
-    return last ? seconds(last.ms, 1) : "";
+  private timing(runner: Runner): string {
+    const elapsed = runner.elapsed();
+    if (elapsed !== undefined) return seconds(elapsed, 0);
+    if (runner.isQueued) return this.theme.fg("muted", "queued");
+    return runner.last ? seconds(runner.last.ms, 1) : "";
   }
 }

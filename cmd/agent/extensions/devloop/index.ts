@@ -17,7 +17,8 @@ import { Pipeline } from "./pipeline.ts";
 import { Preferences } from "./preferences.ts";
 import { PrsPanel } from "./prs-panel.ts";
 import { PullRequests } from "./pull-requests.ts";
-import { readRunners, runRunner, writeRunners } from "./runners.ts";
+import { runRunner } from "./runners.ts";
+import { RunnersFile } from "./runners-file.ts";
 import { RunsPanel } from "./runs-panel.ts";
 import type { JsonFile } from "./schema.ts";
 import { Scopes } from "./scopes.ts";
@@ -25,7 +26,6 @@ import { keepScopes, scopesIn } from "./scopes-file.ts";
 import { openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TestsPanel } from "./tests-panel.ts";
-import { toggle } from "./toggle.ts";
 
 const QUICK_COMMAND_MS = 30_000;
 
@@ -47,8 +47,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     (yours) => keepScopes(readFile(yourSettings.path), yours),
     scopesIn(projectsSettings),
   );
-  const runnersFile = join(folders.cwd, ".pi", "test-runners.json");
-  const { runners, problems: runnerProblems } = readRunners(readFile(runnersFile));
+  const runnersFile = new RunnersFile(join(folders.cwd, ".pi", "test-runners.json"));
+  const { runners, problems: runnerProblems } = runnersFile.load();
   const problems = [...configProblems, ...runnerProblems];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
@@ -61,16 +61,16 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const tell = (content: string) =>
     pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
   const reportsOf = (panel: "tests" | "runs") => {
-    const remember = (on: boolean) => preferences.remember({ tellAgent: { [panel]: on } });
-    return new FailureReports(toggle(preferences.tellsAgentAbout(panel), remember), tell);
+    const remember = (on: boolean) => preferences.rememberTelling(panel, on);
+    return new FailureReports(preferences.tellsAgentAbout(panel), { send: tell, remember });
   };
   const reports = { tests: reportsOf("tests"), runs: reportsOf("runs") };
   const panelsIn =
     (ui: Ui) =>
-    (theme: Paint, changed: () => void): Panel[] => {
-      const refresh = () => {
-        prsPanel.refresh();
-        runsPanel.refresh();
+    (theme: Paint, redraw: () => void): Panel[] => {
+      const reloadAll = () => {
+        prsPanel.reload();
+        runsPanel.reload();
       };
       const runsPanel = new RunsPanel(theme, {
         pipeline,
@@ -82,25 +82,25 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         watchMs: config.poll.watchSeconds * 1000,
         reports: reports.runs,
         showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
-        refresh,
-        changed,
+        reloadAll,
+        redraw,
       });
       const prsPanel = new PrsPanel(theme, {
         pullRequests: new PullRequests(config.prs, scopes, quickly, (why) => ui.notify(why, "error")),
         scopes,
         ask: askThrough(ui),
         idleMs,
-        onChosen: (branch) => runsPanel.follow(branch),
-        refresh,
-        changed,
+        showRunsOf: (branch) => runsPanel.follow(branch),
+        reloadAll,
+        redraw,
       });
       const testsPanel = new TestsPanel(theme, {
         runners: new TestRunners(runners, {
           run: (runner, signal) => runRunner(exec, runner, signal),
           reports: reports.tests,
-          changed,
+          redraw,
           now: Date.now,
-          keep: (list) => writeRunners(runnersFile, list),
+          file: runnersFile,
         }),
         reports: reports.tests,
         showOutput: (title, text) => showOutput(ui, title, text),
@@ -124,10 +124,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const dockIn = (ui: Ui) =>
     (dock ??= new Dock(ui, {
       mode: preferences.mode,
-      onMode: (mode) => preferences.remember({ mode }),
+      onMode: (mode) => preferences.rememberMode(mode),
       showKeys: (title, text) => void showOutput(ui, title, text),
       width: preferences.width,
-      onWidth: (width) => preferences.remember({ width }),
+      onWidth: (width) => preferences.rememberWidth(width),
       keys: config.keys,
       commands: [{ keys: config.keys.lazygit, does: "lazygit", act: () => void lazygitIn(ui) }],
       panels: panelsIn(ui),

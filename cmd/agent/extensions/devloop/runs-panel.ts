@@ -18,8 +18,8 @@ export type RunsHost = {
   watchMs: number;
   reports: FailureReports;
   showOutput(title: string, text: string, onClose: () => void): Output;
-  refresh(): void;
-  changed(): void;
+  reloadAll(): void;
+  redraw(): void;
 };
 
 export class RunsPanel implements Panel {
@@ -72,10 +72,10 @@ export class RunsPanel implements Panel {
 
   keys(): Key[] {
     return [
-      { key: CONFIRM, hint: "logs", act: () => this.actOnChosen() },
+      { key: CONFIRM, hint: "logs", act: () => this.doubleClicked() },
       { key: "w", hint: "watch", act: () => this.watchChosen() },
       { key: "t", hint: "tell agent", act: () => this.host.reports.flip() },
-      { key: "r", hint: "refresh", act: () => this.host.refresh() },
+      { key: "r", hint: "refresh", act: () => this.host.reloadAll() },
     ];
   }
 
@@ -87,7 +87,7 @@ export class RunsPanel implements Panel {
     this.following.to(branch);
   }
 
-  refresh(): void {
+  reload(): void {
     this.restartPoll();
   }
 
@@ -101,7 +101,7 @@ export class RunsPanel implements Panel {
     this.restartPoll();
   }
 
-  actOnChosen(): void {
+  doubleClicked(): void {
     const { host } = this;
     const run = this.rows.chosen();
     if (!run) return;
@@ -154,7 +154,7 @@ export class RunsPanel implements Panel {
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
     const running = view.items?.filter(isRunning) ?? [];
     this.running = new Set(running.map((run) => run.id));
-    this.host.changed();
+    this.host.redraw();
   }
 
   private checkWatched(watched: Watch, runs: Run[], branch: string): void {

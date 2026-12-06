@@ -1,18 +1,20 @@
 import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
-import { matchesKey, type TUI } from "@earendil-works/pi-tui";
+import { type KeyId, matchesKey, type TUI } from "@earendil-works/pi-tui";
 import type { Config } from "./config.ts";
+import { DOCK_MODES, type DockMode, dockModeAfter, dockModeNamed } from "./dock-mode.ts";
 import type { Paint } from "./frame.ts";
 import { KeysInARow } from "./key.ts";
+import { Keyboard } from "./keyboard.ts";
 import type { Panel } from "./panel.ts";
-import { PLACEMENTS, type PlacementUi } from "./placement.ts";
+import type { PlacementUi } from "./placement.ts";
 import { narrower, wider, withinBounds } from "./width.ts";
 import { DevloopWindow } from "./window.ts";
 
 export type DockUi = PlacementUi;
 
-type Mode = Config["dock"]["mode"];
+type Mode = DockMode["name"];
 
-const MODES: Mode[] = ["float", "vertical", "horizontal"];
+const oneOf = (names: string[]) => `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
 
 export type DockCommand = { keys: string; does: string; act(): void };
 
@@ -24,7 +26,7 @@ export type DockOptions = {
   onWidth(width: number): void;
   keys: Config["keys"];
   commands: DockCommand[];
-  panels(theme: Paint, changed: () => void): Panel[];
+  panels(theme: Paint, redraw: () => void): Panel[];
 };
 
 function inTwoColumns(rows: string[][]): string {
@@ -36,7 +38,8 @@ export class Dock {
   private window?: DevloopWindow;
   private hide?: () => void;
   private width: number;
-  private mode: Mode;
+  private mode: DockMode;
+  private readonly keyboard = new Keyboard();
   private readonly commands: { typing: KeysInARow; act(): void }[];
 
   constructor(
@@ -44,7 +47,7 @@ export class Dock {
     private readonly options: DockOptions,
   ) {
     this.width = withinBounds(options.width);
-    this.mode = options.mode ?? "float";
+    this.mode = options.mode ? dockModeNamed(options.mode) : DOCK_MODES[0];
     this.commands = options.commands.map(({ keys, act }) => ({ typing: new KeysInARow(keys), act }));
   }
 
@@ -54,9 +57,8 @@ export class Dock {
   }
 
   focus(): void {
-    const handle = this.window?.handle;
-    if (handle?.isFocused()) this.close();
-    else if (handle) handle.focus();
+    if (this.keyboard.isHeld()) this.close();
+    else if (this.window) this.keyboard.take();
     else this.show(true);
   }
 
@@ -69,22 +71,22 @@ export class Dock {
   }
 
   setWidth(width: number): void {
-    if (!PLACEMENTS[this.mode].hasWidth) return;
+    if (!this.mode.resizable) return;
     this.width = withinBounds(width);
     this.options.onWidth(this.width);
     this.showAgain();
   }
 
   nextMode(): void {
-    this.mode = MODES[(MODES.indexOf(this.mode) + 1) % MODES.length];
-    this.options.onMode(this.mode);
+    this.mode = dockModeAfter(this.mode);
+    this.options.onMode(this.mode.name);
     this.showAgain();
   }
 
   private showAgain(): void {
     const { window } = this;
     if (!window) return;
-    const focus = window.handle?.isFocused() ?? false;
+    const focus = this.keyboard.isHeld();
     this.hide?.();
     this.show(focus, window);
   }
@@ -92,20 +94,27 @@ export class Dock {
   close(): void {
     this.window?.stop();
     this.hide?.();
+    this.keyboard.reachedThroughNothing();
     this.window = undefined;
     this.hide = undefined;
   }
 
   private handleKey(data: string): boolean {
-    const { keys } = this.options;
     if (this.typedTowardsACommand(data)) return true;
-    if (matchesKey(data, keys.toggle)) this.close();
-    else if (matchesKey(data, keys.focus)) this.focus();
-    else if (matchesKey(data, keys.narrower)) this.narrower();
-    else if (matchesKey(data, keys.wider)) this.wider();
-    else if (matchesKey(data, keys.mode)) this.nextMode();
-    else return false;
-    return true;
+    const pressed = this.ownKeys().find(({ key }) => matchesKey(data, key));
+    pressed?.act();
+    return pressed !== undefined;
+  }
+
+  private ownKeys(): { key: KeyId; does: string; act(): void }[] {
+    const { keys } = this.options;
+    return [
+      { key: keys.focus, does: "hide the panels", act: () => this.focus() },
+      { key: keys.toggle, does: "hide the panels", act: () => this.close() },
+      { key: keys.narrower, does: "narrower or wider", act: () => this.narrower() },
+      { key: keys.wider, does: "narrower or wider", act: () => this.wider() },
+      { key: keys.mode, does: oneOf(DOCK_MODES.map((mode) => mode.name)), act: () => this.nextMode() },
+    ];
   }
 
   private typedTowardsACommand(data: string): boolean {
@@ -120,17 +129,18 @@ export class Dock {
       resizeTo: (width) => this.setWidth(width),
       handleDockKey: (data) => this.handleKey(data),
       focusKey: this.options.keys.focus,
-      mode: () => this.mode,
-      showKeys: (title, keys) => this.options.showKeys(`${title} keys`, inTwoColumns([...keys, ...this.ownKeys()])),
+      layout: () => this.mode.layout,
+      keyboard: this.keyboard,
+      showKeys: (title, keys) => this.options.showKeys(`${title} keys`, inTwoColumns([...keys, ...this.keysHelp()])),
     });
   }
 
-  private ownKeys(): string[][] {
-    const { keys } = this.options;
+  private keysHelp(): string[][] {
+    const own = this.ownKeys();
+    const done = [...new Set(own.map(({ does }) => does))];
+    const keysThat = (does: string) => own.filter((each) => each.does === does).map(({ key }) => key);
     return [
-      [`${keys.focus} ${keys.toggle}`, "hide the panels"],
-      [`${keys.narrower} ${keys.wider}`, "narrower or wider"],
-      [keys.mode, "float, vertical or horizontal"],
+      ...done.map((does) => [keysThat(does).join(" "), does]),
       ...this.options.commands.map((command) => [command.keys, command.does]),
     ];
   }
@@ -140,6 +150,6 @@ export class Dock {
       this.window = open ?? this.newWindow(...where);
       return this.window;
     };
-    this.hide = PLACEMENTS[this.mode].place(this.ui, opened, { focus, width: this.width });
+    this.hide = this.mode.place(this.ui, opened, { focus, width: this.width, keyboard: this.keyboard });
   }
 }

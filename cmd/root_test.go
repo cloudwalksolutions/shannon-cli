@@ -81,8 +81,8 @@ var _ = Describe("shannon", func() {
 		var agent string
 
 		BeforeEach(func() {
-			agent = installMockAgent(home)
-			installMockCloudflared(home)
+			agent = installSpyAgent(home)
+			installSpyCloudflared(home)
 		})
 
 		DescribeTable("says why it cannot set itself up, and starts nothing",

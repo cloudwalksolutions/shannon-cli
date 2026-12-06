@@ -24,7 +24,33 @@ var retired = []any{
 	"npm:@pi-archimedes/image-paste",
 }
 
-func settle(dir string, model Model, agent string) error {
+type agentSettings map[string]any
+
+func (settings agentSettings) keepOurPackagesBesideTheirs() {
+	theirs, _ := settings["packages"].([]any)
+	merged := slices.Clone(packages)
+	for _, source := range theirs {
+		if !slices.Contains(merged, source) && !slices.Contains(retired, source) {
+			merged = append(merged, source)
+		}
+	}
+	settings["packages"] = merged
+}
+
+func (settings agentSettings) unlessChosen(setting string, ours any) {
+	if _, chosen := settings[setting]; !chosen {
+		settings[setting] = ours
+	}
+}
+
+func shellTheAgentWasInstalledWith(agent string) string {
+	var installed struct{ ShellPath string }
+	data, _ := os.ReadFile(filepath.Join(agent, "settings.json"))
+	_ = json.Unmarshal(data, &installed)
+	return installed.ShellPath
+}
+
+func keepAgentSettingsAsShannonNeeds(dir string, model Model, agent string) error {
 	path := filepath.Join(dir, "settings.json")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -37,28 +63,15 @@ func settle(dir string, model Model, agent string) error {
 	if err != nil {
 		return err
 	}
-	settings := map[string]any{}
+	settings := agentSettings{}
 	if err := json.Unmarshal(data, &settings); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	theirs, _ := settings["packages"].([]any)
-	merged := slices.Clone(packages)
-	for _, source := range theirs {
-		if !slices.Contains(merged, source) && !slices.Contains(retired, source) {
-			merged = append(merged, source)
-		}
-	}
-	settings["packages"] = merged
+	settings.keepOurPackagesBesideTheirs()
 	delete(settings, "selfUpdateCommand")
-	if _, chosen := settings["quietStartup"]; !chosen {
-		settings["quietStartup"] = true
-	}
-	if _, chosen := settings["shellPath"]; !chosen {
-		var installed struct{ ShellPath string }
-		data, _ := os.ReadFile(filepath.Join(agent, "settings.json"))
-		if json.Unmarshal(data, &installed) == nil && installed.ShellPath != "" {
-			settings["shellPath"] = installed.ShellPath
-		}
+	settings.unlessChosen("quietStartup", true)
+	if shell := shellTheAgentWasInstalledWith(agent); shell != "" {
+		settings.unlessChosen("shellPath", shell)
 	}
 	written, _ := json.MarshalIndent(settings, "", "  ")
 	return os.WriteFile(path, written, 0o600)

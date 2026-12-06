@@ -3,18 +3,14 @@
 package e2e_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -56,7 +52,7 @@ const claudeCodesAnswer = `{"type":"result","subtype":"success","is_error":false
 func aSignedInClaudeCodeOnThePath() {
 	dir := GinkgoT().TempDir()
 	claude := filepath.Join(dir, nameExecutable("claude"))
-	Expect(os.WriteFile(claude, mockTool, 0o755)).To(Succeed())
+	Expect(os.WriteFile(claude, scriptedSpy, 0o755)).To(Succeed())
 	script, err := json.Marshal(map[string]any{"Replies": []map[string]string{
 		{"Prefix": "--version", "Out": "2.1.337 (Claude Code)"},
 		{"Prefix": "--help", "Out": claudeCodesHelp},
@@ -84,23 +80,46 @@ var (
 	theRunWhenSideBySide = cell{column: 60, row: 35}
 )
 
+var (
+	showThePRsHoldingTheKeyboard  = ContainSubstring("enter open · s scope")
+	showTheRunsHoldingTheKeyboard = ContainSubstring("enter logs")
+	showTheChatHoldingTheKeyboard = ContainSubstring("ctrl+, focus")
+)
+
 const timeToInstallTheAgentsPackages = 2 * time.Minute
 
-const yourOwnDevloopSettings = `{
-	"poll": {"watchSeconds": 1},
-	"prs": {
-		"list": ["printf", "%s", "[{\"number\": 9, \"title\": \"Sign in with SSO\", \"headRefName\": \"feature\", \"url\": \"\"}]"],
-		"open": ["sh", "-c", "echo {id} > opened"]
-	},
-	"runs": {"provider": "fixed"},
-	"providers": {"fixed": {
-		"list": ["cat", "runs.json"],
-		"logs": ["cat", "logs-{id}.txt"],
-		"fields": {"id": "id", "name": "name", "url": "url", "status": ["status"]},
-		"status": {"in_progress": "running", "success": "pass"}
-	}},
-	"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-ran"]}
-}`
+const yourOwnDevloopSettings = `{"poll": {"watchSeconds": 1}}`
+
+const thePRsGitHubLists = `[{"number": 9, "title": "Sign in with SSO", "headRefName": "feature", "url": "", "isDraft": false}]`
+
+var theRunAsGitHubListsIt = map[string]string{
+	"running": `[{"databaseId": 1, "name": "ci", "status": "in_progress", "conclusion": "", "url": ""}]`,
+	"passed":  `[{"databaseId": 1, "name": "ci", "status": "completed", "conclusion": "success", "url": ""}]`,
+}
+
+func gitHubAndLazygitOnThePath() {
+	dir := GinkgoT().TempDir()
+	for _, tool := range []string{"gh", "lazygit"} {
+		Expect(os.WriteFile(filepath.Join(dir, nameExecutable(tool)), scriptedSpy, 0o755)).To(Succeed())
+	}
+	GinkgoT().Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func theToolsAnswer(script, calls, theRun string) {
+	answers, err := json.Marshal(map[string]any{
+		"Log":     calls,
+		"LogName": true,
+		"Replies": []map[string]string{
+			{"Prefix": "access token", "Out": "cf-token"},
+			{"Prefix": "pr list", "Out": thePRsGitHubLists},
+			{"Prefix": "run list", "Out": theRunAsGitHubListsIt[theRun]},
+			{"Prefix": "run view 1 --log", "Out": "build\tcompiled in 4s"},
+		},
+	})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(os.WriteFile(script+".new", answers, 0o600)).To(Succeed())
+	Expect(os.Rename(script+".new", script)).To(Succeed())
+}
 
 func projectWithTwoRunnersAndASettingsFileThatSetsACommand() string {
 	repo := GinkgoT().TempDir()
@@ -115,18 +134,10 @@ func projectWithTwoRunnersAndASettingsFileThatSetsACommand() string {
 		{"name": "steady", "command": ["true"]},
 		{"name": "broken", "command": ["false"]}
 	]}`), 0o600)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(repo, "logs-1.txt"), []byte("build\tcompiled in 4s\n"), 0o600)).To(Succeed())
 	Expect(os.WriteFile(filepath.Join(repo, ".pi", "devloop.json"), []byte(
 		`{"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
 	), 0o600)).To(Succeed())
 	return repo
-}
-
-func theRunBecomes(repo, status string) {
-	run := fmt.Sprintf(`[{"id": "1", "name": "ci", "status": %q, "url": ""}]`, status)
-	written := filepath.Join(repo, "runs.json.new")
-	Expect(os.WriteFile(written, []byte(run), 0o600)).To(Succeed())
-	Expect(os.Rename(written, filepath.Join(repo, "runs.json"))).To(Succeed())
 }
 
 func startingTheAgentInATerminalIn(repo string, session **terminal) cmd.Exec {
@@ -147,88 +158,7 @@ func contentsOf(dir, name string) func() string {
 }
 
 var _ = Describe("shannon, with its agent", func() {
-	var (
-		home        string
-		agent       string
-		script      string
-		out         bytes.Buffer
-		env         cmd.Env
-		shannon     *httptest.Server
-		mu          sync.Mutex
-		completions []completion
-
-		theModelsFirstReply string
-	)
-
-	stream := func(w http.ResponseWriter, chunks string) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		for _, chunk := range bytes.Split([]byte(chunks), []byte("\n")) {
-			fmt.Fprintf(w, "data: %s\n\n", chunk)
-		}
-		fmt.Fprint(w, "data: [DONE]\n\n")
-	}
-
-	BeforeEach(func() {
-		realHome, err := os.UserHomeDir()
-		Expect(err).NotTo(HaveOccurred())
-		agent = filepath.Join(realHome, ".pi", "agent")
-		home = GinkgoT().TempDir()
-		completions = nil
-		theModelsFirstReply = toolCall
-
-		cloudflared := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
-		Expect(os.MkdirAll(filepath.Dir(cloudflared), 0o700)).To(Succeed())
-		Expect(os.WriteFile(cloudflared, mockTool, 0o755)).To(Succeed())
-		script = filepath.Join(GinkgoT().TempDir(), "script.json")
-		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
-		GinkgoT().Setenv("MOCK_SCRIPT", script)
-		GinkgoT().Setenv("PATH", shannonBin+string(os.PathListSeparator)+os.Getenv("PATH"))
-		GinkgoT().Setenv("HOME", home)
-		GinkgoT().Setenv("USERPROFILE", home)
-
-		shannon = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch r.URL.Path {
-			case "/api/v1/auths/signin":
-				fmt.Fprint(w, `{"token":"shannon-session","expires_at":4102444800,"email":"dev@example.com"}`)
-			case "/openai/chat/completions":
-				defer GinkgoRecover()
-				var body map[string]any
-				data, _ := io.ReadAll(r.Body)
-				Expect(json.Unmarshal(data, &body)).To(Succeed())
-				mu.Lock()
-				completions = append(completions, completion{r.Header.Clone(), body})
-				first := len(completions) == 1
-				mu.Unlock()
-				if first {
-					stream(w, theModelsFirstReply)
-				} else {
-					stream(w, answer)
-				}
-			default:
-				http.NotFound(w, r)
-			}
-		}))
-		DeferCleanup(shannon.Close)
-
-		out.Reset()
-		env = cmd.Env{
-			Home:  home,
-			OS:    runtime.GOOS,
-			Agent: agent,
-			Deployment: cmd.Deployment{
-				URL:   shannon.URL,
-				Model: cmd.Model{ID: "acme-coder-1", ContextWindow: 131072, ThinkingFormat: "qwen-chat-template"},
-			},
-			Stdout: &out,
-			Stderr: GinkgoWriter,
-			Exec: func(argv0 string, argv, environ []string) error {
-				agent := exec.Command(argv0, argv[1:]...)
-				agent.Env = environ
-				agent.Stdout, agent.Stderr = &out, &out
-				return agent.Run()
-			},
-		}
-	})
+	BeforeEach(aDeveloperSignedInToShannon)
 
 	It("tells the user to sign in again when Cloudflare Access lets go of them mid-session", func() {
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
@@ -239,148 +169,6 @@ var _ = Describe("shannon, with its agent", func() {
 
 		Expect(out.String()).To(ContainSubstring("run: shannon login"))
 		Expect(completions).To(BeEmpty())
-	})
-
-	startSessionInAProject := func(yourOwnSettings string) (session *terminal, repo, agentDir string) {
-		if runtime.GOOS == "windows" {
-			Skip("no pseudo-terminal to drive on Windows")
-		}
-		agentDir = filepath.Join(home, ".shannon", "agent")
-		Expect(os.MkdirAll(agentDir, 0o700)).To(Succeed())
-		Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(yourOwnSettings), 0o600)).To(Succeed())
-		GinkgoT().Setenv("TMUX", "")
-		repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
-		theRunBecomes(repo, "in_progress")
-		env.Exec = startingTheAgentInATerminalIn(repo, &session)
-		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
-		Expect(cmd.Run(nil, env)).To(Succeed())
-		Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
-		return session, repo, agentDir
-	}
-
-	It("docks the PR, runs and tests panels in a terminal on start, refusing the project's own command, resizing them, remembering their width, opening a PR, watching a run end, running the tests and handing the terminal to lazygit and back", func() {
-		By("starting a session, which names the project's refused command")
-		session, repo, agentDir := startSessionInAProject(yourOwnDevloopSettings)
-		savedState := contentsOf(agentDir, "devloop-state.json")
-
-		By("saying that this terminal cannot send Ctrl-comma, and what to press instead")
-		Eventually(session.EverythingDrawn).Should(ContainSubstring("This terminal does not send ctrl+,"))
-
-		By("showing the panels with Ctrl+Q")
-		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(SatisfyAll(
-			ContainSubstring("● #9 Sign in with SSO"),
-			ContainSubstring("Runs · feature"),
-			MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ci`),
-			ContainSubstring("· steady"),
-		))
-
-		By("moving the keyboard to the panels with Ctrl-comma, which then show their keys")
-		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(ContainSubstring("enter open · s scope"))
-
-		By("listing every key of the PRs panel with ?, then closing the list with Escape")
-		Eventually(session.DrawnAfterTyping("?")).Should(SatisfyAll(
-			ContainSubstring("PRs · mine keys"),
-			ContainSubstring("back to the chat"),
-		))
-		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("enter open · s scope"))
-
-		By("making the panels wider, then narrower")
-		Eventually(session.DrawnAfterTyping(">")).Should(ContainSubstring("enter open · s scope"))
-		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
-		Eventually(session.DrawnAfterTyping("<")).Should(ContainSubstring("enter open · s scope"))
-		Eventually(savedState).Should(MatchJSON(`{"width": 35}`))
-
-		By("clicking the run, which gives the runs panel the keyboard, then going back up to the PRs")
-		Eventually(session.DrawnAfterClicking(theRun)).Should(ContainSubstring("enter logs"))
-		Eventually(session.DrawnAfterTyping("K")).Should(ContainSubstring("enter open · s scope"))
-
-		By("opening the chosen PR")
-		session.Type(enter)
-		Eventually(contentsOf(repo, "opened")).Should(Equal("9\n"))
-
-		By("watching the running run until it ends")
-		Eventually(session.DrawnAfterTyping("j", "w")).Should(ContainSubstring("ci · watching"))
-		Eventually(session.DrawnAfter(func() { theRunBecomes(repo, "success") })).Should(SatisfyAll(
-			ContainSubstring("✓ ci"),
-			ContainSubstring("Run ci passed on feature"),
-			ContainSubstring("\x07"),
-		))
-
-		By("reading the run's logs with Enter, then closing them with Escape")
-		Eventually(session.DrawnAfterTyping(enter)).Should(SatisfyAll(
-			ContainSubstring("ci logs"),
-			ContainSubstring("compiled in 4s"),
-		))
-		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
-
-		By("double-clicking the run, which opens its logs again")
-		Eventually(session.DrawnAfterDoubleClicking(theRun)).Should(ContainSubstring("compiled in 4s"))
-		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
-
-		By("moving to the tests, to their last row and back to their first")
-		session.Type("J")
-		Eventually(session.DrawnAfterTyping("G")).Should(ContainSubstring("2/2 · tell agent on"))
-		Eventually(session.DrawnAfterTyping("gg")).Should(ContainSubstring("1/2 · tell agent on"))
-
-		By("clicking the second runner, which chooses it")
-		Eventually(session.DrawnAfterClicking(theSecondRunner)).Should(ContainSubstring("2/2 · tell agent on"))
-
-		By("double-clicking that runner, which asks for a second double-click and then runs it")
-		Eventually(session.DrawnAfterDoubleClicking(theSecondRunner)).Should(ContainSubstring("Double click again to run"))
-		Eventually(session.DrawnAfterDoubleClicking(theSecondRunner)).Should(MatchRegexp(`✗ broken +\d+\.\ds`))
-
-		By("running every test runner")
-		Eventually(session.DrawnAfterTyping("a")).Should(SatisfyAll(
-			MatchRegexp(`✓ steady +\d+\.\ds`),
-			MatchRegexp(`✗ broken +\d+\.\ds`),
-		))
-
-		By("adding a runner with n, answering for its name, its command and its folder")
-		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("Runner's name"))
-		Eventually(session.DrawnAfterTyping("quick", enter)).Should(ContainSubstring("Command that quick runs"))
-		Eventually(session.DrawnAfterTyping("true", enter)).Should(ContainSubstring("Folder to run it in"))
-		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· quick"))
-		Expect(contentsOf(repo, filepath.Join(".pi", "test-runners.json"))()).To(ContainSubstring(`"quick"`))
-		Eventually(session.DrawnAfterTyping("a")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
-
-		By("handing the terminal to lazygit and taking it back, the tests still holding the keyboard")
-		handedBack := session.DrawnAfterTyping("lg")
-		Eventually(contentsOf(repo, "lazygit-ran")).Should(Equal("ran\n"))
-		Expect(filepath.Join(repo, "lazygit-hijacked")).NotTo(BeAnExistingFile())
-		Eventually(handedBack).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
-		Eventually(session.DrawnAfterTyping(">")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
-		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
-
-		By("having started without one extension's key clashing with another's")
-		Expect(session.EverythingDrawn()).NotTo(ContainSubstring("Extension shortcut conflict"))
-	})
-
-	It("lays the panels side by side below the editor in horizontal mode, where they take the keyboard", func() {
-		horizontal := strings.Replace(yourOwnDevloopSettings, `"poll"`, `"dock": {"mode": "horizontal"}, "poll"`, 1)
-		session, _, agentDir := startSessionInAProject(horizontal)
-		savedState := contentsOf(agentDir, "devloop-state.json")
-
-		By("showing the panels with Ctrl+Q, each beside the last")
-		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(MatchRegexp(`╭─ PRs[^│╰]*╮\s*╭─ Runs[^│╰]*╮\s*╭─ Tests`))
-
-		By("clicking the run in the middle panel, which gives the runs the keyboard")
-		Eventually(session.DrawnAfterClicking(theRunWhenSideBySide)).Should(ContainSubstring("enter logs"))
-
-		By("going back to the chat with Space, then back to the runs with Ctrl-comma")
-		Eventually(session.DrawnAfterTyping(" ")).Should(ContainSubstring("ctrl+, focus"))
-		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(ContainSubstring("enter logs"))
-
-		By("moving to the PRs with K")
-		Eventually(session.DrawnAfterTyping("K")).Should(ContainSubstring("enter open · s scope"))
-
-		By("changing to the floating mode with m, where the PRs keep the keyboard")
-		Eventually(session.DrawnAfterTyping("m")).Should(ContainSubstring("enter open · s scope"))
-		Eventually(savedState).Should(MatchJSON(`{"mode": "float"}`))
-
-		By("changing to the vertical mode with m, then moving down to the runs")
-		Eventually(session.DrawnAfterTyping("m")).Should(ContainSubstring("enter open · s scope"))
-		Eventually(savedState).Should(MatchJSON(`{"mode": "vertical"}`))
-		Eventually(session.DrawnAfterTyping("J")).Should(ContainSubstring("enter logs"))
 	})
 
 	It("sets up the folder it is run in, named after that folder, and starts nothing when nobody is there to ask", func() {

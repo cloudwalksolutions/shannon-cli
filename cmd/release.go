@@ -32,8 +32,8 @@ func findLatestRelease(env Env, repository string) (release, error) {
 	return latest, err
 }
 
-func findAsset(latest release, name string) (releaseAsset, bool) {
-	for _, asset := range latest.Assets {
+func (r release) asset(name string) (releaseAsset, bool) {
+	for _, asset := range r.Assets {
 		if asset.Name == name {
 			return asset, true
 		}
@@ -41,7 +41,7 @@ func findAsset(latest release, name string) (releaseAsset, bool) {
 	return releaseAsset{}, false
 }
 
-func downloadAsset(asset releaseAsset) ([]byte, error) {
+func (asset releaseAsset) download() ([]byte, error) {
 	response, err := http.Get(asset.URL)
 	if err != nil {
 		return nil, err

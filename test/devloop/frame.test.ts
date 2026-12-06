@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { frame } from "../../cmd/agent/extensions/devloop/frame.ts";
-import { spyFg, stubPaint } from "./doubles.ts";
+import { stubPaint, taggedFg } from "./doubles.ts";
 
 describe("frame", () => {
   it("boxes the body under its title, every line exactly the width", () => {
@@ -37,7 +37,7 @@ describe("frame", () => {
   });
 
   it("draws its border in the accent color while focused", () => {
-    const border = (focused: boolean) => frame(spyFg, { title: "Runs", focused }, [], 20).at(-1);
+    const border = (focused: boolean) => frame(taggedFg, { title: "Runs", focused }, [], 20).at(-1);
 
     expect([border(false), border(true)]).toEqual(["<border>╰──────────────────╯", "<accent>╰──────────────────╯"]);
   });

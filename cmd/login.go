@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -23,7 +22,7 @@ func login(env Env) error {
 	if err := access.Run(); err != nil {
 		return err
 	}
-	signedIn, err := signIn(env)
+	signedIn, err := signInAndRemember(env)
 	if err != nil {
 		return err
 	}
@@ -33,11 +32,11 @@ func login(env Env) error {
 
 var errSignedOut = errors.New("not signed in to Shannon; run: shannon login")
 
-func printToken(env Env) error {
+func printFreshToken(env Env) error {
 	signedIn, current := loadSession(env)
 	if !current {
 		var err error
-		if signedIn, err = signIn(env); err != nil {
+		if signedIn, err = signInAndRemember(env); err != nil {
 			return err
 		}
 	}
@@ -55,7 +54,7 @@ func loadSession(env Env) (session, bool) {
 }
 
 func locateSession(env Env) string {
-	return filepath.Join(env.Home, ".shannon", "session.json")
+	return env.shannonHome().file("session.json")
 }
 
 type session struct {
@@ -64,7 +63,7 @@ type session struct {
 	Email     string `json:"email"`
 }
 
-func signIn(env Env) (session, error) {
+func signInAndRemember(env Env) (session, error) {
 	var signedIn session
 	token, err := exec.Command(locateCloudflared(env), "access", "token", "-app="+env.Deployment.URL).Output()
 	if err != nil {

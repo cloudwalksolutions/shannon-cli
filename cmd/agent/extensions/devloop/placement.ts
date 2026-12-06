@@ -1,6 +1,6 @@
 import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, getKeybindings, type TUI } from "@earendil-works/pi-tui";
-import type { Config } from "./config.ts";
+import type { Keyboard, KeyboardReach } from "./keyboard.ts";
 import type { DevloopWindow } from "./window.ts";
 
 const MIN_COLUMNS = 28;
@@ -13,11 +13,13 @@ type Open = (tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matc
 
 type Hide = () => void;
 
-type Place = (ui: PlacementUi, open: Open, look: { focus: boolean; width: number }) => Hide;
+type Look = { focus: boolean; width: number; keyboard: Keyboard };
+
+export type Place = (ui: PlacementUi, open: Open, look: Look) => Hide;
 
 type FocusTracking = TUI & { getFocusedComponent(): Component | null };
 
-function keyboardOf(tui: FocusTracking, window: DevloopWindow): NonNullable<DevloopWindow["handle"]> {
+function throughTheEditorsFocus(tui: FocusTracking, window: DevloopWindow): KeyboardReach {
   let before: Component | null = null;
   const isFocused = () => tui.getFocusedComponent() === window;
   return {
@@ -30,48 +32,38 @@ function keyboardOf(tui: FocusTracking, window: DevloopWindow): NonNullable<Devl
   };
 }
 
-const floating: Place = (ui, open, { focus, width }) => {
-  let window: DevloopWindow | undefined;
+export const floating: Place = (ui, open, { focus, width, keyboard }) => {
   let hide: Hide = () => {};
   ui.custom<void>(
     (tui, theme, keybindings, done) => {
-      window = open(tui, theme, keybindings);
       hide = () => done(undefined);
-      return window;
+      return open(tui, theme, keybindings);
     },
     {
       overlay: true,
       overlayOptions: { anchor: "top-right", width: `${width}%`, minWidth: MIN_COLUMNS, nonCapturing: true },
       onHandle: (handle) => {
-        if (window) window.handle = handle;
-        if (focus) handle.focus();
+        keyboard.reachedThrough(handle);
+        if (focus) keyboard.take();
       },
     },
   );
   return () => hide();
 };
 
-const belowTheEditor: Place = (ui, open, { focus }) => {
-  let window: DevloopWindow | undefined;
+export const belowTheEditor: Place = (ui, open, { focus, keyboard }) => {
   ui.setWidget(
     BELOW_THE_EDITOR,
     (tui, theme) => {
-      window = open(tui, theme, getKeybindings());
-      window.handle = keyboardOf(tui as FocusTracking, window);
-      if (focus) window.handle.focus();
+      const window = open(tui, theme, getKeybindings());
+      keyboard.reachedThrough(throughTheEditorsFocus(tui as FocusTracking, window));
+      if (focus) keyboard.take();
       return window;
     },
     { placement: "belowEditor" },
   );
   return () => {
-    const handle = window?.handle;
-    if (handle?.isFocused()) handle.unfocus();
+    if (keyboard.isHeld()) keyboard.giveBack();
     ui.setWidget(BELOW_THE_EDITOR, undefined);
   };
-};
-
-export const PLACEMENTS: Record<Config["dock"]["mode"], { place: Place; hasWidth: boolean }> = {
-  float: { place: floating, hasWidth: true },
-  vertical: { place: floating, hasWidth: true },
-  horizontal: { place: belowTheEditor, hasWidth: false },
 };

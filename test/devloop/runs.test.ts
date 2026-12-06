@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { listRuns, type Provider, runLogs } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { mockExec } from "./doubles.ts";
+import { spyExecAnswering } from "./doubles.ts";
 
 const github: Provider = {
   list: ["gh", "run", "list", "--branch", "{branch}", "--json", "databaseId,name,status,conclusion,url"],
@@ -12,7 +12,7 @@ describe("runLogs", () => {
   const logs = ["gh", "run", "view", "{id}", "--log"];
 
   it("prints a run's logs with the provider's logs command, the run's id filled in", async () => {
-    const { exec, calls } = mockExec({ gh: { stdout: "build\tok\n" } });
+    const { exec, calls } = spyExecAnswering({ gh: { stdout: "build\tok\n" } });
 
     expect({ logs: await runLogs(exec, logs, "42"), calls }).toEqual({
       logs: "build\tok\n",
@@ -21,7 +21,7 @@ describe("runLogs", () => {
   });
 
   it("keeps only the newest 64 KiB of very long logs", async () => {
-    const { exec } = mockExec({ gh: { stdout: `${"x".repeat(70_000)}the end` } });
+    const { exec } = spyExecAnswering({ gh: { stdout: `${"x".repeat(70_000)}the end` } });
 
     const kept = await runLogs(exec, logs, "42");
 
@@ -31,26 +31,26 @@ describe("runLogs", () => {
 
 describe("listRuns", () => {
   it("fails with the command's own error when it exits non-zero", async () => {
-    const { exec } = mockExec({ gh: { stderr: "gh: not logged in", code: 4 } });
+    const { exec } = spyExecAnswering({ gh: { stderr: "gh: not logged in", code: 4 } });
 
     await expect(listRuns(exec, github, "main")).rejects.toThrow("gh: not logged in");
   });
 
   it("fails naming the command and its exit code when it says nothing about why", async () => {
-    const { exec } = mockExec({ gh: { code: 1 } });
+    const { exec } = spyExecAnswering({ gh: { code: 1 } });
 
     await expect(listRuns(exec, github, "main")).rejects.toThrow("gh exited with 1");
   });
 
   it("fails naming the command when its output is not a JSON list", async () => {
-    const { exec } = mockExec({ gh: { stdout: "STATUS  NAME\n✓ ci" } });
+    const { exec } = spyExecAnswering({ gh: { stdout: "STATUS  NAME\n✓ ci" } });
 
     await expect(listRuns(exec, github, "main")).rejects.toThrow("gh did not print a JSON list");
   });
 
   it("shows a status nobody mapped as unknown", async () => {
     const rows = [{ databaseId: 7, name: "ci", url: "u", status: "completed", conclusion: "stale" }];
-    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify(rows) } });
 
     const [run] = await listRuns(exec, github, "main");
 
@@ -63,7 +63,7 @@ describe("listRuns", () => {
       fields: { id: "id", name: "flow", status: ["status"] },
       status: { succeeded: "pass" },
     };
-    const { exec } = mockExec({
+    const { exec } = spyExecAnswering({
       cloud: { stdout: JSON.stringify([{ id: "api-x7", flow: "api", status: "succeeded" }]) },
     });
 
@@ -76,7 +76,7 @@ describe("listRuns", () => {
       { databaseId: 1, name: "ci", displayTitle: "Fix \x1b[31mlogin", createdAt: "2026-12-05T10:00:00Z" },
       { databaseId: 2, name: "lint", displayTitle: "", createdAt: "yesterday-ish" },
     ];
-    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify(rows) } });
 
     const runs = await listRuns(exec, provider, "main");
 
@@ -89,7 +89,7 @@ describe("listRuns", () => {
   it("maps a run whose status is still empty through the provider's empty word", async () => {
     const provider: Provider = { ...github, status: { "": "running" } };
     const rows = [{ databaseId: 3, name: "ci", url: "u", status: "", conclusion: "" }];
-    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify(rows) } });
 
     const [run] = await listRuns(exec, provider, "main");
 
@@ -98,7 +98,7 @@ describe("listRuns", () => {
 
   it("keeps only the visible text of a run's name", async () => {
     const rows = [{ databaseId: 5, name: "\x1b[2Jc\x1b[31mi", url: "u", status: "completed", conclusion: "success" }];
-    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify(rows) } });
 
     const [run] = await listRuns(exec, github, "main");
 
@@ -110,7 +110,7 @@ describe("listRuns", () => {
       { databaseId: 2, name: "lint", url: "https://gh/2", status: "in_progress", conclusion: "" },
       { databaseId: 1, name: "ci", url: "https://gh/1", status: "completed", conclusion: "success" },
     ];
-    const { exec } = mockExec({ gh: { stdout: JSON.stringify(rows) } });
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify(rows) } });
 
     expect(await listRuns(exec, github, "main")).toEqual([
       { id: "2", name: "lint", url: "https://gh/2", status: "running" },
@@ -119,7 +119,7 @@ describe("listRuns", () => {
   });
 
   it("fills the branch into the command", async () => {
-    const { exec, calls } = mockExec({ gh: { stdout: "[]" } });
+    const { exec, calls } = spyExecAnswering({ gh: { stdout: "[]" } });
 
     await listRuns(exec, github, "feat/login");
 

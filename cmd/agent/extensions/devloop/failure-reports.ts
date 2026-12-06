@@ -1,20 +1,24 @@
-import type { Toggle } from "./toggle.ts";
+type World = {
+  send(failure: string): void;
+  remember(on: boolean): void;
+};
 
 export class FailureReports {
   constructor(
-    private readonly on: Toggle,
-    private readonly send: (failure: string) => void,
+    private on: boolean,
+    private readonly world: World,
   ) {}
 
   isOn(): boolean {
-    return this.on.isOn();
+    return this.on;
   }
 
   flip(): void {
-    this.on.flip();
+    this.on = !this.on;
+    this.world.remember(this.on);
   }
 
   report(failure: string): void {
-    if (this.isOn()) this.send(failure);
+    if (this.on) this.world.send(failure);
   }
 }

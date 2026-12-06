@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
 import { OutputView, showOutput } from "../../cmd/agent/extensions/devloop/output.ts";
-import { fakeUi, mockKeybindings, stubPaint } from "./doubles.ts";
+import { fakeUi, literalKeybindings, stubPaint } from "./doubles.ts";
 
 describe("showOutput", () => {
   it("keeps the newest output on screen in a short terminal", () => {
@@ -60,7 +60,7 @@ const lines = (count: number) => Array.from({ length: count }, (_, i) => `line $
 function viewOf(text: string, rows = 30) {
   const view = new OutputView(
     stubPaint,
-    mockKeybindings,
+    literalKeybindings,
     "jest output",
     text,
     () => rows,

@@ -89,8 +89,8 @@ var _ = Describe("shannon init", func() {
 	)
 
 	It("offers to fill in AGENTS.md, and on a yes starts a session on its init prompt", func() {
-		agent := installMockAgent(home)
-		installMockCloudflared(home)
+		agent := installSpyAgent(home)
+		installSpyCloudflared(home)
 
 		Expect(initProjectAnswering("\n", true)).To(Succeed())
 
@@ -102,8 +102,8 @@ var _ = Describe("shannon init", func() {
 
 	DescribeTable("starts no session when the offer is turned down",
 		func(typed string) {
-			installMockAgent(home)
-			installMockCloudflared(home)
+			installSpyAgent(home)
+			installSpyCloudflared(home)
 
 			Expect(initProjectAnswering(typed, true)).To(Succeed())
 

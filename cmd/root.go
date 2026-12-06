@@ -35,23 +35,26 @@ type Env struct {
 	Exec            Exec
 }
 
+var commands = map[string]func(Env) error{
+	"login":     login,
+	"token":     printFreshToken,
+	"update":    update,
+	"init":      initProject,
+	"--version": printVersion,
+}
+
 func Run(args []string, env Env) error {
 	if len(args) > 0 {
-		switch args[0] {
-		case "login":
-			return login(env)
-		case "token":
-			return printToken(env)
-		case "update":
-			return update(env)
-		case "init":
-			return initProject(env)
-		case "--version":
-			fmt.Fprintln(env.Stdout, "shannon", env.Version)
-			return nil
+		if command, named := commands[args[0]]; named {
+			return command(env)
 		}
 	}
 	return startSession(args, env)
+}
+
+func printVersion(env Env) error {
+	fmt.Fprintln(env.Stdout, "shannon", env.Version)
+	return nil
 }
 
 func startSession(args []string, env Env) error {
@@ -65,7 +68,7 @@ func startSession(args []string, env Env) error {
 	if err != nil {
 		return err
 	}
-	if err := settle(dir, env.Deployment.Model, env.Agent); err != nil {
+	if err := keepAgentSettingsAsShannonNeeds(dir, env.Deployment.Model, env.Agent); err != nil {
 		return err
 	}
 	cloudflared, err := ensureCloudflared(env)
@@ -73,11 +76,11 @@ func startSession(args []string, env Env) error {
 		return err
 	}
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
-	local, running := discoverLocalModels(env.Ollama)
+	local, running := ollama(env.Ollama).prepareModelsForTheAgent()
 	if local == nil && offerLocalModels(env, running) {
-		local, _ = discoverLocalModels(env.Ollama)
+		local, _ = ollama(env.Ollama).prepareModelsForTheAgent()
 	}
-	if err := provide(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {
+	if err := keepOnlyTheseOfOurProviders(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {
 		return err
 	}
 	if local != nil && !choosesModel(args) && !canReach(env.Deployment.URL) {

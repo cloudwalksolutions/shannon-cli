@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
-import { readRunners, runRunner } from "../../cmd/agent/extensions/devloop/runners.ts";
+import { runRunner } from "../../cmd/agent/extensions/devloop/runners.ts";
+import { RunnersFile } from "../../cmd/agent/extensions/devloop/runners-file.ts";
 
 const repo = resolve(import.meta.dirname, "../..");
 
@@ -18,10 +18,8 @@ const exec: Exec = (command, args, { cwd = "." } = {}) =>
     child.on("close", (code) => done({ stdout, stderr, code: code ?? 1 }));
   });
 
-const path = resolve(repo, ".pi/test-runners.json");
-const fixtures = (readRunners({ path, text: readFileSync(path, "utf8") }).runners ?? []).filter((runner) =>
-  runner.cwd?.startsWith("test/fixtures"),
-);
+const thisReposRunners = new RunnersFile(resolve(repo, ".pi/test-runners.json"));
+const fixtures = (thisReposRunners.load().runners ?? []).filter((runner) => runner.cwd?.startsWith("test/fixtures"));
 
 describe("this repo's fixture runners", () => {
   it("lists a passing and a failing runner for each fixture suite", () => {

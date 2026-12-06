@@ -31,9 +31,7 @@ func runInTerminal(program *exec.Cmd) (*terminal, error) {
 	}
 	session := &terminal{keyboard: keyboard}
 	DeferCleanup(func() {
-		if CurrentSpecReport().Failed() {
-			GinkgoWriter.Println("Everything the terminal drew:\n" + session.EverythingDrawn())
-		}
+		session.ShowEverythingDrawnIfTheSpecFailed()
 		_ = program.Process.Kill()
 		_ = program.Wait()
 		keyboard.Close()
@@ -69,6 +67,12 @@ func (t *terminal) Click(at cell) {
 func (t *terminal) DoubleClick(at cell) {
 	t.Click(at)
 	t.Click(at)
+}
+
+func (t *terminal) ShowEverythingDrawnIfTheSpecFailed() {
+	if t != nil && CurrentSpecReport().Failed() {
+		GinkgoWriter.Println("Everything the terminal drew:\n" + t.EverythingDrawn())
+	}
 }
 
 func (t *terminal) EverythingDrawn() string {
