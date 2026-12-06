@@ -4,7 +4,7 @@ import { RowList } from "./row-list.ts";
 
 const WORDS = { loading: "Loading PRs…", empty: "No open PRs" };
 
-export class PrsPanel {
+export class PrRows {
   private currentBranch = "";
   private readonly list: RowList<Pr>;
 

@@ -8,7 +8,7 @@ const WORDS = { loading: "No test runners: add .pi/test-runners.json" };
 
 const seconds = (ms: number, digits: number) => `${(ms / 1000).toFixed(digits)}s`;
 
-export class TestsPanel {
+export class RunnerRows {
   private readonly list: RowList<Runner>;
 
   constructor(

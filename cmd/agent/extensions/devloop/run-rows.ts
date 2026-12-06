@@ -18,7 +18,7 @@ function ago(ms: number): string {
   return size ? `${Math.floor(ms / size)}${unit}` : "now";
 }
 
-export class RunsPanel {
+export class RunRows {
   private branch = "";
   private readonly list: RowList<Run>;
 

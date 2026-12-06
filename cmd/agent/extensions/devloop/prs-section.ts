@@ -1,7 +1,7 @@
 import type { Paint } from "./frame.ts";
 import { poll } from "./poll.ts";
+import { PrRows } from "./pr-rows.ts";
 import type { PrsView } from "./prs.ts";
-import { PrsPanel } from "./prs-panel.ts";
 import type { PullRequests } from "./pull-requests.ts";
 import { CONFIRM, type Key, type Look, type Section } from "./section.ts";
 
@@ -14,7 +14,7 @@ export type PrsHost = {
 };
 
 export class PrsSection implements Section {
-  private readonly panel: PrsPanel;
+  private readonly rows: PrRows;
   private scopeAt = 0;
   private chose = false;
   private stopPoll: () => void;
@@ -23,7 +23,7 @@ export class PrsSection implements Section {
     theme: Paint,
     private readonly host: PrsHost,
   ) {
-    this.panel = new PrsPanel(theme);
+    this.rows = new PrRows(theme);
     this.stopPoll = this.poll();
   }
 
@@ -32,36 +32,36 @@ export class PrsSection implements Section {
   }
 
   badge(): string {
-    return this.panel.position();
+    return this.rows.position();
   }
 
   render(width: number, look: Look): string[] {
-    return this.panel.render(width, { ...look, marked: this.chose });
+    return this.rows.render(width, { ...look, marked: this.chose });
   }
 
   move(delta: number): boolean {
-    const moved = this.panel.move(delta);
+    const moved = this.rows.move(delta);
     if (moved) this.choose();
     return moved;
   }
 
   chooseRow(row: number): void {
-    this.panel.chooseRow(row);
+    this.rows.chooseRow(row);
     this.choose();
   }
 
   toTop(): void {
-    this.panel.toTop();
+    this.rows.toTop();
     this.choose();
   }
 
   toBottom(): void {
-    this.panel.toBottom();
+    this.rows.toBottom();
     this.choose();
   }
 
   actOnChosen(): void {
-    const pr = this.panel.chosen();
+    const pr = this.rows.chosen();
     if (pr) void this.host.pullRequests.open(pr);
   }
 
@@ -105,7 +105,7 @@ export class PrsSection implements Section {
   }
 
   private show(view: PrsView): void {
-    this.panel.show(view);
+    this.rows.show(view);
     this.followChosen();
     this.host.changed();
   }
@@ -116,6 +116,6 @@ export class PrsSection implements Section {
   }
 
   private followChosen(): void {
-    this.host.onChosen(this.chose ? this.panel.chosen()?.branch : undefined);
+    this.host.onChosen(this.chose ? this.rows.chosen()?.branch : undefined);
   }
 }

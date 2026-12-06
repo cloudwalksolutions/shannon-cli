@@ -1,8 +1,8 @@
 import type { FailureReports } from "./failure-reports.ts";
 import { note, type Paint } from "./frame.ts";
+import { RunnerRows } from "./runner-rows.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.ts";
 import type { TestRunners } from "./test-runners.ts";
-import { TestsPanel } from "./tests-panel.ts";
 
 export type TestsHost = {
   runners: TestRunners;
@@ -11,14 +11,14 @@ export type TestsHost = {
 };
 
 export class TestsSection implements Section {
-  private readonly panel: TestsPanel;
+  private readonly rows: RunnerRows;
   private askedToRun?: string;
 
   constructor(
     private readonly theme: Paint,
     private readonly host: TestsHost,
   ) {
-    this.panel = new TestsPanel(theme, host.runners);
+    this.rows = new RunnerRows(theme, host.runners);
   }
 
   title(): string {
@@ -26,34 +26,34 @@ export class TestsSection implements Section {
   }
 
   badge(): string {
-    return badgeOf(this.panel.position(), this.host.reports);
+    return badgeOf(this.rows.position(), this.host.reports);
   }
 
   render(width: number, look: Look): string[] {
-    const asking = this.askedToRun !== undefined && this.askedToRun === this.panel.chosen()?.name;
-    if (!asking) return this.panel.render(width, look);
-    const listed = this.panel.render(width, { ...look, rows: look.rows - 1 });
+    const asking = this.askedToRun !== undefined && this.askedToRun === this.rows.chosen()?.name;
+    if (!asking) return this.rows.render(width, look);
+    const listed = this.rows.render(width, { ...look, rows: look.rows - 1 });
     return [...listed, note(this.theme, "Double click again to run", width)];
   }
 
   move(delta: number): boolean {
-    return this.panel.move(delta);
+    return this.rows.move(delta);
   }
 
   chooseRow(row: number): void {
-    this.panel.chooseRow(row);
+    this.rows.chooseRow(row);
   }
 
   toTop(): void {
-    this.panel.toTop();
+    this.rows.toTop();
   }
 
   toBottom(): void {
-    this.panel.toBottom();
+    this.rows.toBottom();
   }
 
   actOnChosen(): void {
-    const runner = this.panel.chosen();
+    const runner = this.rows.chosen();
     if (!runner) return;
     const asked = this.askedToRun === runner.name;
     this.askedToRun = undefined;
@@ -81,18 +81,18 @@ export class TestsSection implements Section {
   }
 
   private showChosenOutput(): void {
-    const runner = this.panel.chosen();
+    const runner = this.rows.chosen();
     const last = runner && this.host.runners.stateOf(runner.name).last;
     if (last) this.host.showOutput(`${runner.name} output`, last.output);
   }
 
   private runChosen(): void {
-    const runner = this.panel.chosen();
+    const runner = this.rows.chosen();
     if (runner) void this.host.runners.run(runner);
   }
 
   private stopChosen(): void {
-    const runner = this.panel.chosen();
+    const runner = this.rows.chosen();
     if (runner) this.host.runners.stop(runner);
   }
 }

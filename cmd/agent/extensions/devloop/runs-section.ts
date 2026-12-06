@@ -4,8 +4,8 @@ import { note, type Paint } from "./frame.ts";
 import type { Output } from "./output.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { poll } from "./poll.ts";
+import { RunRows } from "./run-rows.ts";
 import type { Run, RunsView } from "./runs.ts";
-import { RunsPanel } from "./runs-panel.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.ts";
 import { Watch } from "./watch.ts";
 
@@ -23,7 +23,7 @@ export type RunsHost = {
 };
 
 export class RunsSection implements Section {
-  private readonly panel: RunsPanel;
+  private readonly rows: RunRows;
   private heading = "Runs";
   private running = new Set<string>();
   private readonly following = new BranchFollow(SETTLE_MS, () => this.switchBranch());
@@ -35,7 +35,7 @@ export class RunsSection implements Section {
     private readonly theme: Paint,
     private readonly host: RunsHost,
   ) {
-    this.panel = new RunsPanel(theme);
+    this.rows = new RunRows(theme);
     this.stopPoll = this.poll();
   }
 
@@ -44,31 +44,31 @@ export class RunsSection implements Section {
   }
 
   badge(): string {
-    return badgeOf(this.panel.position(), this.host.reports);
+    return badgeOf(this.rows.position(), this.host.reports);
   }
 
   render(width: number, look: Look): string[] {
     const { notice } = this;
     const rows = notice ? look.rows - 1 : look.rows;
-    const listed = this.panel.render(width, { ...look, rows, watched: this.watched?.run.id });
+    const listed = this.rows.render(width, { ...look, rows, watched: this.watched?.run.id });
     return notice ? [...listed, note(this.theme, notice, width)] : listed;
   }
 
   move(delta: number): boolean {
     this.notice = undefined;
-    return this.panel.move(delta);
+    return this.rows.move(delta);
   }
 
   chooseRow(row: number): void {
-    this.panel.chooseRow(row);
+    this.rows.chooseRow(row);
   }
 
   toTop(): void {
-    this.panel.toTop();
+    this.rows.toTop();
   }
 
   toBottom(): void {
-    this.panel.toBottom();
+    this.rows.toBottom();
   }
 
   keys(): Key[] {
@@ -104,7 +104,7 @@ export class RunsSection implements Section {
 
   actOnChosen(): void {
     const { host } = this;
-    const run = this.panel.chosen();
+    const run = this.rows.chosen();
     if (!run) return;
     if (!host.pipeline.hasLogs) {
       this.notice = "This provider has no logs command";
@@ -123,7 +123,7 @@ export class RunsSection implements Section {
   }
 
   private watchChosen(): void {
-    const run = this.panel.chosen();
+    const run = this.rows.chosen();
     if (!run) return;
     const watchedAlready = run.id === this.watched?.run.id;
     if (!watchedAlready && run.status !== "running") return;
@@ -150,7 +150,7 @@ export class RunsSection implements Section {
 
   private show(view: RunsView): void {
     if (this.watched && view.runs) this.checkWatched(this.watched, view.runs, view.branch);
-    this.panel.show(view);
+    this.rows.show(view);
     this.following.showing(view.branch);
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
     const running = view.runs?.filter((run) => run.status === "running") ?? [];
