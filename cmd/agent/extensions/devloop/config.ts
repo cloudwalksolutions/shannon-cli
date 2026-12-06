@@ -9,6 +9,8 @@ import { closed, inFile, type JsonFile, parseJson, problemsIn } from "./schema.t
 
 export const DOCK_WIDTH = { min: 20, max: 80 };
 
+export const hasModifier = (key: KeyId) => key.includes("+");
+
 const NAMED_KEYS =
   "escape|esc|enter|return|tab|space|backspace|delete|insert|clear|home|end|pageUp|pageDown|up|down|left|right|f1[0-2]?|f[2-9]";
 

@@ -1,6 +1,6 @@
 import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, type TUI } from "@earendil-works/pi-tui";
-import { type Config, DOCK_WIDTH } from "./config.ts";
+import { type Config, DOCK_WIDTH, hasModifier } from "./config.ts";
 import type { Paint } from "./frame.ts";
 import type { Section } from "./section.ts";
 import { DevloopWindow } from "./window.ts";
@@ -25,6 +25,7 @@ export class Dock {
   private window?: DevloopWindow;
   private hide?: () => void;
   private width: number;
+  private lazygitPressedOnce = false;
 
   constructor(
     private readonly ui: DockUi,
@@ -72,13 +73,20 @@ export class Dock {
 
   private handleKey(data: string): boolean {
     const { keys } = this.options;
+    const pressedOnce = this.lazygitPressedOnce;
+    this.lazygitPressedOnce = false;
     if (matchesKey(data, keys.toggle)) this.close();
     else if (matchesKey(data, keys.focus)) this.focus();
     else if (matchesKey(data, keys.narrower)) this.narrower();
     else if (matchesKey(data, keys.wider)) this.wider();
-    else if (matchesKey(data, keys.lazygit)) this.options.lazygit();
+    else if (matchesKey(data, keys.lazygit)) this.lazygitKey(pressedOnce);
     else return false;
     return true;
+  }
+
+  private lazygitKey(pressedOnce: boolean): void {
+    if (pressedOnce || hasModifier(this.options.keys.lazygit)) this.options.lazygit();
+    else this.lazygitPressedOnce = true;
   }
 
   private newWindow(tui: TUI, theme: Theme, keybindings: KeybindingsManager): DevloopWindow {

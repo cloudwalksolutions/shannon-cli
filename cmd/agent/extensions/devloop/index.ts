@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import type { Exec } from "./command.ts";
-import { resolveConfig, scopesInOrder } from "./config.ts";
+import { hasModifier, resolveConfig, scopesInOrder } from "./config.ts";
 import { Dock } from "./dock.ts";
 import { loadPrsView, loadRunsView } from "./feed.ts";
 import type { Paint } from "./frame.ts";
@@ -143,8 +143,6 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   fromAnywhere(keys.wider, "Make devloop's panels wider", (ui) => dockIn(ui).wider());
   fromAnywhere(keys.lazygit, "Open lazygit in this project", lazygitIn);
 }
-
-const hasModifier = (key: KeyId) => key.includes("+");
 
 function readFile(path: string): JsonFile {
   return { path, text: existsSync(path) ? readFileSync(path, "utf8") : undefined };

@@ -104,6 +104,18 @@ describe("Dock", () => {
     });
   });
 
+  it("opens lazygit when its plain key is pressed twice in a row, not once and not with a key between", () => {
+    let lazygits = 0;
+    const keys = { ...options.keys, lazygit: "g" as const };
+    const { press } = openDock("focus", { keys, lazygit: () => lazygits++ });
+    const opensAfter = (...pressed: string[]) => {
+      for (const key of pressed) press(key);
+      return lazygits;
+    };
+
+    expect([opensAfter("g"), opensAfter("j", "g"), opensAfter("g")]).toEqual([0, 0, 1]);
+  });
+
   it("moves the keyboard to the next section on its focus key", () => {
     const acted: string[] = [];
     const keyed = (title: string) =>
