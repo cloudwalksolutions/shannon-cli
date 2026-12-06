@@ -42,7 +42,7 @@ export class PrsSection implements Section {
 
   move(delta: number): boolean {
     const moved = this.panel.move(delta);
-    this.choose();
+    if (moved) this.choose();
     return moved;
   }
 

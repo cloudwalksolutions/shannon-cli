@@ -283,7 +283,7 @@ var _ = Describe("shannon, with its agent", func() {
 		soon(fileIn(repo, "opened")).Should(Equal("9\n"))
 
 		By("watching the running run until it ends")
-		press(keyNextPanel, "w")
+		press("j", "w")
 		soon(shownSince(0)).Should(ContainSubstring("ci · watching"))
 		beforeItEnded := shownSoFar()
 		setCi(repo, "success")

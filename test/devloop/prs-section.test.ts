@@ -45,6 +45,16 @@ describe("PrsSection", () => {
     ]);
   });
 
+  it("names no branch for a move that goes nowhere", async () => {
+    const chosen: (string | undefined)[] = [];
+    const loadPrs = async () => ({ currentBranch: "main", prs: [pr("1")] });
+    const section = await openPrs({ loadPrs, onChosen: (branch) => chosen.push(branch) });
+
+    section.move(1);
+
+    expect(chosen).toEqual([undefined]);
+  });
+
   it("says whether a move went anywhere", async () => {
     const section = await openPrs({ loadPrs: async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] }) });
 
