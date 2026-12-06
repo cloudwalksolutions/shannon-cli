@@ -44,7 +44,7 @@ const (
 	keyWider     = ">"
 	keyNarrower  = "<"
 	keyNextPanel = "\x00"
-	keyLazygit   = "gg"
+	keyLazygit   = "lg"
 	keyEnter     = "\r"
 	keyEscape    = "\x1b"
 )

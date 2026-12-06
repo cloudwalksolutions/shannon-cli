@@ -14,6 +14,10 @@ export const hasModifier = (key: KeyId) => key.includes("+");
 const NAMED_KEYS =
   "escape|esc|enter|return|tab|space|backspace|delete|insert|clear|home|end|pageUp|pageDown|up|down|left|right|f1[0-2]?|f[2-9]";
 
+const ONE_KEY = new RegExp(`\\+|^(${NAMED_KEYS})$`);
+
+export const keysOf = (setting: KeyId): KeyId[] => (ONE_KEY.test(setting) ? [setting] : ([...setting] as KeyId[]));
+
 const KEY_NAME = new RegExp(
   `^((ctrl|shift|alt|super)\\+)*(${NAMED_KEYS}|[a-z0-9\`\\-=[\\]\\\\;',./!@#$%^&*()_+|~{}:<>?])$`,
 );
@@ -88,7 +92,8 @@ function unusableValues({ prs, runs, providers, dock, keys }: Config): string[] 
 
 function keyProblems(action: string, key: string, earlier: [action: string, key: string][]): string[] {
   const modifiers = key.split("+").slice(0, -1);
-  if (!KEY_NAME.test(key) || new Set(modifiers).size < modifiers.length) return [`keys.${action} is not a key: ${key}`];
+  const allKeys = keysOf(key as KeyId).every((typed) => KEY_NAME.test(typed));
+  if (!allKeys || new Set(modifiers).size < modifiers.length) return [`keys.${action} is not a key: ${key}`];
   const twin = earlier.find(([, taken]) => taken === key);
   return twin ? [`keys.${action} is also the key for ${twin[0]}: ${key}`] : [];
 }

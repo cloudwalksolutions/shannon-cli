@@ -1,6 +1,6 @@
 import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, type TUI } from "@earendil-works/pi-tui";
-import { type Config, DOCK_WIDTH, hasModifier } from "./config.ts";
+import { type Config, DOCK_WIDTH, keysOf } from "./config.ts";
 import type { Paint } from "./frame.ts";
 import type { Section } from "./section.ts";
 import { DevloopWindow } from "./window.ts";
@@ -25,7 +25,7 @@ export class Dock {
   private window?: DevloopWindow;
   private hide?: () => void;
   private width: number;
-  private lazygitPressedOnce = false;
+  private lazygitTyped = 0;
 
   constructor(
     private readonly ui: DockUi,
@@ -73,20 +73,23 @@ export class Dock {
 
   private handleKey(data: string): boolean {
     const { keys } = this.options;
-    const pressedOnce = this.lazygitPressedOnce;
-    this.lazygitPressedOnce = false;
+    if (this.typedTowardsLazygit(data)) return true;
     if (matchesKey(data, keys.toggle)) this.close();
     else if (matchesKey(data, keys.focus)) this.focus();
     else if (matchesKey(data, keys.narrower)) this.narrower();
     else if (matchesKey(data, keys.wider)) this.wider();
-    else if (matchesKey(data, keys.lazygit)) this.lazygitKey(pressedOnce);
     else return false;
     return true;
   }
 
-  private lazygitKey(pressedOnce: boolean): void {
-    if (pressedOnce || hasModifier(this.options.keys.lazygit)) this.options.lazygit();
-    else this.lazygitPressedOnce = true;
+  private typedTowardsLazygit(data: string): boolean {
+    const sequence = keysOf(this.options.keys.lazygit);
+    const typed = this.lazygitTyped;
+    this.lazygitTyped = 0;
+    if (!matchesKey(data, sequence[typed])) return false;
+    if (typed + 1 === sequence.length) this.options.lazygit();
+    else this.lazygitTyped = typed + 1;
+    return true;
   }
 
   private newWindow(tui: TUI, theme: Theme, keybindings: KeybindingsManager): DevloopWindow {
