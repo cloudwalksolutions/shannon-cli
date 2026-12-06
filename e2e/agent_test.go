@@ -340,6 +340,19 @@ var _ = Describe("shannon, with its agent", func() {
 			MatchRegexp(`✗ broken +\d+\.\ds`),
 		))
 
+		By("adding a runner with n, answering for its name, its command and its folder")
+		session.Type("n")
+		Eventually(session.Screen).Should(ContainSubstring("Runner's name"))
+		session.Type("quick", enter)
+		Eventually(session.Screen).Should(ContainSubstring("Command that quick runs"))
+		session.Type("true", enter)
+		Eventually(session.Screen).Should(ContainSubstring("Folder to run it in"))
+		session.Type(enter)
+		Eventually(contentsOf(repo, filepath.Join(".pi", "test-runners.json"))).Should(ContainSubstring(`"quick"`))
+		Eventually(session.Screen).Should(ContainSubstring("· quick"))
+		session.Type("a")
+		Eventually(session.Screen).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
+
 		By("handing the terminal to lazygit and taking it back")
 		session.Type("lg")
 		Eventually(contentsOf(repo, "lazygit-ran")).Should(Equal("ran\n"))
