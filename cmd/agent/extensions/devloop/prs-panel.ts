@@ -26,8 +26,12 @@ export class PrsPanel {
     return this.list.position();
   }
 
-  move(delta: number): void {
-    this.list.move(delta);
+  move(delta: number): boolean {
+    return this.list.move(delta);
+  }
+
+  toTop(): void {
+    this.list.toTop();
   }
 
   render(width: number, look: { focused: boolean; rows: number; marked?: boolean }): string[] {

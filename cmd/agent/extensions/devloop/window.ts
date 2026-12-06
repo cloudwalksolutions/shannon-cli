@@ -90,11 +90,18 @@ export class DevloopWindow implements Component {
     const { keybindings } = this;
     const section = this.sections[this.at];
     if (keybindings.matches(data, "tui.select.cancel")) return () => this.handle?.unfocus();
-    if (matchesKey(data, "j") || keybindings.matches(data, "tui.select.down")) return () => section.move(1);
+    if (matchesKey(data, "j") || keybindings.matches(data, "tui.select.down")) return () => this.down(section);
     if (matchesKey(data, "k") || keybindings.matches(data, "tui.select.up")) return () => section.move(-1);
     const pressed = ({ key }: Key) => (key === CONFIRM ? keybindings.matches(data, key) : matchesKey(data, key));
     const key = section.keys().find(pressed);
     return key && (() => key.act());
+  }
+
+  private down(section: Section): void {
+    const below = this.sections[this.at + 1];
+    if (section.move(1) || !below) return;
+    this.at++;
+    below.toTop();
   }
 
   private rowsEach(): number {

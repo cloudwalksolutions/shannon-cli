@@ -34,12 +34,30 @@ describe("DevloopWindow", () => {
 
   it("starts the keyboard on the first section, moving its selection with j, k and the arrow keys", () => {
     const moves: string[] = [];
-    const moving = (title: string) => stubSection(title, { move: (delta) => moves.push(`${title} ${delta}`) });
+    const moving = (title: string) => stubSection(title, { move: (delta) => moves.push(`${title} ${delta}`) > 0 });
     const { press } = openWindow([moving("PRs"), moving("Runs")]);
 
     for (const key of ["j", "tui.select.down", "k", "tui.select.up"]) press(key);
 
     expect(moves).toEqual(["PRs 1", "PRs 1", "PRs -1", "PRs -1"]);
+  });
+
+  it("goes into the panel below on j at a panel's last row, landing on its first row", () => {
+    const below: string[] = [];
+    const atItsLastRow = stubSection("PRs", { move: () => false });
+    const next = stubSection("Runs", {
+      toTop: () => below.push("top"),
+      move: (delta) => {
+        below.push(`move ${delta}`);
+        return true;
+      },
+    });
+    const { press } = openWindow([atItsLastRow, next]);
+
+    press("j");
+    press("j");
+
+    expect(below).toEqual(["top", "move 1"]);
   });
 
   it("hands a key to the section that has the keyboard, enter included, drawing again only when it was one of its keys", () => {

@@ -61,8 +61,12 @@ export class TestsPanel {
     return this.list.position();
   }
 
-  move(delta: number): void {
-    this.list.move(delta);
+  move(delta: number): boolean {
+    return this.list.move(delta);
+  }
+
+  toTop(): void {
+    this.list.toTop();
   }
 
   chosen(): Runner | undefined {

@@ -31,8 +31,14 @@ export class RowList<T> {
     else this.move(0);
   }
 
-  move(delta: number): void {
-    this.index = Math.min(Math.max(this.index + delta, 0), Math.max(this.items.length - 1, 0));
+  move(delta: number): boolean {
+    const from = this.index;
+    this.index = Math.min(Math.max(from + delta, 0), Math.max(this.items.length - 1, 0));
+    return this.index !== from;
+  }
+
+  toTop(): void {
+    this.index = 0;
   }
 
   chosen(): T | undefined {

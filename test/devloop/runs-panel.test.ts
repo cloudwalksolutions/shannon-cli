@@ -67,6 +67,23 @@ describe("RunsPanel", () => {
     expect(panel.render(12, idle).map(stripVTControlCharacters)).toEqual(["✓ release-o…"]);
   });
 
+  it("says whether a move went anywhere", () => {
+    const panel = new RunsPanel(stubPaint);
+    panel.show({ branch: "main", runs: [run("ci"), run("lint")] });
+
+    expect([panel.move(-1), panel.move(1), panel.move(1)]).toEqual([false, true, false]);
+  });
+
+  it("goes to its first row", () => {
+    const panel = new RunsPanel(stubPaint);
+    panel.show({ branch: "main", runs: [run("ci"), run("lint"), run("docs")] });
+    panel.move(2);
+
+    panel.toTop();
+
+    expect(panel.chosen()?.name).toBe("ci");
+  });
+
   it("stops the selection at the first and last run", () => {
     const panel = new RunsPanel(spyBg);
     panel.show({ branch: "main", runs: [run("ci", "pass"), run("lint", "pass")] });

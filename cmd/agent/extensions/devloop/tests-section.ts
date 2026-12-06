@@ -38,8 +38,12 @@ export class TestsSection implements Section {
     return this.panel.render(width, look);
   }
 
-  move(delta: number): void {
-    this.panel.move(delta);
+  move(delta: number): boolean {
+    return this.panel.move(delta);
+  }
+
+  toTop(): void {
+    this.panel.toTop();
   }
 
   keys(): Key[] {
