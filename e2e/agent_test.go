@@ -3,18 +3,14 @@
 package e2e_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -162,95 +158,7 @@ func contentsOf(dir, name string) func() string {
 }
 
 var _ = Describe("shannon, with its agent", func() {
-	var (
-		home        string
-		agent       string
-		script      string
-		out         bytes.Buffer
-		env         cmd.Env
-		shannon     *httptest.Server
-		mu          sync.Mutex
-		completions []completion
-
-		theModelsFirstReply string
-		toolsCalled         string
-	)
-
-	theToolsCalled := func() string {
-		called, _ := os.ReadFile(toolsCalled)
-		return "\n" + string(called)
-	}
-
-	stream := func(w http.ResponseWriter, chunks string) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		for _, chunk := range bytes.Split([]byte(chunks), []byte("\n")) {
-			fmt.Fprintf(w, "data: %s\n\n", chunk)
-		}
-		fmt.Fprint(w, "data: [DONE]\n\n")
-	}
-
-	BeforeEach(func() {
-		realHome, err := os.UserHomeDir()
-		Expect(err).NotTo(HaveOccurred())
-		agent = filepath.Join(realHome, ".pi", "agent")
-		home = GinkgoT().TempDir()
-		completions = nil
-		theModelsFirstReply = toolCall
-
-		cloudflared := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
-		Expect(os.MkdirAll(filepath.Dir(cloudflared), 0o700)).To(Succeed())
-		Expect(os.WriteFile(cloudflared, scriptedSpy, 0o755)).To(Succeed())
-		script = filepath.Join(GinkgoT().TempDir(), "script.json")
-		toolsCalled = filepath.Join(GinkgoT().TempDir(), "calls")
-		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
-		GinkgoT().Setenv("SPY_SCRIPT", script)
-		GinkgoT().Setenv("PATH", shannonBin+string(os.PathListSeparator)+os.Getenv("PATH"))
-		GinkgoT().Setenv("HOME", home)
-		GinkgoT().Setenv("USERPROFILE", home)
-
-		shannon = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch r.URL.Path {
-			case "/api/v1/auths/signin":
-				fmt.Fprint(w, `{"token":"shannon-session","expires_at":4102444800,"email":"dev@example.com"}`)
-			case "/openai/chat/completions":
-				defer GinkgoRecover()
-				var body map[string]any
-				data, _ := io.ReadAll(r.Body)
-				Expect(json.Unmarshal(data, &body)).To(Succeed())
-				mu.Lock()
-				completions = append(completions, completion{r.Header.Clone(), body})
-				first := len(completions) == 1
-				mu.Unlock()
-				if first {
-					stream(w, theModelsFirstReply)
-				} else {
-					stream(w, answer)
-				}
-			default:
-				http.NotFound(w, r)
-			}
-		}))
-		DeferCleanup(shannon.Close)
-
-		out.Reset()
-		env = cmd.Env{
-			Home:  home,
-			OS:    runtime.GOOS,
-			Agent: agent,
-			Deployment: cmd.Deployment{
-				URL:   shannon.URL,
-				Model: cmd.Model{ID: "acme-coder-1", ContextWindow: 131072, ThinkingFormat: "qwen-chat-template"},
-			},
-			Stdout: &out,
-			Stderr: GinkgoWriter,
-			Exec: func(argv0 string, argv, environ []string) error {
-				agent := exec.Command(argv0, argv[1:]...)
-				agent.Env = environ
-				agent.Stdout, agent.Stderr = &out, &out
-				return agent.Run()
-			},
-		}
-	})
+	BeforeEach(aDeveloperSignedInToShannon)
 
 	It("tells the user to sign in again when Cloudflare Access lets go of them mid-session", func() {
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
