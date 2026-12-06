@@ -36,7 +36,7 @@ const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"Al
 
 const (
 	ctrlQ     = "\x11"
-	ctrlSpace = "\x00"
+	ctrlComma = "\x1b[44;5u"
 	enter     = "\r"
 	escape    = "\x1b"
 )
@@ -223,8 +223,8 @@ var _ = Describe("shannon, with its agent", func() {
 			ContainSubstring("· steady"),
 		))
 
-		By("moving the keyboard to the panels with Ctrl+Space, which then show their keys")
-		session.Type(ctrlSpace)
+		By("moving the keyboard to the panels with Ctrl-comma, which then show their keys")
+		session.Type(ctrlComma)
 		Eventually(session.Screen).Should(ContainSubstring("enter open · s scope"))
 
 		By("making the panels wider, then narrower")

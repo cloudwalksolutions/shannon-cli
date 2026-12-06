@@ -89,12 +89,12 @@ describe("resolveConfig", () => {
 
     expect([
       problemsWith({ keys: { toggle: "ctrl+ctrl+a" } }),
-      problemsWith({ keys: { wider: "ctrl+space" } }),
+      problemsWith({ keys: { wider: defaults.keys.focus } }),
       problemsWith({ runs: { provider: "toString" } }),
       problemsWith({ prs: { scope: "constructor" } }),
     ]).toEqual([
       ["keys.toggle is not a key: ctrl+ctrl+a (p)"],
-      ["keys.wider is also the key for focus: ctrl+space (p)"],
+      [`keys.wider is also the key for focus: ${defaults.keys.focus} (p)`],
       ["runs.provider names no provider in providers: toString (p)"],
       ["prs.scope names no scope in prs.scopes: constructor (p)"],
     ]);

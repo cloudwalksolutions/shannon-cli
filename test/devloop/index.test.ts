@@ -9,7 +9,7 @@ import { fakeUi } from "./doubles.ts";
 
 const KEYS = defaults.keys;
 
-const NEXT_PANEL = "\x00";
+const NEXT_PANEL = "J";
 
 type Ctx = Record<string, unknown>;
 
@@ -71,7 +71,7 @@ describe("devloop extension", () => {
 
     expect({ opened: ui.opened.length, shortcuts: pi.shortcuts }).toEqual({
       opened: 1,
-      shortcuts: ["alt+r", "ctrl+space"],
+      shortcuts: ["alt+r", KEYS.focus],
     });
   });
 
