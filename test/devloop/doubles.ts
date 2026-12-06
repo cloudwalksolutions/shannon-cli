@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
 import type { DockUi } from "../../cmd/agent/extensions/devloop/dock.ts";
 import type { Paint } from "../../cmd/agent/extensions/devloop/frame.ts";
@@ -44,6 +45,20 @@ export const press = (panel: Pick<Panel, "keys">, key: string) =>
     .keys()
     .find((entry) => entry.key === key)
     ?.act();
+
+export async function pressAndSettle(panel: Pick<Panel, "keys">, key: string) {
+  press(panel, key);
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+export const idle = { focused: false, spin: 0, rows: 8 };
+
+export const answering = (...answers: (string | undefined)[]) => ({
+  for: async () => answers.shift(),
+  whether: async () => true,
+});
+
+export const declining = { for: async () => undefined, whether: async () => false };
 
 type Reply = { stdout?: string; stderr?: string; code?: number };
 

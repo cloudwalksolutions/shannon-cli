@@ -9,18 +9,27 @@ import { Scopes, type Searches } from "../../cmd/agent/extensions/devloop/scopes
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
 import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { type Toggle, toggle } from "../../cmd/agent/extensions/devloop/toggle.ts";
-import { stubPaint } from "./doubles.ts";
+import { declining, stubPaint } from "./doubles.ts";
 
 export type PrsView = { currentBranch: string; prs?: Pr[]; error?: string };
 
 export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
-export type PrsGiven = Omit<PrsHost, "pullRequests" | "scopes"> & {
+export type PrsGiven = Omit<PrsHost, "pullRequests"> & {
   keepScopes(yours: Searches): void;
   loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;
   openPr(pr: Pr): void;
-  scopes: string[];
+  scopeNames: string[];
+  yourScopes: Searches;
 };
+
+export const prsOnMain =
+  (...prs: Pr[]) =>
+  async (): Promise<PrsView> => ({ currentBranch: "main", prs });
+
+export const runsOnMain =
+  (...runs: Run[]) =>
+  async (): Promise<RunsView> => ({ branch: "main", runs });
 
 export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> &
   ToldOrNot & {
@@ -39,15 +48,16 @@ export type TestsGiven = Pick<TestsHost, "showOutput" | "ask"> &
   };
 
 export async function openPrs({
-  loadPrs = async () => ({ currentBranch: "main", prs: [] }),
+  loadPrs = prsOnMain(),
   openPr = () => {},
-  scopes: names = ["mine", "all"],
+  scopeNames: names = ["mine", "all"],
+  yourScopes = {},
   keepScopes = () => {},
-  ask = { for: async () => undefined, whether: async () => false },
+  ask = declining,
   ...given
 }: Partial<PrsGiven> = {}) {
   const shipped = Object.fromEntries(names.map((name) => [name, [name]]));
-  const scopes = new Scopes(names[0], shipped, {}, keepScopes);
+  const scopes = new Scopes(names[0], shipped, yourScopes, keepScopes);
   const panel = new PrsPanel(stubPaint, {
     pullRequests: {
       list: async (scope, signal) => {
