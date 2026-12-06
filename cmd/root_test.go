@@ -250,5 +250,16 @@ var _ = Describe("shannon", func() {
 			Expect(readSettings()["packages"]).To(ContainElements("npm:acme-tools", "npm:pi-subagents", "npm:@gotgenes/pi-permission-system"))
 			Expect(readSettings()["packages"]).NotTo(ContainElement(ContainSubstring("context-mode")))
 		})
+
+		It("drops a package Shannon used to add from settings it wrote before, keeping the user's own", func() {
+			path := filepath.Join(home, ".shannon", "agent", "settings.json")
+			Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+			Expect(os.WriteFile(path, []byte(`{"packages": ["npm:@pi-archimedes/image-paste", "npm:acme-tools"]}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+
+			Expect(readSettings()["packages"]).To(ContainElement("npm:acme-tools"))
+			Expect(readSettings()["packages"]).NotTo(ContainElement(ContainSubstring("image-paste")))
+		})
 	})
 })
