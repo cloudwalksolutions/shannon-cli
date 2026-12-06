@@ -16,7 +16,7 @@ type Docked = {
   resizeTo(widthPercent: number): void;
   handleDockKey(data: string): boolean;
   focusKey: string;
-  mode?: Config["dock"]["mode"];
+  mode(): Config["dock"]["mode"];
 };
 
 const hintsFor = (keys: Key[]) => keys.map(({ key, hint }) => `${key === CONFIRM ? "enter" : key} ${hint}`).join(" · ");
@@ -53,7 +53,7 @@ export class DevloopWindow implements Component {
       section.render(innerWidth(each), { focused: focusedAt(at), spin: this.spin, rows }).slice(0, rows),
     );
     const tallest = Math.max(...bodies.map((body) => body.length));
-    const fill = sideBySide ? tallest : this.dock.mode === "vertical" ? rows : 0;
+    const fill = sideBySide ? tallest : this.dock.mode() === "vertical" ? rows : 0;
     const frames = this.sections.map((section, at) => {
       const focused = focusedAt(at);
       const footer = focused ? hintsFor(section.keys()) : `${this.dock.focusKey} focus`;
@@ -166,13 +166,13 @@ export class DevloopWindow implements Component {
   }
 
   private get sideBySide(): boolean {
-    return this.dock.mode === "horizontal";
+    return this.dock.mode() === "horizontal";
   }
 
   private rowsEach(): number {
     const stacked = this.sideBySide ? 1 : this.sections.length;
     const share = Math.floor((this.tui.terminal.rows - 2 * stacked) / stacked);
-    const most = this.dock.mode === "vertical" ? share : MAX_ROWS_EACH;
+    const most = this.dock.mode() === "vertical" ? share : MAX_ROWS_EACH;
     return Math.max(Math.min(share, most), 1);
   }
 

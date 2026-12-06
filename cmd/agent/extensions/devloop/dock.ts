@@ -28,8 +28,10 @@ function keyboardOf(tui: FocusTracking, window: DevloopWindow): NonNullable<Devl
   };
 }
 
+type Mode = Config["dock"]["mode"];
+
 export type DockOptions = {
-  mode?: Config["dock"]["mode"];
+  mode?: Mode;
   width: number;
   onWidth(width: number): void;
   keys: Config["keys"];
@@ -43,6 +45,7 @@ export class Dock {
   private window?: DevloopWindow;
   private hide?: () => void;
   private width: number;
+  private mode: Mode;
   private lazygitTyped = 0;
 
   constructor(
@@ -50,6 +53,7 @@ export class Dock {
     private readonly options: DockOptions,
   ) {
     this.width = withinBounds(options.width);
+    this.mode = options.mode ?? "float";
   }
 
   toggle(): void {
@@ -73,7 +77,7 @@ export class Dock {
   }
 
   setWidth(width: number): void {
-    if (this.options.mode === "horizontal") return;
+    if (this.mode === "horizontal") return;
     this.width = withinBounds(width);
     this.options.onWidth(this.width);
     const { window } = this;
@@ -117,12 +121,12 @@ export class Dock {
       resizeTo: (width) => this.setWidth(width),
       handleDockKey: (data) => this.handleKey(data),
       focusKey: this.options.keys.focus,
-      mode: this.options.mode,
+      mode: () => this.mode,
     });
   }
 
   private show(focus: boolean, open?: DevloopWindow): void {
-    if (this.options.mode === "horizontal") this.showBelowTheEditor(focus, open);
+    if (this.mode === "horizontal") this.showBelowTheEditor(focus, open);
     else this.showFloating(focus, open);
   }
 

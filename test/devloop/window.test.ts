@@ -17,7 +17,7 @@ function openWindow(
     theme,
     mockKeybindings,
     sections,
-    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode },
+    { resizeTo() {}, handleDockKey: () => false, focusKey: "alt+n", mode: () => mode },
   );
   window.handle = {
     focus: () => {
