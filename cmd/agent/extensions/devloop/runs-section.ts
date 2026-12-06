@@ -1,3 +1,4 @@
+import type { FailureReports } from "./failure-reports.ts";
 import { note, type Paint } from "./frame.ts";
 import type { Output } from "./output.ts";
 import { poll } from "./poll.ts";
@@ -5,7 +6,6 @@ import type { Run, RunsView, Status } from "./runs.ts";
 import { RunsPanel } from "./runs-panel.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.ts";
 import { describeRunFailure } from "./tell-agent.ts";
-import type { Toggle } from "./toggle.ts";
 
 const SETTLE_MS = 250;
 
@@ -20,10 +20,9 @@ const ENDED: Record<Status, string> = {
 export type RunsHost = {
   loadRuns(branch: string | undefined, signal: AbortSignal): Promise<RunsView>;
   notify(message: string, level: "info" | "error"): void;
-  tell(message: string): void;
   idleMs: number;
   watchMs: number;
-  tellAgent: Toggle;
+  reports: FailureReports;
   loadLogs?(run: Run, signal: AbortSignal): Promise<string>;
   showOutput(title: string, text: string, onClose: () => void): Output;
   refresh(): void;
@@ -54,7 +53,7 @@ export class RunsSection implements Section {
   }
 
   badge(): string {
-    return badgeOf(this.panel.position(), this.host.tellAgent);
+    return badgeOf(this.panel.position(), this.host.reports);
   }
 
   render(width: number, look: Look): string[] {
@@ -85,7 +84,7 @@ export class RunsSection implements Section {
     return [
       { key: CONFIRM, hint: "logs", act: () => this.actOnChosen() },
       { key: "w", hint: "watch", act: () => this.watchChosen() },
-      { key: "t", hint: "tell agent", act: () => this.host.tellAgent.flip() },
+      { key: "t", hint: "tell agent", act: () => this.host.reports.flip() },
       { key: "r", hint: "refresh", act: () => this.host.refresh() },
     ];
   }
@@ -181,6 +180,6 @@ export class RunsSection implements Section {
 
   private ended(run: Run, branch: string): void {
     this.host.notify(`Run ${run.name} ${ENDED[run.status]} on ${branch}`, run.status === "fail" ? "error" : "info");
-    if (run.status === "fail" && this.host.tellAgent.isOn()) this.host.tell(describeRunFailure(run, branch));
+    if (run.status === "fail") this.host.reports.report(describeRunFailure(run, branch));
   }
 }

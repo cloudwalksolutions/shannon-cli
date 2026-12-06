@@ -1,16 +1,15 @@
+import type { FailureReports } from "./failure-reports.ts";
 import { note, type Paint } from "./frame.ts";
 import type { Result, Runner } from "./runners.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Section } from "./section.ts";
 import { describeTestFailure } from "./tell-agent.ts";
 import { TestsPanel } from "./tests-panel.ts";
-import type { Toggle } from "./toggle.ts";
 
 export type TestsHost = {
   runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
-  tell(message: string): void;
   showOutput(title: string, text: string): void;
   runners?: Runner[];
-  tellAgent: Toggle;
+  reports: FailureReports;
   changed(): void;
 };
 
@@ -32,7 +31,7 @@ export class TestsSection implements Section {
   }
 
   badge(): string {
-    return badgeOf(this.panel.position(), this.host.tellAgent);
+    return badgeOf(this.panel.position(), this.host.reports);
   }
 
   render(width: number, look: Look): string[] {
@@ -73,7 +72,7 @@ export class TestsSection implements Section {
       { key: CONFIRM, hint: "run", act: () => this.runChosen() },
       { key: "o", hint: "output", act: () => this.showChosenOutput() },
       { key: "x", hint: "stop", act: () => this.stopChosen() },
-      { key: "t", hint: "tell agent", act: () => this.host.tellAgent.flip() },
+      { key: "t", hint: "tell agent", act: () => this.host.reports.flip() },
       { key: "a", hint: "run all", act: () => void this.runAll() },
     ];
   }
@@ -127,7 +126,6 @@ export class TestsSection implements Section {
 
   private finished(runner: Runner, result: Result): void {
     this.panel.finished(runner.name, result);
-    if (result.status === "fail" && this.host.tellAgent.isOn())
-      this.host.tell(describeTestFailure(runner, result.output));
+    if (result.status === "fail") this.host.reports.report(describeTestFailure(runner, result.output));
   }
 }

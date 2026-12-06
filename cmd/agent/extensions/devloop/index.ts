@@ -6,6 +6,7 @@ import type { KeyId } from "@earendil-works/pi-tui";
 import type { Exec } from "./command.ts";
 import { hasModifier, needsExtendedKeys, resolveConfig, scopesInOrder } from "./config.ts";
 import { Dock } from "./dock.ts";
+import { FailureReports } from "./failure-reports.ts";
 import { loadPrsView, loadRunsView } from "./feed.ts";
 import type { Paint } from "./frame.ts";
 import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
@@ -47,13 +48,13 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const saved = loadState(statePath);
   const { prs } = config;
   const idleMs = config.poll.idleSeconds * 1000;
-  const tellAgentAbout = (panel: "tests" | "runs") =>
-    toggle(saved.tellAgent?.[panel] ?? config[panel].tellAgent, (on) =>
-      saveState(statePath, { tellAgent: { [panel]: on } }),
-    );
-  const tellAgent = { tests: tellAgentAbout("tests"), runs: tellAgentAbout("runs") };
   const tell = (content: string) =>
     pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
+  const reportsOf = (panel: "tests" | "runs") => {
+    const remember = (on: boolean) => saveState(statePath, { tellAgent: { [panel]: on } });
+    return new FailureReports(toggle(saved.tellAgent?.[panel] ?? config[panel].tellAgent, remember), tell);
+  };
+  const reports = { tests: reportsOf("tests"), runs: reportsOf("runs") };
   const sectionsIn =
     (ui: Ui) =>
     (theme: Paint, changed: () => void): Section[] => {
@@ -67,10 +68,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
           process.stdout.write("\x07");
           ui.notify(message, level);
         },
-        tell,
         idleMs,
         watchMs: config.poll.watchSeconds * 1000,
-        tellAgent: tellAgent.runs,
+        reports: reports.runs,
         loadLogs: logs && ((run, signal) => runLogs(quickly(signal), logs, run.id).catch(whyNot)),
         showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
         refresh,
@@ -90,10 +90,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       });
       const testsSection = new TestsSection(theme, {
         runTest: (runner, signal) => runRunner(exec, runner, signal),
-        tell,
         showOutput: (title, text) => showOutput(ui, title, text),
         runners,
-        tellAgent: tellAgent.tests,
+        reports: reports.tests,
         changed,
       });
       return [prsSection, runsSection, testsSection];
