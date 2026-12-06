@@ -3,7 +3,7 @@ import { loadState, type State, saveState } from "./state.ts";
 import { percentOf } from "./width.ts";
 
 export class Preferences {
-  private readonly saved: State;
+  private saved: State;
 
   constructor(
     private readonly path: string,
@@ -26,5 +26,6 @@ export class Preferences {
 
   remember(change: State): void {
     saveState(this.path, change);
+    this.saved = loadState(this.path);
   }
 }

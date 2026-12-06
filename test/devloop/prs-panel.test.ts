@@ -237,6 +237,39 @@ describe("PrsPanel", () => {
     });
   });
 
+  it("keeps a scope of yours when removing it is not confirmed", async () => {
+    const answers = ["team", "team:web"];
+    const panel = await openPrs({ ask: { for: async () => answers.shift(), whether: async () => false } });
+    press(panel, "n");
+    await vi.advanceTimersByTimeAsync(0);
+
+    press(panel, "d");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(panel.title()).toBe("PRs · team");
+  });
+
+  it("changes nothing when a question about a scope is left unanswered", async () => {
+    const kept: unknown[] = [];
+    const leftAt = async (key: string, answers: (string | undefined)[]) => {
+      const panel = await openPrs({
+        ask: { for: async () => answers.shift(), whether: async () => true },
+        keepScopes: (yours) => kept.push(yours),
+      });
+      press(panel, key);
+      await vi.advanceTimersByTimeAsync(0);
+      return panel.title();
+    };
+
+    const titles = [
+      await leftAt("n", [undefined]),
+      await leftAt("n", ["team", undefined]),
+      await leftAt("e", [undefined]),
+    ];
+
+    expect({ titles, kept }).toEqual({ titles: ["PRs · mine", "PRs · mine", "PRs · mine"], kept: [] });
+  });
+
   it("stops loading once it is stopped", async () => {
     let loads = 0;
     const loadPrs = async () => ({ currentBranch: `b${++loads}`, prs: [] });

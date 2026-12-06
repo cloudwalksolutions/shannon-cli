@@ -164,6 +164,27 @@ describe("TestRunners", () => {
     });
   });
 
+  it("forgets a removed runner's result, so a new runner of that name starts with none", async () => {
+    const { runners } = testRunners(() => resultIn(100, passed));
+    void runners.run(jest);
+    await vi.advanceTimersByTimeAsync(100);
+
+    runners.remove(jest);
+    runners.add(jest);
+
+    expect(runners.stateOf("jest")).toEqual({ queued: false });
+  });
+
+  it("forgets a changed runner's result, which was of the runner as it was", async () => {
+    const { runners } = testRunners(() => resultIn(100, passed));
+    void runners.run(jest);
+    await vi.advanceTimersByTimeAsync(100);
+
+    runners.change(jest, { name: "jest", command: ["npx", "jest", "--ci"] });
+
+    expect(runners.stateOf("jest")).toEqual({ queued: false });
+  });
+
   it("changes a runner where it stands, keeping the list, and may keep its own name", () => {
     const { runners, kept } = testRunners(() => resultIn(0, passed));
     const faster = { name: "jest", command: ["npx", "vitest"] };

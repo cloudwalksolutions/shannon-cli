@@ -58,6 +58,20 @@ describe("runRunner", () => {
     expect([output.length, output.startsWith("start"), output.endsWith("end")]).toEqual([64 * 1024, false, true]);
   });
 
+  it("runs the command so that stopping the runner stops the command", async () => {
+    const stopping = new AbortController();
+    const stopped: boolean[] = [];
+    const exec = async (_command: string, _args: string[], options?: { signal?: AbortSignal }) => {
+      options?.signal?.addEventListener("abort", () => stopped.push(true));
+      return { stdout: "", stderr: "", code: 0 };
+    };
+
+    await runRunner(exec, { name: "go", command: ["go", "test"] }, stopping.signal);
+    stopping.abort();
+
+    expect(stopped).toEqual([true]);
+  });
+
   it("runs the command in the runner's folder, timing it", async () => {
     vi.useFakeTimers();
     const calls: unknown[] = [];

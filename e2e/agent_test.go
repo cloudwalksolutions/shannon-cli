@@ -191,6 +191,7 @@ var _ = Describe("shannon, with its agent", func() {
 			case "/api/v1/auths/signin":
 				fmt.Fprint(w, `{"token":"shannon-session","expires_at":4102444800,"email":"dev@example.com"}`)
 			case "/openai/chat/completions":
+				defer GinkgoRecover()
 				var body map[string]any
 				data, _ := io.ReadAll(r.Body)
 				Expect(json.Unmarshal(data, &body)).To(Succeed())
@@ -253,7 +254,7 @@ var _ = Describe("shannon, with its agent", func() {
 		env.Exec = startingTheAgentInATerminalIn(repo, &session)
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 		Expect(cmd.Run(nil, env)).To(Succeed())
-		Eventually(session.Screen, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
+		Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
 		return session, repo, agentDir
 	}
 
@@ -263,11 +264,10 @@ var _ = Describe("shannon, with its agent", func() {
 		savedState := contentsOf(agentDir, "devloop-state.json")
 
 		By("saying that this terminal cannot send Ctrl-comma, and what to press instead")
-		Eventually(session.Screen).Should(ContainSubstring("This terminal does not send ctrl+,"))
+		Eventually(session.EverythingDrawn).Should(ContainSubstring("This terminal does not send ctrl+,"))
 
 		By("showing the panels with Ctrl+Q")
-		session.Type(ctrlQ)
-		Eventually(session.Screen).Should(SatisfyAll(
+		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(SatisfyAll(
 			ContainSubstring("● #9 Sign in with SSO"),
 			ContainSubstring("Runs · feature"),
 			MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ci`),
@@ -275,8 +275,7 @@ var _ = Describe("shannon, with its agent", func() {
 		))
 
 		By("moving the keyboard to the panels with Ctrl-comma, which then show their keys")
-		session.Type(ctrlComma)
-		Eventually(session.Screen).Should(ContainSubstring("enter open · s scope"))
+		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(ContainSubstring("enter open · s scope"))
 
 		By("listing every key of the PRs panel with ?, then closing the list with Escape")
 		Eventually(session.DrawnAfterTyping("?")).Should(SatisfyAll(
@@ -292,17 +291,15 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(savedState).Should(MatchJSON(`{"width": 35}`))
 
 		By("clicking the run, which gives the runs panel the keyboard, then going back up to the PRs")
-		session.Click(theRun)
-		Eventually(session.Screen).Should(ContainSubstring("enter logs"))
-		session.Type("K")
+		Eventually(session.DrawnAfterClicking(theRun)).Should(ContainSubstring("enter logs"))
+		Eventually(session.DrawnAfterTyping("K")).Should(ContainSubstring("enter open · s scope"))
 
 		By("opening the chosen PR")
 		session.Type(enter)
 		Eventually(contentsOf(repo, "opened")).Should(Equal("9\n"))
 
 		By("watching the running run until it ends")
-		session.Type("j", "w")
-		Eventually(session.Screen).Should(ContainSubstring("ci · watching"))
+		Eventually(session.DrawnAfterTyping("j", "w")).Should(ContainSubstring("ci · watching"))
 		Eventually(session.DrawnAfter(func() { theRunBecomes(repo, "success") })).Should(SatisfyAll(
 			ContainSubstring("✓ ci"),
 			ContainSubstring("Run ci passed on feature"),
@@ -310,8 +307,7 @@ var _ = Describe("shannon, with its agent", func() {
 		))
 
 		By("reading the run's logs with Enter, then closing them with Escape")
-		session.Type(enter)
-		Eventually(session.Screen).Should(SatisfyAll(
+		Eventually(session.DrawnAfterTyping(enter)).Should(SatisfyAll(
 			ContainSubstring("ci logs"),
 			ContainSubstring("compiled in 4s"),
 		))
@@ -334,34 +330,29 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(session.DrawnAfterDoubleClicking(theSecondRunner)).Should(MatchRegexp(`✗ broken +\d+\.\ds`))
 
 		By("running every test runner")
-		session.Type("a")
-		Eventually(session.Screen).Should(SatisfyAll(
+		Eventually(session.DrawnAfterTyping("a")).Should(SatisfyAll(
 			MatchRegexp(`✓ steady +\d+\.\ds`),
 			MatchRegexp(`✗ broken +\d+\.\ds`),
 		))
 
 		By("adding a runner with n, answering for its name, its command and its folder")
-		session.Type("n")
-		Eventually(session.Screen).Should(ContainSubstring("Runner's name"))
-		session.Type("quick", enter)
-		Eventually(session.Screen).Should(ContainSubstring("Command that quick runs"))
-		session.Type("true", enter)
-		Eventually(session.Screen).Should(ContainSubstring("Folder to run it in"))
-		session.Type(enter)
-		Eventually(contentsOf(repo, filepath.Join(".pi", "test-runners.json"))).Should(ContainSubstring(`"quick"`))
-		Eventually(session.Screen).Should(ContainSubstring("· quick"))
-		session.Type("a")
-		Eventually(session.Screen).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
+		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("Runner's name"))
+		Eventually(session.DrawnAfterTyping("quick", enter)).Should(ContainSubstring("Command that quick runs"))
+		Eventually(session.DrawnAfterTyping("true", enter)).Should(ContainSubstring("Folder to run it in"))
+		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· quick"))
+		Expect(contentsOf(repo, filepath.Join(".pi", "test-runners.json"))()).To(ContainSubstring(`"quick"`))
+		Eventually(session.DrawnAfterTyping("a")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
 
-		By("handing the terminal to lazygit and taking it back")
-		session.Type("lg")
+		By("handing the terminal to lazygit and taking it back, the tests still holding the keyboard")
+		handedBack := session.DrawnAfterTyping("lg")
 		Eventually(contentsOf(repo, "lazygit-ran")).Should(Equal("ran\n"))
-		Expect(contentsOf(repo, "lazygit-hijacked")()).To(BeEmpty())
-		session.Type(">")
+		Expect(filepath.Join(repo, "lazygit-hijacked")).NotTo(BeAnExistingFile())
+		Eventually(handedBack).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
+		Eventually(session.DrawnAfterTyping(">")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
 		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
 
 		By("having started without one extension's key clashing with another's")
-		Expect(session.Screen()).NotTo(ContainSubstring("Extension shortcut conflict"))
+		Expect(session.EverythingDrawn()).NotTo(ContainSubstring("Extension shortcut conflict"))
 	})
 
 	It("lays the panels side by side below the editor in horizontal mode, where they take the keyboard", func() {
@@ -370,12 +361,10 @@ var _ = Describe("shannon, with its agent", func() {
 		savedState := contentsOf(agentDir, "devloop-state.json")
 
 		By("showing the panels with Ctrl+Q, each beside the last")
-		session.Type(ctrlQ)
-		Eventually(session.Screen).Should(MatchRegexp(`╭─ PRs[^│╰]*╮\s*╭─ Runs[^│╰]*╮\s*╭─ Tests`))
+		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(MatchRegexp(`╭─ PRs[^│╰]*╮\s*╭─ Runs[^│╰]*╮\s*╭─ Tests`))
 
 		By("clicking the run in the middle panel, which gives the runs the keyboard")
-		session.Click(theRunWhenSideBySide)
-		Eventually(session.Screen).Should(ContainSubstring("enter logs"))
+		Eventually(session.DrawnAfterClicking(theRunWhenSideBySide)).Should(ContainSubstring("enter logs"))
 
 		By("going back to the chat with Space, then back to the runs with Ctrl-comma")
 		Eventually(session.DrawnAfterTyping(" ")).Should(ContainSubstring("ctrl+, focus"))
@@ -434,8 +423,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(requestsToTheModel, timeToInstallTheAgentsPackages).Should(BeNumerically(">", 0))
 
 		By("listing the detected test script in the tests panel")
-		session.Type(ctrlQ)
-		Eventually(session.Screen).Should(ContainSubstring("· test"))
+		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(ContainSubstring("· test"))
 	})
 
 	It("keeps what a project's env and secrets files hold from the model, even when the model asks to read them", func() {
@@ -502,7 +490,7 @@ var _ = Describe("shannon, with its agent", func() {
 		env.Exec = startingTheAgentInATerminalIn(repo, &session)
 		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 		Expect(cmd.Run(nil, env)).To(Succeed())
-		Eventually(session.Screen, timeToInstallTheAgentsPackages).Should(ContainSubstring("Ponytail loaded"))
+		Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("Ponytail loaded"))
 
 		Eventually(session.DrawnAfterTyping("ask Claude Code whether the build is fine")).Should(ContainSubstring("fine"))
 		session.Type(enter)

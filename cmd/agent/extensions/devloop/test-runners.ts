@@ -38,6 +38,7 @@ export class TestRunners {
   change(from: Runner, to: Runner): string | undefined {
     const refusal = this.whyNotWhileRunning(from) ?? this.whyNot(to, from);
     if (refusal) return refusal;
+    this.results.delete(from.name);
     this.become((this.list ?? []).map((other) => (other.name === from.name ? to : other)));
     return undefined;
   }
@@ -45,6 +46,7 @@ export class TestRunners {
   remove(runner: Runner): string | undefined {
     const refusal = this.whyNotWhileRunning(runner);
     if (refusal) return refusal;
+    this.results.delete(runner.name);
     this.become((this.list ?? []).filter((other) => other.name !== runner.name));
     return undefined;
   }
