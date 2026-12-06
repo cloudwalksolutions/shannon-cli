@@ -1,32 +1,14 @@
-import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
-import { type Component, getKeybindings, matchesKey, type TUI } from "@earendil-works/pi-tui";
+import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
+import { matchesKey, type TUI } from "@earendil-works/pi-tui";
 import { type Config, DOCK_WIDTH, keysOf } from "./config.ts";
 import type { Paint } from "./frame.ts";
+import { PLACEMENTS, type PlacementUi } from "./placement.ts";
 import type { Section } from "./section.ts";
 import { DevloopWindow } from "./window.ts";
 
 const RESIZE_STEP = 5;
 
-const MIN_COLUMNS = 28;
-
-const BELOW_THE_EDITOR = "devloop";
-
-export type DockUi = Pick<ExtensionUIContext, "custom" | "setWidget">;
-
-type FocusTracking = TUI & { getFocusedComponent(): Component | null };
-
-function keyboardOf(tui: FocusTracking, window: DevloopWindow): NonNullable<DevloopWindow["handle"]> {
-  let before: Component | null = null;
-  const isFocused = () => tui.getFocusedComponent() === window;
-  return {
-    isFocused,
-    focus: () => {
-      if (!isFocused()) before = tui.getFocusedComponent();
-      tui.setFocus(window);
-    },
-    unfocus: () => tui.setFocus(before),
-  };
-}
+export type DockUi = PlacementUi;
 
 type Mode = Config["dock"]["mode"];
 
@@ -86,7 +68,7 @@ export class Dock {
   }
 
   setWidth(width: number): void {
-    if (this.mode === "horizontal") return;
+    if (!PLACEMENTS[this.mode].hasWidth) return;
     this.width = withinBounds(width);
     this.options.onWidth(this.width);
     this.showAgain();
@@ -157,44 +139,10 @@ export class Dock {
   }
 
   private show(focus: boolean, open?: DevloopWindow): void {
-    if (this.mode === "horizontal") this.showBelowTheEditor(focus, open);
-    else this.showFloating(focus, open);
-  }
-
-  private showBelowTheEditor(focus: boolean, open?: DevloopWindow): void {
-    this.ui.setWidget(
-      BELOW_THE_EDITOR,
-      (tui, theme) => {
-        const window = open ?? this.newWindow(tui, theme, getKeybindings());
-        window.handle = keyboardOf(tui as FocusTracking, window);
-        if (focus) window.handle.focus();
-        this.window = window;
-        return window;
-      },
-      { placement: "belowEditor" },
-    );
-    this.hide = () => {
-      const handle = this.window?.handle;
-      if (handle?.isFocused()) handle.unfocus();
-      this.ui.setWidget(BELOW_THE_EDITOR, undefined);
+    const opened = (...where: Parameters<Dock["newWindow"]>) => {
+      this.window = open ?? this.newWindow(...where);
+      return this.window;
     };
-  }
-
-  private showFloating(focus: boolean, open?: DevloopWindow): void {
-    this.ui.custom<void>(
-      (tui, theme, keybindings, done) => {
-        this.window = open ?? this.newWindow(tui, theme, keybindings);
-        this.hide = () => done(undefined);
-        return this.window;
-      },
-      {
-        overlay: true,
-        overlayOptions: { anchor: "top-right", width: `${this.width}%`, minWidth: MIN_COLUMNS, nonCapturing: true },
-        onHandle: (handle) => {
-          if (this.window) this.window.handle = handle;
-          if (focus) handle.focus();
-        },
-      },
-    );
+    this.hide = PLACEMENTS[this.mode].place(this.ui, opened, { focus, width: this.width });
   }
 }
