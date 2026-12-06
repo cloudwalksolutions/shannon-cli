@@ -48,8 +48,26 @@ describe("Scopes", () => {
     });
   });
 
+  it("lets the project's scopes win over yours, and refuses to change one the project sets", () => {
+    const kept: unknown[] = [];
+    const listed = new Scopes("mine", shipped, { team: ["team:web"] }, (own) => kept.push(own), {
+      team: ["team:platform"],
+    });
+
+    const refused = listed.change("team", ["team:mobile"]);
+
+    expect({ refused: typeof refused, team: listed.searchesOf("team"), kept }).toEqual({
+      refused: "string",
+      team: ["team:platform"],
+      kept: [],
+    });
+  });
+
   it("removes a scope of yours, putting back the one it replaced, and refuses the rest", () => {
-    const { scopes: listed, kept } = scopes({ team: ["team:web"], all: ["is:open", "draft:false"], first: ["x"] }, "first");
+    const { scopes: listed, kept } = scopes(
+      { team: ["team:web"], all: ["is:open", "draft:false"], first: ["x"] },
+      "first",
+    );
 
     const refusals = [listed.remove("team"), listed.remove("all"), listed.remove("mine"), listed.remove("first")];
 

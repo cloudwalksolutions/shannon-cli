@@ -301,6 +301,24 @@ describe("devloop extension", () => {
     expect(filledIn.slice(0, 2)).toEqual(["jest", "npx jest"]);
   });
 
+  it("adds a scope typed into the PRs panel to your own settings file, leaving its other settings as they were", async () => {
+    const pi = spyPi();
+    const { tui, ui, answers } = spySession();
+    const where = folders({}, { poll: { idleSeconds: 30 }, prs: { scope: "all" } });
+    devloop(pi as never, where);
+    await pi.pressed[KEYS.focus](tui);
+
+    answers.push("team", "team:web");
+    ui.opened[0].component.handleInput("n");
+
+    await vi.waitFor(() =>
+      expect(JSON.parse(readFileSync(join(where.agentDir, "devloop.json"), "utf8"))).toEqual({
+        poll: { idleSeconds: 30 },
+        prs: { scope: "all", scopes: { team: ["team:web"] } },
+      }),
+    );
+  });
+
   it("tells the agent on its next turn when a test runner fails", async () => {
     const pi = spyPi();
     const { ui, tui } = spySession();

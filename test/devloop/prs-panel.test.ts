@@ -141,6 +141,49 @@ describe("PrsPanel", () => {
     expect({ refreshes, loads }).toEqual({ refreshes: 1, loads: 2 });
   });
 
+  it("adds a scope on n from its name and its searches, one a line, and switches to it", async () => {
+    const loaded: string[] = [];
+    const kept: unknown[] = [];
+    const answers = ["team", "team:web\nlabel:urgent\n"];
+    const panel = await openPrs({
+      loadPrs: async (scope) => {
+        loaded.push(scope);
+        return { currentBranch: "main", prs: [] };
+      },
+      ask: { for: async () => answers.shift(), whether: async () => true },
+      keepScopes: (yours) => kept.push(yours),
+    });
+
+    press(panel, "n");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect({ title: panel.title(), loaded, kept }).toEqual({
+      title: "PRs · team",
+      loaded: ["mine", "team"],
+      kept: [{ team: ["team:web", "label:urgent"] }],
+    });
+  });
+
+  it("says under the list why a scope was refused, until the next move, and stays on the scope it showed", async () => {
+    const answers = ["all", "is:open"];
+    const panel = await openPrs({
+      loadPrs: async () => ({ currentBranch: "main", prs: [pr("1"), pr("2")] }),
+      ask: { for: async () => answers.shift(), whether: async () => true },
+    });
+    const unfocused = { focused: false, spin: 0, rows: 8 };
+
+    press(panel, "n");
+    await vi.advanceTimersByTimeAsync(0);
+    const whenRefused = panel.render(60, unfocused).length;
+    panel.move(1);
+
+    expect({ whenRefused, afterAMove: panel.render(60, unfocused).length, title: panel.title() }).toEqual({
+      whenRefused: 3,
+      afterAMove: 2,
+      title: "PRs · mine",
+    });
+  });
+
   it("stops loading once it is stopped", async () => {
     let loads = 0;
     const loadPrs = async () => ({ currentBranch: `b${++loads}`, prs: [] });

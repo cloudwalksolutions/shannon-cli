@@ -1,6 +1,6 @@
 import type { Ask } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
-import { note, type Paint } from "./frame.ts";
+import { listWithNote, type Paint } from "./frame.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
 import { type Runner, runnerTyped } from "./runners.ts";
@@ -36,9 +36,9 @@ export class TestsPanel implements Panel {
   render(width: number, look: Look): string[] {
     const asking = this.askedToRun !== undefined && this.askedToRun === this.rows.chosen()?.name;
     const said = asking ? "Double click again to run" : this.refusal;
-    if (!said) return this.rows.render(width, look);
-    const listed = this.rows.render(width, { ...look, rows: look.rows - 1 });
-    return [...listed, note(this.theme, said, width)];
+    return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
+      this.rows.render(width, { ...look, rows }),
+    );
   }
 
   move(delta: number): boolean {

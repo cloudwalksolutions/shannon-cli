@@ -1,12 +1,16 @@
-import type { Paint } from "./frame.ts";
+import type { Ask } from "./ask.ts";
+import { listWithNote, type Paint } from "./frame.ts";
 import { CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import { poll } from "./poll.ts";
 import { PrRows } from "./pr-rows.ts";
 import type { PrsView } from "./prs.ts";
 import type { PullRequests } from "./pull-requests.ts";
+import { type Scopes, searchesTyped } from "./scopes.ts";
 
 export type PrsHost = {
   pullRequests: Pick<PullRequests, "list" | "open" | "scopes">;
+  scopes: Pick<Scopes, "add" | "change" | "remove" | "searchesOf">;
+  ask: Ask;
   idleMs: number;
   onChosen(branch?: string): void;
   refresh(): void;
@@ -15,12 +19,13 @@ export type PrsHost = {
 
 export class PrsPanel implements Panel {
   private readonly rows: PrRows;
-  private scopeAt = 0;
+  private shown?: string;
+  private refusal?: string;
   private chose = false;
   private stopPoll: () => void;
 
   constructor(
-    theme: Paint,
+    private readonly theme: Paint,
     private readonly host: PrsHost,
   ) {
     this.rows = new PrRows(theme);
@@ -36,10 +41,13 @@ export class PrsPanel implements Panel {
   }
 
   render(width: number, look: Look): string[] {
-    return this.rows.render(width, { ...look, marked: this.chose });
+    return listWithNote(this.theme, this.refusal, { width, rows: look.rows }, (rows) =>
+      this.rows.render(width, { ...look, rows, marked: this.chose }),
+    );
   }
 
   move(delta: number): boolean {
+    this.refusal = undefined;
     const moved = this.rows.move(delta);
     if (moved) this.choose();
     return moved;
@@ -70,7 +78,18 @@ export class PrsPanel implements Panel {
       { key: CONFIRM, hint: "open", act: () => this.actOnChosen() },
       { key: "s", hint: "scope", act: () => this.nextScope() },
       { key: "r", hint: "refresh", act: () => this.host.refresh() },
+      { key: "n", hint: "new scope", act: () => void this.addScope() },
     ];
+  }
+
+  private async addScope(): Promise<void> {
+    const { ask, scopes } = this.host;
+    const name = await ask.for("New scope's name");
+    if (name === undefined) return;
+    const searches = await ask.for(`Searches of ${name}, one a line`, "");
+    if (searches === undefined) return;
+    this.refusal = scopes.add(name.trim(), searchesTyped(searches));
+    if (!this.refusal) this.switchTo(name.trim());
   }
 
   busy(): boolean {
@@ -87,11 +106,17 @@ export class PrsPanel implements Panel {
   }
 
   private get scope(): string {
-    return this.host.pullRequests.scopes[this.scopeAt];
+    const { scopes } = this.host.pullRequests;
+    return this.shown !== undefined && scopes.includes(this.shown) ? this.shown : scopes[0];
   }
 
   private nextScope(): void {
-    this.scopeAt = (this.scopeAt + 1) % this.host.pullRequests.scopes.length;
+    const { scopes } = this.host.pullRequests;
+    this.switchTo(scopes[(scopes.indexOf(this.scope) + 1) % scopes.length]);
+  }
+
+  private switchTo(scope: string): void {
+    this.shown = scope;
     this.refresh();
   }
 

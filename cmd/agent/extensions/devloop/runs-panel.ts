@@ -1,6 +1,6 @@
 import { BranchFollow } from "./branch-follow.ts";
 import type { FailureReports } from "./failure-reports.ts";
-import { note, type Paint } from "./frame.ts";
+import { listWithNote, type Paint } from "./frame.ts";
 import type { Output } from "./output.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import type { Pipeline } from "./pipeline.ts";
@@ -48,10 +48,9 @@ export class RunsPanel implements Panel {
   }
 
   render(width: number, look: Look): string[] {
-    const { notice } = this;
-    const rows = notice ? look.rows - 1 : look.rows;
-    const listed = this.rows.render(width, { ...look, rows, watched: this.watched?.run.id });
-    return notice ? [...listed, note(this.theme, notice, width)] : listed;
+    return listWithNote(this.theme, this.notice, { width, rows: look.rows }, (rows) =>
+      this.rows.render(width, { ...look, rows, watched: this.watched?.run.id }),
+    );
   }
 
   move(delta: number): boolean {
