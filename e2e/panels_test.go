@@ -16,7 +16,7 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd"
 )
 
-func aNewSessionInANewProject(yourOwnSettings string, onTheMachine ...func()) (session *terminal, repo, agentDir string) {
+func aNewSessionInANewProject(yourOwnSettings string, uninstalled ...string) (session *terminal, repo, agentDir string) {
 	if runtime.GOOS == "windows" {
 		Skip("no pseudo-terminal to drive on Windows")
 	}
@@ -27,9 +27,9 @@ func aNewSessionInANewProject(yourOwnSettings string, onTheMachine ...func()) (s
 	Expect(os.RemoveAll(filepath.Join(agentDir, "devloop-state.json"))).To(Succeed())
 	GinkgoT().Setenv("TMUX", "")
 	repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
-	gitHubAndLazygitOnThePath()
-	for _, setUp := range onTheMachine {
-		setUp()
+	installGitHubAndLazygit()
+	for _, program := range uninstalled {
+		uninstallProgram(program)
 	}
 	theToolsAnswer(script, toolsCalled, "running")
 	env.Exec = startingTheAgentInATerminalIn(repo, &session)
@@ -151,7 +151,7 @@ var _ = Describe("shannon's panels, floating over a session just started", Order
 	})
 
 	It("says lazygit ended with an error, and with which exit code, then gives the panels the screen back", func() {
-		lazygitThat("exit 3")
+		installShellScript("lazygit", "exit 3")
 
 		Eventually(session.DrawnAfterTyping(openLazygit)).Should(SatisfyAll(
 			ContainSubstring("lazygit exited with 3"),
@@ -160,7 +160,7 @@ var _ = Describe("shannon's panels, floating over a session just started", Order
 	})
 
 	It("says which signal stopped lazygit, then gives the panels the screen back", func() {
-		lazygitThat("kill -KILL $$")
+		installShellScript("lazygit", "kill -KILL $$")
 
 		Eventually(session.DrawnAfterTyping(openLazygit)).Should(SatisfyAll(
 			ContainSubstring("lazygit was stopped by SIGKILL"),
@@ -378,7 +378,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard on a
 
 	BeforeAll(func() {
 		var agentDir string
-		session, _, agentDir = aNewSessionInANewProject(yourOwnDevloopSettings, aMachineWithoutLazygit)
+		session, _, agentDir = aNewSessionInANewProject(yourOwnDevloopSettings, "lazygit")
 		yourSettings = contentsOf(agentDir, "devloop.json")
 		thePanelsShownWithThePRsHoldingTheKeyboard(session)
 	})
