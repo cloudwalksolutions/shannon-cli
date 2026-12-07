@@ -16,7 +16,7 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd"
 )
 
-func aNewSessionInANewProject(yourOwnSettings string) (session *terminal, repo, agentDir string) {
+func aNewSessionInANewProject(yourOwnSettings string, onTheMachine ...func()) (session *terminal, repo, agentDir string) {
 	if runtime.GOOS == "windows" {
 		Skip("no pseudo-terminal to drive on Windows")
 	}
@@ -28,6 +28,9 @@ func aNewSessionInANewProject(yourOwnSettings string) (session *terminal, repo, 
 	GinkgoT().Setenv("TMUX", "")
 	repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
 	gitHubAndLazygitOnThePath()
+	for _, setUp := range onTheMachine {
+		setUp()
+	}
 	theToolsAnswer(script, toolsCalled, "running")
 	env.Exec = startingTheAgentInATerminalIn(repo, &session)
 	Expect(cmd.Run(nil, env)).To(Succeed())
@@ -146,6 +149,25 @@ var _ = Describe("shannon's panels, floating over a session just started", Order
 		Eventually(session.DrawnAfterClicking(theRun)).Should(showTheRunsHoldingTheKeyboard)
 		Eventually(session.DrawnAfterTyping(previousPanel)).Should(showThePRsHoldingTheKeyboard)
 	})
+
+	It("says lazygit ended with an error, and with which exit code, then gives the panels the screen back", func() {
+		lazygitThat("exit 3")
+
+		Eventually(session.DrawnAfterTyping(openLazygit)).Should(SatisfyAll(
+			ContainSubstring("lazygit exited with 3"),
+			showThePRsHoldingTheKeyboard,
+		))
+	})
+
+	It("says which signal stopped lazygit, then gives the panels the screen back", func() {
+		lazygitThat("kill -KILL $$")
+
+		Eventually(session.DrawnAfterTyping(openLazygit)).Should(SatisfyAll(
+			ContainSubstring("lazygit was stopped by SIGKILL"),
+			showThePRsHoldingTheKeyboard,
+		))
+	})
+
 })
 
 var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the PRs and the branch's runs", Ordered, func() {
@@ -348,7 +370,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	})
 })
 
-var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: PR scopes", Ordered, func() {
+var _ = Describe("shannon's panels, shown with the PRs holding the keyboard on a machine without lazygit", Ordered, func() {
 	var (
 		session      *terminal
 		yourSettings func() string
@@ -356,7 +378,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: PR 
 
 	BeforeAll(func() {
 		var agentDir string
-		session, _, agentDir = aNewSessionInANewProject(yourOwnDevloopSettings)
+		session, _, agentDir = aNewSessionInANewProject(yourOwnDevloopSettings, aMachineWithoutLazygit)
 		yourSettings = contentsOf(agentDir, "devloop.json")
 		thePanelsShownWithThePRsHoldingTheKeyboard(session)
 	})
@@ -383,6 +405,13 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: PR 
 		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("PRs · mine"))
 
 		Expect(yourSettings()).NotTo(ContainSubstring("team"))
+	})
+
+	It("says lazygit could not start because it is not installed, then gives the panels the screen back", func() {
+		Eventually(session.DrawnAfterTyping(openLazygit)).Should(SatisfyAll(
+			ContainSubstring("Couldn't start lazygit: spawn lazygit ENOENT"),
+			showThePRsHoldingTheKeyboard,
+		))
 	})
 })
 

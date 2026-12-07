@@ -286,6 +286,40 @@ const (
 	failed     = `"status": "completed", "conclusion": "failure"`
 )
 
+func lazygitThat(does string) {
+	installed, err := exec.LookPath("lazygit")
+	Expect(err).NotTo(HaveOccurred())
+	Expect(os.WriteFile(installed, []byte("#!/bin/sh\n"+does+"\n"), 0o755)).To(Succeed())
+}
+
+func aMachineWithoutLazygit() {
+	standIn, err := exec.LookPath("lazygit")
+	Expect(err).NotTo(HaveOccurred())
+	Expect(os.Remove(standIn)).To(Succeed())
+	var path []string
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		path = append(path, withoutLazygit(dir))
+	}
+	GinkgoT().Setenv("PATH", strings.Join(path, string(os.PathListSeparator)))
+	_, err = exec.LookPath("lazygit")
+	Expect(err).To(HaveOccurred(), "lazygit is still on the PATH")
+}
+
+func withoutLazygit(dir string) string {
+	if _, err := os.Stat(filepath.Join(dir, nameExecutable("lazygit"))); err != nil {
+		return dir
+	}
+	entries, err := os.ReadDir(dir)
+	Expect(err).NotTo(HaveOccurred())
+	mirror := GinkgoT().TempDir()
+	for _, entry := range entries {
+		if entry.Name() != nameExecutable("lazygit") {
+			Expect(os.Symlink(filepath.Join(dir, entry.Name()), filepath.Join(mirror, entry.Name()))).To(Succeed())
+		}
+	}
+	return mirror
+}
+
 func gitHubAndLazygitOnThePath() {
 	dir := GinkgoT().TempDir()
 	for _, tool := range []string{"gh", "lazygit"} {
