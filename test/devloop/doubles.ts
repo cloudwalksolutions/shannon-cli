@@ -48,7 +48,7 @@ export const stubPanel = (title: string, given: Partial<Panel> = {}): Panel => (
   summary: () => undefined,
   render: () => [],
   move: () => true,
-  chooseRow: () => {},
+  chooseRow: () => true,
   doubleClicked: () => {},
   toTop: () => {},
   toBottom: () => {},

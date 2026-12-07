@@ -237,7 +237,7 @@ describe("DevloopWindow", () => {
   it("tells the panel which of its rows was clicked, and nothing for a click on its border", () => {
     const chose: string[] = [];
     const threeRows = (title: string) =>
-      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
+      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) > 0 });
     const { window } = openWindow([threeRows("PRs"), threeRows("Runs")]);
     window.render(30);
     const click = (y: number) => window.handleMouse({ type: "press", button: "left", x: 5, y, screenX: 0, width: 30 });
@@ -263,6 +263,26 @@ describe("DevloopWindow", () => {
     doubleClick(7);
 
     expect(acted).toEqual(["Runs"]);
+  });
+
+  it("does nothing on a double-click below a panel's last row, where the panel is taller than its rows", () => {
+    let acts = 0;
+    const oneRow = stubPanel("PRs", {
+      render: () => ["a"],
+      chooseRow: (row) => row === 0,
+      doubleClicked: () => acts++,
+    });
+    const { window } = openWindow([oneRow], { mode: "vertical", terminalRows: 12 });
+    window.render(30);
+    const doubleClick = (y: number) => {
+      for (const _click of [1, 2]) window.handleMouse({ type: "click", button: "left", x: 5, y, screenX: 0, width: 30 });
+    };
+
+    doubleClick(4);
+    const belowTheLastRow = acts;
+    doubleClick(1);
+
+    expect({ belowTheLastRow, onTheRow: acts }).toEqual({ belowTheLastRow: 0, onTheRow: 1 });
   });
 
   it("acts on each of two double-clicks made in quick succession, and not on two slow clicks", async () => {
@@ -392,7 +412,7 @@ describe("DevloopWindow", () => {
   it("finds the panel and row clicked by column when its panels are side by side", () => {
     const chose: string[] = [];
     const threeRows = (title: string) =>
-      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
+      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) > 0 });
     const { window } = openWindow([threeRows("PRs"), threeRows("Runs")], { mode: "horizontal" });
     window.render(40);
     const click = (x: number, y: number) =>

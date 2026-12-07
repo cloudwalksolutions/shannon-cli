@@ -62,8 +62,8 @@ export class RunsPanel implements Panel {
     return this.rows.move(delta);
   }
 
-  chooseRow(row: number): void {
-    this.rows.chooseRow(row);
+  chooseRow(row: number): boolean {
+    return this.rows.chooseRow(row);
   }
 
   toTop(): void {

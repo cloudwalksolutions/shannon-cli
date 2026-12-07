@@ -28,8 +28,8 @@ export class RunnerRows<Runner extends Shown = TestRunner> {
     return this.list.move(delta);
   }
 
-  chooseRow(row: number): void {
-    this.list.chooseRow(row);
+  chooseRow(row: number): boolean {
+    return this.list.chooseRow(row);
   }
 
   toTop(): void {

@@ -16,7 +16,7 @@ export type Panel = {
   summary(): string | undefined;
   render(width: number, look: Look): string[];
   move(delta: number): boolean;
-  chooseRow(row: number): void;
+  chooseRow(row: number): boolean;
   doubleClicked(): void;
   toTop(): void;
   toBottom(): void;

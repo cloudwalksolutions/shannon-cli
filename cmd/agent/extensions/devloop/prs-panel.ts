@@ -57,9 +57,10 @@ export class PrsPanel implements Panel {
     return moved;
   }
 
-  chooseRow(row: number): void {
-    this.rows.chooseRow(row);
+  chooseRow(row: number): boolean {
+    const there = this.rows.chooseRow(row);
     this.choose();
+    return there;
   }
 
   toTop(): void {
