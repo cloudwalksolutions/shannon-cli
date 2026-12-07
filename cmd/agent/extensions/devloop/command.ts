@@ -33,7 +33,7 @@ export async function runFilled(exec: Exec, argv: string[], vars: Record<string,
 }
 
 export function whyItFailed(command: string, { stderr, code }: { stderr: string; code: number }): string {
-  return stderr.trim() || `${command} exited with ${code}`;
+  return visibleText(stderr).trim() || `${command} exited with ${code}`;
 }
 
 function fill(argv: string[], vars: Record<string, string>): string[] {

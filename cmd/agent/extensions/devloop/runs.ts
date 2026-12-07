@@ -33,13 +33,14 @@ export type Run = { id: string; name: string; url: string; status: Status; title
 
 export const isRunning = (run: Run) => run.status === "running";
 
-const WORST_FIRST: Status[] = ["fail", "running", "unknown", "pass", "skipped"];
+const WORST_IS_LOWEST: Record<Status, number> = { fail: 0, running: 1, unknown: 2, pass: 3, skipped: 4 };
 
 export function worstStatusNow(newestFirst: Run[]): Status | undefined {
   const newestOfEach = newestFirst.filter(
     (run, at) => newestFirst.findIndex((other) => other.name === run.name) === at,
   );
-  return WORST_FIRST.find((status) => newestOfEach.some((run) => run.status === status));
+  const statuses = newestOfEach.map((run) => run.status);
+  return statuses.toSorted((one, other) => WORST_IS_LOWEST[one] - WORST_IS_LOWEST[other])[0];
 }
 
 export type RunsView = { branch: string } & Listing<Run>;

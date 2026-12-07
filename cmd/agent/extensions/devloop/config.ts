@@ -11,11 +11,15 @@ import { DOCK_WIDTH, isDockWidth, percentOf } from "./width.ts";
 
 const Key = Type.Unsafe<KeyId>(Type.String());
 
+const A_DAY = 24 * 60 * 60;
+
+const Interval = Type.Number({ minimum: 1, maximum: A_DAY });
+
 export const ModeSchema = Type.Union([Type.Literal("float"), Type.Literal("vertical"), Type.Literal("horizontal")]);
 
 const ConfigSchema = closed({
   openOnStart: Type.Boolean(),
-  poll: closed({ idleSeconds: Type.Number({ minimum: 1 }), watchSeconds: Type.Number({ minimum: 1 }) }),
+  poll: closed({ idleSeconds: Interval, watchSeconds: Interval }),
   dock: closed({
     width: Type.TemplateLiteral("${number}%"),
     mode: ModeSchema,

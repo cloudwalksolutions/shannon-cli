@@ -66,38 +66,6 @@ describe("RunRows", () => {
     expect(rows.render(12, idle).map(stripVTControlCharacters)).toEqual(["✓ release-o…"]);
   });
 
-  it("says whether a move went anywhere", () => {
-    const rows = new RunRows(stubPaint);
-    rows.show({ branch: "main", items: [run("ci"), run("lint")] });
-
-    expect([rows.move(-1), rows.move(1), rows.move(1)]).toEqual([false, true, false]);
-  });
-
-  it("goes to its first row", () => {
-    const rows = new RunRows(stubPaint);
-    rows.show({ branch: "main", items: [run("ci"), run("lint"), run("docs")] });
-    rows.move(2);
-
-    rows.toTop();
-
-    expect(rows.chosen()?.name).toBe("ci");
-  });
-
-  it("chooses the row clicked among those on screen, also once it has scrolled, and none past the last", () => {
-    const rows = new RunRows(stubPaint);
-    rows.show({ branch: "main", items: Array.from({ length: 6 }, (_, i) => run(`ci${i + 1}`)) });
-    const chosenAfterClicking = (row: number) => {
-      rows.render(40, { ...idle, rows: 3 });
-      rows.chooseRow(row);
-      return rows.chosen()?.name;
-    };
-
-    const second = chosenAfterClicking(1);
-    rows.move(3);
-
-    expect([second, chosenAfterClicking(0), chosenAfterClicking(5)]).toEqual(["ci2", "ci3", "ci3"]);
-  });
-
   it("stops the selection at the first and last run", () => {
     const rows = new RunRows(bracketedBg);
     rows.show({ branch: "main", items: [run("ci", "pass"), run("lint", "pass")] });

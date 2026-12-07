@@ -11,12 +11,15 @@ export const footerRoom = (width: number) => Math.max(innerWidth(width) - 1, 0);
 
 export const cut = (text: string, width: number, pad = false) => truncateToWidth(text, width, "…", pad);
 
+const BESIDE_A_BADGE = "╭─  ─  ─╮".length;
+
 const dashes = (count: number) => "─".repeat(Math.max(count, 0));
 
 export function frame(theme: Paint, edges: Edges, body: string[], width: number): string[] {
-  const { title, badge, footer, focused = false } = edges;
+  const { title, footer, focused = false } = edges;
   const border = (text: string) => theme.fg(focused ? "accent" : "border", text);
   const inner = innerWidth(width);
+  const badge = cut(edges.badge ?? "", Math.max(width - BESIDE_A_BADGE, 0));
   const badgeWidth = badge ? visibleWidth(badge) + 4 : 0;
   const heading = cut(title, Math.max(inner - 1 - badgeWidth, 0));
   const afterTitle = dashes(width - 5 - visibleWidth(heading) - badgeWidth);

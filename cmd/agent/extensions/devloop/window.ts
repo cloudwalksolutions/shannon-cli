@@ -1,5 +1,6 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
+import type { DockMode } from "./dock-mode.ts";
 import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
 import { bound, MOVE_KEYS, type Shortcut, Shortcuts, typing } from "./key.ts";
 import type { Keyboard } from "./keyboard.ts";
@@ -17,7 +18,7 @@ type Docked = {
   resizeTo(widthPercent: number): void;
   commands: Shortcut[];
   focusKey: string;
-  layout(): Layout;
+  mode(): Pick<DockMode, "layout" | "resizable">;
   keyboard: Keyboard;
   showKeys(title: string, keys: string[][]): void;
 };
@@ -85,6 +86,10 @@ export class DevloopWindow implements Component {
     return this.arranged.lines;
   }
 
+  redraw(): void {
+    this.tui.requestRender();
+  }
+
   handleInput(data: string): void {
     const panel = this.panels[this.at];
     const shortcuts = this.shortcuts.get(panel) ?? this.shortcutsOf(panel);
@@ -98,7 +103,7 @@ export class DevloopWindow implements Component {
     this.draggedTo = undefined;
     if (event.type === "click") return this.clicked(event.x, event.y);
     if (event.type !== "press" || event.button !== "left") return undefined;
-    if (event.x === 0 && this.layout.dragsToResize) {
+    if (event.x === 0 && this.dock.mode().resizable) {
       this.dragging = true;
       return { capture: true };
     }
@@ -177,7 +182,7 @@ export class DevloopWindow implements Component {
   }
 
   private get layout(): Layout {
-    return this.dock.layout();
+    return this.dock.mode().layout;
   }
 
   private drag({ type, x, screenX, width }: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {

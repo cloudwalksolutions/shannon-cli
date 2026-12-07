@@ -9,44 +9,18 @@ const seconds = (ms: number, digits: number) => `${(ms / 1000).toFixed(digits)}s
 
 type Shown = Pick<TestRunner, "name" | "status" | "elapsed" | "isQueued" | "last">;
 
-export class RunnerRows<Runner extends Shown = TestRunner> {
-  private readonly list: RowList<Runner>;
-
+export class RunnerRows<Runner extends Shown = TestRunner> extends RowList<Runner> {
   constructor(
-    private readonly theme: Paint,
+    theme: Paint,
     private readonly runners: { all: Runner[] | undefined },
   ) {
-    this.list = new RowList(theme, (runner) => runner.name);
-    this.list.show({ items: runners.all });
-  }
-
-  position(): string {
-    return this.list.position();
-  }
-
-  move(delta: number): boolean {
-    return this.list.move(delta);
-  }
-
-  chooseRow(row: number): boolean {
-    return this.list.chooseRow(row);
-  }
-
-  toTop(): void {
-    this.list.toTop();
-  }
-
-  toBottom(): void {
-    this.list.toBottom();
-  }
-
-  chosen(): Runner | undefined {
-    return this.list.chosen();
+    super(theme, (runner) => runner.name);
+    this.show({ items: runners.all });
   }
 
   render(width: number, look: { focused: boolean; spin: number; rows: number }): string[] {
-    this.list.show({ items: this.runners.all });
-    return this.list.render(width, look, WORDS, (runner) => this.row(runner, width, look.spin));
+    this.show({ items: this.runners.all });
+    return this.renderEach(width, look, WORDS, (runner) => this.row(runner, width, look.spin));
   }
 
   private row(runner: Runner, width: number, spin: number): string {

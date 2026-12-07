@@ -29,6 +29,12 @@ describe("Checkout", () => {
     expect(await new Checkout(exec).currentBranch()).toEqual({ error: "Not a git repository" });
   });
 
+  it("shows git's words without the codes that would clear or colour the screen", async () => {
+    const { exec } = spyExecAnswering({ git: { stderr: "\x1b[2J\x1b[31mfatal:\x1b[0m bad object\n", code: 128 } });
+
+    expect(await new Checkout(exec).currentBranch()).toEqual({ error: "fatal: bad object" });
+  });
+
   it("shows git's own words for any other failure", async () => {
     const { exec } = spyExecAnswering({ git: { stderr: "fatal: detected dubious ownership\n", code: 128 } });
 

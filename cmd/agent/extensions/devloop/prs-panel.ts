@@ -54,7 +54,8 @@ export class PrsPanel implements Panel {
   }
 
   render(width: number, look: Look): string[] {
-    return listWithNote(this.theme, this.refusal, { width, rows: look.rows }, (rows) =>
+    const said = this.refusal ?? this.rows.failure();
+    return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
       this.rows.render(width, { ...look, rows, marked: this.chose }),
     );
   }

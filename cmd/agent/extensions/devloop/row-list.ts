@@ -15,15 +15,22 @@ function briefly(error: string, width: number): string[] {
 
 export class RowList<T> {
   private listed: Listing<T> = {};
+  private failed?: string;
   private index = 0;
   private top = 0;
 
   constructor(
-    private readonly theme: Paint,
+    protected readonly theme: Paint,
     private readonly key: (item: T) => string,
   ) {}
 
+  failure(): string | undefined {
+    return this.failed;
+  }
+
   show(listed: Listing<T>): void {
+    this.failed = this.listed.items && listed.error;
+    if (this.failed) return;
     const chosen = this.chosen();
     this.listed = listed;
     const kept = chosen === undefined ? -1 : this.items.findIndex((item) => this.key(item) === this.key(chosen));
@@ -56,9 +63,9 @@ export class RowList<T> {
     return this.items[this.index];
   }
 
-  summary(ofItems: (items: T[]) => string): string {
+  summaryOf(ofItems: (items: T[]) => string): string {
     const { items, error } = this.listed;
-    if (error) return "!";
+    if (error || this.failed) return "!";
     return items ? ofItems(items) : "…";
   }
 
@@ -66,7 +73,7 @@ export class RowList<T> {
     return this.items.length ? `${this.index + 1}/${this.items.length}` : "";
   }
 
-  render(
+  renderEach(
     width: number,
     { focused, rows }: { focused: boolean; rows: number },
     words: Words,

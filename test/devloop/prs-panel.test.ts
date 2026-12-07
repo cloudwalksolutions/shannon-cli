@@ -296,6 +296,23 @@ describe("PrsPanel", () => {
     expect(panel.summary()).toBe("PRs !");
   });
 
+  it("keeps its PRs, and the runs of the one chosen, when a later load fails, saying what failed under them", async () => {
+    const { chosen, showRunsOf } = branchesChosen();
+    let failing = false;
+    const loadPrs = async () =>
+      failing ? { currentBranch: "main", error: "gh: timed out" } : { currentBranch: "main", prs: [pr("1"), pr("2")] };
+    const panel = await openPrs({ loadPrs, showRunsOf, idleMs: 1000 });
+    panel.move(1);
+
+    failing = true;
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect({ runsOf: chosen.at(-1), rows: panel.render(40, idle) }).toEqual({
+      runsOf: "b2",
+      rows: ["  #1 t1", "› #2 t2", "gh: timed out"],
+    });
+  });
+
   it("stops loading once it is stopped", async () => {
     let loads = 0;
     const loadPrs = async () => ({ currentBranch: `b${++loads}`, prs: [] });

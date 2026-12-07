@@ -32,6 +32,7 @@ export class RunsPanel implements Panel {
   private watched?: Watch;
   private notice?: string;
   private stopPoll: () => void;
+  private stopLogs = () => {};
 
   constructor(
     private readonly theme: Paint,
@@ -54,7 +55,8 @@ export class RunsPanel implements Panel {
   }
 
   render(width: number, look: Look): string[] {
-    return listWithNote(this.theme, this.notice, { width, rows: look.rows }, (rows) =>
+    const said = this.notice ?? this.rows.failure();
+    return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
       this.rows.render(width, { ...look, rows, watched: this.watched?.run.id }),
     );
   }
@@ -100,6 +102,7 @@ export class RunsPanel implements Panel {
   stop(): void {
     this.following.stop();
     this.stopPoll();
+    this.stopLogs();
   }
 
   private switchBranch(): void {
@@ -119,13 +122,13 @@ export class RunsPanel implements Panel {
       this.notice = "This provider has no logs command";
       return;
     }
-    let stop = () => {};
-    const output = host.showOutput(`${run.name} logs`, "Loading logs…", () => stop());
-    stop = poll(
+    this.stopLogs();
+    const output = host.showOutput(`${run.name} logs`, "Loading logs…", () => this.stopLogs());
+    this.stopLogs = poll(
       (signal) => host.pipeline.logsOf(run, signal),
       (logs) => {
         output.setText(logs);
-        if (!this.running.has(run.id)) stop();
+        if (!this.running.has(run.id)) this.stopLogs();
       },
       () => host.watchMs,
     );
@@ -148,10 +151,9 @@ export class RunsPanel implements Panel {
 
   private poll(): () => void {
     const { host } = this;
-    const { branch } = this.following;
     const everyMs = () => (this.watched ? host.watchMs : host.idleMs);
     return poll(
-      (signal) => host.pipeline.runsOn(branch, signal),
+      (signal) => host.pipeline.runsOn(this.following.branch, signal),
       (view) => this.show(view),
       everyMs,
     );
@@ -162,8 +164,7 @@ export class RunsPanel implements Panel {
     this.rows.show(view);
     this.following.showing(view.branch);
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
-    const running = view.items?.filter(isRunning) ?? [];
-    this.running = new Set(running.map((run) => run.id));
+    if (view.items) this.running = new Set(view.items.filter(isRunning).map((run) => run.id));
     this.host.redraw();
   }
 

@@ -2,7 +2,6 @@ import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent"
 import type { TUI } from "@earendil-works/pi-tui";
 import type { Config } from "./config.ts";
 import { DOCK_MODES, type DockMode, dockModeAfter, dockModeNamed } from "./dock-mode.ts";
-import type { Paint } from "./frame.ts";
 import { type Shortcut, typing } from "./key.ts";
 import { Keyboard } from "./keyboard.ts";
 import type { Panel } from "./panel.ts";
@@ -26,7 +25,7 @@ export type DockOptions = {
   onWidth(width: number): void;
   keys: Config["keys"];
   commands: DockCommand[];
-  panels(theme: Paint, redraw: () => void): Panel[];
+  panels: Panel[];
 };
 
 function inTwoColumns(rows: string[][]): string {
@@ -95,6 +94,10 @@ export class Dock {
     }));
   }
 
+  redraw(): void {
+    this.window?.redraw();
+  }
+
   toggle(): void {
     if (this.window) this.close();
     else this.show(false);
@@ -148,12 +151,11 @@ export class Dock {
   }
 
   private newWindow(tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matches">): DevloopWindow {
-    const panels = this.options.panels(theme, () => tui.requestRender());
-    return new DevloopWindow(tui, theme, keybindings, panels, {
+    return new DevloopWindow(tui, theme, keybindings, this.options.panels, {
       resizeTo: (width) => this.setWidth(width),
       commands: this.commands,
       focusKey: this.options.keys.focus,
-      layout: () => this.mode.layout,
+      mode: () => this.mode,
       keyboard: this.keyboard,
       showKeys: (title, keys) => this.options.showKeys(`${title} keys`, inTwoColumns(keys)),
     });
