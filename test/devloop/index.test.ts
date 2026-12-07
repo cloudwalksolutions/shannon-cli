@@ -323,6 +323,20 @@ describe("devloop extension", () => {
     );
   });
 
+  it("leaves the project's runners file as it is when it could not be read, and says why, when a runner is added", async () => {
+    const where = folders();
+    const withACommandThatIsNotAList = '{"runners": [{"name": "jest", "command": "npx jest"}]}';
+    writeFileSync(runnersFileOf(where), withACommandThatIsNotAList);
+    const { answers, withKeyboardOn } = devloopIn({ where });
+    const window = await withKeyboardOn("tests");
+
+    answers.push("lint", "npm run lint", "");
+    window.handleInput("n");
+
+    await vi.waitFor(() => expect(drawn(window, 80).join("\n")).toContain("fix it first"));
+    expect(readFileSync(runnersFileOf(where), "utf8")).toBe(withACommandThatIsNotAList);
+  });
+
   it("asks about an edited runner with its name and command already filled in, and saves what comes back", async () => {
     const jest = { name: "jest", command: ["npx", "jest"] };
     const { where, answers, filledIn, withKeyboardOn } = devloopIn({ where: withRunners(folders(), jest) });

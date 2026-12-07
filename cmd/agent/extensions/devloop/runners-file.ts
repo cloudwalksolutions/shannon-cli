@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { type Runner, RunnerSchema } from "./runners.ts";
@@ -17,8 +17,10 @@ export class RunnersFile {
     return { runners: [], problems: problemsIn(Schema, parsed).map(inFile(this.path)) };
   }
 
-  save(runners: Runner[]): void {
+  save(runners: Runner[]): string | undefined {
+    if (this.load().problems.length > 0) return `${basename(this.path)} could not be read; fix it first`;
     mkdirSync(dirname(this.path), { recursive: true });
     writeFileSync(this.path, `${JSON.stringify({ runners }, null, 2)}\n`);
+    return undefined;
   }
 }

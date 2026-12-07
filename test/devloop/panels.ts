@@ -126,7 +126,7 @@ export function openTests(given: Partial<TestsGiven> = {}) {
     reports,
     redraw,
     now: () => Date.now(),
-    file: { save: keep },
+    file: { save: (list) => void keep(list) },
   });
   return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
 }
