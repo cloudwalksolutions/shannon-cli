@@ -119,6 +119,12 @@ describe("resolveConfig", () => {
     ]);
   });
 
+  it("names a key setting left empty", () => {
+    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys: { lazygit: "" } }) }]);
+
+    expect(problems).toEqual(["keys.lazygit is not a key:  (p)"]);
+  });
+
   it("names a file that is not JSON, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([{ path: ".pi/devloop.json", text: "{ poll: " }]);
 

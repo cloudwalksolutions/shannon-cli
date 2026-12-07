@@ -113,6 +113,17 @@ describe("Dock", () => {
     expect([opensAfter("l"), opensAfter("j", "g"), opensAfter("g"), opensAfter("l", "g")]).toEqual([0, 0, 0, 1]);
   });
 
+  it("starts keys typed in a row over when one of its own keys comes between them", () => {
+    let tops = 0;
+    const { press } = openDock("focus", { panels: () => [stubPanel("PRs", { toTop: () => tops++ })] });
+
+    press("g");
+    press(alt("."));
+    press("g");
+
+    expect(tops).toBe(0);
+  });
+
   it("takes a named key as one key, not as letters to type in a row", () => {
     let lazygits = 0;
     const keys = { ...options.keys, lazygit: "space" as const };

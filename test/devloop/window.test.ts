@@ -1,9 +1,10 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dockModeNamed } from "../../cmd/agent/extensions/devloop/dock-mode.ts";
+import { MOVE_KEYS } from "../../cmd/agent/extensions/devloop/key.ts";
 import { Keyboard } from "../../cmd/agent/extensions/devloop/keyboard.ts";
 import { CONFIRM, type Key, type Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
-import { DevloopWindow, TO } from "../../cmd/agent/extensions/devloop/window.ts";
+import { DevloopWindow } from "../../cmd/agent/extensions/devloop/window.ts";
 import { literalKeybindings, stubPaint, stubPanel, taggedFg } from "./doubles.ts";
 
 const threePanels = () => [stubPanel("PRs"), stubPanel("Runs"), stubPanel("Tests")];
@@ -41,7 +42,7 @@ function openWindow(
     panels,
     {
       resizeTo() {},
-      handleDockKey: () => false,
+      commands: [],
       focusKey: "alt+n",
       layout: () => dockModeNamed(mode).layout,
       keyboard,
@@ -77,8 +78,8 @@ describe("DevloopWindow", () => {
     });
     const { press } = openWindow([atItsLastRow, next]);
 
-    press(TO.rowBelow);
-    press(TO.rowBelow);
+    press(MOVE_KEYS.rowBelow);
+    press(MOVE_KEYS.rowBelow);
 
     expect(below).toEqual(["top", "move 1"]);
   });
@@ -94,10 +95,10 @@ describe("DevloopWindow", () => {
     });
     const atItsFirstRow = stubPanel("Runs", { move: () => false });
     const { press } = openWindow([previous, atItsFirstRow]);
-    press(TO.nextPanel);
+    press(MOVE_KEYS.nextPanel);
 
-    press(TO.rowAbove);
-    press(TO.rowAbove);
+    press(MOVE_KEYS.rowAbove);
+    press(MOVE_KEYS.rowAbove);
 
     expect(above).toEqual(["bottom", "move -1"]);
   });
@@ -108,11 +109,11 @@ describe("DevloopWindow", () => {
     const { press } = openWindow([named("PRs"), named("Runs"), named("Tests")]);
     const panelAfter = (...keys: string[]) => {
       for (const key of keys) press(key);
-      press(TO.rowBelow);
+      press(MOVE_KEYS.rowBelow);
       return moved.at(-1);
     };
 
-    const { previousPanel, nextPanel } = TO;
+    const { previousPanel, nextPanel } = MOVE_KEYS;
     const reached = [
       panelAfter(previousPanel),
       panelAfter(nextPanel),
@@ -161,7 +162,7 @@ describe("DevloopWindow", () => {
         ],
       });
     const { renders, press } = openWindow([keyed("PRs"), keyed("Runs")]);
-    press(TO.nextPanel);
+    press(MOVE_KEYS.nextPanel);
     const before = renders.count;
 
     press("tui.select.confirm");
@@ -225,8 +226,8 @@ describe("DevloopWindow", () => {
         keys: [
           ["enter", "open"],
           ["s", "scope"],
-          [`${TO.rowBelow} ${TO.rowAbove}`, "row below or above, into the next panel past the last"],
-          [`${TO.previousPanel} ${TO.nextPanel}`, "previous or next panel"],
+          [`${MOVE_KEYS.rowBelow} ${MOVE_KEYS.rowAbove}`, "row below or above, into the next panel past the last"],
+          [`${MOVE_KEYS.previousPanel} ${MOVE_KEYS.nextPanel}`, "previous or next panel"],
           ["gg G", "first or last row"],
           ["space esc", "back to the chat"],
         ],
@@ -237,7 +238,7 @@ describe("DevloopWindow", () => {
   it("tells the panel which of its rows was clicked, and nothing for a click on its border", () => {
     const chose: string[] = [];
     const threeRows = (title: string) =>
-      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
+      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) > 0 });
     const { window } = openWindow([threeRows("PRs"), threeRows("Runs")]);
     window.render(30);
     const click = (y: number) => window.handleMouse({ type: "press", button: "left", x: 5, y, screenX: 0, width: 30 });
@@ -263,6 +264,27 @@ describe("DevloopWindow", () => {
     doubleClick(7);
 
     expect(acted).toEqual(["Runs"]);
+  });
+
+  it("does nothing on a double-click below a panel's last row, where the panel is taller than its rows", () => {
+    let acts = 0;
+    const oneRow = stubPanel("PRs", {
+      render: () => ["a"],
+      chooseRow: (row) => row === 0,
+      doubleClicked: () => acts++,
+    });
+    const { window } = openWindow([oneRow], { mode: "vertical", terminalRows: 12 });
+    window.render(30);
+    const doubleClick = (y: number) => {
+      for (const _click of [1, 2])
+        window.handleMouse({ type: "click", button: "left", x: 5, y, screenX: 0, width: 30 });
+    };
+
+    doubleClick(4);
+    const belowTheLastRow = acts;
+    doubleClick(1);
+
+    expect({ belowTheLastRow, onTheRow: acts }).toEqual({ belowTheLastRow: 0, onTheRow: 1 });
   });
 
   it("acts on each of two double-clicks made in quick succession, and not on two slow clicks", async () => {
@@ -392,7 +414,7 @@ describe("DevloopWindow", () => {
   it("finds the panel and row clicked by column when its panels are side by side", () => {
     const chose: string[] = [];
     const threeRows = (title: string) =>
-      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) });
+      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) > 0 });
     const { window } = openWindow([threeRows("PRs"), threeRows("Runs")], { mode: "horizontal" });
     window.render(40);
     const click = (x: number, y: number) =>

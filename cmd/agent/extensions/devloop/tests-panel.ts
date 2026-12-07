@@ -7,6 +7,17 @@ import { RunnerRows } from "./runner-rows.ts";
 import { type Runner, runnerTyped } from "./runners.ts";
 import type { TestRunners } from "./test-runners.ts";
 
+export const TESTS_KEYS = {
+  run: CONFIRM,
+  output: "o",
+  stop: "x",
+  tellAgent: "t",
+  runAll: "a",
+  add: "n",
+  edit: "e",
+  remove: "d",
+} as const;
+
 export type TestsHost = {
   runners: TestRunners;
   reports: FailureReports;
@@ -58,8 +69,8 @@ export class TestsPanel implements Panel {
     return this.rows.move(delta);
   }
 
-  chooseRow(row: number): void {
-    this.rows.chooseRow(row);
+  chooseRow(row: number): boolean {
+    return this.rows.chooseRow(row);
   }
 
   toTop(): void {
@@ -82,14 +93,14 @@ export class TestsPanel implements Panel {
 
   keys(): Key[] {
     return [
-      { key: CONFIRM, hint: "run", act: () => this.runChosen() },
-      { key: "o", hint: "output", act: () => this.showChosenOutput() },
-      { key: "x", hint: "stop", act: () => this.stopChosen() },
-      { key: "t", hint: "tell agent", act: () => this.host.reports.flip() },
-      { key: "a", hint: "run all", act: () => void this.host.runners.runAll() },
-      { key: "n", hint: "new", act: () => void this.addRunner() },
-      { key: "e", hint: "edit", act: () => void this.editChosen() },
-      { key: "d", hint: "delete", act: () => void this.removeChosen() },
+      { key: TESTS_KEYS.run, hint: "run", act: () => this.runChosen() },
+      { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
+      { key: TESTS_KEYS.stop, hint: "stop", act: () => this.stopChosen() },
+      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => this.host.reports.flip() },
+      { key: TESTS_KEYS.runAll, hint: "run all", act: () => void this.host.runners.runAll() },
+      { key: TESTS_KEYS.add, hint: "new", act: () => void this.addRunner() },
+      { key: TESTS_KEYS.edit, hint: "edit", act: () => void this.editChosen() },
+      { key: TESTS_KEYS.remove, hint: "delete", act: () => void this.removeChosen() },
     ];
   }
 

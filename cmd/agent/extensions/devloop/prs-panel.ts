@@ -7,6 +7,15 @@ import type { PrsView } from "./prs.ts";
 import type { PullRequests } from "./pull-requests.ts";
 import { type Scopes, searchesTyped } from "./scopes.ts";
 
+export const PRS_KEYS = {
+  open: CONFIRM,
+  nextScope: "s",
+  refresh: "r",
+  newScope: "n",
+  editScope: "e",
+  removeScope: "d",
+} as const;
+
 export type PrsHost = {
   pullRequests: Pick<PullRequests, "list" | "open">;
   scopes: Pick<Scopes, "after" | "orFirst" | "add" | "change" | "remove" | "searchesOf">;
@@ -57,9 +66,10 @@ export class PrsPanel implements Panel {
     return moved;
   }
 
-  chooseRow(row: number): void {
-    this.rows.chooseRow(row);
+  chooseRow(row: number): boolean {
+    const there = this.rows.chooseRow(row);
     this.choose();
+    return there;
   }
 
   toTop(): void {
@@ -73,18 +83,22 @@ export class PrsPanel implements Panel {
   }
 
   doubleClicked(): void {
+    this.openChosen();
+  }
+
+  private openChosen(): void {
     const pr = this.rows.chosen();
     if (pr) void this.host.pullRequests.open(pr);
   }
 
   keys(): Key[] {
     return [
-      { key: CONFIRM, hint: "open", act: () => this.doubleClicked() },
-      { key: "s", hint: "scope", act: () => this.nextScope() },
-      { key: "r", hint: "refresh", act: () => this.host.reloadAll() },
-      { key: "n", hint: "new scope", act: () => void this.addScope() },
-      { key: "e", hint: "edit scope", act: () => void this.editScope() },
-      { key: "d", hint: "delete scope", act: () => void this.removeScope() },
+      { key: PRS_KEYS.open, hint: "open", act: () => this.openChosen() },
+      { key: PRS_KEYS.nextScope, hint: "scope", act: () => this.nextScope() },
+      { key: PRS_KEYS.refresh, hint: "refresh", act: () => this.host.reloadAll() },
+      { key: PRS_KEYS.newScope, hint: "new scope", act: () => void this.addScope() },
+      { key: PRS_KEYS.editScope, hint: "edit scope", act: () => void this.editScope() },
+      { key: PRS_KEYS.removeScope, hint: "delete scope", act: () => void this.removeScope() },
     ];
   }
 

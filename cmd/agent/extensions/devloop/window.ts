@@ -1,7 +1,7 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
-import { type Component, type KeyId, matchesKey, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
+import { type Component, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
-import { KeysInARow } from "./key.ts";
+import { bound, MOVE_KEYS, type Shortcut, Shortcuts, typing } from "./key.ts";
 import type { Keyboard } from "./keyboard.ts";
 import type { Arranged, Layout } from "./layout.ts";
 import { CONFIRM, type Key, type Panel } from "./panel.ts";
@@ -15,7 +15,7 @@ type Rendering = { requestRender(): void; terminal: { rows: number } };
 
 type Docked = {
   resizeTo(widthPercent: number): void;
-  handleDockKey(data: string): boolean;
+  commands: Shortcut[];
   focusKey: string;
   layout(): Layout;
   keyboard: Keyboard;
@@ -28,13 +28,9 @@ const ROW_BY_ROW = "row below or above, into the next panel past the last";
 
 const PANEL_BY_PANEL = "previous or next panel";
 
-export const TO = { rowBelow: "j", rowAbove: "k", previousPanel: "h", nextPanel: "l" } as const;
-
 const TO_AN_END = "first or last row";
 
 const BACK_TO_THE_CHAT = "back to the chat";
-
-type Move = { key: string; does: string; pressedBy(data: string, ggTypedInFull: boolean): boolean; act(): void };
 
 const named = ({ key, hint }: Key) => [key === CONFIRM ? "enter" : key, hint];
 
@@ -52,7 +48,7 @@ export class DevloopWindow implements Component {
   private spin = 0;
   private dragging = false;
   private draggedTo?: number;
-  private readonly toTopKeys = new KeysInARow("gg");
+  private readonly shortcuts = new Map<Panel, Shortcuts>();
   private firstClick?: { x: number; y: number; at: number };
   private readonly spinner: ReturnType<typeof setInterval>;
 
@@ -90,11 +86,10 @@ export class DevloopWindow implements Component {
   }
 
   handleInput(data: string): void {
-    if (this.dock.handleDockKey(data)) return;
-    const act = this.actionOn(data);
-    if (!act) return;
-    act();
-    this.tui.requestRender();
+    const panel = this.panels[this.at];
+    const shortcuts = this.shortcuts.get(panel) ?? this.shortcutsOf(panel);
+    this.shortcuts.set(panel, shortcuts);
+    if (shortcuts.typed(data)) this.tui.requestRender();
   }
 
   handleMouse(event: Pick<TuiMouseEvent, "type" | "button" | "x" | "y" | "screenX" | "width">) {
@@ -123,7 +118,8 @@ export class DevloopWindow implements Component {
 
   private doubleClicked(x: number, y: number) {
     this.at = this.arranged.panelAt(x, y);
-    if (this.arranged.rowAt(this.at, y) === undefined) return undefined;
+    const row = this.arranged.rowAt(this.at, y);
+    if (row === undefined || !this.panels[this.at].chooseRow(row)) return undefined;
     this.panels[this.at].doubleClicked();
     return { handled: true };
   }
@@ -134,55 +130,38 @@ export class DevloopWindow implements Component {
     clearInterval(this.spinner);
   }
 
-  private actionOn(data: string): (() => void) | undefined {
-    const { keybindings } = this;
-    const panel = this.panels[this.at];
-    const toTop = this.toTopKeys.typed(data);
-    if (matchesKey(data, "?")) return () => this.dock.showKeys(panel.title(), this.everyKeyOf(panel));
-    if (toTop === "part") return () => {};
-    const move = this.moves(panel).find((each) => each.pressedBy(data, toTop === "whole"));
-    if (move) return move.act;
-    const pressed = ({ key }: Key) => (key === CONFIRM ? keybindings.matches(data, key) : matchesKey(data, key));
-    const key = panel.keys().find(pressed);
-    return key && (() => key.act());
-  }
-
-  private moves(panel: Panel): Move[] {
-    const { keybindings } = this;
-    const typed = (key: KeyId, also?: Parameters<typeof keybindings.matches>[1]) => (data: string) =>
-      matchesKey(data, key) || (also !== undefined && keybindings.matches(data, also));
-    return [
-      { key: TO.rowBelow, does: ROW_BY_ROW, pressedBy: typed(TO.rowBelow, "tui.select.down"), act: () => this.step(1) },
-      { key: TO.rowAbove, does: ROW_BY_ROW, pressedBy: typed(TO.rowAbove, "tui.select.up"), act: () => this.step(-1) },
-      {
-        key: TO.previousPanel,
-        does: PANEL_BY_PANEL,
-        pressedBy: typed(TO.previousPanel),
-        act: () => this.toPanel(this.at - 1),
-      },
-      {
-        key: TO.nextPanel,
-        does: PANEL_BY_PANEL,
-        pressedBy: typed(TO.nextPanel),
-        act: () => this.toPanel(this.at + 1),
-      },
-      { key: "gg", does: TO_AN_END, pressedBy: (_data, typedInFull) => typedInFull, act: () => panel.toTop() },
-      { key: "G", does: TO_AN_END, pressedBy: typed("shift+g"), act: () => panel.toBottom() },
-      { key: "space", does: BACK_TO_THE_CHAT, pressedBy: typed("space"), act: () => this.keyboard.giveBack() },
-      {
-        key: "esc",
-        does: BACK_TO_THE_CHAT,
-        pressedBy: (data) => keybindings.matches(data, "tui.select.cancel"),
-        act: () => this.keyboard.giveBack(),
-      },
-    ];
+  private shortcutsOf(panel: Panel): Shortcuts {
+    const showEveryKey = () => this.dock.showKeys(panel.title(), this.everyKeyOf(panel));
+    return new Shortcuts([
+      ...this.dock.commands,
+      { on: [typing("?")], does: ALL_KEYS, act: showEveryKey },
+      ...this.moves(panel),
+      ...this.keysOf(panel),
+    ]);
   }
 
   private everyKeyOf(panel: Panel): string[][] {
-    const moves = this.moves(panel);
-    const done = [...new Set(moves.map(({ does }) => does))];
-    const keysThat = (does: string) => moves.filter((each) => each.does === does).map(({ key }) => key);
-    return [...panel.keys().map(named), ...done.map((does) => [keysThat(does).join(" "), does])];
+    return new Shortcuts([...this.keysOf(panel), ...this.moves(panel), ...this.dock.commands]).help();
+  }
+
+  private keysOf(panel: Panel): Shortcut[] {
+    const enter = bound(this.keybindings, CONFIRM, "enter");
+    return panel.keys().map(({ key, hint, act }) => ({ on: [key === CONFIRM ? enter : typing(key)], does: hint, act }));
+  }
+
+  private moves(panel: Panel): Shortcut[] {
+    const also = (binding: "tui.select.down" | "tui.select.up") => bound(this.keybindings, binding);
+    const backToTheChat = () => this.keyboard.giveBack();
+    return [
+      { on: [typing(MOVE_KEYS.rowBelow), also("tui.select.down")], does: ROW_BY_ROW, act: () => this.step(1) },
+      { on: [typing(MOVE_KEYS.rowAbove), also("tui.select.up")], does: ROW_BY_ROW, act: () => this.step(-1) },
+      { on: [typing(MOVE_KEYS.previousPanel)], does: PANEL_BY_PANEL, act: () => this.toPanel(this.at - 1) },
+      { on: [typing(MOVE_KEYS.nextPanel)], does: PANEL_BY_PANEL, act: () => this.toPanel(this.at + 1) },
+      { on: [typing("gg")], does: TO_AN_END, act: () => panel.toTop() },
+      { on: [typing("G")], does: TO_AN_END, act: () => panel.toBottom() },
+      { on: [typing("space")], does: BACK_TO_THE_CHAT, act: backToTheChat },
+      { on: [bound(this.keybindings, "tui.select.cancel", "esc")], does: BACK_TO_THE_CHAT, act: backToTheChat },
+    ];
   }
 
   private toPanel(at: number): void {

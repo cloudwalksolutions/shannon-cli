@@ -1,5 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
+import { MOVE_KEYS } from "../../cmd/agent/extensions/devloop/key.ts";
 import { OutputView, showOutput } from "../../cmd/agent/extensions/devloop/output.ts";
 import { fakeUi, literalKeybindings, stubPaint } from "./doubles.ts";
 
@@ -146,7 +147,7 @@ describe("OutputView", () => {
 
     view.setText(lines(60));
     const followed = firstShown();
-    view.handleInput("k");
+    view.handleInput(MOVE_KEYS.rowAbove);
     view.setText(lines(70));
 
     expect({ atStart, followed, held: firstShown() }).toEqual({
@@ -160,10 +161,10 @@ describe("OutputView", () => {
     const { view, body } = viewOf(lines(50));
 
     const atEnd = body();
-    view.handleInput("k");
-    view.handleInput("k");
+    view.handleInput(MOVE_KEYS.rowAbove);
+    view.handleInput(MOVE_KEYS.rowAbove);
     const scrolledUp = body();
-    view.handleInput("j");
+    view.handleInput(MOVE_KEYS.rowBelow);
 
     expect({
       atEnd: [atEnd.length, atEnd[0], atEnd.at(-1)],

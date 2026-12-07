@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
+import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import { answering, declining, idle, pr, press, pressAndSettle } from "./doubles.ts";
 import { openPrs, prsOnMain } from "./panels.ts";
 
@@ -95,11 +95,11 @@ describe("PrsPanel", () => {
     expect([some.badge(), none.badge()]).toEqual(["2/3", ""]);
   });
 
-  it("opens the chosen PR on enter", async () => {
+  it("opens the chosen PR", async () => {
     const opened: string[] = [];
     const panel = await openPrs({ loadPrs: prsOnMain(pr("9")), openPr: (chosen) => opened.push(chosen.id) });
 
-    press(panel, CONFIRM);
+    press(panel, PRS_KEYS.open);
 
     expect(opened).toEqual(["9"]);
   });
@@ -113,7 +113,7 @@ describe("PrsPanel", () => {
     expect(opened).toEqual(["9"]);
   });
 
-  it("switches to the next PR scope on s, wrapping around, and loads it at once", async () => {
+  it("switches to the next PR scope, wrapping around, and loads it at once", async () => {
     const asked: string[] = [];
     const loadPrs = async (scope: string) => {
       asked.push(scope);
@@ -121,9 +121,9 @@ describe("PrsPanel", () => {
     };
     const panel = await openPrs({ loadPrs });
 
-    await pressAndSettle(panel, "s");
+    await pressAndSettle(panel, PRS_KEYS.nextScope);
     const switched = panel.title();
-    await pressAndSettle(panel, "s");
+    await pressAndSettle(panel, PRS_KEYS.nextScope);
 
     expect({ asked, switched, back: panel.title() }).toEqual({
       asked: ["mine", "all", "mine"],
@@ -132,11 +132,11 @@ describe("PrsPanel", () => {
     });
   });
 
-  it("asks its host to reload every panel on r", async () => {
+  it("asks its host to reload every panel on refresh", async () => {
     let reloads = 0;
     const panel = await openPrs({ reloadAll: () => reloads++ });
 
-    press(panel, "r");
+    press(panel, PRS_KEYS.refresh);
 
     expect(reloads).toBe(1);
   });
@@ -151,7 +151,7 @@ describe("PrsPanel", () => {
     expect(loads).toBe(2);
   });
 
-  it("adds a scope on n from its name and its searches, one a line, and switches to it", async () => {
+  it("adds a scope from its name and its searches, one a line, and switches to it", async () => {
     const loaded: string[] = [];
     const kept: unknown[] = [];
     const panel = await openPrs({
@@ -163,7 +163,7 @@ describe("PrsPanel", () => {
       keepScopes: (yours) => kept.push(yours),
     });
 
-    await pressAndSettle(panel, "n");
+    await pressAndSettle(panel, PRS_KEYS.newScope);
 
     expect({ title: panel.title(), loaded, kept }).toEqual({
       title: "PRs · team",
@@ -179,7 +179,7 @@ describe("PrsPanel", () => {
       scopes: refusing("that name is taken"),
     });
 
-    await pressAndSettle(panel, "n");
+    await pressAndSettle(panel, PRS_KEYS.newScope);
     const whenRefused = panel.render(60, idle);
     panel.move(1);
 
@@ -190,7 +190,7 @@ describe("PrsPanel", () => {
     });
   });
 
-  it("edits the shown scope's searches on e, filled in with what they are, and lists its PRs again", async () => {
+  it("edits the shown scope's searches, filled in with what they are, and lists its PRs again", async () => {
     const filledIn: (string | undefined)[] = [];
     const kept: unknown[] = [];
     let loads = 0;
@@ -209,7 +209,7 @@ describe("PrsPanel", () => {
       keepScopes: (yours) => kept.push(yours),
     });
 
-    await pressAndSettle(panel, "e");
+    await pressAndSettle(panel, PRS_KEYS.editScope);
 
     expect({ filledIn, kept, loads }).toEqual({
       filledIn: ["mine"],
@@ -221,12 +221,12 @@ describe("PrsPanel", () => {
   it("says under the list why a scope's searches were not changed", async () => {
     const panel = await openPrs({ ask: answering(""), scopes: refusing("the project sets it") });
 
-    await pressAndSettle(panel, "e");
+    await pressAndSettle(panel, PRS_KEYS.editScope);
 
     expect(panel.render(60, idle).at(-1)).toBe("the project sets it");
   });
 
-  it("removes a scope of yours on d once confirmed, going back to the first", async () => {
+  it("removes a scope of yours once confirmed, going back to the first", async () => {
     const kept: unknown[] = [];
     const panel = await openPrs({
       scopeNames: ["mine"],
@@ -234,10 +234,10 @@ describe("PrsPanel", () => {
       ask: answering(),
       keepScopes: (yours) => kept.push(yours),
     });
-    await pressAndSettle(panel, "s");
+    await pressAndSettle(panel, PRS_KEYS.nextScope);
     const onYours = panel.title();
 
-    await pressAndSettle(panel, "d");
+    await pressAndSettle(panel, PRS_KEYS.removeScope);
 
     expect({ onYours, title: panel.title(), kept }).toEqual({ onYours: "PRs · team", title: "PRs · mine", kept: [{}] });
   });
@@ -250,9 +250,9 @@ describe("PrsPanel", () => {
       ask: declining,
       keepScopes: (yours) => kept.push(yours),
     });
-    await pressAndSettle(panel, "s");
+    await pressAndSettle(panel, PRS_KEYS.nextScope);
 
-    await pressAndSettle(panel, "d");
+    await pressAndSettle(panel, PRS_KEYS.removeScope);
 
     expect({ title: panel.title(), kept }).toEqual({ title: "PRs · team", kept: [] });
   });
@@ -260,15 +260,15 @@ describe("PrsPanel", () => {
   it("says under the list why a scope stays when it cannot be removed", async () => {
     const panel = await openPrs({ ask: answering(), scopes: refusing("it came with Shannon") });
 
-    await pressAndSettle(panel, "d");
+    await pressAndSettle(panel, PRS_KEYS.removeScope);
 
     expect(panel.render(60, idle).at(-1)).toBe("it came with Shannon");
   });
 
   it.each([
-    ["the new scope's name", "n", [undefined]],
-    ["the new scope's searches", "n", ["team", undefined]],
-    ["the shown scope's searches", "e", [undefined]],
+    ["the new scope's name", PRS_KEYS.newScope, [undefined]],
+    ["the new scope's searches", PRS_KEYS.newScope, ["team", undefined]],
+    ["the shown scope's searches", PRS_KEYS.editScope, [undefined]],
   ])("changes nothing when the question for %s is left unanswered", async (_question, key, answers) => {
     const kept: unknown[] = [];
     const panel = await openPrs({ ask: answering(...answers), keepScopes: (yours) => kept.push(yours) });

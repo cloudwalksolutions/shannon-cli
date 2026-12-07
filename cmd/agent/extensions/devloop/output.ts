@@ -1,13 +1,16 @@
 import type { ExtensionUIContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
-import { type Component, matchesKey, type TuiMouseEvent, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { type Component, type TuiMouseEvent, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { visibleText } from "./command.ts";
 import { frame, innerWidth, note, type Paint } from "./frame.ts";
+import { bound, MOVE_KEYS, Shortcuts, typing } from "./key.ts";
 
 const HEIGHT_PERCENT = 80;
 
 const BORDER_ROWS = 2;
 
 const CLOSE = "esc close";
+
+const SCROLL = "scroll";
 
 export type Output = { setText(text: string): void };
 
@@ -49,14 +52,17 @@ export class OutputView implements Component {
   private top = 0;
   private atEnd = true;
 
+  private readonly shortcuts: Shortcuts;
+
   constructor(
     private readonly theme: Paint,
-    private readonly keybindings: Pick<KeybindingsManager, "matches">,
+    keybindings: Pick<KeybindingsManager, "matches">,
     private readonly title: string,
     text: string,
     private readonly rows: () => number,
     private readonly close: () => void,
   ) {
+    this.shortcuts = this.scrolling(keybindings);
     this.setText(text);
   }
 
@@ -75,18 +81,25 @@ export class OutputView implements Component {
     if (!shown.length)
       return frame(theme, { title, footer: CLOSE, focused: true }, [note(theme, "No output", width)], width);
     const badge = `${top + 1}-${top + shown.length}/${wrapped.length}`;
-    return frame(theme, { title, badge, footer: `j/k scroll · ${CLOSE}`, focused: true }, shown, width);
+    const footer = `${MOVE_KEYS.rowBelow}/${MOVE_KEYS.rowAbove} ${SCROLL} · ${CLOSE}`;
+    return frame(theme, { title, badge, footer, focused: true }, shown, width);
   }
 
   handleInput(data: string): void {
-    const { keybindings } = this;
-    if (keybindings.matches(data, "tui.select.cancel")) this.close();
-    else if (matchesKey(data, "j") || keybindings.matches(data, "tui.select.down")) this.scroll(1);
-    else if (matchesKey(data, "k") || keybindings.matches(data, "tui.select.up")) this.scroll(-1);
-    else if (matchesKey(data, "pageDown")) this.scroll(this.rows());
-    else if (matchesKey(data, "pageUp")) this.scroll(-this.rows());
-    else if (matchesKey(data, "home")) this.scroll(-this.wrapped.length);
-    else if (matchesKey(data, "end")) this.scroll(this.wrapped.length);
+    this.shortcuts.typed(data);
+  }
+
+  private scrolling(keybindings: Pick<KeybindingsManager, "matches">): Shortcuts {
+    const by = (rows: () => number) => () => this.scroll(rows());
+    return new Shortcuts([
+      { on: [bound(keybindings, "tui.select.cancel")], does: "close", act: () => this.close() },
+      { on: [typing(MOVE_KEYS.rowBelow), bound(keybindings, "tui.select.down")], does: SCROLL, act: by(() => 1) },
+      { on: [typing(MOVE_KEYS.rowAbove), bound(keybindings, "tui.select.up")], does: SCROLL, act: by(() => -1) },
+      { on: [typing("pageDown")], does: SCROLL, act: by(() => this.rows()) },
+      { on: [typing("pageUp")], does: SCROLL, act: by(() => -this.rows()) },
+      { on: [typing("home")], does: SCROLL, act: by(() => -this.wrapped.length) },
+      { on: [typing("end")], does: SCROLL, act: by(() => this.wrapped.length) },
+    ]);
   }
 
   handleMouse({ type, wheelDelta = 0 }: Pick<TuiMouseEvent, "type" | "wheelDelta">) {

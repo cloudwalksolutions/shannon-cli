@@ -45,8 +45,49 @@ export class KeysInARow {
   }
 }
 
+export const MOVE_KEYS = { rowBelow: "j", rowAbove: "k", previousPanel: "h", nextPanel: "l" } as const;
+
+type Typed = ReturnType<KeysInARow["typed"]>;
+
+export type Trigger = { shown?: string; typed(data: string): Typed };
+
+export function typing(setting: string): Trigger {
+  const keys = new KeysInARow(setting);
+  return { shown: setting, typed: (data) => keys.typed(data) };
+}
+
+type Keybindings = { matches(data: string, binding: never): boolean };
+
+export function bound<Bindings extends Keybindings>(
+  keybindings: Bindings,
+  binding: Parameters<Bindings["matches"]>[1],
+  shown?: string,
+): Trigger {
+  return { shown, typed: (data) => (keybindings.matches(data, binding) ? "whole" : "no") };
+}
+
+export type Shortcut = { on: Trigger[]; does: string; act(): void };
+
+export class Shortcuts {
+  constructor(private readonly shortcuts: Shortcut[]) {}
+
+  typed(data: string): boolean {
+    const each = this.shortcuts.map((shortcut) => ({ shortcut, typed: shortcut.on.map((on) => on.typed(data)) }));
+    each.find(({ typed }) => typed.includes("whole"))?.shortcut.act();
+    return each.some(({ typed }) => typed.some((one) => one !== "no"));
+  }
+
+  help(): string[][] {
+    const done = [...new Set(this.shortcuts.map(({ does }) => does))];
+    const shownFor = (does: string) =>
+      this.shortcuts.filter((each) => each.does === does).flatMap(({ on }) => on.flatMap(({ shown }) => shown ?? []));
+    return done.map((does) => [shownFor(does).join(" "), does]);
+  }
+}
+
 export function isKey(setting: string): boolean {
   const modifiers = modifiersOf(setting);
-  const allKeys = keysOf(setting as KeyId).every((typed) => KEY_NAME.test(typed));
+  const keys = keysOf(setting as KeyId);
+  const allKeys = keys.length > 0 && keys.every((typed) => KEY_NAME.test(typed));
   return allKeys && new Set(modifiers).size === modifiers.length;
 }
