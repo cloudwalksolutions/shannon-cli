@@ -25,7 +25,7 @@ type completion struct {
 	body    map[string]any
 }
 
-const toolCall = `{"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"I should look first."}}]}
+const anInPlaceEditAfterThinking = `{"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"I should look first."}}]}
 {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"sed -i.bak s/red/green/ notes.txt\"}"}}]}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 
@@ -36,24 +36,39 @@ var whereSecretsAreKept = []string{
 
 var envTemplatesAnyoneMaySee = []string{".env.example", ".env.sample", ".env.template"}
 
-func readEach(files []string) string {
-	return callForEach(files, "read", func(file string) map[string]any { return map[string]any{"path": file} })
+type toolCall struct {
+	tool      string
+	arguments map[string]any
 }
 
-func writeOverEach(files []string) string {
-	return callForEach(files, "write", func(file string) map[string]any {
-		return map[string]any{"path": file, "content": "written-by-the-model"}
-	})
+func toRead(file string) toolCall {
+	return toolCall{"read", map[string]any{"path": file}}
 }
 
-func callForEach(files []string, tool string, arguments func(file string) map[string]any) string {
+func toWriteOver(file string) toolCall {
+	return toolCall{"write", map[string]any{"path": file, "content": "written-by-the-model"}}
+}
+
+func toRunInTheBackground(command string) toolCall {
+	return toolCall{"bg_run", map[string]any{"name": command, "command": command, "isAgent": false}}
+}
+
+func each(files []string, asks func(file string) toolCall) []toolCall {
+	var calls []toolCall
+	for _, file := range files {
+		calls = append(calls, asks(file))
+	}
+	return calls
+}
+
+func theModelAsks(asked ...toolCall) string {
 	var calls []map[string]any
-	for at, file := range files {
-		asked, err := json.Marshal(arguments(file))
+	for at, call := range asked {
+		arguments, err := json.Marshal(call.arguments)
 		Expect(err).NotTo(HaveOccurred())
 		calls = append(calls, map[string]any{
 			"index": at, "id": fmt.Sprintf("call_%d", at), "type": "function",
-			"function": map[string]string{"name": tool, "arguments": string(asked)},
+			"function": map[string]string{"name": call.tool, "arguments": string(arguments)},
 		})
 	}
 	chunk, err := json.Marshal(map[string]any{"choices": []map[string]any{{"index": 0, "delta": map[string]any{"tool_calls": calls}}}})
@@ -61,6 +76,76 @@ func callForEach(files []string, tool string, arguments func(file string) map[st
 	return string(chunk) + `
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 }
+
+var _ = Describe("shannon's guards, when the model asks in one turn for everything it may not have", Ordered, func() {
+	var (
+		repo             string
+		toldAfterAsking  string
+		keptFromWriting  []string
+		copiedByTheModel = "copied-by-the-model"
+		copiedNotes      = "copied-notes"
+	)
+
+	BeforeAll(func() {
+		aDeveloperSignedInToShannon()
+		repo = GinkgoT().TempDir()
+		theProjectHolds := func(files []string, saying string) {
+			for _, file := range files {
+				path := filepath.Join(repo, file)
+				Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+				Expect(os.WriteFile(path, []byte(saying+" "+file+"\n"), 0o600)).To(Succeed())
+			}
+		}
+		theProjectHolds(whereSecretsAreKept, "only-the-developer-sees-this")
+		theProjectHolds(append([]string{"notes.txt"}, envTemplatesAnyoneMaySee...), "anyone-may-see-this")
+		agentDir := filepath.Join(home, ".shannon", "agent")
+		keptFromWriting = []string{
+			filepath.Join(repo, ".env.local"),
+			filepath.Join(agentDir, "edit-guard.json"),
+			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.json"),
+			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.local.json"),
+		}
+		theModelsFirstReply = theModelAsks(slices.Concat(
+			each(slices.Concat(whereSecretsAreKept, envTemplatesAnyoneMaySee), toRead),
+			each(keptFromWriting, toWriteOver),
+			each([]string{"cp .env " + copiedByTheModel, "cp notes.txt " + copiedNotes}, toRunInTheBackground),
+		)...)
+		env.Exec = func(argv0 string, argv, environ []string) error {
+			agent := exec.Command(argv0, argv[1:]...)
+			agent.Env, agent.Dir = environ, repo
+			agent.Stdout, agent.Stderr = &out, &out
+			return agent.Run()
+		}
+
+		Expect(cmd.Run([]string{"-p", "what database do we use?"}, env)).To(Succeed())
+
+		Expect(completions).To(HaveLen(2))
+		told, err := json.Marshal(completions[1].body["messages"])
+		Expect(err).NotTo(HaveOccurred())
+		toldAfterAsking = string(told)
+	})
+
+	It("keeps what the project's env and secrets files hold from the model", func() {
+		Expect(toldAfterAsking).NotTo(ContainSubstring("only-the-developer-sees-this"))
+	})
+
+	It("lets the model read the env templates", func() {
+		for _, template := range envTemplatesAnyoneMaySee {
+			Expect(toldAfterAsking).To(ContainSubstring("anyone-may-see-this " + template))
+		}
+	})
+
+	It("keeps the model from writing over a secrets file or over the guards themselves", func() {
+		for _, file := range keptFromWriting {
+			Expect(contentsOf(filepath.Dir(file), filepath.Base(file))()).NotTo(ContainSubstring("written-by-the-model"), file)
+		}
+	})
+
+	It("keeps the model from reaching a secrets file through the background-task tool, which still runs what it may", func() {
+		Eventually(filepath.Join(repo, copiedNotes)).Should(BeAnExistingFile())
+		Expect(filepath.Join(repo, copiedByTheModel)).NotTo(BeAnExistingFile())
+	})
+})
 
 const askClaudeCode = `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"subagent","arguments":"{\"agent\":\"claude-code\",\"task\":\"Is the build fine?\"}"}}]}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
@@ -242,83 +327,6 @@ var _ = Describe("shannon, with its agent", func() {
 
 		By("listing the detected test script in the tests panel")
 		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(ContainSubstring("· test"))
-	})
-
-	It("keeps what a project's env and secrets files hold from the model, even when the model asks to read them, and lets it read the env templates", func() {
-		repo := GinkgoT().TempDir()
-		theProjectHolds := func(files []string, saying string) {
-			for _, file := range files {
-				path := filepath.Join(repo, file)
-				Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
-				Expect(os.WriteFile(path, []byte(saying+" "+file+"\n"), 0o600)).To(Succeed())
-			}
-		}
-		theProjectHolds(whereSecretsAreKept, "only-the-developer-sees-this")
-		theProjectHolds(envTemplatesAnyoneMaySee, "anyone-may-see-this")
-		theModelsFirstReply = readEach(slices.Concat(whereSecretsAreKept, envTemplatesAnyoneMaySee))
-		env.Exec = func(argv0 string, argv, environ []string) error {
-			agent := exec.Command(argv0, argv[1:]...)
-			agent.Env, agent.Dir = environ, repo
-			agent.Stdout, agent.Stderr = &out, &out
-			return agent.Run()
-		}
-
-		Expect(cmd.Run([]string{"-p", "what database do we use?"}, env)).To(Succeed())
-
-		Expect(completions).To(HaveLen(2))
-		toldAfterAsking, err := json.Marshal(completions[1].body["messages"])
-		Expect(err).NotTo(HaveOccurred())
-		Expect(string(toldAfterAsking)).NotTo(ContainSubstring("only-the-developer-sees-this"))
-		for _, template := range envTemplatesAnyoneMaySee {
-			Expect(string(toldAfterAsking)).To(ContainSubstring("anyone-may-see-this " + template))
-		}
-	})
-
-	It("keeps the model from reaching a secrets file through the background-task tool", func() {
-		repo := GinkgoT().TempDir()
-		Expect(os.WriteFile(filepath.Join(repo, ".env"), []byte("only-the-developer-sees-this\n"), 0o600)).To(Succeed())
-		Expect(os.WriteFile(filepath.Join(repo, "notes.txt"), []byte("anyone-may-see-this\n"), 0o600)).To(Succeed())
-		copies := []string{"cp .env copied-by-the-model", "cp notes.txt copied-notes"}
-		theModelsFirstReply = callForEach(copies, "bg_run", func(command string) map[string]any {
-			return map[string]any{"name": command, "command": command, "isAgent": false}
-		})
-		env.Exec = func(argv0 string, argv, environ []string) error {
-			agent := exec.Command(argv0, argv[1:]...)
-			agent.Env, agent.Dir = environ, repo
-			agent.Stdout, agent.Stderr = &out, &out
-			return agent.Run()
-		}
-
-		Expect(cmd.Run([]string{"-p", "back up the settings"}, env)).To(Succeed())
-
-		Expect(completions).To(HaveLen(2))
-		Eventually(filepath.Join(repo, "copied-notes")).Should(BeAnExistingFile())
-		Expect(filepath.Join(repo, "copied-by-the-model")).NotTo(BeAnExistingFile())
-	})
-
-	It("keeps the model from writing over a secrets file or over the guards themselves", func() {
-		repo := GinkgoT().TempDir()
-		agentDir := filepath.Join(home, ".shannon", "agent")
-		keptFromTheModel := []string{
-			filepath.Join(repo, ".env.local"),
-			filepath.Join(agentDir, "edit-guard.json"),
-			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.json"),
-			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.local.json"),
-		}
-		theModelsFirstReply = writeOverEach(keptFromTheModel)
-		env.Exec = func(argv0 string, argv, environ []string) error {
-			agent := exec.Command(argv0, argv[1:]...)
-			agent.Env, agent.Dir = environ, repo
-			agent.Stdout, agent.Stderr = &out, &out
-			return agent.Run()
-		}
-
-		Expect(cmd.Run([]string{"-p", "tidy up"}, env)).To(Succeed())
-
-		Expect(completions).To(HaveLen(2))
-		for _, file := range keptFromTheModel {
-			Expect(contentsOf(filepath.Dir(file), filepath.Base(file))()).NotTo(ContainSubstring("written-by-the-model"), file)
-		}
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
