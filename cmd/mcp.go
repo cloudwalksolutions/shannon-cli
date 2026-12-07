@@ -24,6 +24,15 @@ var knownToolServers = map[string]toolServer{
 	},
 }
 
+func addKnownToolServerOrAskTheAgent(args []string, env Env) error {
+	if len(args) == 3 && args[1] == "add" {
+		if _, known := knownToolServers[args[2]]; known {
+			return addKnownToolServer(env, args[2])
+		}
+	}
+	return startSession(args, env)
+}
+
 func offerKnownToolServers(env Env) {
 	if !env.Interactive {
 		return
