@@ -282,6 +282,15 @@ var _ = Describe("shannon", func() {
 			}
 		})
 
+		It("does not start without the developer's own rules when their file is there but cannot be read, and names it", func() {
+			own := filepath.Join(home, ".shannon", "AGENTS.md")
+			Expect(os.MkdirAll(filepath.Join(own, "a-folder-where-the-file-belongs"), 0o700)).To(Succeed())
+
+			Expect(run()).To(MatchError(ContainSubstring(own)))
+
+			Expect(launched).To(BeNil())
+		})
+
 		It("loads the developer's own rules after Shannon's on every start, and leaves their file alone", func() {
 			own := filepath.Join(home, ".shannon", "AGENTS.md")
 			Expect(os.MkdirAll(filepath.Dir(own), 0o700)).To(Succeed())

@@ -75,7 +75,11 @@ func printVersion(env Env) error {
 
 func startSession(args []string, env Env) error {
 	dir := agentDir(env)
-	if err := restore(dir, ownRules(env)); err != nil {
+	ownRules, err := readOwnRules(env)
+	if err != nil {
+		return err
+	}
+	if err := restore(dir, ownRules); err != nil {
 		return err
 	}
 	noticeNewerShannon(env)
