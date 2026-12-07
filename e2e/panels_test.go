@@ -74,10 +74,14 @@ var _ = Describe("shannon's panels, from a session just started and the panels s
 	var session *terminal
 
 	BeforeAll(func() {
-		session, _, _ = aNewSessionInANewProject(yourOwnDevloopSettings)
+		session, _, _ = aNewSessionInANewProject(yourSettingsWithAKeyThePanelsUse)
 	})
 
 	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
+
+	It("says which of your key settings clashes with a key the panels use", func() {
+		Eventually(session.EverythingDrawn).Should(ContainSubstring("keys.mode (g) clashes with gg, which the panels use"))
+	})
 
 	It("says that this terminal cannot send Ctrl-comma, and what to press instead", func() {
 		Eventually(session.EverythingDrawn).Should(ContainSubstring("This terminal does not send ctrl+,"))
@@ -182,6 +186,36 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		Eventually(session.DrawnAfterDoubleClicking(theRun)).Should(ContainSubstring("compiled in 4s"))
 		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
 	})
+
+	It("watches two runs at once, and says how each of them ended", func() {
+		gitHubLists := func(runs string) {
+			theToolsAnswer(script, toolsCalled, "passed", toolsReply{"Prefix": "run list", "Out": runs})
+		}
+		gitHubLists(lintAndDeploy(inProgress, inProgress))
+		Eventually(session.DrawnAfterTyping(refresh)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] deploy`))
+		Eventually(session.DrawnAfterTyping("w")).Should(ContainSubstring("lint · watching"))
+		Eventually(session.DrawnAfterTyping(rowBelow, "w")).Should(ContainSubstring("deploy · watching"))
+
+		Eventually(session.DrawnAfter(func() { gitHubLists(lintAndDeploy(succeeded, inProgress)) })).
+			Should(ContainSubstring("Run lint passed on feature"))
+		Eventually(session.DrawnAfter(func() { gitHubLists(lintAndDeploy(succeeded, failed)) })).
+			Should(ContainSubstring("Run deploy failed on feature"))
+	})
+
+	It("shows why a PR's branch could not be listed, and none of the runs of the branch shown before", func() {
+		theToolsAnswer(script, toolsCalled, "passed",
+			toolsReply{"Prefix": "pr list", "Out": aPRWhoseBranchCannotBeListed},
+			toolsReply{"Prefix": "run list --branch gone", "Exit": 1},
+		)
+		Eventually(session.DrawnAfterTyping(refresh, previousPanel)).Should(ContainSubstring("#7 Old work"))
+
+		Eventually(session.DrawnAfterTyping(rowBelow)).Should(SatisfyAll(
+			ContainSubstring("Runs · gone"),
+			ContainSubstring("gh exited with 1"),
+		))
+		Eventually(session.DrawnAfterTyping(wider)).Should(ContainSubstring("Runs · gone"))
+		Consistently(session.DrawnAfterTyping(narrower), "1s").ShouldNot(ContainSubstring("✓ ci"))
+	})
 })
 
 var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the test runners", Ordered, func() {
@@ -224,6 +258,16 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 			MatchRegexp(`✓ steady +\d+\.\ds`),
 			MatchRegexp(`✗ broken +\d+\.\ds`),
 		))
+	})
+
+	It("tells the agent, on its next turn, which runner failed and how its command ended", func() {
+		theModelsFirstReply = answer
+		session.Type(backToTheChat)
+
+		Eventually(session.DrawnAfterTyping("which test failed?", enter)).Should(ContainSubstring("All done."))
+
+		Expect(whatTheModelWasSent()).To(ContainSubstring("Test runner broken failed: false exited with 1"))
+		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheTestsHoldingTheKeyboard)
 	})
 
 	It("adds a runner with n from its name, its command with a quoted part and its folder, saves it to the project, and runs it", func() {

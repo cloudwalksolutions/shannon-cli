@@ -225,6 +225,8 @@ const (
 	narrower      = "<"
 	nextMode      = "m"
 	openLazygit   = "L"
+	refresh       = "r"
+	backToTheChat = " "
 )
 
 var (
@@ -252,6 +254,38 @@ var theRunAsGitHubListsIt = map[string]string{
 	"passed":  `[{"databaseId": 1, "name": "ci", "status": "completed", "conclusion": "success", "url": ""}]`,
 }
 
+const yourSettingsWithAKeyThePanelsUse = `{"poll": {"watchSeconds": 1}, "keys": {"mode": "g"}}`
+
+const aPRWhoseBranchCannotBeListed = `[
+	{"number": 9, "title": "Sign in with SSO", "headRefName": "feature", "url": "", "isDraft": false},
+	{"number": 7, "title": "Old work", "headRefName": "gone", "url": "", "isDraft": false}
+]`
+
+func lintAndDeploy(lint, deploy string) string {
+	return fmt.Sprintf(`[
+		{"databaseId": 3, "name": "lint", %s, "url": ""},
+		{"databaseId": 4, "name": "deploy", %s, "url": ""}
+	]`, lint, deploy)
+}
+
+func whatTheModelWasSent() string {
+	mu.Lock()
+	defer mu.Unlock()
+	var sent []map[string]any
+	for _, request := range completions {
+		sent = append(sent, request.body)
+	}
+	text, err := json.Marshal(sent)
+	Expect(err).NotTo(HaveOccurred())
+	return string(text)
+}
+
+const (
+	inProgress = `"status": "in_progress", "conclusion": ""`
+	succeeded  = `"status": "completed", "conclusion": "success"`
+	failed     = `"status": "completed", "conclusion": "failure"`
+)
+
 func gitHubAndLazygitOnThePath() {
 	dir := GinkgoT().TempDir()
 	for _, tool := range []string{"gh", "lazygit"} {
@@ -260,16 +294,18 @@ func gitHubAndLazygitOnThePath() {
 	GinkgoT().Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func theToolsAnswer(script, calls, theRun string) {
+type toolsReply = map[string]any
+
+func theToolsAnswer(script, calls, theRun string, first ...toolsReply) {
 	answers, err := json.Marshal(map[string]any{
 		"Log":     calls,
 		"LogName": true,
-		"Replies": []map[string]string{
-			{"Prefix": "access token", "Out": "cf-token"},
-			{"Prefix": "pr list", "Out": thePRsGitHubLists},
-			{"Prefix": "run list", "Out": theRunAsGitHubListsIt[theRun]},
-			{"Prefix": "run view 1 --log", "Out": "build\tcompiled in 4s"},
-		},
+		"Replies": append(first,
+			toolsReply{"Prefix": "access token", "Out": "cf-token"},
+			toolsReply{"Prefix": "pr list", "Out": thePRsGitHubLists},
+			toolsReply{"Prefix": "run list", "Out": theRunAsGitHubListsIt[theRun]},
+			toolsReply{"Prefix": "run view 1 --log", "Out": "build\tcompiled in 4s"},
+		),
 	})
 	Expect(err).NotTo(HaveOccurred())
 	Expect(os.WriteFile(script+".new", answers, 0o600)).To(Succeed())
