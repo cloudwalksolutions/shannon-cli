@@ -64,7 +64,7 @@ func updateShannon(env Env) error {
 			return runAttached(env, nil, manager.command, append(slices.Clone(manager.upgrade), name)...)
 		}
 	}
-	latest, err := findLatestRelease(env, env.Deployment.Repository, asLongAsItTakes)
+	latest, err := findLatestRelease(env, env.Deployment.Repository, downloadMayStopArrivingFor)
 	if err != nil {
 		return fmt.Errorf("finding the latest shannon: %w", err)
 	}

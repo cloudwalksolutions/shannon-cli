@@ -344,6 +344,16 @@ var _ = Describe("shannon update", func() {
 		Entry("on macOS and Windows", true, true, Not(ContainSubstring("installer"))),
 	)
 
+	It("gives up on a GitHub that accepts the call and never answers, instead of waiting on it", func() {
+		releases[neverAnswering] = stubRelease{}
+		DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(100 * time.Millisecond))
+		started := time.Now()
+
+		Expect(run("update")).To(MatchError(ContainSubstring("finding the latest shannon")))
+
+		Expect(time.Since(started)).To(BeNumerically("<", 2*time.Second))
+	})
+
 	DescribeTable("says why it could not update itself, and keeps the shannon it has",
 		func(arrange func(), reason string) {
 			arrange()
