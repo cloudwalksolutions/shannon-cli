@@ -41,8 +41,147 @@ describe("the shipped edit guard rules", () => {
       nodeScript: "Blocked: script that writes files",
       redirect: "Blocked: shell redirect over a source file",
       append: "Blocked: shell redirect over a source file",
-      tee: "Blocked: shell redirect over a source file",
+      tee: "Blocked: command that writes over a source file",
     });
+  });
+
+  it("block sed's in-place edit however the command and its flag are written", () => {
+    const edits = [
+      "sed -E -i s/a/b/ main.go",
+      "sed -e s/a/b/ -i main.go",
+      "sed 's/a/b/' -i main.go",
+      "sed -n --in-place p main.go",
+      "sed -i.bak s/a/b/ main.go",
+      "sed -Ei s/a/b/ main.go",
+      "/usr/bin/sed -i s/a/b/ main.go",
+      "\\sed -i s/a/b/ main.go",
+      '"sed" -i s/a/b/ main.go',
+      'sh -c "sed -i s/a/b/ main.go"',
+      "find . -name '*.go' -exec sed -i s/a/b/ {} +",
+      "git ls-files | xargs sed -i s/a/b/",
+      "echo $(sed -i s/a/b/ main.go)",
+    ];
+
+    expect(
+      edits.filter((command) => !denialReason(command, shipped)?.startsWith("Blocked: sed in-place edit")),
+    ).toEqual([]);
+  });
+
+  it("block perl's, ruby's and awk's in-place edits however their flags are written, and editors run as scripts", () => {
+    const blocked = (command: string) => denialReason(command, shipped)?.replace(`. ${USE_TOOLS}`, "");
+
+    expect({
+      perlAfterARecordSeparator: blocked("perl -0pi -e 's/a/b/' main.go"),
+      perlWithItsFlagApart: blocked("perl -0777 -i -pe 's/a/b/' main.go"),
+      perlWithItsFlagLast: blocked("perl -pe s/a/b/ -i main.go"),
+      perlKeepingABackup: blocked("perl -i.bak -pe 1 main.go"),
+      ruby: blocked("ruby -pi -e 'gsub(/a/, \"b\")' main.rb"),
+      awkByItsLongOption: blocked("gawk --include=inplace 1 main.go"),
+      awkJoined: blocked("awk -iinplace 1 main.go"),
+      ed: blocked("ed -s main.go"),
+      ex: blocked("ex -sc '%s/a/b/|x' main.go"),
+      perlLoadingAModule: blocked("perl -Mstrict -e 'print 1'"),
+      perlIncludingAFolder: blocked("perl -Ilib script.pl"),
+      rubyRequiring: blocked("ruby -rminitest/autorun test.rb"),
+      awkPrinting: blocked("awk '{print $1}' names.txt"),
+    }).toEqual({
+      perlAfterARecordSeparator: "Blocked: perl/ruby in-place edit",
+      perlWithItsFlagApart: "Blocked: perl/ruby in-place edit",
+      perlWithItsFlagLast: "Blocked: perl/ruby in-place edit",
+      perlKeepingABackup: "Blocked: perl/ruby in-place edit",
+      ruby: "Blocked: perl/ruby in-place edit",
+      awkByItsLongOption: "Blocked: awk in-place edit",
+      awkJoined: "Blocked: awk in-place edit",
+      ed: "Blocked: editor run as a script",
+      ex: "Blocked: editor run as a script",
+      perlLoadingAModule: undefined,
+      perlIncludingAFolder: undefined,
+      rubyRequiring: undefined,
+      awkPrinting: undefined,
+    });
+  });
+
+  it("block a script that writes files when it is handed over as text, and leave a script file or a search alone", () => {
+    const writes = [
+      "python -c \"open('a.py',mode='w').write('x')\"",
+      "python3.12 -c \"open('a.py','w').write('x')\"",
+      "python3 -c \"import shutil; shutil.copy('/var/a','main.py')\"",
+      "python3 -c \"f=open('a.py','r+'); f.write('x')\"",
+      "node -e \"require('fs').copyFileSync('a','b.ts')\"",
+      "node -e \"require('fs').renameSync('a','b.ts')\"",
+      "node --eval \"require('fs').createWriteStream('a.ts')\"",
+      "npx tsx -e \"writeFileSync('a.ts','')\"",
+      "php -r \"file_put_contents('a.php','x');\"",
+      "python3 - <<'EOF'\nfrom pathlib import Path\nPath('a.py').write_text('x')\nEOF",
+    ];
+    const reads = [
+      "node --test test/writeFile.test.js",
+      "node build.js && grep -n writeFile src/a.ts",
+      "python3 manage.py test; grep -rn write_text .",
+      "python3 -c \"print(open('main.py').read())\"",
+    ];
+    const denied = (command: string) => denialReason(command, shipped)?.startsWith("Blocked: script that writes files");
+
+    expect({ missed: writes.filter((command) => !denied(command)), wronglyBlocked: reads.filter(denied) }).toEqual({
+      missed: [],
+      wronglyBlocked: [],
+    });
+  });
+
+  it("block a write over a source file by its own target, whatever else the command touches, and leave text that only looks like one", () => {
+    const writes = [
+      "cat /tmp/patch > main.go",
+      "go test ./... 2>/dev/null > main.go",
+      "echo x > main.go; echo y > /dev/null",
+      "echo x > main.go # /tmp/",
+      "echo x >| main.go",
+      "(echo x > a.rs)",
+      'echo x > "my file.go"',
+      "echo all: > Makefile",
+      "echo FROM scratch > Dockerfile",
+      "go mod graph > go.mod",
+      "echo x > App.vue",
+      "tee -- main.go",
+      "tee --append main.go",
+      "tee /var/log/x main.go",
+      "dd if=/tmp/x of=main.go",
+      "curl -sL https://example.test/a -o main.go",
+      "curl --output=main.go https://example.test/a",
+      "wget -O main.go https://example.test/a",
+      "truncate -s 0 main.go",
+      "cp /tmp/new.go main.go",
+      "mv $TMPDIR/new.go cmd/main.go",
+      "cat > main.go <<EOF\npackage main\nEOF",
+    ];
+    const harmless = [
+      'git commit -m "fix: a->b.go"',
+      'gh pr create --body "see > README.md"',
+      'rg "=> foo.ts" src',
+      'echo "if a > b.c then"',
+      'git commit -m "stop using sed -i"',
+      'go test ./... > "$TMPDIR/out.json"',
+      "git diff > /var/folders/4f/x/T/out.sql",
+      "go test ./... > /private/tmp/out.json",
+      "cp main.go /tmp/main.go",
+      "mv old.go new.go",
+      "cp template.go handler.go",
+      "tee /tmp/out.json",
+      "curl -o /tmp/a.json https://example.test/a",
+      "echo x > /work/session/scratchpad/notes.md",
+      "go test ./... # > main.go",
+    ];
+    const denied = (command: string) => denialReason(command, shipped) !== undefined;
+
+    expect({ missed: writes.filter((command) => !denied(command)), wronglyBlocked: harmless.filter(denied) }).toEqual({
+      missed: [],
+      wronglyBlocked: [],
+    });
+  });
+
+  it("block a command they cannot read, saying what is wrong with it", () => {
+    expect(denialReason('echo "done > main.go', shipped)).toBe(
+      "Blocked: the command could not be read (a quote is never closed).",
+    );
   });
 
   it("let through commands that only read, and writes to scratch files", () => {

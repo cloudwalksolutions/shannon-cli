@@ -1,24 +1,62 @@
-[
-  {
-    "reason": "sed in-place edit",
-    "match": "(^|[;&|(`]|[ \t])g?sed[ \t]+(-[a-zA-Z]*i|--in-place)"
+{
+  "scratch": ["/tmp/", "/var/folders/", "/scratchpad/", "/dev/", "$TMPDIR/", "${TMPDIR}/"],
+  "sourceFiles": {
+    "extensions": [
+      "go", "ts", "tsx", "js", "jsx", "mjs", "cjs", "vue", "svelte", "py", "rb", "java", "kt", "swift", "rs",
+      "c", "h", "cc", "cpp", "hpp", "cs", "php", "sql", "json", "yaml", "yml", "toml", "xml", "tf", "md", "mdx",
+      "feature", "gql", "graphql", "proto", "scss", "sass", "css", "html", "sh", "bash", "zsh"
+    ],
+    "names": ["Makefile", "Dockerfile", "Gemfile", "Rakefile", "go.mod", "go.sum", ".gitignore", ".dockerignore"]
   },
-  {
-    "reason": "perl/ruby in-place edit",
-    "match": "(^|[;&|(`]|[ \t])(perl|ruby)[ \t]+-[pnlaw]*i"
-  },
-  {
-    "reason": "awk in-place edit",
-    "match": "(^|[;&|(`]|[ \t])g?awk[ \t].*-i[ \t]*inplace"
-  },
-  {
-    "reason": "script that writes files",
-    "match": "(^|[;&|(`]|[ \t])(python3?|node|ruby|perl|deno|bun)([ \t]|$)",
-    "and": "(write_text|write_bytes|writeFileSync|appendFileSync|writeFile|fs\\.write|File\\.write|IO\\.write|\\.writelines\\(|open\\([^)]*,[ \t]*['\"][wa])"
-  },
-  {
-    "reason": "shell redirect over a source file",
-    "match": "(>>?[ \t]*|tee[ \t]+(-a[ \t]+)?)[\"']?[^ \t\"'|;&]*\\.(go|ts|tsx|js|jsx|mjs|cjs|py|rb|java|kt|swift|rs|c|h|cc|cpp|hpp|cs|php|sql|json|ya?ml|toml|md|mdx|feature|gql|graphql|proto|scss|sass|css|html|sh|bash|zsh)([ \t]|\"|'|$|;|&|\\|)",
-    "unless": "(/tmp/|/scratchpad/|/dev/null)"
-  }
-]
+  "rules": [
+    {
+      "reason": "sed in-place edit",
+      "commands": ["sed", "gsed"],
+      "signs": [{ "flag": "i", "valueAfter": "ef" }, { "option": "--in-place" }]
+    },
+    {
+      "reason": "perl/ruby in-place edit",
+      "commands": ["perl", "ruby"],
+      "signs": [{ "flag": "i", "valueAfter": "eEMmIrCxF" }]
+    },
+    {
+      "reason": "awk in-place edit",
+      "commands": ["awk", "gawk"],
+      "signs": [{ "words": ["-i", "inplace"] }, { "words": ["-iinplace"] }, { "words": ["--include=inplace"] }]
+    },
+    {
+      "reason": "editor run as a script",
+      "commands": ["ed", "ex"]
+    },
+    {
+      "reason": "script that writes files",
+      "commands": ["python", "node", "ruby", "perl", "deno", "bun", "php", "tsx"],
+      "signs": [
+        {
+          "after": ["-c", "-e", "-E", "-r", "-p", "--eval", "--print"],
+          "code": "write_text|write_bytes|writeFile|appendFile|createWriteStream|copyFile|renameSync|rename\\(|fs\\.(write|cp)|File\\.(write|rename)|IO\\.write|FileUtils\\.|\\.writelines\\(|shutil\\.(copy|move)|os\\.(rename|replace)|file_put_contents|open\\([^)]*,\\s*(mode\\s*=\\s*)?['\"](w|a|x|r\\+)"
+        }
+      ]
+    },
+    {
+      "reason": "command that writes over a source file",
+      "commands": ["tee", "truncate"],
+      "signs": [{ "writes": "each" }]
+    },
+    {
+      "reason": "command that writes over a source file",
+      "commands": ["dd"],
+      "signs": [{ "writes": "valueOf", "options": ["of"] }]
+    },
+    {
+      "reason": "command that writes over a source file",
+      "commands": ["curl", "wget"],
+      "signs": [{ "writes": "valueOf", "options": ["-o", "--output", "-O", "--output-document"] }]
+    },
+    {
+      "reason": "scratch file moved over a source file",
+      "commands": ["cp", "mv", "install"],
+      "signs": [{ "writes": "lastFromScratch" }]
+    }
+  ]
+}
