@@ -1,4 +1,8 @@
+import { isPlainText } from "./command.ts";
+
 export type ScopesByName = Record<string, string[]>;
+
+const holds = (scopes: ScopesByName, name: string) => Object.hasOwn(scopes, name);
 
 export const searchesTyped = (lines: string): string[] =>
   lines
@@ -30,28 +34,29 @@ export class Scopes {
   }
 
   orFirst(name: string | undefined): string {
-    return name !== undefined && name in this.all ? name : this.first;
+    return name !== undefined && holds(this.all, name) ? name : this.first;
   }
 
   searchesOf(name: string): string[] {
-    return this.all[name] ?? [];
+    return holds(this.all, name) ? this.all[name] : [];
   }
 
   add(name: string, searches: string[]): string | undefined {
     if (!name) return "A scope needs a name";
-    if (name in this.all) return `There is already a scope called ${name}`;
+    if (!isPlainText(name)) return "A scope's name must be plain text on one line";
+    if (holds(this.all, name)) return `There is already a scope called ${name}`;
     return this.change(name, searches);
   }
 
   change(name: string, searches: string[]): string | undefined {
-    if (name in this.from.projects) return `The project sets ${name}; change it in the project's devloop.json`;
+    if (holds(this.from.projects, name)) return `The project sets ${name}; change it in the project's devloop.json`;
     if (searches.length === 0) return "A scope needs at least one search";
     return this.from.yours.set(name, searches);
   }
 
   remove(name: string): string | undefined {
-    if (!(name in this.from.yours.scopes())) return `${name} came with Shannon or the project, so it stays`;
-    if (name === this.first && !(name in this.others)) return `${name} is the scope shown first, so it stays`;
+    if (!holds(this.from.yours.scopes(), name)) return `${name} came with Shannon or the project, so it stays`;
+    if (name === this.first && !holds(this.others, name)) return `${name} is the scope shown first, so it stays`;
     return this.from.yours.remove(name);
   }
 

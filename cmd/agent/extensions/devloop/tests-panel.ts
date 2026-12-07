@@ -1,4 +1,5 @@
 import type { Ask } from "./ask.ts";
+import { visibleText } from "./command.ts";
 import { listWithNote, type Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
@@ -55,8 +56,10 @@ export class TestsPanel implements Panel {
   }
 
   render(width: number, look: Look): string[] {
-    const asking = this.askedToRun !== undefined && this.askedToRun === this.rows.chosen()?.name;
-    const said = asking ? "Double click again to run" : this.refusal;
+    const chosen = this.rows.chosen();
+    const asking = this.askedToRun !== undefined && this.askedToRun === chosen?.name;
+    const wouldRun = look.focused && chosen ? visibleText(commandAsTyped(chosen.definition)).trim() : undefined;
+    const said = asking ? "Double click again to run" : (this.refusal ?? wouldRun);
     return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
       this.rows.render(width, { ...look, rows }),
     );

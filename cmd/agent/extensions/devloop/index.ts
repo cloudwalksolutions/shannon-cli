@@ -45,10 +45,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     config,
     problems: configProblems,
     leftOut,
-  } = resolveConfig([
-    yourSettings,
-    { ...projectsSettings, fromProject: true },
-  ]);
+  } = resolveConfig([yourSettings, { ...projectsSettings, fromProject: true }]);
   const scopes = new Scopes(config.prs.scope, {
     shipped: SHIPPED_SCOPES,
     yours: new ScopesFile(yourSettings.path),

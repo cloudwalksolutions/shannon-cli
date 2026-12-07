@@ -32,6 +32,26 @@ describe("Scopes", () => {
     expect([listed.orFirst("all"), listed.orFirst("gone"), listed.orFirst(undefined)]).toEqual(["all", "mine", "mine"]);
   });
 
+  it("takes a name every object has for an ordinary free name, and stands in the first scope for it until it is added", () => {
+    const { scopes: listed } = scopes();
+
+    expect({
+      before: listed.orFirst("constructor"),
+      added: listed.add("toString", ["is:open"]),
+      changed: listed.change("valueOf", ["is:open"]),
+      names: listed.names(),
+    }).toEqual({ before: "mine", added: undefined, changed: undefined, names: ["mine", "all", "toString", "valueOf"] });
+  });
+
+  it("refuses a name that is not plain text on one line, saying so", () => {
+    const { scopes: listed, yours } = scopes();
+
+    expect({
+      refused: ["\u001b[2Jteam", "team\nweb", "team\tweb"].map((name) => listed.add(name, ["is:open"])),
+      kept: yours.scopes(),
+    }).toEqual({ refused: Array(3).fill("A scope's name must be plain text on one line"), kept: {} });
+  });
+
   it("adds a scope as one of yours and keeps it, refusing one with no name, no searches or a name in use", () => {
     const { scopes: listed, yours } = scopes();
 

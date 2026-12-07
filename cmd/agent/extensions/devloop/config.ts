@@ -7,15 +7,7 @@ import { isKey } from "./key.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
-import {
-  closed,
-  inFile,
-  type JsonFile,
-  parseJson,
-  problemsIn,
-  settingsThatAreYoursOnly,
-  yoursOnly,
-} from "./schema.ts";
+import { closed, inFile, type JsonFile, parseJson, problemsIn, settingsThatAreYoursOnly, yoursOnly } from "./schema.ts";
 import { DOCK_WIDTH, isDockWidth, percentOf } from "./width.ts";
 
 const Key = Type.Unsafe<KeyId>(Type.String());
@@ -50,7 +42,6 @@ export type Config = Static<typeof ConfigSchema>;
 export const SHIPPED_SCOPES: Config["prs"]["scopes"] = defaults.prs.scopes;
 
 type Layer = JsonFile & { fromProject?: boolean };
-
 
 export function resolveConfig(layers: Layer[]): { config: Config; problems: string[]; leftOut: string[] } {
   const problems: string[] = [];

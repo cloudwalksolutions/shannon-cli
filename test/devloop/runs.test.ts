@@ -48,8 +48,8 @@ describe("listRuns", () => {
     await expect(listRuns(exec, github, "main")).rejects.toThrow("gh did not print a JSON list");
   });
 
-  it("shows a status nobody mapped as unknown", async () => {
-    const rows = [{ databaseId: 7, name: "ci", url: "u", status: "completed", conclusion: "stale" }];
+  it.each(["stale", "constructor", "toString"])("shows the unmapped status %s as unknown", async (word) => {
+    const rows = [{ databaseId: 7, name: "ci", url: "u", status: "completed", conclusion: word }];
     const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify(rows) } });
 
     const [run] = await listRuns(exec, github, "main");
