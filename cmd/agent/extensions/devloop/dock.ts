@@ -3,7 +3,7 @@ import { type KeyId, matchesKey, type TUI } from "@earendil-works/pi-tui";
 import type { Config } from "./config.ts";
 import { DOCK_MODES, type DockMode, dockModeAfter, dockModeNamed } from "./dock-mode.ts";
 import type { Paint } from "./frame.ts";
-import { KeysInARow } from "./key.ts";
+import { KeysInARow, keysOf } from "./key.ts";
 import { Keyboard } from "./keyboard.ts";
 import type { Panel } from "./panel.ts";
 import type { PlacementUi } from "./placement.ts";
@@ -101,7 +101,7 @@ export class Dock {
 
   private handleKey(data: string): boolean {
     if (this.typedTowardsACommand(data)) return true;
-    const pressed = this.ownKeys().find(({ key }) => matchesKey(data, key));
+    const pressed = this.ownKeys().find(({ key }) => matchesKey(data, keysOf(key)[0]));
     pressed?.act();
     return pressed !== undefined;
   }

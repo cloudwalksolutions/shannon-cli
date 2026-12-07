@@ -98,9 +98,9 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 		Eventually(savedState).Should(MatchJSON(`{"width": 35}`))
 	})
 
-	It("gives the runs the keyboard when the run is clicked, and goes back up to the PRs with K", func() {
+	It("gives the runs the keyboard when the run is clicked, and goes back to the PRs with h", func() {
 		Eventually(session.DrawnAfterClicking(theRun)).Should(showTheRunsHoldingTheKeyboard)
-		Eventually(session.DrawnAfterTyping("K")).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping("h")).Should(showThePRsHoldingTheKeyboard)
 	})
 
 	It("opens the chosen PR with Enter", func() {
@@ -132,8 +132,8 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
 	})
 
-	It("moves to the tests with J, to their last row with G and back to their first with gg", func() {
-		session.Type("J")
+	It("moves to the tests with l, to their last row with G and back to their first with gg", func() {
+		session.Type("l")
 
 		Eventually(session.DrawnAfterTyping("G")).Should(ContainSubstring("2/2 · tell agent on"))
 		Eventually(session.DrawnAfterTyping("gg")).Should(ContainSubstring("1/2 · tell agent on"))
@@ -166,7 +166,7 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 	})
 
 	It("hands the terminal to lazygit and takes it back, the tests still holding the keyboard, and never runs the project's own command", func() {
-		handedBack := session.DrawnAfterTyping("lg")
+		handedBack := session.DrawnAfterTyping("L")
 
 		Eventually(theToolsCalled).Should(ContainSubstring("\nlazygit\n"))
 		Expect(filepath.Join(repo, "lazygit-hijacked")).NotTo(BeAnExistingFile())
@@ -278,8 +278,8 @@ var _ = Describe("shannon's panels, side by side below the editor in a terminal"
 		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheRunsHoldingTheKeyboard)
 	})
 
-	It("moves to the PRs with K", func() {
-		Eventually(session.DrawnAfterTyping("K")).Should(showThePRsHoldingTheKeyboard)
+	It("moves to the PRs with h", func() {
+		Eventually(session.DrawnAfterTyping("h")).Should(showThePRsHoldingTheKeyboard)
 	})
 
 	It("changes to the floating mode with m, where the PRs keep the keyboard, and remembers it", func() {
@@ -287,9 +287,9 @@ var _ = Describe("shannon's panels, side by side below the editor in a terminal"
 		Eventually(savedState).Should(MatchJSON(`{"mode": "float"}`))
 	})
 
-	It("changes to the vertical mode with m, remembers it, and moves down to the runs with J", func() {
+	It("changes to the vertical mode with m, remembers it, and moves on to the runs with l", func() {
 		Eventually(session.DrawnAfterTyping("m")).Should(showThePRsHoldingTheKeyboard)
 		Eventually(savedState).Should(MatchJSON(`{"mode": "vertical"}`))
-		Eventually(session.DrawnAfterTyping("J")).Should(showTheRunsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping("l")).Should(showTheRunsHoldingTheKeyboard)
 	})
 })

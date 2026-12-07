@@ -9,7 +9,7 @@ import { type Component, fakeUi, stubPaint } from "./doubles.ts";
 
 const KEYS = defaults.keys;
 
-const NEXT_PANEL = "J";
+const NEXT_PANEL = "l";
 
 const ENTER = "tui.select.confirm";
 

@@ -72,6 +72,18 @@ describe("Dock", () => {
     }).toEqual({ beforeClosed: true, width: "40%", sameWindow: true, focused: true, built: 1 });
   });
 
+  it("answers one of its own keys set to a capital letter when that letter is typed with shift", () => {
+    const modes: string[] = [];
+    const keys = { ...options.keys, mode: "M" as never };
+    const { press } = openDock("focus", { keys, onMode: (mode) => modes.push(mode) });
+
+    press("m");
+    const afterTheSmallLetter = [...modes];
+    press("M");
+
+    expect({ afterTheSmallLetter, modes }).toEqual({ afterTheSmallLetter: [], modes: ["vertical"] });
+  });
+
   it("answers its own resize, lazygit and close keys while it holds the keyboard", () => {
     const widths: number[] = [];
     let lazygits = 0;
@@ -197,7 +209,7 @@ describe("Dock", () => {
         text: [
           "w            watch",
           "j k          row below or above, into the next panel past the last",
-          "J K          panel below or above",
+          "h l          previous or next panel",
           "gg G         first or last row",
           "space esc    back to the chat",
           "alt+n alt+o  hide the panels",

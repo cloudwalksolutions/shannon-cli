@@ -18,6 +18,12 @@ describe("KeysInARow", () => {
     ]);
   });
 
+  it("takes a capital letter as that letter typed with shift, and not as the small one", () => {
+    const typed = (key: string) => new KeysInARow("L").typed(key);
+
+    expect([typed("L"), typed("l")]).toEqual(["whole", "no"]);
+  });
+
   it("takes a chord or a named key as one key", () => {
     const typedOnce = (setting: string, key: string) => new KeysInARow(setting).typed(key);
 
