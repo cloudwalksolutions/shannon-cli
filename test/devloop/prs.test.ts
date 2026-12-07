@@ -64,6 +64,23 @@ describe("listPrs", () => {
     ]);
   });
 
+  it.each([
+    ["id", { title: "SSO", headRefName: "feat/login", url: "u" }, "gh printed a PR with no number"],
+    ["title", { number: 4, headRefName: "feat/login", url: "u" }, "gh printed a PR with no title"],
+    ["branch", { number: 4, title: "SSO", url: "u" }, "gh printed a PR with no headRefName"],
+  ])("fails naming the field when a PR has no %s, in place of a PR called undefined", async (_field, row, why) => {
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify([row]) } });
+
+    await expect(listPrs(exec, github, ["author:@me"])).rejects.toThrow(why);
+  });
+
+  it("leaves a PR's page empty when the row names none", async () => {
+    const row = { number: 4, title: "SSO", headRefName: "feat/login" };
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify([row]) } });
+
+    expect((await listPrs(exec, github, ["author:@me"]))[0].url).toBe("");
+  });
+
   it("joins its searches, showing a PR found by more than one only once", async () => {
     const pr = (number: number, title: string) => ({
       number,

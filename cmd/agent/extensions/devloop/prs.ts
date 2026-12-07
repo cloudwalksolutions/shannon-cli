@@ -1,5 +1,5 @@
 import { type Static, Type } from "typebox";
-import { type Exec, type Row, runFilled, runList, visibleText } from "./command.ts";
+import { type Exec, type Row, readField, readRequiredField, runFilled, runList } from "./command.ts";
 import type { Listing } from "./row-list.ts";
 import { closed, forbidToProjects } from "./schema.ts";
 
@@ -37,12 +37,13 @@ export async function openPr(exec: Exec, source: PrSource, pr: Pr): Promise<void
   await runFilled(exec, source.open, { id: pr.id, url: pr.url });
 }
 
-function toPr(row: Row, { fields }: PrSource): Pr {
+function toPr(row: Row, { list, fields }: PrSource): Pr {
+  const printed = { by: list[0], a: "a PR" };
   return {
-    id: visibleText(row[fields.id]),
-    title: visibleText(row[fields.title]),
-    branch: visibleText(row[fields.branch]),
-    url: visibleText(row[fields.url]),
+    id: readRequiredField(row, fields.id, printed),
+    title: readRequiredField(row, fields.title, printed),
+    branch: readRequiredField(row, fields.branch, printed),
+    url: readField(row, fields.url),
     draft: fields.draft ? row[fields.draft] === true : undefined,
   };
 }

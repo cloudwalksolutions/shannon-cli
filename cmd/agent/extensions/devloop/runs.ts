@@ -1,5 +1,5 @@
 import { type Static, Type } from "typebox";
-import { type Exec, newest, type Row, runFilled, runList, visibleText } from "./command.ts";
+import { type Exec, newest, type Row, readField, readRequiredField, runFilled, runList } from "./command.ts";
 import type { Listing } from "./row-list.ts";
 import { closed } from "./schema.ts";
 
@@ -53,14 +53,15 @@ export async function runLogs(exec: Exec, logs: string[], id: string): Promise<s
   return newest(await runFilled(exec, logs, { id }));
 }
 
-function toRun(row: Row, { fields, status }: Provider): Run {
+function toRun(row: Row, { list, fields, status }: Provider): Run {
   const word = String(fields.status.map((field) => row[field]).find((value) => value) ?? "");
+  const printed = { by: list[0], a: "a run" };
   return {
-    id: visibleText(row[fields.id]),
-    name: visibleText(row[fields.name]),
-    url: fields.url ? visibleText(row[fields.url]) : "",
+    id: readRequiredField(row, fields.id, printed),
+    name: readRequiredField(row, fields.name, printed),
+    url: fields.url ? readField(row, fields.url) : "",
     status: Object.hasOwn(status, word) ? status[word] : "unknown",
-    title: fields.title ? visibleText(row[fields.title] ?? "") : undefined,
+    title: fields.title ? readField(row, fields.title) : undefined,
     started: fields.age ? Date.parse(String(row[fields.age])) || undefined : undefined,
   };
 }
