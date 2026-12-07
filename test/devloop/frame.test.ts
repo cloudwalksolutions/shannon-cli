@@ -23,6 +23,13 @@ describe("frame", () => {
     expect(stripVTControlCharacters(top)).toBe("╭─ Runs · featur… ─ 3/20 · tell agent ─╮");
   });
 
+  it("draws no line wider than itself, cutting its badge short where even that does not fit", () => {
+    const widest = (width: number) =>
+      Math.max(...frame(stubPaint, { title: "Runs", badge: "1/20 · tell agent off" }, ["a"], width).map(visibleWidth));
+
+    expect([26, 20, 12, 9].map(widest)).toEqual([26, 20, 12, 9]);
+  });
+
   it("writes its footer into the bottom border, cut to the width", () => {
     const bottom = (width: number) =>
       stripVTControlCharacters(
