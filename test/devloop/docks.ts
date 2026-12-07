@@ -10,7 +10,7 @@ export const options: DockGiven = {
   showKeys: () => {},
   keys: { toggle: "alt+o", focus: "alt+n", narrower: "alt+,", wider: "alt+.", lazygit: "alt+g", mode: "alt+m" },
   lazygit: () => {},
-  panels: () => [stubPanel("PRs"), stubPanel("Runs")],
+  panels: [stubPanel("PRs"), stubPanel("Runs")],
 };
 
 export function newDock(ui: ReturnType<typeof fakeUi>, given: Partial<DockGiven> = {}) {

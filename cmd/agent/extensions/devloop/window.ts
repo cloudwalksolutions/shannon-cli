@@ -86,6 +86,10 @@ export class DevloopWindow implements Component {
     return this.arranged.lines;
   }
 
+  redraw(): void {
+    this.tui.requestRender();
+  }
+
   handleInput(data: string): void {
     const panel = this.panels[this.at];
     const shortcuts = this.shortcuts.get(panel) ?? this.shortcutsOf(panel);

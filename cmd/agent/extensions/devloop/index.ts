@@ -68,7 +68,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     return new FailureReports(preferences.tellsAgentAbout(panel), { send: tell, remember });
   };
   const reports = { tests: reportsOf("tests"), runs: reportsOf("runs") };
-  let redrawTheWindow = () => {};
+  let dock: Dock | undefined;
   let sessionsPanels: Panel[] | undefined;
   const panelsIn = (ui: Ui) => (sessionsPanels ??= panelsShownThrough(ui));
   const panelsShownThrough = (ui: Ui): Panel[] => {
@@ -76,7 +76,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     const panels: Panel[] = [];
     const redraw = () => {
       ui.setStatus(OVERVIEW, panels.flatMap((panel) => panel.summary() ?? []).join(" · "));
-      redrawTheWindow();
+      dock?.redraw();
     };
     panels.push(...panelsDrawnWith(ui, theme, redraw));
     redraw();
@@ -135,7 +135,6 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         notify: (message) => ui.notify(message, "error"),
       },
     );
-  let dock: Dock | undefined;
   const dockIn = (ui: Ui) =>
     (dock ??= new Dock(ui, {
       mode: preferences.mode,
@@ -145,10 +144,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       onWidth: (width) => preferences.rememberWidth(width),
       keys: config.keys,
       commands: [{ keys: config.keys.lazygit, does: "lazygit", act: () => void lazygitIn(ui) }],
-      panels: (_theme, redraw) => {
-        redrawTheWindow = redraw;
-        return panelsIn(ui);
-      },
+      panels: panelsIn(ui),
     }));
 
   const warnOfKeysThatCannotArrive = async (ui: Ui) => {

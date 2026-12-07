@@ -4,9 +4,20 @@ import { newDock, openDock, options } from "./docks.ts";
 import { alt, fakeUi, stubPanel } from "./doubles.ts";
 
 describe("Dock", () => {
+  it("draws again when asked while it is open, and does nothing while it is closed", () => {
+    const { ui, dock } = openDock("toggle", { panels: [stubPanel("PRs")] });
+
+    dock.redraw();
+    const whileOpen = ui.renders.count;
+    dock.toggle();
+    dock.redraw();
+
+    expect({ whileOpen, afterClosing: ui.renders.count - whileOpen }).toEqual({ whileOpen: 1, afterClosing: 0 });
+  });
+
   it("leaves its panels going once it is closed, for whoever shows them next", () => {
     let stops = 0;
-    const { ui, dock } = openDock("toggle", { panels: () => [stubPanel("PRs", { stop: () => stops++ })] });
+    const { ui, dock } = openDock("toggle", { panels: [stubPanel("PRs", { stop: () => stops++ })] });
 
     dock.toggle();
 
@@ -52,13 +63,8 @@ describe("Dock", () => {
     expect({ press, whileDragging, widths }).toEqual({ press: { capture: true }, whileDragging: [], widths: [40] });
   });
 
-  it("shows itself again at the new width, keeping its window, focus and panels", () => {
-    let built = 0;
-    const panels = () => {
-      built++;
-      return [stubPanel("PRs")];
-    };
-    const { ui, dock } = openDock("focus", { panels });
+  it("shows itself again at the new width, keeping its window and focus", () => {
+    const { ui, dock } = openDock("focus");
 
     dock.wider();
 
@@ -68,8 +74,7 @@ describe("Dock", () => {
       width: after?.shownWith.width,
       sameWindow: after?.component === before.component,
       focused: after?.focused,
-      built,
-    }).toEqual({ beforeClosed: true, width: "40%", sameWindow: true, focused: true, built: 1 });
+    }).toEqual({ beforeClosed: true, width: "40%", sameWindow: true, focused: true });
   });
 
   it("answers one of its own keys set to a capital letter when that letter is typed with shift", () => {
@@ -115,7 +120,7 @@ describe("Dock", () => {
 
   it("starts keys typed in a row over when one of its own keys comes between them", () => {
     let tops = 0;
-    const { press } = openDock("focus", { panels: () => [stubPanel("PRs", { toTop: () => tops++ })] });
+    const { press } = openDock("focus", { panels: [stubPanel("PRs", { toTop: () => tops++ })] });
 
     press("g");
     press(alt("."));
@@ -208,7 +213,7 @@ describe("Dock", () => {
     const shown: { title: string; text: string }[] = [];
     const keys = () => [{ key: "w" as const, hint: "watch", act: () => {} }];
     const { press } = openDock("focus", {
-      panels: () => [stubPanel("Runs", { keys })],
+      panels: [stubPanel("Runs", { keys })],
       showKeys: (title, text) => shown.push({ title, text }),
     });
 
@@ -267,7 +272,7 @@ describe("Dock", () => {
 
   it("opens on the right at its width without taking the keyboard, framing its panels in order", () => {
     const row = (title: string) => stubPanel(title, { render: () => [`${title} row`] });
-    const { ui } = openDock("toggle", { width: 40, panels: () => [row("PRs"), row("Runs")] });
+    const { ui } = openDock("toggle", { width: 40, panels: [row("PRs"), row("Runs")] });
 
     const [{ options: opened, shownWith, focused, component }] = ui.opened;
     expect({ overlay: opened.overlay, shownWith, focused }).toEqual({
