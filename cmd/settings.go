@@ -2,8 +2,6 @@ package cmd
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,27 +51,16 @@ func shellTheAgentWasInstalledWith(agent string) string {
 }
 
 func keepAgentSettingsAsShannonNeeds(dir string, model Model, agent string) error {
-	path := filepath.Join(dir, "settings.json")
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		data, err = []byte("{}"), nil
-	}
-	if err != nil {
-		return err
-	}
-	settings := agentSettings{}
-	if err := json.Unmarshal(data, &settings); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	settings.keepOurPackagesBesideTheirs()
-	delete(settings, "selfUpdateCommand")
-	settings.unlessChosen("defaultProvider", "shannon")
-	settings.unlessChosen("defaultModel", model.ID)
-	settings.unlessChosen("defaultThinkingLevel", "off")
-	settings.unlessChosen("quietStartup", true)
-	if shell := shellTheAgentWasInstalledWith(agent); shell != "" {
-		settings.unlessChosen("shellPath", shell)
-	}
-	written, _ := json.MarshalIndent(settings, "", "  ")
-	return os.WriteFile(path, written, 0o600)
+	return changeJSONFile(filepath.Join(dir, "settings.json"), func(file map[string]any) {
+		settings := agentSettings(file)
+		settings.keepOurPackagesBesideTheirs()
+		delete(settings, "selfUpdateCommand")
+		settings.unlessChosen("defaultProvider", "shannon")
+		settings.unlessChosen("defaultModel", model.ID)
+		settings.unlessChosen("defaultThinkingLevel", "off")
+		settings.unlessChosen("quietStartup", true)
+		if shell := shellTheAgentWasInstalledWith(agent); shell != "" {
+			settings.unlessChosen("shellPath", shell)
+		}
+	})
 }
