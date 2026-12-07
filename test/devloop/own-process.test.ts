@@ -92,6 +92,21 @@ describe.skipIf(process.platform === "win32")("a command run in a process group 
     });
   });
 
+  it("names the folder, not the command, when the folder to run it in is not there", async () => {
+    const ended = await runInItsOwnGroup("sh", ["-c", "true"], { cwd: "/no/such/folder" });
+
+    expect({ failed: ended.code !== 0, why: ended.stderr }).toEqual({
+      failed: true,
+      why: "There is no folder /no/such/folder to run sh in",
+    });
+  });
+
+  it("says which signal ended a command that was stopped from outside", async () => {
+    const ended = await runInItsOwnGroup("sh", ["-c", "kill -KILL $$"]);
+
+    expect({ failed: ended.code !== 0, signal: ended.signal }).toEqual({ failed: true, signal: "SIGKILL" });
+  });
+
   it("says how a command ended that ran to its end", async () => {
     expect([
       (await runInItsOwnGroup("sh", ["-c", "echo done"])).code,

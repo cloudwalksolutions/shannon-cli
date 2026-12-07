@@ -1,7 +1,7 @@
 import { replaceControlCharacters, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { parseJson } from "./schema.ts";
 
-type Ended = { stdout: string; stderr: string; code: number; killed?: boolean };
+type Ended = { stdout: string; stderr: string; code: number; killed?: boolean; signal?: string };
 
 export type Exec = (
   command: string,
@@ -19,6 +19,16 @@ export const newest = (output: string) => output.slice(-MAX_OUTPUT);
 
 export function visibleText(value: unknown): string {
   return replaceControlCharacters(stripTerminalSequences(String(value)));
+}
+
+export function readField(row: Row, field: string): string {
+  return visibleText(row[field] ?? "");
+}
+
+export function readRequiredField(row: Row, field: string, printed: { by: string; a: string }): string {
+  const value = readField(row, field);
+  if (!value.trim()) throw new Error(`${printed.by} printed ${printed.a} with no ${field}`);
+  return value;
 }
 
 export const isPlainText = (name: string) => name.trim() !== "" && visibleText(name) === name;

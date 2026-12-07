@@ -1,13 +1,22 @@
+import { visibleText } from "./command.ts";
 import type { Result, Runner } from "./runners.ts";
 
 const TAIL_LINES = 40;
+
+const TAIL_CHARACTERS = 4000;
+
+function howItEnded({ code, signal }: Result): string {
+  if (signal) return ` was stopped by ${signal}`;
+  return code === undefined ? "" : ` exited with ${code}`;
+}
 
 export type RunnerStatus = Result["status"] | "idle" | "running" | "stopping";
 
 type World = {
   run(definition: Runner, signal: AbortSignal): Promise<Result>;
-  now(): number;
 };
+
+const now = () => Math.round(performance.now());
 
 export class TestRunner {
   private startedAt?: number;
@@ -39,7 +48,7 @@ export class TestRunner {
   }
 
   elapsed(): number | undefined {
-    return this.startedAt === undefined ? undefined : this.world.now() - this.startedAt;
+    return this.startedAt === undefined ? undefined : now() - this.startedAt;
   }
 
   async run(everythingStops = new AbortController().signal): Promise<Result | undefined> {
@@ -47,7 +56,7 @@ export class TestRunner {
     const stopping = new AbortController();
     this.stopping = stopping;
     this.waiting = false;
-    this.startedAt = this.world.now();
+    this.startedAt = now();
     const stopped = AbortSignal.any([everythingStops, stopping.signal]);
     const result = await this.world.run(this.definition, stopped);
     if (this.stillEnding && this.result) this.result = { ...this.result, output: result.output };
@@ -61,8 +70,9 @@ export class TestRunner {
   failureReport(): string | undefined {
     if (this.result?.status !== "fail") return undefined;
     const { name, command } = this.definition;
-    const tail = this.result.output.trimEnd().split("\n").slice(-TAIL_LINES);
-    return [`Test runner ${name} failed: ${command.join(" ")}`, "", ...tail].join("\n");
+    const lines = this.result.output.trimEnd().split(/\r?\n/).slice(-TAIL_LINES).map(visibleText);
+    const tail = lines.join("\n").slice(-TAIL_CHARACTERS);
+    return [`Test runner ${name} failed: ${command.join(" ")}${howItEnded(this.result)}`, "", tail].join("\n");
   }
 
   queue(): void {

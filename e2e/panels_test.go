@@ -226,10 +226,10 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		))
 	})
 
-	It("adds a runner with n from its name, its command and its folder, saves it to the project, and runs it", func() {
+	It("adds a runner with n from its name, its command with a quoted part and its folder, saves it to the project, and runs it", func() {
 		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("Runner's name"))
 		Eventually(session.DrawnAfterTyping("quick", enter)).Should(ContainSubstring("Command that quick runs"))
-		Eventually(session.DrawnAfterTyping("true", enter)).Should(ContainSubstring("Folder to run it in"))
+		Eventually(session.DrawnAfterTyping(`sh -c "true && true"`, enter)).Should(ContainSubstring("Folder to run it in"))
 		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· quick"))
 
 		Expect(runnersFile()).To(ContainSubstring(`"quick"`))

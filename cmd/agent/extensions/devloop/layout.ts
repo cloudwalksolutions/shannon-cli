@@ -5,7 +5,7 @@ const MOST_ROWS = 8;
 export type Arranged = {
   lines: string[];
   panelAt(x: number, y: number): number;
-  rowAt(panel: number, y: number): number | undefined;
+  rowAt(panel: number, x: number, y: number): number | undefined;
 };
 
 export type Layout = {
@@ -15,8 +15,13 @@ export type Layout = {
   arrange(frames: string[][], columnsEach: number): Arranged;
 };
 
-const rowWithin = (y: number, top: number, bottom: number) =>
-  y > top && y <= bottom - BORDER_ROWS ? y - top - 1 : undefined;
+type Box = { left: number; width: number; top: number; bottom: number };
+
+function rowWithin({ left, width, top, bottom }: Box, x: number, y: number): number | undefined {
+  const besideTheBorders = x > left && x < left + width - 1;
+  const betweenTheBorders = y > top && y <= bottom - BORDER_ROWS;
+  return besideTheBorders && betweenTheBorders ? y - top - 1 : undefined;
+}
 
 function stacked({ mostRows, fillsHeight }: { mostRows?: number; fillsHeight: boolean }): Layout {
   return {
@@ -26,7 +31,7 @@ function stacked({ mostRows, fillsHeight }: { mostRows?: number; fillsHeight: bo
       return Math.max(Math.min(share, mostRows ?? share), 1);
     },
     rowsToFill: (rowsEach) => (fillsHeight ? rowsEach : 0),
-    arrange: (frames) => {
+    arrange: (frames, width) => {
       let bottom = 0;
       const bottoms = frames.map((lines) => (bottom += lines.length));
       return {
@@ -35,7 +40,8 @@ function stacked({ mostRows, fillsHeight }: { mostRows?: number; fillsHeight: bo
           const below = bottoms.findIndex((end) => y < end);
           return below < 0 ? frames.length - 1 : below;
         },
-        rowAt: (panel, y) => rowWithin(y, bottoms[panel - 1] ?? 0, bottoms[panel]),
+        rowAt: (panel, x, y) =>
+          rowWithin({ left: 0, width, top: bottoms[panel - 1] ?? 0, bottom: bottoms[panel] }, x, y),
       };
     },
   };
@@ -47,8 +53,9 @@ export const sideBySide: Layout = {
   rowsToFill: (_rowsEach, tallest) => tallest,
   arrange: (frames, columnsEach) => ({
     lines: frames[0].map((_, line) => frames.map((lines) => lines[line]).join("")),
-    panelAt: (x) => Math.min(Math.floor(x / columnsEach), frames.length - 1),
-    rowAt: (panel, y) => rowWithin(y, 0, frames[panel].length),
+    panelAt: (x) => (columnsEach > 0 ? Math.min(Math.floor(x / columnsEach), frames.length - 1) : 0),
+    rowAt: (panel, x, y) =>
+      rowWithin({ left: panel * columnsEach, width: columnsEach, top: 0, bottom: frames[panel].length }, x, y),
   }),
 };
 

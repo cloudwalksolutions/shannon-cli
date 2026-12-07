@@ -18,6 +18,8 @@ export function newDock(ui: ReturnType<typeof fakeUi>, given: Partial<DockGiven>
   return new Dock(ui, { ...rest, commands: [{ keys: rest.keys.lazygit, does: "lazygit", act: lazygit }] });
 }
 
+export const waitForTheOverlaysHandle = () => Promise.resolve();
+
 export function openDock(how: "toggle" | "focus", given: Partial<DockGiven> = {}) {
   const ui = fakeUi();
   const dock = newDock(ui, given);

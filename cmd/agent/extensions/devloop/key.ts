@@ -1,7 +1,11 @@
 import { type KeyId, matchesKey } from "@earendil-works/pi-tui";
 
-const NAMED_KEYS =
-  "escape|esc|enter|return|tab|space|backspace|delete|insert|clear|home|end|pageUp|pageDown|up|down|left|right|f1[0-2]?|f[2-9]";
+const KEY_NAMES =
+  "escape|esc|enter|return|tab|space|backspace|delete|insert|clear|home|end|pageUp|pageDown|up|down|left|right".split(
+    "|",
+  );
+
+const NAMED_KEYS = `${KEY_NAMES.join("|")}|f1[0-2]?|f[2-9]`;
 
 const ONE_KEY = new RegExp(`\\+|^(${NAMED_KEYS})$`);
 
@@ -11,9 +15,11 @@ const KEY_NAME = new RegExp(
 
 const CTRL_KEYS_ANY_TERMINAL_SENDS = /^([a-z]|space|[@[\\\]^_-])$/;
 
+const FUNCTION_KEY = /^f\d+$/;
+
 const modifiersOf = (key: string) => key.split("+").slice(0, -1);
 
-export const hasModifier = (key: KeyId) => key.includes("+");
+export const typesNothingInTheChat = (key: KeyId) => modifiersOf(key).some(Boolean) || FUNCTION_KEY.test(key);
 
 export function needsExtendedKeys(key: string): boolean {
   const modifiers = modifiersOf(key);
@@ -85,6 +91,24 @@ export class Shortcuts {
       this.shortcuts.filter((each) => each.does === does).flatMap(({ on }) => on.flatMap(({ shown }) => shown ?? []));
     return done.map((does) => [shownFor(does).join(" "), does]);
   }
+}
+
+export function findClash(setting: string, taken: string[]): string | undefined {
+  const typed = keysOf(setting as KeyId);
+  return taken.find((other) => {
+    const others = keysOf(other as KeyId);
+    const shared = Math.min(typed.length, others.length);
+    return typed.slice(0, shared).join(" ") === others.slice(0, shared).join(" ");
+  });
+}
+
+export function respellNamedKey(setting: string): string {
+  const parts = setting.split("+");
+  const last = parts.at(-1) ?? "";
+  const asNamed = KEY_NAMES.find((name) => name.toLowerCase() === last.toLowerCase());
+  const name = asNamed ?? (FUNCTION_KEY.test(last.toLowerCase()) ? last.toLowerCase() : undefined);
+  if (name === undefined) return setting;
+  return [...parts.slice(0, -1).map((modifier) => modifier.toLowerCase()), name].join("+");
 }
 
 export function isKey(setting: string): boolean {

@@ -1,13 +1,14 @@
 import { BranchFollow } from "./branch-follow.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import { listWithNote, type Paint } from "./frame.ts";
+import { LogView } from "./log-view.ts";
 import type { Output } from "./output.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { type Polling, poll } from "./poll.ts";
 import { RunRows } from "./run-rows.ts";
 import { isRunning, type Run, type RunsView } from "./runs.ts";
-import { Watch } from "./watch.ts";
+import { Watches } from "./watch.ts";
 
 const SETTLE_MS = 250;
 
@@ -25,13 +26,13 @@ export type RunsHost = {
 
 export class RunsPanel implements Panel {
   private readonly rows: RunRows;
-  private heading = "Runs";
+  private branch = "";
   private running = new Set<string>();
-  private readonly following = new BranchFollow(SETTLE_MS, () => this.switchBranch());
-  private watched?: Watch;
+  private readonly following = new BranchFollow(SETTLE_MS, () => this.restartPoll());
+  private readonly watches = new Watches();
   private notice?: string;
   private readonly polling: Polling;
-  private stopLogs = () => {};
+  private logs?: LogView;
 
   constructor(
     private readonly theme: Paint,
@@ -42,7 +43,7 @@ export class RunsPanel implements Panel {
   }
 
   title(): string {
-    return this.heading;
+    return this.branch ? `Runs · ${this.branch}` : "Runs";
   }
 
   badge(): string {
@@ -56,7 +57,7 @@ export class RunsPanel implements Panel {
   render(width: number, look: Look): string[] {
     const said = this.notice ?? this.rows.failure();
     return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
-      this.rows.render(width, { ...look, rows, watched: this.watched?.run.id }),
+      this.rows.render(width, { ...look, rows, isWatched: (run) => this.watches.includes(run, this.branch) }),
     );
   }
 
@@ -100,12 +101,7 @@ export class RunsPanel implements Panel {
   stop(): void {
     this.following.stop();
     this.polling.stop();
-    this.stopLogs();
-  }
-
-  private switchBranch(): void {
-    this.watched = undefined;
-    this.restartPoll();
+    this.logs?.stop();
   }
 
   doubleClicked(): void {
@@ -120,25 +116,21 @@ export class RunsPanel implements Panel {
       this.notice = "This provider has no logs command";
       return;
     }
-    this.stopLogs();
-    const output = host.showOutput(`${run.name} logs`, "Loading logs…", () => this.stopLogs());
-    const reloading = poll(
-      (signal) => host.pipeline.logsOf(run, signal),
-      (logs) => {
-        output.setText(logs);
-        if (!this.running.has(run.id)) this.stopLogs();
-      },
-      () => host.watchMs,
-    );
-    this.stopLogs = () => reloading.stop();
+    this.logs?.stop();
+    this.logs = new LogView(run, {
+      logsOf: (ofRun, signal) => host.pipeline.logsOf(ofRun, signal),
+      showOutput: host.showOutput,
+      isRunning: ({ id }) => this.running.has(id),
+      everyMs: host.watchMs,
+    });
   }
 
   private watchChosen(): void {
     const run = this.rows.chosen();
     if (!run) return;
-    const watchedAlready = run.id === this.watched?.run.id;
-    if (!watchedAlready && !isRunning(run)) return;
-    this.watched = watchedAlready ? undefined : new Watch(run);
+    if (this.watches.includes(run, this.branch)) this.watches.stop(run, this.branch);
+    else if (isRunning(run)) this.watches.start(run, this.branch);
+    else return;
     this.restartPoll();
   }
 
@@ -149,28 +141,30 @@ export class RunsPanel implements Panel {
 
   private poll(): Polling {
     const { host } = this;
-    const everyMs = () => (this.watched ? host.watchMs : host.idleMs);
-    return poll(
-      (signal) => host.pipeline.runsOn(this.following.branch, signal),
-      (view) => this.show(view),
-      everyMs,
-    );
+    const everyMs = () => (this.watches.any ? host.watchMs : host.idleMs);
+    const runsShownAndWatched = async (signal: AbortSignal) => {
+      const shown = await host.pipeline.runsOn(this.following.branch, signal);
+      const elsewhere = this.watches.branchesOtherThan(shown.branch);
+      return [shown, ...(await Promise.all(elsewhere.map((branch) => host.pipeline.runsOn(branch, signal))))];
+    };
+    return poll(runsShownAndWatched, ([shown, ...watchedElsewhere]) => this.show(shown, watchedElsewhere), everyMs);
   }
 
-  private show(view: RunsView): void {
-    if (this.watched && view.items) this.checkWatched(this.watched, view.items, view.branch);
+  private show(view: RunsView, watchedElsewhere: RunsView[]): void {
+    for (const { branch, items } of [view, ...watchedElsewhere]) {
+      if (items) this.sayHowWatchedRunsEnded(branch, items);
+    }
     this.rows.show(view);
     this.following.showing(view.branch);
-    this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
+    this.branch = view.branch;
     if (view.items) this.running = new Set(view.items.filter(isRunning).map((run) => run.id));
     this.host.redraw();
   }
 
-  private checkWatched(watched: Watch, runs: Run[], branch: string): void {
-    const outcome = watched.outcomeOn(branch, runs);
-    if (!outcome) return;
-    this.watched = undefined;
-    this.host.notify(outcome.said, outcome.level);
-    if (outcome.failure) this.host.reports.report(outcome.failure);
+  private sayHowWatchedRunsEnded(branch: string, runs: Run[]): void {
+    for (const outcome of this.watches.endThoseOver(branch, runs)) {
+      this.host.notify(outcome.said, outcome.level);
+      if (outcome.failure) this.host.reports.report(outcome.failure);
+    }
   }
 }

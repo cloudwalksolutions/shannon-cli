@@ -119,6 +119,18 @@ describe("resolveConfig", () => {
     ]);
   });
 
+  it("names a named key written with capitals, in place of taking it as letters typed one after another", () => {
+    const keys = { toggle: "Esc", focus: "ctrl+Enter", wider: "PageUp" };
+
+    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys }) }]);
+
+    expect(problems).toEqual([
+      "keys.toggle is not a key: Esc, write it esc (p)",
+      "keys.focus is not a key: ctrl+Enter, write it ctrl+enter (p)",
+      "keys.wider is not a key: PageUp, write it pageUp (p)",
+    ]);
+  });
+
   it("names a key setting left empty", () => {
     const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys: { lazygit: "" } }) }]);
 

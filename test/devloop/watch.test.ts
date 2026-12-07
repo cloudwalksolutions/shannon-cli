@@ -4,8 +4,8 @@ import { run } from "./doubles.ts";
 
 describe("Watch", () => {
   it("goes on while its run is running, and ends saying how the run ended or that it is no longer listed", () => {
-    const watch = new Watch(run("ci", "running"));
-    const outcomeAmong = (...listed: ReturnType<typeof run>[]) => watch.outcomeOn("main", listed);
+    const watch = new Watch(run("ci", "running"), "main");
+    const outcomeAmong = (...listed: ReturnType<typeof run>[]) => watch.outcomeAmong(listed);
 
     expect([
       outcomeAmong(run("lint"), run("ci", "running")),
@@ -27,8 +27,8 @@ describe("Watch", () => {
   });
 
   it("reports a failed run without a page to read by its name and branch alone", () => {
-    const watch = new Watch(run("ci", "running"));
+    const watch = new Watch(run("ci", "running"), "main");
 
-    expect(watch.outcomeOn("main", [run("ci", "fail")])?.failure).toBe("Pipeline run ci failed on main");
+    expect(watch.outcomeAmong([run("ci", "fail")])?.failure).toBe("Pipeline run ci failed on main");
   });
 });

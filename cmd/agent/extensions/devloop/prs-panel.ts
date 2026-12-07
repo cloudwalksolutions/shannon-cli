@@ -154,8 +154,12 @@ export class PrsPanel implements Panel {
 
   private poll(): Polling {
     const { host } = this;
+    const listOf = async (scope: string, signal: AbortSignal) => ({
+      ...(await host.pullRequests.list(scope, signal)),
+      of: scope,
+    });
     return poll(
-      (signal) => host.pullRequests.list(this.scope, signal),
+      (signal) => listOf(this.scope, signal),
       (view) => this.show(view),
       () => host.idleMs,
     );

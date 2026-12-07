@@ -145,10 +145,13 @@ export function fakeUi(theme = stubPaint, terminalRows = 40, terminal = { kittyP
       };
       entry.component = factory(tui, theme, literalKeybindings, done);
       opened.push(entry);
-      (options.onHandle as ((handle: unknown) => void) | undefined)?.({
-        focus: () => (entry.focused = true),
-        unfocus: () => (entry.focused = false),
-        isFocused: () => entry.focused,
+      void Promise.resolve().then(() => {
+        if (entry.closed) return;
+        (options.onHandle as ((handle: unknown) => void) | undefined)?.({
+          focus: () => (entry.focused = true),
+          unfocus: () => (entry.focused = false),
+          isFocused: () => entry.focused,
+        });
       });
     });
   const setWidget = (

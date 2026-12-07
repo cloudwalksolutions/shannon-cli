@@ -111,6 +111,22 @@ describe("listRuns", () => {
     expect(run.name).toBe("ci");
   });
 
+  it.each([
+    ["id", { name: "ci", url: "u", status: "completed" }, "gh printed a run with no databaseId"],
+    ["name", { databaseId: 5, name: null, url: "u", status: "completed" }, "gh printed a run with no name"],
+  ])("fails naming the field when a run has no %s, in place of a run called undefined", async (_field, row, why) => {
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify([row]) } });
+
+    await expect(listRuns(exec, github, "main")).rejects.toThrow(why);
+  });
+
+  it("leaves a run's page empty when the row names none", async () => {
+    const rows = [{ databaseId: 5, name: "ci", status: "completed", conclusion: "success" }];
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify(rows) } });
+
+    expect((await listRuns(exec, github, "main"))[0].url).toBe("");
+  });
+
   it("maps each row to a run, reading the first status field that is set", async () => {
     const rows = [
       { databaseId: 2, name: "lint", url: "https://gh/2", status: "in_progress", conclusion: "" },

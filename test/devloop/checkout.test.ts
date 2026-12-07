@@ -9,6 +9,12 @@ describe("Checkout", () => {
     expect(await new Checkout(exec).currentBranch()).toEqual({ name: "feat/login" });
   });
 
+  it("says no branch is checked out, in place of a branch called HEAD, on a detached commit", async () => {
+    const { exec } = spyExecAnswering({ git: { stdout: "HEAD\n" } });
+
+    expect(await new Checkout(exec).currentBranch()).toEqual({ error: "No branch is checked out" });
+  });
+
   it("shows why git could not be run at all", async () => {
     const exec = async () => {
       throw new Error("spawn git ENOENT");

@@ -49,6 +49,18 @@ describe("RowList", () => {
     });
   });
 
+  it("shows every row that fits once a list it had scrolled down comes back shorter", () => {
+    const list = new RowList<string>(stubPaint, (name) => name);
+    const fourRows = { ...idle, rows: 4 };
+    list.show({ items: ["a", "b", "c", "d", "e", "f", "g", "h"] });
+    list.toBottom();
+    list.renderEach(20, fourRows, WORDS, (name) => name);
+
+    list.show({ items: ["a", "b", "c"] });
+
+    expect(list.renderEach(20, fourRows, WORDS, (name) => name)).toEqual(["a", "b", "c"]);
+  });
+
   it("says nothing of where it is while it has no rows", () => {
     expect(aList().list.position()).toBe("");
   });
@@ -63,6 +75,18 @@ describe("RowList", () => {
       chosen: "second",
       failed: "gh: timed out",
       drawn: ["first", "second"],
+    });
+  });
+
+  it("drops the rows it listed when the load that failed was of something else, showing only what failed", () => {
+    const list = new RowList<string>(stubPaint, (name) => name);
+    list.show({ of: "main", items: ["first", "second"] });
+
+    list.show({ of: "feature", error: "gh: timed out" });
+
+    expect({ chosen: list.chosen(), drawn: list.renderEach(20, idle, WORDS, (name) => name) }).toEqual({
+      chosen: undefined,
+      drawn: ["gh: timed out"],
     });
   });
 

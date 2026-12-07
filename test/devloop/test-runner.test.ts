@@ -10,7 +10,7 @@ const resultIn = (ms: number, result: Result) =>
   new Promise<Result>((resolve) => setTimeout(() => resolve(result), ms));
 
 const runnerThat = (run: (signal: AbortSignal) => Promise<Result>) =>
-  new TestRunner(jest, { run: (_definition, signal) => run(signal), now: () => Date.now() });
+  new TestRunner(jest, { run: (_definition, signal) => run(signal) });
 
 describe("TestRunner", () => {
   beforeEach(() => vi.useFakeTimers({ now: 5000 }));
@@ -31,6 +31,17 @@ describe("TestRunner", () => {
       { status: "running", elapsed: 400, last: undefined },
       { status: "pass", elapsed: undefined, last: passed },
     ]);
+  });
+
+  it("counts how long it has run rightly when the machine's date is set back meanwhile", async () => {
+    const runner = runnerThat(() => resultIn(2000, passed));
+    void runner.run();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    vi.setSystemTime(0);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(runner.elapsed()).toBe(1500);
   });
 
   it("is stopping, its command told to stop at once, until that command has ended, and stopped from then", async () => {
@@ -141,6 +152,35 @@ describe("TestRunner", () => {
     void runner.run();
 
     expect({ status: runner.status, last: runner.last }).toEqual({ status: "running", last: passed });
+  });
+
+  it("describes its failure in plain text and at most 4000 characters of what it printed, however long its last line", async () => {
+    const output = `\x1b[31mFAIL\x1b[0m ${"x".repeat(70_000)}THE END`;
+    const runner = runnerThat(async () => ({ status: "fail", output, ms: 10 }));
+
+    await runner.run();
+
+    const [, , ...printed] = runner.failureReport()?.split("\n") ?? [];
+    expect({
+      printed: printed.join("\n").length,
+      end: printed.at(-1)?.slice(-8),
+      coloured: printed.join().includes("\x1b"),
+    }).toEqual({
+      printed: 4000,
+      end: "xTHE END",
+      coloured: false,
+    });
+  });
+
+  it.each([
+    [{ code: 3 }, "Test runner jest failed: npx jest exited with 3"],
+    [{ code: 137, signal: "SIGKILL" }, "Test runner jest failed: npx jest was stopped by SIGKILL"],
+  ])("says how its command ended, %j, when it describes its failure", async (ended, said) => {
+    const runner = runnerThat(async () => ({ status: "fail", output: "", ms: 10, ...ended }));
+
+    await runner.run();
+
+    expect(runner.failureReport()?.split("\n")[0]).toBe(said);
   });
 
   it("describes its failure by its command and the last 40 lines it printed, and nothing while it has not failed", async () => {

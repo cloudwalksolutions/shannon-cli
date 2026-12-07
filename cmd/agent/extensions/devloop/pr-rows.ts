@@ -11,10 +11,10 @@ export class PrRows extends RowList<Pr> {
     super(theme, (pr) => pr.id);
   }
 
-  show({ currentBranch, items, error }: PrsView): void {
+  show({ currentBranch, items, ...listing }: PrsView): void {
     this.currentBranch = currentBranch;
     const here = (pr: Pr) => pr.branch === currentBranch;
-    super.show({ items: items && [...items.filter(here), ...items.filter((pr) => !here(pr))], error });
+    super.show({ ...listing, items: items && [...items.filter(here), ...items.filter((pr) => !here(pr))] });
   }
 
   summary(scope: string): string {

@@ -325,6 +325,19 @@ describe("PrsPanel", () => {
     });
   });
 
+  it("shows only what failed, not the PRs of the scope it showed before, when the scope it switches to cannot be loaded", async () => {
+    const loadPrs = async (scope: string) =>
+      scope === "mine" ? { currentBranch: "main", prs: [pr("1")] } : { currentBranch: "main", error: "gh: timed out" };
+    const panel = await openPrs({ loadPrs });
+
+    await pressAndSettle(panel, PRS_KEYS.nextScope);
+
+    expect({ title: panel.title(), rows: panel.render(40, idle) }).toEqual({
+      title: "PRs · all",
+      rows: ["gh: timed out"],
+    });
+  });
+
   it("stops loading once it is stopped", async () => {
     let loads = 0;
     const loadPrs = async () => ({ currentBranch: `b${++loads}`, prs: [] });
