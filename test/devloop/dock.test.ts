@@ -72,6 +72,18 @@ describe("Dock", () => {
     }).toEqual({ beforeClosed: true, width: "40%", sameWindow: true, focused: true, built: 1 });
   });
 
+  it("answers one of its own keys set to a capital letter when that letter is typed with shift", () => {
+    const modes: string[] = [];
+    const keys = { ...options.keys, mode: "M" as never };
+    const { press } = openDock("focus", { keys, onMode: (mode) => modes.push(mode) });
+
+    press("m");
+    const afterTheSmallLetter = [...modes];
+    press("M");
+
+    expect({ afterTheSmallLetter, modes }).toEqual({ afterTheSmallLetter: [], modes: ["vertical"] });
+  });
+
   it("answers its own resize, lazygit and close keys while it holds the keyboard", () => {
     const widths: number[] = [];
     let lazygits = 0;
@@ -191,22 +203,18 @@ describe("Dock", () => {
 
     press("?");
 
-    expect(shown).toEqual([
-      {
-        title: "Runs keys",
-        text: [
-          "w            watch",
-          "j k          row below or above, into the next panel past the last",
-          "J K          panel below or above",
-          "gg G         first or last row",
-          "space esc    back to the chat",
-          "alt+n alt+o  hide the panels",
-          "alt+, alt+.  narrower or wider",
-          "alt+m        float, vertical or horizontal",
-          "alt+g        lazygit",
-        ].join("\n"),
-      },
-    ]);
+    const [{ title, text }] = shown;
+    const lines = text.split("\n");
+    expect({ title, first: lines[0], own: lines.slice(-4) }).toEqual({
+      title: "Runs keys",
+      first: "w            watch",
+      own: [
+        "alt+n alt+o  hide the panels",
+        "alt+, alt+.  narrower or wider",
+        "alt+m        float, vertical or horizontal",
+        "alt+g        lazygit",
+      ],
+    });
   });
 
   it("hands the keyboard back when it is closed in horizontal mode while holding it", () => {

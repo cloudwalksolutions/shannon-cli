@@ -22,7 +22,10 @@ export function needsExtendedKeys(key: string): boolean {
   return modifiers.includes("shift") || !CTRL_KEYS_ANY_TERMINAL_SENDS.test(key.split("+").at(-1) ?? "");
 }
 
-export const keysOf = (setting: KeyId): KeyId[] => (ONE_KEY.test(setting) ? [setting] : ([...setting] as KeyId[]));
+const withShiftIfCapital = (letter: string) => (/^[A-Z]$/.test(letter) ? `shift+${letter.toLowerCase()}` : letter);
+
+export const keysOf = (setting: KeyId): KeyId[] =>
+  ONE_KEY.test(setting) ? [setting] : ([...setting].map(withShiftIfCapital) as KeyId[]);
 
 export class KeysInARow {
   private readonly keys: KeyId[];
