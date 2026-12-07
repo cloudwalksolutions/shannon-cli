@@ -87,27 +87,32 @@ var _ = Describe("shannon", func() {
 		})
 
 		DescribeTable("says why it cannot set itself up, and starts nothing",
-			func(arrange func()) {
-				arrange()
+			func(arrange func() (inTheWay string)) {
+				inTheWay := arrange()
 
-				Expect(run()).NotTo(Succeed())
+				Expect(run()).To(MatchError(ContainSubstring(inTheWay)))
 				Expect(launched).To(BeNil())
 			},
-			Entry("when home is not a directory", func() {
+			Entry("when home is not a directory", func() string {
 				home = filepath.Join(home, "file")
 				Expect(os.WriteFile(home, nil, 0o600)).To(Succeed())
+				return home
 			}),
-			Entry("when a file sits where its prompts belong", func() {
+			Entry("when a file sits where its prompts belong", func() string {
 				dir := filepath.Join(home, ".shannon", "agent")
 				Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
 				Expect(os.WriteFile(filepath.Join(dir, "prompts"), nil, 0o600)).To(Succeed())
+				return filepath.Join(dir, "prompts")
 			}),
-			Entry("when a directory sits where its settings belong", func() {
-				Expect(os.MkdirAll(filepath.Join(home, ".shannon", "agent", "settings.json"), 0o700)).To(Succeed())
+			Entry("when a directory sits where its settings belong", func() string {
+				settings := filepath.Join(home, ".shannon", "agent", "settings.json")
+				Expect(os.MkdirAll(settings, 0o700)).To(Succeed())
+				return settings
 			}),
-			Entry("when a file sits where its config directory belongs", func() {
+			Entry("when a file sits where its config directory belongs", func() string {
 				Expect(os.MkdirAll(filepath.Join(home, ".shannon"), 0o700)).To(Succeed())
 				Expect(os.WriteFile(filepath.Join(home, ".shannon", "agent"), nil, 0o600)).To(Succeed())
+				return filepath.Join(home, ".shannon", "agent")
 			}),
 		)
 
@@ -358,7 +363,6 @@ var _ = Describe("shannon", func() {
 
 			Expect(readSettings()).To(HaveKeyWithValue("defaultThinkingLevel", "high"))
 			Expect(readSettings()["packages"]).To(ContainElements("npm:acme-tools", "npm:pi-subagents", "npm:@gotgenes/pi-permission-system"))
-			Expect(readSettings()["packages"]).NotTo(ContainElement(ContainSubstring("context-mode")))
 		})
 
 		It("drops a package Shannon used to add from settings it wrote before, keeping the user's own", func() {

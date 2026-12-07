@@ -20,7 +20,7 @@ func login(env Env) error {
 	access := exec.Command(cloudflared, "access", "login", env.Deployment.URL)
 	access.Stdout, access.Stderr = env.Stderr, env.Stderr
 	if err := access.Run(); err != nil {
-		return err
+		return fmt.Errorf("signing in to Cloudflare Access did not finish: %w", err)
 	}
 	signedIn, err := signInAndRemember(env)
 	if err != nil {

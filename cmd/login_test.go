@@ -73,7 +73,7 @@ var _ = Describe("shannon login", func() {
 		It("stops when the browser sign-in does not finish", func() {
 			scriptSpyTools(bin, reply{Prefix: "access login", Exit: 1}, reply{Prefix: "access token", Out: "cf-token"})
 
-			Expect(run("login")).NotTo(Succeed())
+			Expect(run("login")).To(MatchError(ContainSubstring("signing in to Cloudflare Access did not finish")))
 
 			Expect(os.ReadFile(filepath.Join(bin, "calls"))).NotTo(ContainSubstring("access token"))
 		})
