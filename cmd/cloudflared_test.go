@@ -188,6 +188,9 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 			gone.Close()
 			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {url: gone.URL + "/cloudflared"}})
 		}, ContainSubstring("cloudflared")),
+		Entry("when the download's address is not one", func() {
+			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {url: "http://github\x7f/cloudflared"}})
+		}, ContainSubstring("invalid")),
 		Entry("when the download does not match its checksum", func() {
 			packed := packTgz("cloudflared", scriptedSpy)
 			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {data: packed, digest: digestOf([]byte("other"))}})

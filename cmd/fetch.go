@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,10 +13,28 @@ import (
 
 var quickAnswer = 3 * time.Second
 
+var downloadMayStopArrivingFor = 30 * time.Second
+
 const asLongAsItTakes time.Duration = 0
 
 func fetch(url string) ([]byte, error) {
-	response, err := http.Get(url)
+	patience := downloadMayStopArrivingFor
+	arriving, giveUp := context.WithCancel(context.Background())
+	defer giveUp()
+	stopped := time.AfterFunc(patience, giveUp)
+	data, err := fetchWhile(arriving, url, func() { stopped.Reset(patience) })
+	if arriving.Err() != nil {
+		return nil, fmt.Errorf("%s stopped arriving for %s", url, patience)
+	}
+	return data, err
+}
+
+func fetchWhile(arriving context.Context, url string, moreArrived func()) ([]byte, error) {
+	request, err := http.NewRequestWithContext(arriving, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		return nil, err
 	}
@@ -23,7 +42,18 @@ func fetch(url string) ([]byte, error) {
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: %s", url, response.Status)
 	}
-	return io.ReadAll(response.Body)
+	return io.ReadAll(readerSayingWhenMoreArrives{response.Body, moreArrived})
+}
+
+type readerSayingWhenMoreArrives struct {
+	from        io.Reader
+	moreArrived func()
+}
+
+func (reading readerSayingWhenMoreArrives) Read(into []byte) (int, error) {
+	read, err := reading.from.Read(into)
+	reading.moreArrived()
+	return read, err
 }
 
 func call(within time.Duration, base, path string, body, out any) error {

@@ -31,6 +31,9 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		cutOff      bool
 		launched    *launch
 		said        *bytes.Buffer
+
+		neverAnswers bool
+		stopsPartWay bool
 	)
 
 	var (
@@ -87,6 +90,7 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		Expect(os.WriteFile(shell, scriptedSpy, 0o755)).To(Succeed())
 		installSpyCloudflared(home)
 		fetched, interactive, missing, cutOff, launched, said = 0, true, false, false, nil, &bytes.Buffer{}
+		neverAnswers, stopsPartWay = false, false
 		installerPrints, installerTakes = "Pi Installer", 0
 		installer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			fetched++
@@ -97,7 +101,20 @@ var _ = Describe("shannon, before its agent is installed", func() {
 			if cutOff {
 				w.Header().Set("Content-Length", "4096")
 			}
+			untilGivenUpOn := func() {
+				select {
+				case <-r.Context().Done():
+				case <-time.After(5 * time.Second):
+				}
+			}
+			if neverAnswers {
+				untilGivenUpOn()
+			}
 			fmt.Fprint(w, "install the agent")
+			if stopsPartWay {
+				w.(http.Flusher).Flush()
+				untilGivenUpOn()
+			}
 		}))
 		DeferCleanup(installer.Close)
 		GinkgoT().Setenv("PI_CODING_AGENT_DIR", filepath.Join(home, "an-agent-of-the-users-own"))
@@ -200,6 +217,14 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		Entry("when its installer is cut off on the way", func() {
 			cutOff = true
 		}, ContainSubstring("EOF")),
+		Entry("when its installer's download never starts arriving", func() {
+			neverAnswers = true
+			DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(100 * time.Millisecond))
+		}, ContainSubstring("stopped arriving")),
+		Entry("when its installer's download stops arriving part-way", func() {
+			stopsPartWay = true
+			DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(100 * time.Millisecond))
+		}, ContainSubstring("stopped arriving")),
 		Entry("when a directory sits where its installer is saved", func() {
 			Expect(os.MkdirAll(filepath.Join(home, ".shannon", "installer"), 0o700)).To(Succeed())
 		}, ContainSubstring("installer")),

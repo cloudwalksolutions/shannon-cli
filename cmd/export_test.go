@@ -14,6 +14,12 @@ func WaitForQuickAnswersOnly(patience time.Duration) (restore func()) {
 	return func() { quickAnswer = before }
 }
 
+func GiveUpOnADownloadThatStopsArrivingFor(patience time.Duration) (restore func()) {
+	before := downloadMayStopArrivingFor
+	downloadMayStopArrivingFor = patience
+	return func() { downloadMayStopArrivingFor = before }
+}
+
 func WaitForTheAgentsInstallerOnly(patience time.Duration) (restore func()) {
 	before := agentInstallerPatience
 	agentInstallerPatience = patience
