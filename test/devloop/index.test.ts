@@ -77,6 +77,13 @@ function withRunners(where: Folders, ...runners: object[]): Folders {
   return where;
 }
 
+const aRunnerThatPassesOnceToldTo = {
+  name: "jest",
+  command: ["sh", "-c", "until [ -f go ]; do sleep 0.02; done"],
+};
+
+const aRunnerThatFails = { name: "jest", command: ["sh", "-c", "echo expected 2 to be 3 >&2; exit 1"] };
+
 const kept = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 
 function spySession(terminal: Terminal = { kittyProtocolActive: true }) {
@@ -252,17 +259,12 @@ describe("devloop extension", () => {
   });
 
   it("lets a runner started in the panels finish after they are hidden, its result showing in the footer", async () => {
-    const where = withRunners(folders(), { name: "jest", command: ["jest"] });
-    let jestEnds = () => {};
-    const exec: PiExec = (command) =>
-      command === "jest"
-        ? new Promise((resolve) => (jestEnds = () => resolve(printing())))
-        : ghListing({})(command, []);
-    const { footer, press, withKeyboardOn } = devloopIn({ where, exec });
+    const where = withRunners(folders(), aRunnerThatPassesOnceToldTo);
+    const { footer, press, withKeyboardOn } = devloopIn({ where, exec: ghListing({}) });
     (await withKeyboardOn("tests")).handleInput(ENTER);
 
     await press(KEYS.toggle);
-    jestEnds();
+    writeFileSync(join(where.cwd, "go"), "");
 
     await vi.waitFor(() => expect(footer.get("devloop")).toContain("Tests 1✓"));
   });
@@ -290,6 +292,20 @@ describe("devloop extension", () => {
       { timeout: 30_000, cancelled: true },
       { timeout: 30_000, cancelled: true },
     ]);
+  });
+
+  it("leaves nothing a runner started still running once the session shuts down", async () => {
+    const where = folders();
+    const pidOfWhatItStarted = join(where.cwd, "pid");
+    withRunners(where, { name: "e2e", command: ["sh", "-c", `sleep 300 & echo $! > ${pidOfWhatItStarted}; wait`] });
+    const { pi, withKeyboardOn } = devloopIn({ where });
+    (await withKeyboardOn("tests")).handleInput(ENTER);
+    await vi.waitFor(() => expect(readFileSync(pidOfWhatItStarted, "utf8").trim()).not.toBe(""));
+    const whatItStarted = Number(readFileSync(pidOfWhatItStarted, "utf8"));
+
+    pi.handlers.session_shutdown({}, {});
+
+    await vi.waitFor(() => expect(() => process.kill(whatItStarted, 0)).toThrow());
   });
 
   it("closes an open dock when the session shuts down", async () => {
@@ -415,8 +431,7 @@ describe("devloop extension", () => {
 
   it("tells the agent on its next turn when a test runner fails", async () => {
     const { pi, withKeyboardOn } = devloopIn({
-      where: withRunners(folders(), { name: "jest", command: ["jest"] }),
-      exec: async () => failingWith("expected 2 to be 3"),
+      where: withRunners(folders(), aRunnerThatFails),
     });
     const window = await withKeyboardOn("tests");
 
@@ -513,8 +528,7 @@ describe("devloop extension", () => {
 
   it("shows a runner's last output over the session", async () => {
     const { pi, ui, withKeyboardOn } = devloopIn({
-      where: withRunners(folders(), { name: "jest", command: ["jest"] }),
-      exec: async () => failingWith("expected 2 to be 3"),
+      where: withRunners(folders(), aRunnerThatFails),
     });
     const window = await withKeyboardOn("tests");
     window.handleInput(ENTER);

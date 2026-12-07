@@ -12,6 +12,7 @@ import type { Paint } from "./frame.ts";
 import { hasModifier, needsExtendedKeys } from "./key.ts";
 import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
 import { showOutput } from "./output.ts";
+import { runInItsOwnGroup } from "./own-process.ts";
 import type { Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
 import { Preferences } from "./preferences.ts";
@@ -56,6 +57,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const problems = [...configProblems, ...runnerProblems];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
+  const inAGroupOfItsOwn: Exec = (command, args, { cwd = ".", signal } = {}) =>
+    runInItsOwnGroup(command, args, { cwd: resolve(folders.cwd, cwd), signal });
   const quickly = (signal?: AbortSignal): Exec => {
     return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
   };
@@ -106,7 +109,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     });
     const testsPanel = new TestsPanel(theme, {
       runners: new TestRunners(runners, {
-        run: (runner, signal) => runRunner(exec, runner, signal),
+        run: (runner, signal) => runRunner(inAGroupOfItsOwn, runner, signal),
         reports: reports.tests,
         redraw,
         now: Date.now,

@@ -2,7 +2,7 @@ import type { Result, Runner } from "./runners.ts";
 
 const TAIL_LINES = 40;
 
-export type RunnerStatus = Result["status"] | "idle" | "running";
+export type RunnerStatus = Result["status"] | "idle" | "running" | "stopping";
 
 type World = {
   run(definition: Runner, signal: AbortSignal): Promise<Result>;
@@ -13,6 +13,7 @@ export class TestRunner {
   private startedAt?: number;
   private result?: Result;
   private waiting = false;
+  private stillEnding = false;
   private stopping?: AbortController;
 
   constructor(
@@ -25,7 +26,12 @@ export class TestRunner {
   }
 
   get status(): RunnerStatus {
+    if (this.stillEnding) return "stopping";
     return this.startedAt === undefined ? (this.result?.status ?? "idle") : "running";
+  }
+
+  get isBusy(): boolean {
+    return this.startedAt !== undefined || this.stillEnding;
   }
 
   get last(): Result | undefined {
@@ -37,15 +43,15 @@ export class TestRunner {
   }
 
   async run(everythingStops = new AbortController().signal): Promise<Result | undefined> {
-    if (this.startedAt !== undefined) return undefined;
+    if (this.isBusy) return undefined;
     const stopping = new AbortController();
     this.stopping = stopping;
     this.waiting = false;
     this.startedAt = this.world.now();
     const stopped = AbortSignal.any([everythingStops, stopping.signal]);
     const result = await this.world.run(this.definition, stopped);
-    if (stopping.signal.aborted && this.stopping === stopping && this.result?.status === "stopped")
-      this.result = { ...this.result, output: result.output };
+    if (this.stillEnding && this.result) this.result = { ...this.result, output: result.output };
+    this.stillEnding = false;
     if (stopped.aborted) return undefined;
     this.result = result;
     this.startedAt = undefined;
@@ -71,7 +77,9 @@ export class TestRunner {
     this.stopping?.abort();
     this.waiting = false;
     const ms = this.elapsed();
-    if (ms !== undefined) this.result = { status: "stopped", output: "", ms };
+    if (ms === undefined) return;
+    this.result = { status: "stopped", output: "", ms };
     this.startedAt = undefined;
+    this.stillEnding = true;
   }
 }
