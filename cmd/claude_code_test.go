@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -105,6 +106,20 @@ var _ = Describe("shannon, offering Claude Code", func() {
 		Expect(start()).To(Succeed())
 
 		Expect(stderr.String()).To(Equal("Claude Code is signed out; run: claude auth login\n"))
+	})
+
+	It("starts the session without waiting for a Claude Code that is slow to say whether it is signed in", func() {
+		bin := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(bin, nameExecutable("claude")), scriptedSpy, 0o755)).To(Succeed())
+		GinkgoT().Setenv("PATH", bin)
+		scriptSpyTools(bin, reply{Prefix: "auth status --json", Out: `{"loggedIn": false}`, SleepMs: 5000})
+		DeferCleanup(cmd.WaitForQuickAnswersOnly(50 * time.Millisecond))
+		started := time.Now()
+
+		Expect(start()).To(Succeed())
+
+		Expect(time.Since(started)).To(BeNumerically("<", 2*time.Second))
+		Expect(stderr.String()).To(BeEmpty())
 	})
 
 	DescribeTable("says nothing about a Claude Code that is installed and",

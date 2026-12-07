@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,18 +24,47 @@ var knownToolServers = map[string]toolServer{
 	},
 }
 
-func offerKnownToolServers(env Env) {
-	var has struct{ McpServers map[string]any }
-	file, _ := os.ReadFile(toolServersFile(env))
-	_ = json.Unmarshal(file, &has)
-	for name, server := range knownToolServers {
-		if _, added := has.McpServers[name]; added || !(offer{name, server.offered}).acceptedBy(env) {
-			continue
-		}
-		if err := addKnownToolServer(env, name); err != nil {
-			fmt.Fprintf(env.Stderr, "%s could not be added: %v\n", name, err)
+func addKnownToolServerOrAskTheAgent(args []string, env Env) error {
+	if len(args) == 3 && args[1] == "add" {
+		if _, known := knownToolServers[args[2]]; known {
+			return addKnownToolServer(env, args[2])
 		}
 	}
+	return startSession(args, env)
+}
+
+type toolServerOffer struct{ server string }
+
+func (offered toolServerOffer) name() string { return offered.server }
+
+func (offered toolServerOffer) installs() string { return offered.server }
+
+func (offered toolServerOffer) question(env Env) (string, error) {
+	added, err := toolServersAdded(env)
+	if _, has := added[offered.server]; has || err != nil {
+		return "", err
+	}
+	return knownToolServers[offered.server].offered, nil
+}
+
+func (offered toolServerOffer) take(env Env) error {
+	return addKnownToolServer(env, offered.server)
+}
+
+func toolServersAdded(env Env) (map[string]any, error) {
+	var file struct{ McpServers map[string]any }
+	path := toolServersFile(env)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &file)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return file.McpServers, nil
 }
 
 func toolServersFile(env Env) string {

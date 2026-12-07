@@ -12,9 +12,10 @@ import (
 )
 
 type reply struct {
-	Prefix string
-	Out    string
-	Exit   int
+	Prefix  string
+	Out     string
+	Exit    int
+	SleepMs int
 }
 
 var scriptedSpy []byte

@@ -36,23 +36,28 @@ type Env struct {
 	Exec            Exec
 }
 
-var commands = map[string]func(Env) error{
-	"login":     login,
-	"token":     printFreshToken,
-	"update":    update,
-	"init":      initProject,
-	"--version": printVersion,
+type command func(args []string, env Env) error
+
+func takingNoArguments(run func(Env) error) command {
+	return func(_ []string, env Env) error { return run(env) }
+}
+
+func commandNamed(name string) (command, bool) {
+	named, found := map[string]command{
+		"login":     takingNoArguments(login),
+		"token":     takingNoArguments(printFreshToken),
+		"update":    takingNoArguments(update),
+		"init":      takingNoArguments(initProject),
+		"--version": takingNoArguments(printVersion),
+		"mcp":       addKnownToolServerOrAskTheAgent,
+	}[name]
+	return named, found
 }
 
 func Run(args []string, env Env) error {
 	if len(args) > 0 {
-		if command, named := commands[args[0]]; named {
-			return command(env)
-		}
-	}
-	if len(args) == 3 && args[0] == "mcp" && args[1] == "add" {
-		if _, known := knownToolServers[args[2]]; known {
-			return addKnownToolServer(env, args[2])
+		if run, named := commandNamed(args[0]); named {
+			return run(args, env)
 		}
 	}
 	return startSession(args, env)
@@ -81,11 +86,12 @@ func startSession(args []string, env Env) error {
 	if err != nil {
 		return err
 	}
-	offerClaudeCode(env)
-	offerKnownToolServers(env)
+	noticeClaudeCodeSignedOut(env)
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
 	local, running := ollama(env.Ollama).prepareModelsForTheAgent()
-	if local == nil && offerLocalModels(env, running) {
+	localModels := &localModelsOffer{hasModels: local != nil, ollamaRunning: running}
+	makeOffersAtStart(env, offersAtStart(localModels))
+	if localModels.downloaded {
 		local, _ = ollama(env.Ollama).prepareModelsForTheAgent()
 	}
 	if err := keepOnlyTheseOfOurProviders(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {
