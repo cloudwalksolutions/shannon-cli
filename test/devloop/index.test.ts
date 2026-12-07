@@ -138,9 +138,9 @@ describe("devloop extension", () => {
 
     await press("alt+r");
 
-    expect({ opened: ui.opened.length, shortcuts: pi.shortcuts }).toEqual({
+    expect({ opened: ui.opened.length, shortcuts: pi.shortcuts.toSorted() }).toEqual({
       opened: 1,
-      shortcuts: ["alt+r", KEYS.focus],
+      shortcuts: ["alt+r", KEYS.focus].toSorted(),
     });
   });
 

@@ -6,7 +6,7 @@ import type { KeyId } from "@earendil-works/pi-tui";
 import { askThrough } from "./ask.ts";
 import type { Exec } from "./command.ts";
 import { resolveConfig, SHIPPED_SCOPES } from "./config.ts";
-import { Dock } from "./dock.ts";
+import { DOCK_ACTIONS, Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { hasModifier, needsExtendedKeys } from "./key.ts";
@@ -181,11 +181,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   };
   const { keys } = config;
 
-  fromAnywhere(keys.toggle, "Show or hide devloop's PR, runs and tests panels", (ui) => dockIn(ui).toggle());
-  fromAnywhere(keys.focus, "Move the keyboard to devloop's panels, or hide them", (ui) => dockIn(ui).focus());
-  fromAnywhere(keys.narrower, "Make devloop's panels narrower", (ui) => dockIn(ui).narrower());
-  fromAnywhere(keys.wider, "Make devloop's panels wider", (ui) => dockIn(ui).wider());
-  fromAnywhere(keys.mode, "Change where devloop's panels sit", (ui) => dockIn(ui).nextMode());
+  for (const action of DOCK_ACTIONS) {
+    fromAnywhere(keys[action.key], action.fromAnywhere, (ui) => action.act(dockIn(ui)));
+  }
   fromAnywhere(keys.lazygit, "Open lazygit in this project", lazygitIn);
 }
 

@@ -34,6 +34,46 @@ function inTwoColumns(rows: string[][]): string {
   return rows.map(([first, second]) => `${first.padEnd(widest + 2)}${second}`).join("\n");
 }
 
+type DockAction = {
+  key: Exclude<keyof Config["keys"], "lazygit">;
+  does: string;
+  fromAnywhere: string;
+  act(dock: Dock): void;
+};
+
+export const DOCK_ACTIONS: DockAction[] = [
+  {
+    key: "focus",
+    does: "hide the panels",
+    fromAnywhere: "Move the keyboard to devloop's panels, or hide them",
+    act: (dock) => dock.focus(),
+  },
+  {
+    key: "toggle",
+    does: "hide the panels",
+    fromAnywhere: "Show or hide devloop's PR, runs and tests panels",
+    act: (dock) => dock.toggle(),
+  },
+  {
+    key: "narrower",
+    does: "narrower or wider",
+    fromAnywhere: "Make devloop's panels narrower",
+    act: (dock) => dock.narrower(),
+  },
+  {
+    key: "wider",
+    does: "narrower or wider",
+    fromAnywhere: "Make devloop's panels wider",
+    act: (dock) => dock.wider(),
+  },
+  {
+    key: "mode",
+    does: oneOf(DOCK_MODES.map((mode) => mode.name)),
+    fromAnywhere: "Change where devloop's panels sit",
+    act: (dock) => dock.nextMode(),
+  },
+];
+
 export class Dock {
   private window?: DevloopWindow;
   private hide?: () => void;
@@ -104,14 +144,7 @@ export class Dock {
   }
 
   private ownCommands(): DockCommand[] {
-    const { keys } = this.options;
-    return [
-      { keys: keys.focus, does: "hide the panels", act: () => this.focus() },
-      { keys: keys.toggle, does: "hide the panels", act: () => this.close() },
-      { keys: keys.narrower, does: "narrower or wider", act: () => this.narrower() },
-      { keys: keys.wider, does: "narrower or wider", act: () => this.wider() },
-      { keys: keys.mode, does: oneOf(DOCK_MODES.map((mode) => mode.name)), act: () => this.nextMode() },
-    ];
+    return DOCK_ACTIONS.map(({ key, does, act }) => ({ keys: this.options.keys[key], does, act: () => act(this) }));
   }
 
   private newWindow(tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matches">): DevloopWindow {
