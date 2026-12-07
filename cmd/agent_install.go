@@ -9,7 +9,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
+
+var agentInstallerPatience = 10 * time.Minute
 
 func locateAgent(env Env) (string, bool) {
 	name := "pi"

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -32,7 +33,10 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		said        *bytes.Buffer
 	)
 
-	var installerPrints string
+	var (
+		installerPrints string
+		installerTakes  time.Duration
+	)
 
 	launcherIn := func(folder string) string {
 		if runtime.GOOS == "windows" {
@@ -67,7 +71,9 @@ var _ = Describe("shannon, before its agent is installed", func() {
 			"Log":        filepath.Join(home, "installer-runs"),
 			"LogSession": true,
 			"LogEnv":     "PI_CODING_AGENT_DIR",
-			"Replies":    []map[string]any{{"Prefix": "", "Install": installs, "Out": installerPrints, "Exit": exit}},
+			"Replies": []map[string]any{{
+				"Prefix": "", "Install": installs, "Out": installerPrints, "Exit": exit, "SleepMs": installerTakes.Milliseconds(),
+			}},
 		})
 		path := filepath.Join(home, "script.json")
 		Expect(os.WriteFile(path, script, 0o600)).To(Succeed())
@@ -81,7 +87,7 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		Expect(os.WriteFile(shell, scriptedSpy, 0o755)).To(Succeed())
 		installSpyCloudflared(home)
 		fetched, interactive, missing, cutOff, launched, said = 0, true, false, false, nil, &bytes.Buffer{}
-		installerPrints = "Pi Installer"
+		installerPrints, installerTakes = "Pi Installer", 0
 		installer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			fetched++
 			if missing {
@@ -94,7 +100,7 @@ var _ = Describe("shannon, before its agent is installed", func() {
 			fmt.Fprint(w, "install the agent")
 		}))
 		DeferCleanup(installer.Close)
-		GinkgoT().Setenv("PI_CODING_AGENT_DIR", filepath.Join(home, ".shannon", "agent"))
+		GinkgoT().Setenv("PI_CODING_AGENT_DIR", filepath.Join(home, "an-agent-of-the-users-own"))
 	})
 
 	It("has its own installer install it into Shannon's folder, then starts it from there", func() {
@@ -143,6 +149,28 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		Expect(run()).To(MatchError(ContainSubstring("install Node.js 22.19 or newer and npm, then run shannon again")))
 	})
 
+	It("does not blame Node.js for a failure that only names the Node.js it ran on", func() {
+		installerPrints = "npm error network request failed\nNode.js v24.1.0"
+		answerInstall(launcher(), 1)
+
+		Expect(run()).To(MatchError(ContainSubstring("exit status 1")))
+	})
+
+	It("gives up on an installer that never finishes, and says how long it waited", func() {
+		if runtime.GOOS == "windows" {
+			Skip("the Windows installer is left to the user to stop")
+		}
+		installerTakes = 5 * time.Second
+		answerInstall(launcher(), 0)
+		DeferCleanup(cmd.WaitForTheAgentsInstallerOnly(100 * time.Millisecond))
+		started := time.Now()
+
+		Expect(run()).To(MatchError(ContainSubstring("the agent's installer was stopped after 100ms")))
+
+		Expect(time.Since(started)).To(BeNumerically("<", 2*time.Second))
+		Expect(launched).To(BeNil())
+	})
+
 	It("does not install it again once it is installed", func() {
 		Expect(os.MkdirAll(filepath.Dir(launcher()), 0o700)).To(Succeed())
 		Expect(os.WriteFile(launcher(), scriptedSpy, 0o755)).To(Succeed())
@@ -175,6 +203,9 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		Entry("when a directory sits where its installer is saved", func() {
 			Expect(os.MkdirAll(filepath.Join(home, ".shannon", "installer"), 0o700)).To(Succeed())
 		}, ContainSubstring("installer")),
+		Entry("when the shell that runs its installer is not there", func() {
+			Expect(os.Remove(shell)).To(Succeed())
+		}, ContainSubstring(nameExecutable("shell"))),
 		Entry("when its installer fails", func() {
 			answerInstall(launcher(), 1)
 		}, ContainSubstring("exit status 1")),
