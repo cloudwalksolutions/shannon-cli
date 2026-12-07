@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,6 +40,103 @@ func packArchive(goos string, files map[string]string) []byte {
 	Expect(zipped.Close()).To(Succeed())
 	return packed.Bytes()
 }
+
+var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows", func() {
+	var self string
+
+	besideSelf := func() []string {
+		beside, err := filepath.Glob(self + ".*")
+		Expect(err).NotTo(HaveOccurred())
+		return beside
+	}
+
+	BeforeEach(func() {
+		self = filepath.Join(GinkgoT().TempDir(), "shannon.exe")
+		Expect(os.WriteFile(self, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
+	})
+
+	It("is set aside under a name of its own, and the new one takes its place", func() {
+		Expect(replaceSelf("windows", self, []byte("shannon 1.2.4"))).To(Succeed())
+		Expect(replaceSelf("windows", self, []byte("shannon 1.2.5"))).To(Succeed())
+
+		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.5")))
+		Expect(besideSelf()).To(HaveLen(2))
+	})
+
+	It("is put back when the new one cannot take its place", func() {
+		err := withSelfSetAside(self, func() error { return errors.New("the disk is full") })
+
+		Expect(err).To(MatchError(ContainSubstring("the disk is full")))
+		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
+		Expect(besideSelf()).To(BeEmpty())
+	})
+
+	It("leaves nothing behind when the shannon it was told to set aside is not there", func() {
+		Expect(os.Remove(self)).To(Succeed())
+
+		Expect(replaceSelf("windows", self, []byte("shannon 1.2.4"))).To(MatchError(ContainSubstring(self)))
+
+		Expect(besideSelf()).To(BeEmpty())
+		Expect(self).NotTo(BeAnExistingFile())
+	})
+
+	It("says why when it cannot be set aside, and stays where it is", func() {
+		Expect(os.Chmod(filepath.Dir(self), 0o500)).To(Succeed())
+		DeferCleanup(os.Chmod, filepath.Dir(self), os.FileMode(0o700))
+
+		Expect(replaceSelf("windows", self, []byte("shannon 1.2.4"))).To(MatchError(ContainSubstring("permission denied")))
+
+		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
+	})
+})
+
+func packTarOf(entries ...tar.Header) []byte {
+	var packed bytes.Buffer
+	zipped := gzip.NewWriter(&packed)
+	archive := tar.NewWriter(zipped)
+	for _, entry := range entries {
+		holds := []byte(entry.Linkname)
+		entry.Linkname = ""
+		if entry.Typeflag == tar.TypeSymlink {
+			entry.Linkname, holds = string(holds), nil
+		}
+		entry.Mode, entry.Size = 0o755, int64(len(holds))
+		Expect(archive.WriteHeader(&entry)).To(Succeed())
+		_, err := archive.Write(holds)
+		Expect(err).NotTo(HaveOccurred())
+	}
+	Expect(archive.Close()).To(Succeed())
+	Expect(zipped.Close()).To(Succeed())
+	return packed.Bytes()
+}
+
+var _ = Describe("a release archive holding more than one thing called shannon", func() {
+	unpack := func(entries ...tar.Header) (string, error) {
+		unpacked, err := shannonPackagedFor("shannon-cli", "1.2.4", "linux", "amd64").unpack(packTarOf(entries...))
+		return string(unpacked), err
+	}
+	theBinary := tar.Header{Name: "shannon", Typeflag: tar.TypeReg, Linkname: "the binary"}
+
+	It("gives up the program itself, not a folder, a link or a file deeper in that shares its name", func() {
+		Expect(unpack(
+			tar.Header{Name: "shannon/", Typeflag: tar.TypeDir},
+			tar.Header{Name: "completions/shannon", Typeflag: tar.TypeReg, Linkname: "a completion script"},
+			theBinary,
+		)).To(Equal("the binary"))
+	})
+
+	DescribeTable("gives up nothing, and says so, when all it holds under that name is",
+		func(entry tar.Header) {
+			_, err := unpack(entry)
+
+			Expect(err).To(MatchError(ContainSubstring("the archive has no shannon")))
+		},
+		Entry("a folder", tar.Header{Name: "shannon/", Typeflag: tar.TypeDir}),
+		Entry("a link", tar.Header{Name: "shannon", Typeflag: tar.TypeSymlink, Linkname: "/bin/sh"}),
+		Entry("a file deeper in", tar.Header{Name: "docs/shannon", Typeflag: tar.TypeReg, Linkname: "notes"}),
+		Entry("an empty file", tar.Header{Name: "shannon", Typeflag: tar.TypeReg}),
+	)
+})
 
 var _ = Describe("a shannon release", func() {
 	DescribeTable("is the archive built for each machine, holding its binary beside the docs",
@@ -101,6 +199,7 @@ var _ = Describe("a shannon release", func() {
 		},
 		Entry("a zip without it", "windows", packArchive("windows", map[string]string{"README.md": "docs"}), "the archive has no shannon.exe"),
 		Entry("a zip that is not one", "windows", []byte("not a zip"), "zip"),
+		Entry("a zip holding it empty", "windows", packArchive("windows", map[string]string{"shannon.exe": ""}), "the archive has no shannon.exe"),
 		Entry("a tarball without it", "linux", packArchive("linux", map[string]string{"README.md": "docs"}), "the archive has no shannon"),
 		Entry("a tarball cut short", "linux", packArchive("linux", map[string]string{"shannon": "the binary"})[:40], "unexpected EOF"),
 	)

@@ -33,7 +33,7 @@ describe("TestRunner", () => {
     ]);
   });
 
-  it("is stopped at once, stopping its command", async () => {
+  it("is stopping, its command told to stop at once, until that command has ended, and stopped from then", async () => {
     const signals: AbortSignal[] = [];
     const runner = runnerThat((signal) => {
       signals.push(signal);
@@ -42,11 +42,10 @@ describe("TestRunner", () => {
     void runner.run();
 
     runner.stop();
+    const whileItEnds = { status: runner.status, commandStopped: signals[0].aborted };
+    await vi.advanceTimersByTimeAsync(1000);
 
-    expect({ status: runner.status, commandStopped: signals[0].aborted }).toEqual({
-      status: "stopped",
-      commandStopped: true,
-    });
+    expect([whileItEnds, runner.status]).toEqual([{ status: "stopping", commandStopped: true }, "stopped"]);
   });
 
   it("keeps what its command had printed when it was stopped, and how long it ran", async () => {
@@ -65,22 +64,25 @@ describe("TestRunner", () => {
     expect(runner.last).toEqual({ status: "stopped", output: "3 of 9 specs\n", ms: 300 });
   });
 
-  it("keeps a later stopped run's output apart from an earlier one whose command ends late", async () => {
-    const endings: ((output: string) => void)[] = [];
+  it("does not start again while its stopped command is still ending, and does once that has ended", async () => {
+    const endings: (() => void)[] = [];
     const runner = runnerThat(
-      () => new Promise<Result>((resolve) => endings.push((output) => resolve({ status: "fail", output, ms: 0 }))),
+      () => new Promise<Result>((resolve) => endings.push(() => resolve({ status: "fail", output: "", ms: 0 }))),
     );
     void runner.run();
     runner.stop();
+
+    const startedWhileEnding = await runner.run();
+    const startsWhileEnding = endings.length;
+    endings[0]();
+    await vi.advanceTimersByTimeAsync(0);
     void runner.run();
-    runner.stop();
 
-    endings[1]("second");
-    await vi.advanceTimersByTimeAsync(0);
-    endings[0]("first");
-    await vi.advanceTimersByTimeAsync(0);
-
-    expect(runner.last?.output).toBe("second");
+    expect({ startedWhileEnding, startsWhileEnding, startsInAll: endings.length }).toEqual({
+      startedWhileEnding: undefined,
+      startsWhileEnding: 1,
+      startsInAll: 2,
+    });
   });
 
   it("starts its command once while it is running, answering the result only to the start that ran it", async () => {

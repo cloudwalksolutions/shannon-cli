@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -34,9 +35,17 @@ type stubRelease struct {
 	assets map[string]asset
 }
 
+const neverAnswering = "a GitHub that accepts the call and never answers"
+
 func serveReleases(releases map[string]stubRelease) *httptest.Server {
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, silent := releases[neverAnswering]; silent {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(5 * time.Second):
+			}
+		}
 		for repository, published := range releases {
 			if r.URL.Path == "/repos/"+repository+"/releases/latest" {
 				listed := []map[string]string{}
@@ -166,6 +175,17 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 		Expect(run(runtime.GOOS, runtime.GOARCH, "login")).To(Succeed())
 	})
 
+	It("gives up on a GitHub that accepts the call and never answers, instead of waiting on it", func() {
+		releases = serveReleases(map[string]stubRelease{neverAnswering: {}})
+		DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(100 * time.Millisecond))
+		installSpyAgentFor(home, "darwin")
+		started := time.Now()
+
+		Expect(run("darwin", "arm64")).To(MatchError(ContainSubstring("finding the latest cloudflared")))
+
+		Expect(time.Since(started)).To(BeNumerically("<", 2*time.Second))
+	})
+
 	DescribeTable("says why it could not install cloudflared, and neither starts nor signs in",
 		func(arrange func(), reason types.GomegaMatcher) {
 			installSpyAgentFor(home, "darwin")
@@ -188,6 +208,9 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 			gone.Close()
 			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {url: gone.URL + "/cloudflared"}})
 		}, ContainSubstring("cloudflared")),
+		Entry("when the download's address is not one", func() {
+			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {url: "http://github\x7f/cloudflared"}})
+		}, ContainSubstring("invalid")),
 		Entry("when the download does not match its checksum", func() {
 			packed := packTgz("cloudflared", scriptedSpy)
 			releases = serveRelease(map[string]asset{"cloudflared-darwin-arm64.tgz": {data: packed, digest: digestOf([]byte("other"))}})

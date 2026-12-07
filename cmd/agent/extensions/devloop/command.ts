@@ -1,11 +1,13 @@
 import { replaceControlCharacters, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { parseJson } from "./schema.ts";
 
+type Ended = { stdout: string; stderr: string; code: number; killed?: boolean };
+
 export type Exec = (
   command: string,
   args: string[],
   options?: { cwd?: string; signal?: AbortSignal; timeout?: number },
-) => Promise<{ stdout: string; stderr: string; code: number }>;
+) => Promise<Ended>;
 
 export type Commands = (signal?: AbortSignal) => Exec;
 
@@ -34,7 +36,8 @@ export async function runFilled(exec: Exec, argv: string[], vars: Record<string,
   return result.stdout;
 }
 
-export function whyItFailed(command: string, { stderr, code }: { stderr: string; code: number }): string {
+export function whyItFailed(command: string, { stderr, code, killed }: Ended): string {
+  if (killed) return `${command} took too long and was stopped`;
   return visibleText(stderr).trim() || `${command} exited with ${code}`;
 }
 

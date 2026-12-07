@@ -75,7 +75,7 @@ export class TestRunners {
   }
 
   async run(runner: TestRunner): Promise<void> {
-    if (runner.status === "running") return;
+    if (runner.isBusy) return;
     const running = runner.run(this.stoppingAll.signal);
     this.world.redraw();
     const result = await running;
@@ -86,7 +86,7 @@ export class TestRunners {
   }
 
   async runAll(): Promise<void> {
-    for (const runner of this.runners) if (runner.status !== "running") runner.queue();
+    for (const runner of this.runners) if (!runner.isBusy) runner.queue();
     this.draining ??= this.runTheQueued().finally(() => {
       this.draining = undefined;
     });

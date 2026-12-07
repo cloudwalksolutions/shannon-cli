@@ -142,6 +142,27 @@ describe("PrsPanel", () => {
     expect(loads).toBe(2);
   });
 
+  it("loads nothing more when a question is answered after it was stopped", async () => {
+    const loaded: string[] = [];
+    let answerLate!: (searches: string) => void;
+    const asked = ["team", new Promise<string>((resolve) => (answerLate = resolve))];
+    const panel = await openPrs({
+      loadPrs: async (scope) => {
+        loaded.push(scope);
+        return { currentBranch: "main", prs: [] };
+      },
+      ask: { for: async () => asked.shift(), whether: async () => true },
+    });
+    const beforeItStopped = loaded.length;
+
+    await pressAndSettle(panel, PRS_KEYS.newScope);
+    panel.stop();
+    answerLate("team:web");
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(loaded.length).toBe(beforeItStopped);
+  });
+
   it("adds a scope from its name and its searches, one a line, and switches to it", async () => {
     const loaded: string[] = [];
     const kept: unknown[] = [];

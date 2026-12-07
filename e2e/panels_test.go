@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -40,8 +42,28 @@ func thePanelsShownWithThePRsHoldingTheKeyboard(session *terminal) {
 }
 
 func theProjectHasARunnerThatWaitsToBeReleased(repo string) {
-	waits := "echo started\nwhile [ ! -f released ]; do sleep 0.1; done\n"
+	waits := "sleep 300 &\necho $! > started-by-gated\necho started\nwhile [ ! -f released ]; do sleep 0.1; done\nkill $!\n"
 	Expect(os.WriteFile(filepath.Join(repo, "gated.sh"), []byte(waits), 0o600)).To(Succeed())
+}
+
+func whatTheGatedRunnerStarted(repo string) *os.Process {
+	GinkgoHelper()
+	var pid int
+	Eventually(func() error {
+		written, err := os.ReadFile(filepath.Join(repo, "started-by-gated"))
+		if err != nil {
+			return err
+		}
+		pid, err = strconv.Atoi(strings.TrimSpace(string(written)))
+		return err
+	}).Should(Succeed())
+	started, err := os.FindProcess(pid)
+	Expect(err).NotTo(HaveOccurred())
+	return started
+}
+
+func isStillRunning(process *os.Process) func() bool {
+	return func() bool { return process.Signal(syscall.Signal(0)) == nil }
 }
 
 func release(repo string) {
@@ -242,15 +264,17 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		Eventually(runnersFile).ShouldNot(ContainSubstring("quick"))
 	})
 
-	It("stops a running runner with x, marking it stopped, and shows what it had printed with o", func() {
+	It("stops a running runner with x, with what it had started, marking it stopped, and shows what it had printed with o", func() {
 		theProjectHasARunnerThatWaitsToBeReleased(repo)
 		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("Runner's name"))
 		Eventually(session.DrawnAfterTyping("gated", enter)).Should(ContainSubstring("Command that gated runs"))
 		Eventually(session.DrawnAfterTyping("sh gated.sh", enter)).Should(ContainSubstring("Folder to run it in"))
 		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· gated"))
 		Eventually(session.DrawnAfterTyping(lastRow, enter)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] gated`))
+		started := whatTheGatedRunnerStarted(repo)
 
 		Eventually(session.DrawnAfterTyping("x")).Should(ContainSubstring("■ gated"))
+		Eventually(isStillRunning(started)).Should(BeFalse())
 		Eventually(session.DrawnAfterTyping("o")).Should(SatisfyAll(
 			ContainSubstring("gated output"),
 			ContainSubstring("started"),
@@ -263,6 +287,20 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		session.Type(ctrlQ)
 
 		Eventually(session.DrawnAfter(func() { release(repo) })).Should(MatchRegexp(`Tests \d+✓`))
+	})
+
+	It("leaves nothing a runner had started still running once shannon is quit with Ctrl+D", func() {
+		Expect(os.Remove(filepath.Join(repo, "released"))).To(Succeed())
+		Expect(os.Remove(filepath.Join(repo, "started-by-gated"))).To(Succeed())
+		thePanelsShownWithThePRsHoldingTheKeyboard(session)
+		Eventually(session.DrawnAfterTyping(nextPanel, nextPanel)).Should(showTheTestsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping(lastRow, enter)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] gated`))
+		started := whatTheGatedRunnerStarted(repo)
+		Expect(isStillRunning(started)()).To(BeTrue())
+
+		session.Type(ctrlQ, ctrlD)
+
+		Eventually(isStillRunning(started)).Should(BeFalse())
 	})
 })
 

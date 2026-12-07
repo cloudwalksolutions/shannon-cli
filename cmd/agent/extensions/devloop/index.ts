@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
@@ -12,6 +12,7 @@ import type { Paint } from "./frame.ts";
 import { hasModifier, needsExtendedKeys } from "./key.ts";
 import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
 import { showOutput } from "./output.ts";
+import { runInItsOwnGroup } from "./own-process.ts";
 import type { Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
 import { Preferences } from "./preferences.ts";
@@ -23,7 +24,7 @@ import { RunsPanel } from "./runs-panel.ts";
 import type { JsonFile } from "./schema.ts";
 import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
-import { openInTerminal, pauseScreen } from "./terminal.ts";
+import { type Ended, openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TestsPanel } from "./tests-panel.ts";
 
@@ -56,6 +57,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const problems = [...configProblems, ...runnerProblems];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
+  const inAGroupOfItsOwn: Exec = (command, args, { cwd = ".", signal } = {}) =>
+    runInItsOwnGroup(command, args, { cwd: resolve(folders.cwd, cwd), signal });
   const quickly = (signal?: AbortSignal): Exec => {
     return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
   };
@@ -106,7 +109,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     });
     const testsPanel = new TestsPanel(theme, {
       runners: new TestRunners(runners, {
-        run: (runner, signal) => runRunner(exec, runner, signal),
+        run: (runner, signal) => runRunner(inAGroupOfItsOwn, runner, signal),
         reports: reports.tests,
         redraw,
         now: Date.now,
@@ -124,8 +127,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         inTmux: Boolean(process.env.TMUX),
         cwd: folders.cwd,
         exec,
+        has: async (program) => (await exec("sh", ["-c", 'command -v "$1"', "sh", program])).code === 0,
         pause: pauseScreen(ui),
-        spawn: (command, args) => spawnSync(command, args, { cwd: folders.cwd, stdio: "inherit" }).error,
+        spawn: (command, args) => holdTheTerminalWith(command, args, folders.cwd),
         notify: (message) => ui.notify(message, "error"),
       },
     );
@@ -175,6 +179,14 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     fromAnywhere(keys[action.key], action.fromAnywhere, (ui) => action.act(dockIn(ui)));
   }
   fromAnywhere(keys.lazygit, "Open lazygit in this project", lazygitIn);
+}
+
+function holdTheTerminalWith(command: string, args: string[], cwd: string): Promise<Ended> {
+  return new Promise((ended) => {
+    const tool = spawn(command, args, { cwd, stdio: "inherit" });
+    tool.on("error", (error) => ended({ error }));
+    tool.on("close", (code, signal) => ended({ code, signal }));
+  });
 }
 
 function readFile(path: string): JsonFile {

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -46,7 +47,14 @@ var packageManagers = []struct {
 }
 
 func updateShannon(env Env) error {
+	if !semver.IsValid("v" + env.Version) {
+		fmt.Fprintln(env.Stdout, "This shannon was built from source, so it is left as it is")
+		return nil
+	}
 	name := path.Base(env.Deployment.Repository)
+	if linkedTo, err := filepath.EvalSymlinks(env.Self); err == nil {
+		env.Self = linkedTo
+	}
 	installedAt := filepath.ToSlash(env.Self)
 	for _, manager := range packageManagers {
 		if strings.Contains(installedAt, manager.installsUnder) {
@@ -56,7 +64,7 @@ func updateShannon(env Env) error {
 			return runAttached(env, nil, manager.command, append(slices.Clone(manager.upgrade), name)...)
 		}
 	}
-	latest, err := findLatestRelease(env, env.Deployment.Repository, asLongAsItTakes)
+	latest, err := findLatestRelease(env, env.Deployment.Repository, downloadMayStopArrivingFor)
 	if err != nil {
 		return fmt.Errorf("finding the latest shannon: %w", err)
 	}
@@ -69,7 +77,7 @@ func updateShannon(env Env) error {
 	if err != nil {
 		return err
 	}
-	if err := replaceSelf(env.Self, data); err != nil {
+	if err := replaceSelf(env.OS, env.Self, data); err != nil {
 		return err
 	}
 	fmt.Fprintln(env.Stdout, "Updated shannon to", version)
@@ -85,15 +93,32 @@ func shannonPackagedFor(name, version, goos, goarch string) packaged {
 	return packaged{what, archive + ".tar.gz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "shannon") }}
 }
 
-func replaceSelf(self string, data []byte) error {
-	_ = os.Remove(self + ".old")
-	if err := os.WriteFile(self+".new", data, 0o755); err != nil {
+func replaceSelf(goos, self string, data []byte) error {
+	mayRun := os.FileMode(0o755)
+	if installed, err := os.Stat(self); err == nil {
+		mayRun = installed.Mode().Perm()
+	}
+	takeItsPlace := func() error { return replaceWhole(self, data, mayRun) }
+	if goos == "windows" {
+		return withSelfSetAside(self, takeItsPlace)
+	}
+	return takeItsPlace()
+}
+
+func withSelfSetAside(self string, install func() error) error {
+	aside, err := os.CreateTemp(filepath.Dir(self), filepath.Base(self)+".old.*")
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(self, self+".old"); err != nil {
+	_ = aside.Close()
+	if err := os.Rename(self, aside.Name()); err != nil {
+		_ = os.Remove(aside.Name())
 		return err
 	}
-	return os.Rename(self+".new", self)
+	if err := install(); err != nil {
+		return errors.Join(err, os.Rename(aside.Name(), self))
+	}
+	return nil
 }
 
 func updateTools(env Env) error {

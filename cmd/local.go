@@ -42,12 +42,12 @@ func (server ollama) installed() ([]string, error) {
 
 func (server ollama) capabilitiesOf(name string) []string {
 	var shown struct{ Capabilities []string }
-	_ = call(asLongAsItTakes, string(server), "/api/show", map[string]any{"model": name}, &shown)
+	_ = call(quickAnswer, string(server), "/api/show", map[string]any{"model": name}, &shown)
 	return shown.Capabilities
 }
 
 func (server ollama) createWithRoomForAnAgent(variant, from string) error {
-	return call(asLongAsItTakes, string(server), "/api/create", map[string]any{
+	return call(downloadMayStopArrivingFor, string(server), "/api/create", map[string]any{
 		"model": variant, "from": from, "stream": false,
 		"parameters": map[string]any{"num_ctx": localContext},
 	}, nil)
@@ -142,7 +142,10 @@ func (offered *localModelsOffer) take(env Env) error {
 	}
 	fits, _ := modelThatFits(env.Memory)
 	fmt.Fprintf(env.Stderr, "Downloading %s; this can take a while.\n", fits.name)
-	offered.downloaded = ollama(env.Ollama).pull(fits.name) == nil
+	if err := ollama(env.Ollama).pull(fits.name); err != nil {
+		return fmt.Errorf("downloading %s: %w", fits.name, err)
+	}
+	offered.downloaded = true
 	return nil
 }
 

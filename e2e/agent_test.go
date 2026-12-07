@@ -209,6 +209,7 @@ const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"Al
 
 const (
 	ctrlQ     = "\x11"
+	ctrlD     = "\x04"
 	ctrlComma = "\x1b[44;5u"
 	enter     = "\r"
 	escape    = "\x1b"

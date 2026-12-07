@@ -106,6 +106,23 @@ describe("TestRunners", () => {
     });
   });
 
+  it("runs all but a runner whose stopped command is still ending, which it neither starts nor waits for", async () => {
+    const starts: string[] = [];
+    const jestNeverEnds = (runner: Runner) => {
+      starts.push(runner.name);
+      return runner.name === "jest" ? new Promise<Result>(() => {}) : resultIn(100, passed);
+    };
+    const { runners, the } = testRunners(jestNeverEnds);
+    void runners.run(the("jest"));
+    runners.stop(the("jest"));
+
+    const ranAll = runners.runAll();
+    await vi.advanceTimersByTimeAsync(100);
+    await ranAll;
+
+    expect({ starts, jestWaits: the("jest").isQueued }).toEqual({ starts: ["jest", "go"], jestWaits: false });
+  });
+
   it("still runs one runner at a time when asked to run all a second time meanwhile", async () => {
     let atOnce = 0;
     let mostAtOnce = 0;

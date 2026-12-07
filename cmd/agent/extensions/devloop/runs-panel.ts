@@ -4,7 +4,7 @@ import { listWithNote, type Paint } from "./frame.ts";
 import type { Output } from "./output.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import type { Pipeline } from "./pipeline.ts";
-import { poll } from "./poll.ts";
+import { type Polling, poll } from "./poll.ts";
 import { RunRows } from "./run-rows.ts";
 import { isRunning, type Run, type RunsView } from "./runs.ts";
 import { Watch } from "./watch.ts";
@@ -30,7 +30,7 @@ export class RunsPanel implements Panel {
   private readonly following = new BranchFollow(SETTLE_MS, () => this.switchBranch());
   private watched?: Watch;
   private notice?: string;
-  private stopPoll: () => void;
+  private readonly polling: Polling;
   private stopLogs = () => {};
 
   constructor(
@@ -38,7 +38,7 @@ export class RunsPanel implements Panel {
     private readonly host: RunsHost,
   ) {
     this.rows = new RunRows(theme);
-    this.stopPoll = this.poll();
+    this.polling = this.poll();
   }
 
   title(): string {
@@ -99,7 +99,7 @@ export class RunsPanel implements Panel {
 
   stop(): void {
     this.following.stop();
-    this.stopPoll();
+    this.polling.stop();
     this.stopLogs();
   }
 
@@ -122,7 +122,7 @@ export class RunsPanel implements Panel {
     }
     this.stopLogs();
     const output = host.showOutput(`${run.name} logs`, "Loading logs…", () => this.stopLogs());
-    this.stopLogs = poll(
+    const reloading = poll(
       (signal) => host.pipeline.logsOf(run, signal),
       (logs) => {
         output.setText(logs);
@@ -130,6 +130,7 @@ export class RunsPanel implements Panel {
       },
       () => host.watchMs,
     );
+    this.stopLogs = () => reloading.stop();
   }
 
   private watchChosen(): void {
@@ -143,11 +144,10 @@ export class RunsPanel implements Panel {
 
   private restartPoll(): void {
     this.following.showing(undefined);
-    this.stopPoll();
-    this.stopPoll = this.poll();
+    this.polling.restart();
   }
 
-  private poll(): () => void {
+  private poll(): Polling {
     const { host } = this;
     const everyMs = () => (this.watched ? host.watchMs : host.idleMs);
     return poll(

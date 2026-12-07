@@ -28,12 +28,16 @@ type fakeOllama struct {
 	refuse  string
 	upOnce  string
 	wedged  bool
+
+	neverAnswers  string
+	cannotPull    bool
+	theSpecIsOver chan struct{}
 }
 
 func (o *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if o.wedged {
+	if o.wedged || r.URL.Path == o.neverAnswers {
 		select {
-		case <-r.Context().Done():
+		case <-o.theSpecIsOver:
 		case <-time.After(5 * time.Second):
 		}
 	}
@@ -74,6 +78,10 @@ func (o *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		o.models[name] = o.models[body["from"].(string)]
 		fmt.Fprintln(w, `{"status":"success"}`)
 	case "/api/pull":
+		if o.cannotPull {
+			http.Error(w, `{"error":"no space left on device"}`, http.StatusInternalServerError)
+			return
+		}
 		name := body["model"].(string)
 		o.pulled = append(o.pulled, name)
 		o.models[name] = []string{"completion", "tools", "thinking"}
@@ -145,9 +153,11 @@ var _ = Describe("shannon, with local models", func() {
 		stderr = &bytes.Buffer{}
 		launched = nil
 		interactive, memory, answer = false, 0, ""
-		ollama = &fakeOllama{models: map[string][]string{}, created: map[string]map[string]any{}}
+		theSpecIsOver := make(chan struct{})
+		ollama = &fakeOllama{models: map[string][]string{}, created: map[string]map[string]any{}, theSpecIsOver: theSpecIsOver}
 		server = httptest.NewServer(ollama)
 		DeferCleanup(server.Close)
+		DeferCleanup(func() { close(theSpecIsOver) })
 		shannon = httptest.NewServer(http.RedirectHandler("https://access.example.test/login", http.StatusFound))
 		DeferCleanup(shannon.Close)
 		installer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -289,6 +299,17 @@ var _ = Describe("shannon, with local models", func() {
 			Expect(launched).NotTo(BeNil())
 		})
 
+		It("says the model could not be downloaded, and why, and starts on Shannon", func() {
+			interactive, memory, answer = true, 24<<30, "y\n"
+			ollama.cannotPull = true
+
+			Expect(run()).To(Succeed())
+
+			Expect(stderr.String()).To(ContainSubstring("downloading qwen3:14b: 500"))
+			Expect(readProviders()).NotTo(HaveKey("local"))
+			Expect(launched).NotTo(BeNil())
+		})
+
 		DescribeTable("downloads nothing, and starts on Shannon",
 			func(arrange func()) {
 				interactive, memory, answer = true, 64<<30, "y\n"
@@ -322,6 +343,24 @@ var _ = Describe("shannon, with local models", func() {
 		Expect(time.Since(started)).To(BeNumerically("<", 2*time.Second))
 		Expect(launched).NotTo(BeNil())
 	})
+
+	DescribeTable("starts without a local model that Ollama takes too long to",
+		func(stuckOn string) {
+			ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
+			ollama.neverAnswers = stuckOn
+			DeferCleanup(cmd.WaitForQuickAnswersOnly(50 * time.Millisecond))
+			DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(100 * time.Millisecond))
+			started := time.Now()
+
+			Expect(run()).To(Succeed())
+
+			Expect(time.Since(started)).To(BeNumerically("<", 2*time.Second))
+			Expect(readProviders()).NotTo(HaveKey("local"))
+			Expect(launched).NotTo(BeNil())
+		},
+		Entry("describe", "/api/show"),
+		Entry("make its copy of", "/api/create"),
+	)
 
 	It("stays on Shannon while it can be reached", func() {
 		ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}

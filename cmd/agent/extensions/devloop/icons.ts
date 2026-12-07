@@ -11,6 +11,7 @@ const ICONS: Record<Exclude<Shown, "running">, [token: ThemeColor, glyph: string
   pass: ["success", "✓"],
   fail: ["error", "✗"],
   stopped: ["muted", "■"],
+  stopping: ["warning", "■"],
   skipped: ["muted", "⊘"],
   unknown: ["warning", "?"],
   idle: ["muted", "·"],

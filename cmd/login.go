@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,7 +65,14 @@ type session struct {
 }
 
 func signInAndRemember(env Env) (session, error) {
-	accessToken, err := exec.Command(locateCloudflared(env), "access", "token", "-app="+env.Deployment.URL).Output()
+	waiting, giveUp := context.WithTimeout(context.Background(), downloadMayStopArrivingFor)
+	defer giveUp()
+	asked := exec.CommandContext(waiting, locateCloudflared(env), "access", "token", "-app="+env.Deployment.URL)
+	asked.WaitDelay = 200 * time.Millisecond
+	accessToken, err := asked.Output()
+	if waiting.Err() != nil {
+		return session{}, fmt.Errorf("cloudflared did not answer within %s", downloadMayStopArrivingFor)
+	}
 	if err != nil {
 		return session{}, errSignedOut
 	}
@@ -84,7 +92,7 @@ func signIn(deployment Deployment, accessToken string) (session, error) {
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("cf-access-token", accessToken)
-	response, err := http.DefaultClient.Do(request)
+	response, err := (&http.Client{Timeout: downloadMayStopArrivingFor}).Do(request)
 	if err != nil {
 		return signedIn, err
 	}
