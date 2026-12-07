@@ -1,7 +1,7 @@
 import type { Ask } from "./ask.ts";
 import { listWithNote, type Paint } from "./frame.ts";
 import { CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
-import { poll } from "./poll.ts";
+import { type Polling, poll } from "./poll.ts";
 import { PrRows } from "./pr-rows.ts";
 import type { PrsView } from "./prs.ts";
 import type { PullRequests } from "./pull-requests.ts";
@@ -29,14 +29,14 @@ export class PrsPanel implements Panel {
   private shown?: string;
   private refusal?: string;
   private chose = false;
-  private stopPoll: () => void;
+  private readonly polling: Polling;
 
   constructor(
     private readonly theme: Paint,
     private readonly host: PrsHost,
   ) {
     this.rows = new PrRows(theme);
-    this.stopPoll = this.poll();
+    this.polling = this.poll();
   }
 
   title(): string {
@@ -132,12 +132,11 @@ export class PrsPanel implements Panel {
   }
 
   reload(): void {
-    this.stopPoll();
-    this.stopPoll = this.poll();
+    this.polling.restart();
   }
 
   stop(): void {
-    this.stopPoll();
+    this.polling.stop();
   }
 
   private get scope(): string {
@@ -153,10 +152,10 @@ export class PrsPanel implements Panel {
     this.reload();
   }
 
-  private poll(): () => void {
-    const { scope, host } = this;
+  private poll(): Polling {
+    const { host } = this;
     return poll(
-      (signal) => host.pullRequests.list(scope, signal),
+      (signal) => host.pullRequests.list(this.scope, signal),
       (view) => this.show(view),
       () => host.idleMs,
     );

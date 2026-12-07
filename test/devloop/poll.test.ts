@@ -8,7 +8,7 @@ describe("poll", () => {
   it("drops a load that finishes after it was stopped", async () => {
     let finish!: (view: string) => void;
     const seen: string[] = [];
-    const stop = poll(
+    const { stop } = poll(
       () => new Promise<string>((resolve) => (finish = resolve)),
       (view) => seen.push(view),
       () => 1000,
@@ -23,7 +23,7 @@ describe("poll", () => {
 
   it("cancels a load that is still going when it is stopped", async () => {
     let given: AbortSignal | undefined;
-    const stop = poll(
+    const { stop } = poll(
       (signal) => {
         given = signal;
         return new Promise<string>(() => {});
@@ -40,7 +40,7 @@ describe("poll", () => {
 
   it("loads no more once it is stopped from inside its own view", async () => {
     let loads = 0;
-    const stop = poll(
+    const { stop } = poll(
       async () => ++loads,
       () => stop(),
       () => 1000,
@@ -58,7 +58,7 @@ describe("poll", () => {
       if (++loads === 1) throw new Error("spawn gh ENOENT");
       return loads;
     };
-    const stop = poll(
+    const { stop } = poll(
       load,
       (view) => seen.push(view),
       () => 1000,
@@ -70,11 +70,47 @@ describe("poll", () => {
     expect(seen).toEqual([2, 3]);
   });
 
+  it("starts over at once when asked to, dropping the load it was waiting for, and never again once stopped", async () => {
+    const seen: string[] = [];
+    let round = 0;
+    const polling = poll(
+      () => new Promise<string>((resolve) => setTimeout(() => resolve(`round ${++round}`), 400)),
+      (view) => seen.push(view),
+      () => 1000,
+    );
+
+    await vi.advanceTimersByTimeAsync(200);
+    polling.restart();
+    await vi.advanceTimersByTimeAsync(400);
+    const afterStartingOver = [...seen];
+    polling.stop();
+    polling.restart();
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect([afterStartingOver, seen]).toEqual([["round 2"], ["round 2"]]);
+  });
+
+  it("keeps loading after a view that throws", async () => {
+    let loads = 0;
+    const { stop } = poll(
+      async () => ++loads,
+      () => {
+        throw new Error("the screen is gone");
+      },
+      () => 1000,
+    );
+
+    await vi.advanceTimersByTimeAsync(2000);
+    stop();
+
+    expect(loads).toBe(3);
+  });
+
   it("loads at once, then again a full interval after each load finishes", async () => {
     let loads = 0;
     const seen: number[] = [];
     const slowLoad = () => new Promise<number>((resolve) => setTimeout(() => resolve(++loads), 5000));
-    const stop = poll(
+    const { stop } = poll(
       slowLoad,
       (view) => seen.push(view),
       () => 1000,
