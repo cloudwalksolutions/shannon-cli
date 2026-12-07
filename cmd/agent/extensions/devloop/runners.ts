@@ -11,9 +11,13 @@ export type Runner = Static<typeof RunnerSchema>;
 
 export type Result = { status: "pass" | "fail" | "stopped"; output: string; ms: number };
 
-export function runnerTyped(name: string, command: string, folder: string): Runner {
+export const commandAsTyped = (runner: Runner) => runner.command.join(" ");
+
+export function runnerTyped(name: string, command: string, folder: string, before?: Runner): Runner {
   const cwd = folder.trim();
-  return { name: name.trim(), command: command.split(/\s+/).filter(Boolean), ...(cwd && { cwd }) };
+  const unchanged = before !== undefined && command === commandAsTyped(before);
+  const parts = unchanged ? before.command : command.split(/\s+/).filter(Boolean);
+  return { name: name.trim(), command: parts, ...(cwd && { cwd }) };
 }
 
 export async function runRunner(exec: Exec, runner: Runner, signal?: AbortSignal): Promise<Result> {

@@ -4,7 +4,7 @@ import { listWithNote, type Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
-import { type Runner, runnerTyped } from "./runners.ts";
+import { commandAsTyped, type Runner, runnerTyped } from "./runners.ts";
 import type { TestRunners } from "./test-runners.ts";
 
 export const TESTS_KEYS = {
@@ -125,10 +125,10 @@ export class TestsPanel implements Panel {
     const { ask } = this.host;
     const name = await ask.for("Runner's name", now?.name);
     if (name === undefined) return undefined;
-    const command = await ask.for(`Command that ${name} runs`, now?.command.join(" "));
+    const command = await ask.for(`Command that ${name} runs`, now && commandAsTyped(now));
     if (command === undefined) return undefined;
     const folder = await ask.for("Folder to run it in (empty for the project's)", now?.cwd);
-    return folder === undefined ? undefined : runnerTyped(name, command, folder);
+    return folder === undefined ? undefined : runnerTyped(name, command, folder, now);
   }
 
   busy(): boolean {
