@@ -5,6 +5,7 @@ import type { Paint } from "../../cmd/agent/extensions/devloop/frame.ts";
 import type { Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
 import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
+import type { ScopesByName } from "../../cmd/agent/extensions/devloop/scopes.ts";
 
 export const stubPaint: Paint = { fg: (_token, text) => text, bg: (_token, text) => text };
 
@@ -24,6 +25,22 @@ export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({
   branch,
   url: `https://gh/${id}`,
 });
+
+export function fakeScopesFile(held: ScopesByName = {}) {
+  let scopes = { ...held };
+  return {
+    scopes: () => scopes,
+    set: (name: string, searches: string[]): string | undefined => {
+      scopes = { ...scopes, [name]: searches };
+      return undefined;
+    },
+    remove: (name: string): string | undefined => {
+      const { [name]: _removed, ...rest } = scopes;
+      scopes = rest;
+      return undefined;
+    },
+  };
+}
 
 export const stubPanel = (title: string, given: Partial<Panel> = {}): Panel => ({
   title: () => title,

@@ -1,4 +1,4 @@
-export type Searches = Record<string, string[]>;
+export type ScopesByName = Record<string, string[]>;
 
 export const searchesTyped = (lines: string): string[] =>
   lines
@@ -6,13 +6,18 @@ export const searchesTyped = (lines: string): string[] =>
     .map((line) => line.trim())
     .filter(Boolean);
 
+type YourScopes = {
+  scopes(): ScopesByName;
+  set(name: string, searches: string[]): string | undefined;
+  remove(name: string): string | undefined;
+};
+
+type Sources = { shipped: ScopesByName; yours: YourScopes; projects: ScopesByName };
+
 export class Scopes {
   constructor(
     private readonly first: string,
-    private readonly shipped: Searches,
-    private yours: Searches,
-    private readonly keep: (yours: Searches) => string | undefined,
-    private readonly projects: Searches = {},
+    private readonly from: Sources,
   ) {}
 
   names(): string[] {
@@ -39,29 +44,22 @@ export class Scopes {
   }
 
   change(name: string, searches: string[]): string | undefined {
-    if (name in this.projects) return `The project sets ${name}; change it in the project's devloop.json`;
+    if (name in this.from.projects) return `The project sets ${name}; change it in the project's devloop.json`;
     if (searches.length === 0) return "A scope needs at least one search";
-    return this.become({ ...this.yours, [name]: searches });
+    return this.from.yours.set(name, searches);
   }
 
   remove(name: string): string | undefined {
-    if (!(name in this.yours)) return `${name} came with Shannon or the project, so it stays`;
+    if (!(name in this.from.yours.scopes())) return `${name} came with Shannon or the project, so it stays`;
     if (name === this.first && !(name in this.others)) return `${name} is the scope shown first, so it stays`;
-    const { [name]: _removed, ...rest } = this.yours;
-    return this.become(rest);
+    return this.from.yours.remove(name);
   }
 
-  private become(yours: Searches): string | undefined {
-    const refused = this.keep(yours);
-    if (!refused) this.yours = yours;
-    return refused;
+  private get others(): ScopesByName {
+    return { ...this.from.shipped, ...this.from.projects };
   }
 
-  private get others(): Searches {
-    return { ...this.shipped, ...this.projects };
-  }
-
-  private get all(): Searches {
-    return { ...this.shipped, ...this.yours, ...this.projects };
+  private get all(): ScopesByName {
+    return { ...this.from.shipped, ...this.from.yours.scopes(), ...this.from.projects };
   }
 }

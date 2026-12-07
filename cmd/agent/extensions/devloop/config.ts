@@ -34,6 +34,8 @@ const ConfigSchema = closed({
 
 export type Config = Static<typeof ConfigSchema>;
 
+export const SHIPPED_SCOPES: Config["prs"]["scopes"] = defaults.prs.scopes;
+
 type Layer = JsonFile & { fromProject?: boolean };
 
 const COMMANDS = [["prs", "list"], ["prs", "open"], ["providers"], ["lazygit", "command"]];

@@ -5,21 +5,21 @@ import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-p
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
 import type { Run } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { type RunsHost, RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
-import { Scopes, type Searches } from "../../cmd/agent/extensions/devloop/scopes.ts";
+import { Scopes, type ScopesByName } from "../../cmd/agent/extensions/devloop/scopes.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
 import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
-import { declining, stubPaint } from "./doubles.ts";
+import { declining, fakeScopesFile, stubPaint } from "./doubles.ts";
 
 export type PrsView = { currentBranch: string; prs?: Pr[]; error?: string };
 
 export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
 export type PrsGiven = Omit<PrsHost, "pullRequests"> & {
-  keepScopes(yours: Searches): void;
+  keepScopes(yours: ScopesByName): void;
   loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;
   openPr(pr: Pr): void;
   scopeNames: string[];
-  yourScopes: Searches;
+  yourScopes: ScopesByName;
 };
 
 export const prsOnMain =
@@ -56,7 +56,17 @@ export async function openPrs({
   ...given
 }: Partial<PrsGiven> = {}) {
   const shipped = Object.fromEntries(names.map((name) => [name, [name]]));
-  const scopes = new Scopes(names[0], shipped, yourScopes, (yours) => void keepScopes(yours));
+  const held = fakeScopesFile(yourScopes);
+  const keeping = (refused: string | undefined) => {
+    keepScopes(held.scopes());
+    return refused;
+  };
+  const yours = {
+    scopes: held.scopes,
+    set: (name: string, searches: string[]) => keeping(held.set(name, searches)),
+    remove: (name: string) => keeping(held.remove(name)),
+  };
+  const scopes = new Scopes(names[0], { shipped, yours, projects: {} });
   const panel = new PrsPanel(stubPaint, {
     pullRequests: {
       list: async (scope, signal) => {

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { parseJson, saveJson } from "./schema.ts";
-import type { Searches } from "./scopes.ts";
+import type { ScopesByName } from "./scopes.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -12,7 +12,7 @@ const isSearches = (value: unknown): value is string[] =>
 export class ScopesFile {
   constructor(private readonly path: string) {}
 
-  scopes(): Searches {
+  scopes(): ScopesByName {
     const { prs } = this.settings() ?? {};
     const scopes = isObject(prs) && isObject(prs.scopes) ? prs.scopes : {};
     return Object.fromEntries(
@@ -20,7 +20,16 @@ export class ScopesFile {
     );
   }
 
-  keep(scopes: Searches): string | undefined {
+  set(name: string, searches: string[]): string | undefined {
+    return this.keep({ ...this.scopes(), [name]: searches });
+  }
+
+  remove(name: string): string | undefined {
+    const { [name]: _removed, ...rest } = this.scopes();
+    return this.keep(rest);
+  }
+
+  private keep(scopes: ScopesByName): string | undefined {
     const settings = this.settings();
     if (!settings) return `${basename(this.path)} is not valid JSON; fix it first`;
     const prs = isObject(settings.prs) ? settings.prs : {};

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PullRequests } from "../../cmd/agent/extensions/devloop/pull-requests.ts";
 import { Scopes } from "../../cmd/agent/extensions/devloop/scopes.ts";
-import { pr, spyExecAnswering } from "./doubles.ts";
+import { fakeScopesFile, pr, spyExecAnswering } from "./doubles.ts";
 
 const source = {
   list: ["prs", "{search}"],
@@ -9,7 +9,11 @@ const source = {
   open: ["prs", "open", "{id}"],
 };
 
-const scopes = new Scopes("all", { mine: ["author:@me"], all: ["is:open"] }, {}, () => undefined);
+const scopes = new Scopes("all", {
+  shipped: { mine: ["author:@me"], all: ["is:open"] },
+  yours: fakeScopesFile(),
+  projects: {},
+});
 
 describe("PullRequests", () => {
   it("lists a scope's PRs beside the checked-out branch", async () => {
