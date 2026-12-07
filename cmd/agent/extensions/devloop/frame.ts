@@ -11,6 +11,8 @@ export const footerRoom = (width: number) => Math.max(innerWidth(width) - 1, 0);
 
 export const cut = (text: string, width: number, pad = false) => truncateToWidth(text, width, "…", pad);
 
+const NARROWEST_WHOLE_BOX = "╭─  ╮".length;
+
 const BESIDE_A_BADGE = "╭─  ─  ─╮".length;
 
 const dashes = (count: number) => "─".repeat(Math.max(count, 0));
@@ -28,11 +30,13 @@ export function frame(theme: Paint, edges: Edges, body: string[], width: number)
   const bottom = footer
     ? `${border("╰─ ")}${theme.fg("muted", hints)} ${border(`${dashes(width - 5 - visibleWidth(hints))}╯`)}`
     : border(`╰${dashes(width - 2)}╯`);
-  return [
+  const drawn = [
     `${border("╭─ ")}${theme.fg("accent", heading)} ${border(afterTitle)}${corner}`,
     ...body.map((line) => `${border("│")} ${cut(line, inner, true)} ${border("│")}`),
     bottom,
   ];
+  if (width >= NARROWEST_WHOLE_BOX) return drawn;
+  return drawn.map((line) => truncateToWidth(line, Math.max(width, 0), ""));
 }
 
 export function spread(left: string, right: string, width: number): string {

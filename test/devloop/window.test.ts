@@ -278,6 +278,29 @@ describe("DevloopWindow", () => {
     expect(acted).toEqual(["Runs"]);
   });
 
+  it.each([
+    ["stacked", "float" as const, [0, 29]],
+    ["side by side", "horizontal" as const, [0, 14, 15, 29]],
+  ])("does nothing on a click or a double-click on a side border, its panels %s", (_how, mode, borders) => {
+    const done: string[] = [];
+    const threeRows = (title: string) =>
+      stubPanel(title, {
+        render: () => ["a", "b", "c"],
+        chooseRow: (row) => done.push(`${title} chose ${row}`) > 0,
+        doubleClicked: () => done.push(`${title} acted`),
+      });
+    const { window } = openWindow([threeRows("PRs"), threeRows("Runs")], { mode });
+    window.render(30);
+
+    for (const x of borders) {
+      window.handleMouse({ type: "press", button: "left", x, y: 2, screenX: x, width: 30 });
+      window.handleMouse({ type: "click", button: "left", x, y: 2, screenX: x, width: 30 });
+      window.handleMouse({ type: "click", button: "left", x, y: 2, screenX: x, width: 30 });
+    }
+
+    expect(done).toEqual([]);
+  });
+
   it("does nothing on a double-click below a panel's last row, where the panel is taller than its rows", () => {
     let acts = 0;
     const oneRow = stubPanel("PRs", {
@@ -423,6 +446,15 @@ describe("DevloopWindow", () => {
     expect({ asked, height }).toEqual({ asked: [8, 8, 8], height: 10 });
   });
 
+  it("takes a click without complaint when its panels, side by side, have no column each", () => {
+    const { window } = openWindow(threePanels(), { mode: "horizontal" });
+    window.render(2);
+
+    const clicked = () => window.handleMouse({ type: "press", button: "left", x: 0, y: 0, screenX: 0, width: 2 });
+
+    expect(clicked).not.toThrow();
+  });
+
   it("finds the panel and row clicked by column when its panels are side by side", () => {
     const chose: string[] = [];
     const threeRows = (title: string) =>
@@ -432,7 +464,7 @@ describe("DevloopWindow", () => {
     const click = (x: number, y: number) =>
       window.handleMouse({ type: "press", button: "left", x, y, screenX: x, width: 40 });
 
-    click(0, 1);
+    click(2, 1);
     click(25, 3);
     click(25, 0);
 

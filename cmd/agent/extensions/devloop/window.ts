@@ -108,7 +108,7 @@ export class DevloopWindow implements Component {
       return { capture: true };
     }
     this.at = this.arranged.panelAt(event.x, event.y);
-    const row = this.arranged.rowAt(this.at, event.y);
+    const row = this.arranged.rowAt(this.at, event.x, event.y);
     if (row !== undefined) this.panels[this.at].chooseRow(row);
     this.keyboard.take();
     return { focus: true };
@@ -123,7 +123,7 @@ export class DevloopWindow implements Component {
 
   private doubleClicked(x: number, y: number) {
     this.at = this.arranged.panelAt(x, y);
-    const row = this.arranged.rowAt(this.at, y);
+    const row = this.arranged.rowAt(this.at, x, y);
     if (row === undefined || !this.panels[this.at].chooseRow(row)) return undefined;
     this.panels[this.at].doubleClicked();
     return { handled: true };

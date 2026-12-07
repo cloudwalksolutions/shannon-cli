@@ -96,7 +96,8 @@ export class RowList<T> {
   }
 
   private inView(rows: number): T[] {
-    this.top = Math.min(Math.max(this.top, this.index - rows + 1), this.index);
+    const lastTop = Math.max(this.items.length - rows, 0);
+    this.top = Math.min(Math.max(this.top, this.index - rows + 1), this.index, lastTop);
     return this.items.slice(this.top, this.top + rows);
   }
 }

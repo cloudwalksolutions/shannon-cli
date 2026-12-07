@@ -39,6 +39,14 @@ describe("frame", () => {
     expect([bottom(30), bottom(20)]).toEqual(["╰─ w watch · t tell agent ───╯", "╰─ w watch · t te… ╯"]);
   });
 
+  it("draws no line wider than itself down to no width at all, with or without a badge and a footer", () => {
+    const edges = [{ title: "Runs" }, { title: "Runs", badge: "1/20", footer: "w watch" }];
+    const widest = (width: number) =>
+      Math.max(...edges.flatMap((edge) => frame(stubPaint, edge, ["✓ ci"], width).map(visibleWidth)));
+
+    expect([0, 1, 2, 3, 4, 5, 6, 8].map(widest)).toEqual([0, 1, 2, 3, 4, 5, 6, 8]);
+  });
+
   it("still draws a box when it is given almost no width", () => {
     expect([2, 3, 4, 5].map((width) => frame(stubPaint, { title: "Runs" }, [], width).length)).toEqual([2, 2, 2, 2]);
   });
