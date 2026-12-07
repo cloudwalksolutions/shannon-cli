@@ -1,9 +1,9 @@
 import { copyFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
 import editGuard, { denialReason, loadRules } from "../cmd/agent/extensions/block-unreviewable-edits.ts";
+import { handlerOf } from "./extension.ts";
 
 const agentDir = resolve(import.meta.dirname, "../cmd/agent");
 const shipped = loadRules(resolve(agentDir, "edit-guard.json"));
@@ -15,13 +15,7 @@ type ToolCall = { toolName: string; input: object };
 
 function onToolCall(call: ToolCall, installedIn = agentDir) {
   vi.stubEnv("PI_CODING_AGENT_DIR", installedIn);
-  const handlers: Record<string, (event: ToolCall) => Promise<unknown>> = {};
-  editGuard({
-    on: (event: string, given: (event: ToolCall) => Promise<unknown>) => {
-      handlers[event] = given;
-    },
-  } as unknown as ExtensionAPI);
-  return handlers.tool_call(call);
+  return handlerOf<(event: ToolCall) => Promise<unknown>>(editGuard, "tool_call")(call);
 }
 
 describe("the shipped edit guard rules", () => {

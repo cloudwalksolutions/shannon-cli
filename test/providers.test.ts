@@ -1,14 +1,12 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import providers from "../cmd/agent/extensions/providers.ts";
+import { handlerOf } from "./extension.ts";
 
 type Started = (event: unknown, ctx: unknown) => void;
 
 function notesAtStartWith(connected: string[], mode = "tui") {
   const notes: string[] = [];
-  let onStart: Started | undefined;
-  providers({ on: (_event: string, handler: Started) => (onStart = handler) } as unknown as ExtensionAPI);
-  onStart?.(
+  handlerOf<Started>(providers, "session_start")(
     {},
     {
       mode,
