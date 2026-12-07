@@ -33,6 +33,31 @@ var _ = Describe("the agent's settings files that shannon keeps", func() {
 		Expect(os.ReadFile(path)).To(MatchJSON(yours))
 	})
 
+	It("are replaced past a leftover from an earlier start that cannot be written to, and leave none of their own", func() {
+		path := theFileHolds("models.json", `{}`)
+		Expect(os.Mkdir(path+".new", 0o500)).To(Succeed())
+
+		Expect(shannon.Run()).To(Succeed())
+
+		Expect(os.ReadFile(path)).To(ContainSubstring("shannon"))
+		beside, err := filepath.Glob(path + ".*")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(beside).To(Equal([]string{path + ".new"}))
+	})
+
+	It("are written through a link to a file the user keeps elsewhere, the link staying a link", func() {
+		elsewhere := filepath.Join(GinkgoT().TempDir(), "my-models.json")
+		Expect(os.WriteFile(elsewhere, []byte(`{}`), 0o600)).To(Succeed())
+		link := shannon.shannonsFile("agent", "models.json")
+		Expect(os.MkdirAll(filepath.Dir(link), 0o700)).To(Succeed())
+		Expect(os.Symlink(elsewhere, link)).To(Succeed())
+
+		Expect(shannon.Run()).To(Succeed())
+
+		Expect(os.Readlink(link)).To(Equal(elsewhere))
+		Expect(os.ReadFile(elsewhere)).To(ContainSubstring("shannon"))
+	})
+
 	It("are replaced whole, so a reader that had one open never sees it half written", func() {
 		before := `{"providers": {"acme": {"baseUrl": "https://acme.example.test"}}}`
 		open, err := os.Open(theFileHolds("models.json", before))

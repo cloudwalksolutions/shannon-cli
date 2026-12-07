@@ -48,10 +48,21 @@ func replaceWhole(path string, data []byte, mode os.FileMode) error {
 	if held, err := os.ReadFile(path); err == nil && bytes.Equal(held, data) {
 		return nil
 	}
+	if linkedTo, err := filepath.EvalSymlinks(path); err == nil {
+		path = linkedTo
+	}
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
-	beside := path + ".new"
-	if err := os.WriteFile(beside, data, mode); err != nil {
+	beside, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(beside, path)
+	_, err = beside.Write(data)
+	err = errors.Join(err, beside.Chmod(mode), beside.Close())
+	if err == nil {
+		err = os.Rename(beside.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(beside.Name())
+	}
+	return err
 }
