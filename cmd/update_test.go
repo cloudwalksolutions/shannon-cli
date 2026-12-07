@@ -355,15 +355,32 @@ var _ = Describe("shannon update", func() {
 			}
 			releases["acme/shannon-cli"] = stubRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf(packed)}}}
 		}, "the archive has no shannon"),
-		Entry("when its new copy cannot be written", func() {
+		Entry("when nothing can be written where it is installed", func() {
 			publishShannon("v1.2.4", []byte("shannon 1.2.4"))
-			Expect(os.MkdirAll(filepath.Join(self+".new", "taken"), 0o700)).To(Succeed())
-		}, ".new"),
-		Entry("when its old copy cannot be set aside", func() {
-			publishShannon("v1.2.4", []byte("shannon 1.2.4"))
-			Expect(os.MkdirAll(filepath.Join(self+".old", "taken"), 0o700)).To(Succeed())
-		}, ".old"),
+			Expect(os.Chmod(filepath.Dir(self), 0o500)).To(Succeed())
+			DeferCleanup(os.Chmod, filepath.Dir(self), os.FileMode(0o700))
+		}, "permission denied"),
 	)
+
+	It("takes the new shannon's place in one step, past leftovers of earlier updates, keeping who may run it and leaving nothing beside it", func() {
+		if runtime.GOOS == "windows" {
+			Skip("a running program cannot be replaced there; it is set aside first")
+		}
+		publishShannon("v1.2.4", []byte("shannon 1.2.4"))
+		Expect(os.Chmod(self, 0o750)).To(Succeed())
+		Expect(os.MkdirAll(filepath.Join(self+".new", "taken"), 0o700)).To(Succeed())
+		Expect(os.MkdirAll(filepath.Join(self+".old", "taken"), 0o700)).To(Succeed())
+
+		Expect(run("update")).To(Succeed())
+
+		installed, err := os.Stat(self)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(installed.Mode().Perm()).To(Equal(os.FileMode(0o750)))
+		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.4")))
+		beside, err := filepath.Glob(self + ".*")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(beside).To(ConsistOf(self+".new", self+".old"))
+	})
 
 	DescribeTable("says why it could not update its tools",
 		func(arrange func(), reason string) {

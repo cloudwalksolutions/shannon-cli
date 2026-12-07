@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,6 +40,55 @@ func packArchive(goos string, files map[string]string) []byte {
 	Expect(zipped.Close()).To(Succeed())
 	return packed.Bytes()
 }
+
+var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows", func() {
+	var self string
+
+	besideSelf := func() []string {
+		beside, err := filepath.Glob(self + ".*")
+		Expect(err).NotTo(HaveOccurred())
+		return beside
+	}
+
+	BeforeEach(func() {
+		self = filepath.Join(GinkgoT().TempDir(), "shannon.exe")
+		Expect(os.WriteFile(self, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
+	})
+
+	It("is set aside under a name of its own, and the new one takes its place", func() {
+		Expect(replaceSelf("windows", self, []byte("shannon 1.2.4"))).To(Succeed())
+		Expect(replaceSelf("windows", self, []byte("shannon 1.2.5"))).To(Succeed())
+
+		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.5")))
+		Expect(besideSelf()).To(HaveLen(2))
+	})
+
+	It("is put back when the new one cannot take its place", func() {
+		err := withSelfSetAside(self, func() error { return errors.New("the disk is full") })
+
+		Expect(err).To(MatchError(ContainSubstring("the disk is full")))
+		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
+		Expect(besideSelf()).To(BeEmpty())
+	})
+
+	It("leaves nothing behind when the shannon it was told to set aside is not there", func() {
+		Expect(os.Remove(self)).To(Succeed())
+
+		Expect(replaceSelf("windows", self, []byte("shannon 1.2.4"))).To(MatchError(ContainSubstring(self)))
+
+		Expect(besideSelf()).To(BeEmpty())
+		Expect(self).NotTo(BeAnExistingFile())
+	})
+
+	It("says why when it cannot be set aside, and stays where it is", func() {
+		Expect(os.Chmod(filepath.Dir(self), 0o500)).To(Succeed())
+		DeferCleanup(os.Chmod, filepath.Dir(self), os.FileMode(0o700))
+
+		Expect(replaceSelf("windows", self, []byte("shannon 1.2.4"))).To(MatchError(ContainSubstring("permission denied")))
+
+		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
+	})
+})
 
 var _ = Describe("a shannon release", func() {
 	DescribeTable("is the archive built for each machine, holding its binary beside the docs",
