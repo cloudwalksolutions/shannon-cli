@@ -86,6 +86,9 @@ func startSession(args []string, env Env) error {
 	if err != nil {
 		return err
 	}
+	if err := guardClaudeCode(env); err != nil {
+		return err
+	}
 	noticeClaudeCodeSignedOut(env)
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
 	local, running := ollama(env.Ollama).prepareModelsForTheAgent()
@@ -102,11 +105,21 @@ func startSession(args []string, env Env) error {
 		fmt.Fprintln(env.Stderr, "Shannon is unreachable; using local model", fallback)
 		args = append([]string{"--model", "local/" + fallback}, args...)
 	}
-	environ := append(os.Environ(),
+	environ := withVariables(os.Environ(),
 		agentDirVariable(env),
 		"PI_SKIP_VERSION_CHECK=1",
+		"PATH="+env.shannonHome().file("bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
 	)
 	return env.Exec(agent, append([]string{"pi"}, args...), environ)
+}
+
+func withVariables(environ []string, set ...string) []string {
+	for _, variable := range set {
+		name, _, _ := strings.Cut(variable, "=")
+		environ = slices.DeleteFunc(environ, func(held string) bool { return strings.HasPrefix(held, name+"=") })
+		environ = append(environ, variable)
+	}
+	return environ
 }
 
 func choosesModel(args []string) bool {

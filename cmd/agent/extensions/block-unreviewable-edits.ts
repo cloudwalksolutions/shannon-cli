@@ -22,16 +22,45 @@ export function denialReason(command: string, rules: Rule[]): string | undefined
   return undefined;
 }
 
-export function loadRules(path = join(process.env.PI_CODING_AGENT_DIR ?? "", "edit-guard.json")): Rule[] {
+const agentDir = () => process.env.PI_CODING_AGENT_DIR ?? "";
+
+export function loadRules(path = join(agentDir(), "edit-guard.json")): Rule[] {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
+type ShellTools = Record<string, { commandArgument: string }>;
+
+const BASH: ShellTools = { bash: { commandArgument: "command" } };
+
+function loadShellTools(): ShellTools {
+  const permissions = join(agentDir(), "extensions", "pi-permission-system", "config.json");
+  try {
+    return { ...JSON.parse(readFileSync(permissions, "utf8")).shellTools, ...BASH };
+  } catch {
+    return BASH;
+  }
+}
+
+type Guard = (command: string) => string | undefined;
+
+function guardFromItsRules(): Guard {
+  try {
+    const rules = loadRules();
+    return (command) => denialReason(command, rules);
+  } catch (error) {
+    const why = `Blocked: the edit guard's rules could not be read (${(error as Error).message}). Start shannon again to restore them.`;
+    return () => why;
+  }
+}
+
 export default function (pi: ExtensionAPI) {
-  const rules = loadRules();
+  const denial = guardFromItsRules();
+  const shells = loadShellTools();
   pi.on("tool_call", async (event) => {
-    if (event.toolName !== "bash") return;
-    const command = String((event.input as { command?: string }).command ?? "");
-    const reason = denialReason(command, rules);
+    const shell = shells[event.toolName];
+    if (!shell) return;
+    const command = String((event.input as Record<string, unknown>)[shell.commandArgument] ?? "");
+    const reason = denial(command);
     if (reason) return { block: true, reason };
   });
 }

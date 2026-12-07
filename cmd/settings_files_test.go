@@ -44,14 +44,30 @@ var _ = Describe("the agent's settings files that shannon keeps", func() {
 		Expect(io.ReadAll(open)).To(BeEquivalentTo(before))
 	})
 
-	It("are not written again when nothing in them would change", func() {
+	It("sit beside Shannon's own files, which are replaced whole too when one was changed", func() {
 		Expect(shannon.Run()).To(Succeed())
-		path := shannon.shannonsFile("agent", "settings.json")
-		longAgo := time.Now().Add(-time.Hour)
-		Expect(os.Chtimes(path, longAgo, longAgo)).To(Succeed())
+		open, err := os.Open(theFileHolds("AGENTS.md", "edited"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(open.Close)
 
 		Expect(shannon.Run()).To(Succeed())
 
-		Expect(os.Stat(path)).To(HaveField("ModTime()", BeTemporally("~", longAgo, time.Second)))
+		Expect(io.ReadAll(open)).To(BeEquivalentTo("edited"))
 	})
+
+	DescribeTable("are not written again when nothing in them would change, and nor are Shannon's own",
+		func(file ...string) {
+			Expect(shannon.Run()).To(Succeed())
+			path := shannon.shannonsFile(append([]string{"agent"}, file...)...)
+			longAgo := time.Now().Add(-time.Hour)
+			Expect(os.Chtimes(path, longAgo, longAgo)).To(Succeed())
+
+			Expect(shannon.Run()).To(Succeed())
+
+			Expect(os.Stat(path)).To(HaveField("ModTime()", BeTemporally("~", longAgo, time.Second)))
+		},
+		Entry("the settings", "settings.json"),
+		Entry("Shannon's rules", "AGENTS.md"),
+		Entry("an extension of Shannon's", "extensions", "devloop", "index.ts"),
+	)
 })

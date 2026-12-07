@@ -1,13 +1,12 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import signin, { LAPSED } from "../cmd/agent/extensions/signin.ts";
+import { handlerOf } from "./extension.ts";
 
 type Ended = { role: string; errorMessage?: string };
 
 function endMessage(message: Ended) {
-  let onEnd: ((event: { message: Ended }) => { message: Ended } | undefined) | undefined;
-  signin({ on: (_event: string, handler: typeof onEnd) => (onEnd = handler) } as unknown as ExtensionAPI);
-  return onEnd?.({ message })?.message ?? message;
+  const onEnd = handlerOf<(event: { message: Ended }) => { message: Ended } | undefined>(signin, "message_end");
+  return onEnd({ message })?.message ?? message;
 }
 
 describe("signin", () => {

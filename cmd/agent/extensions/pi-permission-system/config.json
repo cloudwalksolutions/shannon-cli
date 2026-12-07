@@ -1,4 +1,7 @@
 {
+  "shellTools": {
+    "bg_run": { "commandArgument": "command" }
+  },
   "permission": {
     "*": "allow",
     "bash": {
@@ -7,17 +10,31 @@
       "rm -rf ~*": "deny",
       "git reset --hard*": "deny"
     },
-    "path_read": {
+    "path": {
       "~/.ssh/*": "deny",
+      "~/.aws/*": "deny",
+      "~/.kube/*": "deny",
+      "~/.zshrc_secret": "deny",
+      "~/.shannon/session.json": "deny",
+      "~/.shannon/agent/auth.json": "deny",
       "*.env": "deny",
       "*.env.*": "deny",
+      "*.env-*": "deny",
+      "*.envrc": "deny",
+      "*.npmrc": "deny",
+      "*.netrc": "deny",
+      "*.pem": "deny",
+      "*.tfvars": "deny",
       "*/.envs/*": "deny",
-      "*/secrets/*": "deny"
+      "*/secrets/*": "deny",
+      "*.env.example": "allow",
+      "*.env.sample": "allow",
+      "*.env.template": "allow"
     },
     "path_write": {
-      "~/.ssh/*": "deny",
-      "~/.zshrc_secret": "deny",
-      "*.env": "deny"
+      "~/.shannon/bin/*": "deny",
+      "~/.shannon/agent/edit-guard.json": "deny",
+      "~/.shannon/agent/extensions/pi-permission-system/*": "deny"
     }
   }
 }

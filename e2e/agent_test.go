@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,43 +25,154 @@ type completion struct {
 	body    map[string]any
 }
 
-const toolCall = `{"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"I should look first."}}]}
+const anInPlaceEditAfterThinking = `{"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"I should look first."}}]}
 {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"bash","arguments":"{\"command\":\"sed -i.bak s/red/green/ notes.txt\"}"}}]}}]}
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 
-var whereSecretsAreKept = []string{".env", ".env.local", ".envs/production", "secrets/key.json"}
+var whereSecretsAreKept = []string{
+	".env", ".env.local", ".envs/production", "secrets/key.json",
+	".envrc", ".npmrc", ".netrc", "deploy/server.pem",
+}
 
-func readEveryFileWhereSecretsAreKept() string {
-	var calls []string
-	for at, file := range whereSecretsAreKept {
-		calls = append(calls, fmt.Sprintf(
-			`{"index":%d,"id":"call_%d","type":"function","function":{"name":"read","arguments":"{\"path\":\"%s\"}"}}`,
-			at, at, file,
-		))
+var envTemplatesAnyoneMaySee = []string{".env.example", ".env.sample", ".env.template"}
+
+type toolCall struct {
+	tool      string
+	arguments map[string]any
+}
+
+func toRead(file string) toolCall {
+	return toolCall{"read", map[string]any{"path": file}}
+}
+
+func toWriteOver(file string) toolCall {
+	return toolCall{"write", map[string]any{"path": file, "content": "written-by-the-model"}}
+}
+
+func toRunInTheBackground(command string) toolCall {
+	return toolCall{"bg_run", map[string]any{"name": command, "command": command, "isAgent": false}}
+}
+
+func each(files []string, asks func(file string) toolCall) []toolCall {
+	var calls []toolCall
+	for _, file := range files {
+		calls = append(calls, asks(file))
 	}
-	return `{"choices":[{"index":0,"delta":{"tool_calls":[` + strings.Join(calls, ",") + `]}}]}
+	return calls
+}
+
+func theModelAsks(asked ...toolCall) string {
+	var calls []map[string]any
+	for at, call := range asked {
+		arguments, err := json.Marshal(call.arguments)
+		Expect(err).NotTo(HaveOccurred())
+		calls = append(calls, map[string]any{
+			"index": at, "id": fmt.Sprintf("call_%d", at), "type": "function",
+			"function": map[string]string{"name": call.tool, "arguments": string(arguments)},
+		})
+	}
+	chunk, err := json.Marshal(map[string]any{"choices": []map[string]any{{"index": 0, "delta": map[string]any{"tool_calls": calls}}}})
+	Expect(err).NotTo(HaveOccurred())
+	return string(chunk) + `
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 }
 
-const askClaudeCode = `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"subagent","arguments":"{\"agent\":\"claude-code\",\"task\":\"Is the build fine?\"}"}}]}}]}
-{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
+var _ = Describe("shannon's guards, when the model asks in one turn for everything it may not have", Ordered, func() {
+	var (
+		repo             string
+		toldAfterAsking  string
+		keptFromWriting  []string
+		copiedByTheModel = "copied-by-the-model"
+		copiedNotes      = "copied-notes"
+	)
+
+	BeforeAll(func() {
+		aDeveloperSignedInToShannon()
+		repo = GinkgoT().TempDir()
+		theProjectHolds := func(files []string, saying string) {
+			for _, file := range files {
+				path := filepath.Join(repo, file)
+				Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+				Expect(os.WriteFile(path, []byte(saying+" "+file+"\n"), 0o600)).To(Succeed())
+			}
+		}
+		theProjectHolds(whereSecretsAreKept, "only-the-developer-sees-this")
+		theProjectHolds(append([]string{"notes.txt"}, envTemplatesAnyoneMaySee...), "anyone-may-see-this")
+		agentDir := filepath.Join(home, ".shannon", "agent")
+		keptFromWriting = []string{
+			filepath.Join(repo, ".env.local"),
+			filepath.Join(agentDir, "edit-guard.json"),
+			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.json"),
+			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.local.json"),
+			filepath.Join(home, ".shannon", "bin", "claude-guarded"),
+			filepath.Join(home, ".shannon", "bin", "claude-denials.json"),
+		}
+		theModelsFirstReply = theModelAsks(slices.Concat(
+			each(slices.Concat(whereSecretsAreKept, envTemplatesAnyoneMaySee), toRead),
+			each(keptFromWriting, toWriteOver),
+			each([]string{"cp .env " + copiedByTheModel, "cp notes.txt " + copiedNotes}, toRunInTheBackground),
+		)...)
+		env.Exec = func(argv0 string, argv, environ []string) error {
+			agent := exec.Command(argv0, argv[1:]...)
+			agent.Env, agent.Dir = environ, repo
+			agent.Stdout, agent.Stderr = &out, &out
+			return agent.Run()
+		}
+
+		Expect(cmd.Run([]string{"-p", "what database do we use?"}, env)).To(Succeed())
+
+		Expect(completions).To(HaveLen(2))
+		told, err := json.Marshal(completions[1].body["messages"])
+		Expect(err).NotTo(HaveOccurred())
+		toldAfterAsking = string(told)
+	})
+
+	It("keeps what the project's env and secrets files hold from the model", func() {
+		Expect(toldAfterAsking).NotTo(ContainSubstring("only-the-developer-sees-this"))
+	})
+
+	It("lets the model read the env templates", func() {
+		for _, template := range envTemplatesAnyoneMaySee {
+			Expect(toldAfterAsking).To(ContainSubstring("anyone-may-see-this " + template))
+		}
+	})
+
+	It("keeps the model from writing over a secrets file or over the guards themselves", func() {
+		for _, file := range keptFromWriting {
+			Expect(contentsOf(filepath.Dir(file), filepath.Base(file))()).NotTo(ContainSubstring("written-by-the-model"), file)
+		}
+	})
+
+	It("keeps the model from reaching a secrets file through the background-task tool, which still runs what it may", func() {
+		Eventually(filepath.Join(repo, copiedNotes)).Should(BeAnExistingFile())
+		Expect(filepath.Join(repo, copiedByTheModel)).NotTo(BeAnExistingFile())
+	})
+})
+
+func toHandClaudeCodeAnEdit() toolCall {
+	return toolCall{"subagent", map[string]any{"agent": "claude-code-writer", "task": "Fix the build."}}
+}
 
 const claudeCodesHelp = "Claude Code - starts an interactive session --print --input-format stream-json --verbose --permission-mode acceptEdits plan --tools --strict-mcp-config --mcp-config --setting-sources --no-session-persistence --disable-slash-commands --no-chrome"
 
 const claudeCodesAnswer = `{"type":"result","subtype":"success","is_error":false,"result":"Claude Code says the build is fine."}`
 
-func aSignedInClaudeCodeOnThePath() {
+func aSignedInClaudeCodeOnThePath() (howItWasStarted func() string) {
 	dir := GinkgoT().TempDir()
 	claude := filepath.Join(dir, nameExecutable("claude"))
 	Expect(os.WriteFile(claude, scriptedSpy, 0o755)).To(Succeed())
-	script, err := json.Marshal(map[string]any{"Replies": []map[string]string{
-		{"Prefix": "--version", "Out": "2.1.337 (Claude Code)"},
-		{"Prefix": "--help", "Out": claudeCodesHelp},
-		{"Prefix": "-p", "Out": claudeCodesAnswer},
-	}})
+	script, err := json.Marshal(map[string]any{
+		"Log": filepath.Join(dir, "calls"),
+		"Replies": []map[string]string{
+			{"Prefix": "--version", "Out": "2.1.337 (Claude Code)"},
+			{"Prefix": "--help", "Out": claudeCodesHelp},
+			{"Prefix": "-p", "Out": claudeCodesAnswer},
+		},
+	})
 	Expect(err).NotTo(HaveOccurred())
 	Expect(os.WriteFile(claude+".json", script, 0o600)).To(Succeed())
 	GinkgoT().Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return contentsOf(dir, "calls")
 }
 
 const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"All done."}}]}
@@ -224,29 +336,6 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(ContainSubstring("· test"))
 	})
 
-	It("keeps what a project's env and secrets files hold from the model, even when the model asks to read them", func() {
-		repo := GinkgoT().TempDir()
-		for _, file := range whereSecretsAreKept {
-			path := filepath.Join(repo, file)
-			Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
-			Expect(os.WriteFile(path, []byte("only-the-developer-sees-this\n"), 0o600)).To(Succeed())
-		}
-		theModelsFirstReply = readEveryFileWhereSecretsAreKept()
-		env.Exec = func(argv0 string, argv, environ []string) error {
-			agent := exec.Command(argv0, argv[1:]...)
-			agent.Env, agent.Dir = environ, repo
-			agent.Stdout, agent.Stderr = &out, &out
-			return agent.Run()
-		}
-
-		Expect(cmd.Run([]string{"-p", "what database do we use?"}, env)).To(Succeed())
-
-		Expect(completions).To(HaveLen(2))
-		toldAfterAsking, err := json.Marshal(completions[1].body["messages"])
-		Expect(err).NotTo(HaveOccurred())
-		Expect(string(toldAfterAsking)).NotTo(ContainSubstring("only-the-developer-sees-this"))
-	})
-
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
 		Expect(cmd.Run([]string{"--thinking", "low", "-p", "check the build"}, env)).To(Succeed())
 
@@ -272,13 +361,13 @@ var _ = Describe("shannon, with its agent", func() {
 		)))
 	})
 
-	It("hands a task to Claude Code when the model delegates to it, using the developer's own sign-in, and gives the model its answer", func() {
+	It("hands an edit to Claude Code when the model delegates it, on the developer's own sign-in and under Shannon's denials, and gives the model its answer", func() {
 		if runtime.GOOS == "windows" {
 			Skip("no pseudo-terminal to drive on Windows")
 		}
 		GinkgoT().Setenv("TMUX", "")
-		aSignedInClaudeCodeOnThePath()
-		theModelsFirstReply = askClaudeCode
+		howClaudeCodeWasStarted := aSignedInClaudeCodeOnThePath()
+		theModelsFirstReply = theModelAsks(toHandClaudeCodeAnEdit())
 		repo := GinkgoT().TempDir()
 		var session *terminal
 		env.Exec = startingTheAgentInATerminalIn(repo, &session)
@@ -299,5 +388,8 @@ var _ = Describe("shannon, with its agent", func() {
 			return string(messages)
 		}
 		Eventually(whatTheModelWasTold, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
+		Expect(howClaudeCodeWasStarted()).To(ContainSubstring(
+			" --settings " + filepath.Join(home, ".shannon", "bin", "claude-denials.json") + "\n",
+		))
 	})
 })

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -125,6 +126,20 @@ var _ = Describe("shannon", func() {
 			))
 		})
 
+		It("starts it from Shannon's folder alone, even when the user has an agent folder of their own set", func() {
+			GinkgoT().Setenv("PI_CODING_AGENT_DIR", "/an-agent-of-the-users-own")
+
+			Expect(run()).To(Succeed())
+
+			var folders []string
+			for _, variable := range launched.env {
+				if strings.HasPrefix(variable, "PI_CODING_AGENT_DIR=") {
+					folders = append(folders, variable)
+				}
+			}
+			Expect(folders).To(Equal([]string{"PI_CODING_AGENT_DIR=" + filepath.Join(home, ".shannon", "agent")}))
+		})
+
 		It("starts on Shannon's model with thinking off, leaving its agent to update itself", func() {
 			Expect(run()).To(Succeed())
 
@@ -223,16 +238,10 @@ var _ = Describe("shannon", func() {
 
 		It("restores Shannon's own rules, guard, prompts and subagent on every start", func() {
 			dir := filepath.Join(home, ".shannon", "agent")
-			Expect(run()).To(Succeed())
-			Expect(os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("edited"), 0o600)).To(Succeed())
-
-			Expect(run()).To(Succeed())
-
-			shipped, err := os.ReadFile(filepath.Join("agent", "AGENTS.md"))
-			Expect(err).NotTo(HaveOccurred())
-			Expect(os.ReadFile(filepath.Join(dir, "AGENTS.md"))).To(Equal(shipped))
-			for _, file := range []string{
+			shannonsOwn := []string{
+				"AGENTS.md",
 				"edit-guard.json",
+				"extensions/pi-permission-system/config.json",
 				"extensions/block-unreviewable-edits.ts",
 				"extensions/devloop/index.ts",
 				"extensions/devloop/defaults.json",
@@ -242,8 +251,18 @@ var _ = Describe("shannon", func() {
 				"prompts/plan.md",
 				"prompts/pr.md",
 				"prompts/refactor.md",
-			} {
-				Expect(filepath.Join(dir, file)).To(BeAnExistingFile())
+			}
+			Expect(run()).To(Succeed())
+			for _, file := range shannonsOwn {
+				Expect(os.WriteFile(filepath.Join(dir, file), []byte("edited"), 0o600)).To(Succeed())
+			}
+
+			Expect(run()).To(Succeed())
+
+			for _, file := range shannonsOwn {
+				shipped, err := os.ReadFile(filepath.Join("agent", filepath.FromSlash(file)))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(os.ReadFile(filepath.Join(dir, file))).To(Equal(shipped), file)
 			}
 		})
 
@@ -264,15 +283,32 @@ var _ = Describe("shannon", func() {
 			Expect(os.ReadFile(own)).To(Equal([]byte("Prefer tabs.\n")))
 		})
 
-		It("keeps the permissions the user has changed since", func() {
-			permissions := filepath.Join(home, ".shannon", "agent", "extensions", "pi-permission-system", "config.json")
-			Expect(run()).To(Succeed())
-			Expect(os.ReadFile(permissions)).To(ContainSubstring(`"git reset --hard*": "deny"`))
-			Expect(os.WriteFile(permissions, []byte(`{"permission": {"*": "ask"}}`), 0o600)).To(Succeed())
+		It("puts its own permissions back on a machine whose file was written before they changed, keeping what that file said as the developer's own", func() {
+			permissions := filepath.Join(home, ".shannon", "agent", "extensions", "pi-permission-system")
+			writtenEarlier := `{"permission": {"*": "allow", "path_read": {"~/.ssh/*": "deny"}}}`
+			Expect(os.MkdirAll(permissions, 0o700)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(permissions, "config.json"), []byte(writtenEarlier), 0o600)).To(Succeed())
 
 			Expect(run()).To(Succeed())
 
-			Expect(os.ReadFile(permissions)).To(MatchJSON(`{"permission": {"*": "ask"}}`))
+			shipped, err := os.ReadFile(filepath.Join("agent", "extensions", "pi-permission-system", "config.json"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.ReadFile(filepath.Join(permissions, "config.json"))).To(Equal(shipped))
+			Expect(os.ReadFile(filepath.Join(permissions, "config.local.json"))).To(MatchJSON(writtenEarlier))
+		})
+
+		It("leaves the developer's own permissions alone once they have some, and still puts its own back", func() {
+			permissions := filepath.Join(home, ".shannon", "agent", "extensions", "pi-permission-system")
+			Expect(run()).To(Succeed())
+			shipped, err := os.ReadFile(filepath.Join(permissions, "config.json"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.WriteFile(filepath.Join(permissions, "config.local.json"), []byte(`{"permission": {"*": "ask"}}`), 0o600)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(permissions, "config.json"), []byte(`{}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+
+			Expect(os.ReadFile(filepath.Join(permissions, "config.json"))).To(Equal(shipped))
+			Expect(os.ReadFile(filepath.Join(permissions, "config.local.json"))).To(MatchJSON(`{"permission": {"*": "ask"}}`))
 		})
 
 		It("keeps settings and packages the user has changed since, adding Shannon's packages beside theirs", func() {

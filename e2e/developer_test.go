@@ -45,7 +45,7 @@ func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) {
 	agent = filepath.Join(realHome, ".pi", "agent")
 	home = theirHome
 	completions = nil
-	theModelsFirstReply = toolCall
+	theModelsFirstReply = anInPlaceEditAfterThinking
 
 	cloudflared := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
 	Expect(os.MkdirAll(filepath.Dir(cloudflared), 0o700)).To(Succeed())
