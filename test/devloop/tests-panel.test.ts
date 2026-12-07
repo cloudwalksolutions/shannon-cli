@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
+import { TESTS_KEYS as ON } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { answering, declining, idle, press, pressAndSettle } from "./doubles.ts";
 import { openTests } from "./panels.ts";
 
@@ -10,12 +10,12 @@ describe("TestsPanel", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("runs the chosen test runner on enter, busy and spinning until it reports how it went", async () => {
+  it("runs the chosen test runner, busy and spinning until it reports how it went", async () => {
     const runTest = () =>
       new Promise<Result>((resolve) => setTimeout(() => resolve({ status: "pass", output: "", ms: 1200 }), 1000));
     const panel = openTests({ runTest });
 
-    press(panel, CONFIRM);
+    press(panel, ON.run);
     const whileRunning = { busy: panel.busy(), rows: panel.render(16, idle) };
     await vi.advanceTimersByTimeAsync(1000);
 
@@ -25,7 +25,7 @@ describe("TestsPanel", () => {
     ]);
   });
 
-  it("shows the chosen runner's last output on o, passed or failed, and runs it again on enter", async () => {
+  it("shows the chosen runner's last output, passed or failed, and runs it again", async () => {
     const shown: string[][] = [];
     let runs = 0;
     const runTest = async (): Promise<Result> => ({
@@ -35,11 +35,11 @@ describe("TestsPanel", () => {
     });
     const panel = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
 
-    press(panel, "o");
+    press(panel, ON.output);
     for (let again = 0; again < 2; again++) {
-      press(panel, CONFIRM);
+      press(panel, ON.run);
       await vi.advanceTimersByTimeAsync(0);
-      press(panel, "o");
+      press(panel, ON.output);
     }
 
     expect(shown).toEqual([
@@ -48,7 +48,7 @@ describe("TestsPanel", () => {
     ]);
   });
 
-  it("tells the agent about a failed runner, and stops telling it on t, saying so", async () => {
+  it("tells the agent about a failed runner, and stops telling it when that is turned off, saying so", async () => {
     const told: string[] = [];
     const saved: boolean[] = [];
     const runTest = async (): Promise<Result> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
@@ -58,10 +58,10 @@ describe("TestsPanel", () => {
       rememberTelling: (on) => saved.push(on),
     });
 
-    press(panel, CONFIRM);
+    press(panel, ON.run);
     await vi.advanceTimersByTimeAsync(0);
-    press(panel, "t");
-    press(panel, CONFIRM);
+    press(panel, ON.tellAgent);
+    press(panel, ON.run);
     await vi.advanceTimersByTimeAsync(0);
 
     expect({ told, saved, title: panel.title(), badge: panel.badge() }).toEqual({
@@ -82,7 +82,7 @@ describe("TestsPanel", () => {
       );
     };
     const panel = openTests({ runTest, tell: (message) => told.push(message), runners: jestAndGo });
-    press(panel, "a");
+    press(panel, ON.runAll);
 
     panel.stop();
     await vi.advanceTimersByTimeAsync(0);
@@ -90,7 +90,7 @@ describe("TestsPanel", () => {
     expect({ told, started }).toEqual({ told: [], started: ["jest"] });
   });
 
-  it("stops the chosen runner on x, telling the agent nothing, and goes on with the rest of a run-all", async () => {
+  it("stops the chosen runner, telling the agent nothing, and goes on with the rest of a run-all", async () => {
     const started: string[] = [];
     const told: string[] = [];
     const runTest = (runner: { name: string }, signal: AbortSignal) => {
@@ -100,10 +100,10 @@ describe("TestsPanel", () => {
       );
     };
     const panel = openTests({ runTest, tell: (message) => told.push(message), runners: jestAndGo });
-    press(panel, "a");
+    press(panel, ON.runAll);
     const waiting = panel.render(16, idle);
 
-    press(panel, "x");
+    press(panel, ON.stop);
     await vi.advanceTimersByTimeAsync(0);
 
     expect({ waiting, started, told, rows: panel.render(16, idle) }).toEqual({
@@ -114,23 +114,23 @@ describe("TestsPanel", () => {
     });
   });
 
-  it("shows on o what a runner had printed when it was stopped with x", async () => {
+  it("shows what a runner had printed when it was stopped", async () => {
     const shown: string[][] = [];
     const runTest = (_runner: unknown, signal: AbortSignal) =>
       new Promise<Result>((resolve) =>
         signal.addEventListener("abort", () => resolve({ status: "fail", output: "3 of 9 specs\n", ms: 5 })),
       );
     const panel = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
-    press(panel, CONFIRM);
+    press(panel, ON.run);
 
-    press(panel, "x");
+    press(panel, ON.stop);
     await vi.advanceTimersByTimeAsync(0);
-    press(panel, "o");
+    press(panel, ON.output);
 
     expect(shown).toEqual([["jest output", "3 of 9 specs\n"]]);
   });
 
-  it("takes the chosen runner out of a run-all on x while it waits its turn", async () => {
+  it("takes the chosen runner out of a run-all when it is stopped while it waits its turn", async () => {
     const started: string[] = [];
     const runTest = async (runner: { name: string }): Promise<Result> => {
       started.push(runner.name);
@@ -138,10 +138,10 @@ describe("TestsPanel", () => {
       return { status: "pass", output: "", ms: 100 };
     };
     const panel = openTests({ runTest, runners: jestAndGo });
-    press(panel, "a");
+    press(panel, ON.runAll);
     panel.move(1);
 
-    press(panel, "x");
+    press(panel, ON.stop);
     await vi.advanceTimersByTimeAsync(500);
 
     expect({ started, rows: panel.render(16, idle) }).toEqual({
@@ -169,7 +169,7 @@ describe("TestsPanel", () => {
     const shown: string[][] = [];
     const runTest = async (): Promise<Result> => ({ status: "pass", output: "2 passed\n", ms: 10 });
     const panel = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
-    press(panel, CONFIRM);
+    press(panel, ON.run);
     await vi.advanceTimersByTimeAsync(0);
 
     panel.doubleClicked();
@@ -229,10 +229,10 @@ describe("TestsPanel", () => {
     };
     const panel = openTests({ runTest });
 
-    press(panel, CONFIRM);
-    press(panel, CONFIRM);
-    press(panel, CONFIRM);
-    press(panel, "a");
+    press(panel, ON.run);
+    press(panel, ON.run);
+    press(panel, ON.run);
+    press(panel, ON.runAll);
 
     expect(starts).toBe(1);
   });
@@ -244,7 +244,7 @@ describe("TestsPanel", () => {
       return new Promise<Result>(() => {});
     };
     const panel = openTests({ runTest });
-    press(panel, CONFIRM);
+    press(panel, ON.run);
 
     panel.stop();
 
@@ -263,7 +263,7 @@ describe("TestsPanel", () => {
     });
     const panel = openTests({ runTest, runners: [...jestAndGo, { name: "lint", command: ["lint"] }] });
 
-    await pressAndSettle(panel, "a");
+    await pressAndSettle(panel, ON.runAll);
 
     expect(panel.summary()).toBe("Tests 2✓ 1✗");
   });
@@ -271,7 +271,7 @@ describe("TestsPanel", () => {
   it("sums itself up as how many runners are running while any is", () => {
     const panel = openTests({ runTest: () => new Promise<Result>(() => {}), runners: jestAndGo });
 
-    press(panel, CONFIRM);
+    press(panel, ON.run);
 
     expect(panel.summary()).toBe("Tests ⠋ 1 running");
   });
@@ -280,7 +280,7 @@ describe("TestsPanel", () => {
     expect(openTests({ runners: undefined }).summary()).toBeUndefined();
   });
 
-  it("runs every runner on a, one after another", async () => {
+  it("runs every runner, one after another", async () => {
     const events: string[] = [];
     const runTest = async (runner: { name: string }): Promise<Result> => {
       events.push(`start ${runner.name}`);
@@ -290,17 +290,17 @@ describe("TestsPanel", () => {
     };
     const panel = openTests({ runTest, runners: jestAndGo });
 
-    press(panel, "a");
+    press(panel, ON.runAll);
     await vi.advanceTimersByTimeAsync(200);
 
     expect(events).toEqual(["start jest", "end jest", "start go", "end go"]);
   });
 
-  it("adds a runner on n from its name, its command and its folder, and lists it", async () => {
+  it("adds a runner from its name, its command and its folder, and lists it", async () => {
     const kept: unknown[] = [];
     const panel = openTests({ ask: answering("lint", "npm run lint", "web"), keep: (list) => kept.push(list) });
 
-    await pressAndSettle(panel, "n");
+    await pressAndSettle(panel, ON.add);
 
     expect({ rows: panel.render(60, idle), kept }).toEqual({
       rows: ["· jest", "· lint"],
@@ -313,10 +313,10 @@ describe("TestsPanel", () => {
     });
   });
 
-  it("removes the chosen runner on d once that is confirmed", async () => {
+  it("removes the chosen runner once that is confirmed", async () => {
     const panel = openTests({ runners: jestAndGo, ask: answering() });
 
-    await pressAndSettle(panel, "d");
+    await pressAndSettle(panel, ON.remove);
 
     expect(panel.render(60, idle)).toEqual(["· go"]);
   });
@@ -324,12 +324,12 @@ describe("TestsPanel", () => {
   it("keeps the chosen runner when removing it is not confirmed", async () => {
     const panel = openTests({ runners: jestAndGo, ask: declining });
 
-    await pressAndSettle(panel, "d");
+    await pressAndSettle(panel, ON.remove);
 
     expect(panel.render(60, idle)).toEqual(["· jest", "· go"]);
   });
 
-  it("edits the chosen runner on e, each question filled in with what it has now", async () => {
+  it("edits the chosen runner, each question filled in with what it has now", async () => {
     const filledIn: (string | undefined)[] = [];
     const answers = ["unit", "npx vitest run", ""];
     const kept: unknown[] = [];
@@ -345,7 +345,7 @@ describe("TestsPanel", () => {
       },
     });
 
-    await pressAndSettle(panel, "e");
+    await pressAndSettle(panel, ON.edit);
 
     expect({ filledIn, kept }).toEqual({
       filledIn: ["jest", "npx jest", "web"],
@@ -357,7 +357,7 @@ describe("TestsPanel", () => {
     const kept: unknown[] = [];
     const panel = openTests({ ask: answering("jest", "npx vitest", ""), keep: (list) => kept.push(list) });
 
-    await pressAndSettle(panel, "n");
+    await pressAndSettle(panel, ON.add);
     const [, why] = panel.render(60, idle);
     panel.move(1);
 
@@ -372,7 +372,7 @@ describe("TestsPanel", () => {
     const kept: unknown[] = [];
     const panel = openTests({ ask: answering("lint", undefined), keep: (list) => kept.push(list) });
 
-    await pressAndSettle(panel, "n");
+    await pressAndSettle(panel, ON.add);
 
     expect({ rows: panel.render(60, idle), kept }).toEqual({ rows: ["· jest"], kept: [] });
   });
