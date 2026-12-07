@@ -50,7 +50,7 @@ func loadSession(env Env) (session, bool) {
 	if err == nil {
 		err = json.Unmarshal(data, &saved)
 	}
-	return saved, err == nil && saved.ExpiresAt > time.Now().Unix()
+	return saved, err == nil && saved.Token != "" && saved.ExpiresAt > time.Now().Unix()
 }
 
 func locateSession(env Env) string {
@@ -73,7 +73,7 @@ func signInAndRemember(env Env) (session, error) {
 		return signedIn, err
 	}
 	saved, _ := json.Marshal(signedIn)
-	return signedIn, os.WriteFile(locateSession(env), saved, 0o600)
+	return signedIn, replaceWhole(locateSession(env), saved, 0o600)
 }
 
 func signIn(deployment Deployment, accessToken string) (session, error) {
@@ -93,7 +93,7 @@ func signIn(deployment Deployment, accessToken string) (session, error) {
 	if response.StatusCode != http.StatusOK {
 		return signedIn, fmt.Errorf("sign-in refused by Shannon: %s %s", response.Status, body)
 	}
-	if json.Unmarshal(body, &signedIn) != nil {
+	if json.Unmarshal(body, &signedIn) != nil || signedIn.Token == "" {
 		return signedIn, errSignedOut
 	}
 	return signedIn, nil

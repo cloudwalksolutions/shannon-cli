@@ -101,6 +101,13 @@ var _ = Describe("shannon login", func() {
 				DeferCleanup(shannon.Close)
 				url = shannon.URL
 			}, ContainSubstring("run: shannon login")),
+			Entry("when Shannon answers yes but gives no token", func() {
+				shannon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					fmt.Fprint(w, `{"detail": "ok", "token": ""}`)
+				}))
+				DeferCleanup(shannon.Close)
+				url = shannon.URL
+			}, ContainSubstring("run: shannon login")),
 			Entry("when a directory sits where its session belongs", func() {
 				shannon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					fmt.Fprint(w, `{"token":"shannon-session","expires_at":4102444800,"email":"dev@example.com"}`)
@@ -144,21 +151,32 @@ var _ = Describe("shannon login", func() {
 			Expect(stdout.String()).To(Equal("shannon-session-1\n"))
 		})
 
-		It("signs in again without the browser once Shannon's session has expired", func() {
-			shannon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				fmt.Fprint(w, `{"token":"renewed-session","expires_at":4102444800,"email":"dev@example.com"}`)
-			}))
-			DeferCleanup(shannon.Close)
-			url = shannon.URL
-			Expect(os.MkdirAll(filepath.Join(home, ".shannon"), 0o700)).To(Succeed())
-			Expect(os.WriteFile(filepath.Join(home, ".shannon", "session.json"),
-				[]byte(`{"token":"expired-session","expires_at":946684800}`), 0o600)).To(Succeed())
+		DescribeTable("signs in again without the browser, and keeps the new session to the user alone, when the one it holds",
+			func(held string) {
+				shannon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					fmt.Fprint(w, `{"token":"renewed-session","expires_at":4102444800,"email":"dev@example.com"}`)
+				}))
+				DeferCleanup(shannon.Close)
+				url = shannon.URL
+				session := filepath.Join(home, ".shannon", "session.json")
+				Expect(os.MkdirAll(filepath.Dir(session), 0o700)).To(Succeed())
+				Expect(os.WriteFile(session, []byte(held), 0o644)).To(Succeed())
 
-			Expect(run("token")).To(Succeed())
+				Expect(run("token")).To(Succeed())
 
-			Expect(stdout.String()).To(Equal("renewed-session\n"))
-			Expect(os.ReadFile(filepath.Join(bin, "calls"))).NotTo(ContainSubstring("access login"))
-		})
+				Expect(stdout.String()).To(Equal("renewed-session\n"))
+				Expect(os.ReadFile(filepath.Join(bin, "calls"))).NotTo(ContainSubstring("access login"))
+				kept, err := os.Stat(session)
+				Expect(err).NotTo(HaveOccurred())
+				if runtime.GOOS != "windows" {
+					Expect(kept.Mode().Perm()).To(Equal(os.FileMode(0o600)))
+				}
+			},
+			Entry("has expired", `{"token":"expired-session","expires_at":946684800}`),
+			Entry("has a date still to come but no token", `{"expires_at":4102444800}`),
+			Entry("was cut short", `{"token":"half`),
+			Entry("is empty", ``),
+		)
 
 		When("Cloudflare Access has no session either", func() {
 			BeforeEach(func() {
