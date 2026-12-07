@@ -36,6 +36,13 @@ describe("ScopesFile", () => {
     });
   });
 
+  it("says why when it cannot be written", () => {
+    const { path } = aSettingsFile("{}");
+    const whereAFileIsInTheWay = new ScopesFile(join(path, "devloop.json"));
+
+    expect(whereAFileIsInTheWay.keep({ team: ["team:web"] })).toContain("devloop.json");
+  });
+
   it("refuses to keep anything, saying why, while what it holds is not JSON, and leaves it as it is", () => {
     const { file, path } = aSettingsFile('{"keys": {},}');
 

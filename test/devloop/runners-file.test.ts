@@ -38,6 +38,13 @@ describe("RunnersFile", () => {
     expect(file.load()).toEqual({ runners: [], problems: [`runners.0.command must be array (${path})`] });
   });
 
+  it("says why when it cannot be written", () => {
+    const { path } = aProject("{}");
+    const whereAFileIsInTheWay = new RunnersFile(join(path, "test-runners.json"));
+
+    expect(whereAFileIsInTheWay.save([specs])).toContain("test-runners.json");
+  });
+
   it("holds the runners saved to it, in a project that had no such file", () => {
     const { file } = aProject();
 

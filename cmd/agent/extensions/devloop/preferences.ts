@@ -52,8 +52,12 @@ export class Preferences {
   }
 
   private remember(change: (now: Remembered) => Remembered): void {
-    this.remembered = change(this.read());
-    writeFileSync(this.path, `${JSON.stringify(this.remembered)}\n`);
+    this.remembered = change({ ...this.remembered, ...this.read() });
+    try {
+      writeFileSync(this.path, `${JSON.stringify(this.remembered)}\n`);
+    } catch {
+      return;
+    }
   }
 
   private read(): Remembered {
