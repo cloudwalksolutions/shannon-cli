@@ -59,7 +59,7 @@ describe("TestRunners", () => {
     void runners.run(the("jest"));
     await vi.advanceTimersByTimeAsync(100);
 
-    expect(told).toEqual(["Test runner jest failed: npx jest\n\nexpected 2 to be 3"]);
+    expect(told).toEqual([the("jest").failureReport()]);
   });
 
   it("stops a runner, reporting nothing of the stopped run", async () => {

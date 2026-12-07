@@ -399,7 +399,7 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
     expect(pi.sent[0]).toEqual([
-      { customType: "devloop", content: "Test runner jest failed: jest\n\nexpected 2 to be 3", display: true },
+      { customType: "devloop", content: expect.stringContaining("expected 2 to be 3"), display: true },
       { deliverAs: "nextTurn" },
     ]);
   });

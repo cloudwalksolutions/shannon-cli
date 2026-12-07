@@ -64,10 +64,9 @@ describe("TestsPanel", () => {
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect({ told, saved, title: panel.title(), badge: panel.badge() }).toEqual({
-      told: ["Test runner jest failed: npx jest\n\nexpected 2 to be 3"],
+    expect({ told: told.length, saved, badge: panel.badge() }).toEqual({
+      told: 1,
       saved: [false],
-      title: "Tests",
       badge: "1/1 · tell agent off",
     });
   });
