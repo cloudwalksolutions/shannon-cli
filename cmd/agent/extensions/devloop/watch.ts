@@ -13,6 +13,8 @@ const ENDED: Record<Status, string> = {
   unknown: "ended",
 };
 
+export type LookedUp = Map<string, Run | Error>;
+
 export type Outcome = { said: string; level: "info" | "error"; failure?: string };
 
 export class Watch {
@@ -21,10 +23,12 @@ export class Watch {
     readonly branch: string,
   ) {}
 
-  outcomeAmong(listed: Run[]): Outcome | undefined {
+  outcomeAmong(listed: Run[], lookedUp: LookedUp = new Map()): Outcome | undefined {
     const { branch } = this;
-    const now = listed.find((run) => run.id === this.run.id);
-    if (!now) return { said: `Stopped watching ${this.run.name}: it is no longer listed on ${branch}`, level: "info" };
+    const now = listed.find((run) => run.id === this.run.id) ?? lookedUp.get(this.run.id);
+    const { name } = this.run;
+    if (now instanceof Error) return { said: `Stopped watching ${name} on ${branch}: ${now.message}`, level: "info" };
+    if (!now) return { said: `Stopped watching ${name}: it is no longer listed on ${branch}`, level: "info" };
     if (isRunning(now)) return undefined;
     const said = `Run ${now.name} ${ENDED[now.status]} on ${branch}`;
     return now.status === "fail"
@@ -57,11 +61,17 @@ export class Watches {
     this.held = this.held.filter((watch) => watch.run.id !== run.id || watch.branch !== branch);
   }
 
-  endThoseOver(branch: string, listed: Run[]): Outcome[] {
+  missingFrom(branch: string, listed: Run[]): Run[] {
+    return this.held
+      .filter((watch) => watch.branch === branch && !listed.some((run) => run.id === watch.run.id))
+      .map((watch) => watch.run);
+  }
+
+  endThoseOver(branch: string, listed: Run[], lookedUp: LookedUp): Outcome[] {
     const ended = this.held
       .filter((watch) => watch.branch === branch)
       .flatMap((watch) => {
-        const outcome = watch.outcomeAmong(listed);
+        const outcome = watch.outcomeAmong(listed, lookedUp);
         return outcome ? [{ watch, outcome }] : [];
       });
     this.held = this.held.filter((watch) => !ended.some((over) => over.watch === watch));

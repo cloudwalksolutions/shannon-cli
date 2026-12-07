@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listRuns, type Provider, runLogs } from "../../cmd/agent/extensions/devloop/runs.ts";
+import { listRuns, lookUpRun, type Provider, runLogs } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { spyExecAnswering } from "./doubles.ts";
 
 const github: Provider = {
@@ -26,6 +26,45 @@ describe("runLogs", () => {
     const kept = await runLogs(exec, logs, "42");
 
     expect({ length: kept.length, newest: kept.slice(-7) }).toEqual({ length: 64 * 1024, newest: "the end" });
+  });
+});
+
+describe("lookUpRun", () => {
+  const lookingUp = {
+    ...github,
+    view: ["gh", "run", "view", "{id}", "--json", "databaseId,name,status,conclusion,url"],
+  };
+
+  it("fails with the command's own error when it exits non-zero", async () => {
+    const { exec } = spyExecAnswering({ gh: { stderr: "run 7 not found", code: 1 } });
+
+    await expect(lookUpRun(exec, lookingUp, "7")).rejects.toThrow("run 7 not found");
+  });
+
+  it.each([
+    ["is not JSON", "✓ ci"],
+    ["is a list, not one run", "[]"],
+    ["is not an object", "null"],
+  ])("fails naming the command when what it prints %s", async (_how, stdout) => {
+    const { exec } = spyExecAnswering({ gh: { stdout } });
+
+    await expect(lookUpRun(exec, lookingUp, "7")).rejects.toThrow("gh did not print a JSON object");
+  });
+
+  it("fails naming the field when the run it prints has no id", async () => {
+    const { exec } = spyExecAnswering({ gh: { stdout: JSON.stringify({ name: "ci", status: "completed" }) } });
+
+    await expect(lookUpRun(exec, lookingUp, "7")).rejects.toThrow("gh printed a run with no databaseId");
+  });
+
+  it("gives the run the command prints, with the id it was asked for filled in", async () => {
+    const row = { databaseId: 7, name: "ci", url: "u", status: "completed", conclusion: "success" };
+    const { exec, calls } = spyExecAnswering({ gh: { stdout: JSON.stringify(row) } });
+
+    expect({ run: await lookUpRun(exec, lookingUp, "7"), calls }).toEqual({
+      run: { id: "7", name: "ci", url: "u", status: "pass" },
+      calls: [["gh", "run", "view", "7", "--json", "databaseId,name,status,conclusion,url"]],
+    });
   });
 });
 

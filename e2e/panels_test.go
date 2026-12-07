@@ -224,6 +224,21 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 			Should(ContainSubstring("Run deploy failed on feature"))
 	})
 
+	It("follows a watched run that newer runs push off its branch's list to its end, and says how it went", func() {
+		theToolsAnswer(script, toolsCalled, "passed", toolsReply{"Prefix": "run list", "Out": lintAndDeploy(inProgress, succeeded)})
+		Eventually(session.DrawnAfterTyping(refresh)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] lint`))
+		Eventually(session.DrawnAfterTyping(firstRow, "w")).Should(ContainSubstring("lint · watching"))
+
+		pushedOff := func() {
+			theToolsAnswer(script, toolsCalled, "passed",
+				toolsReply{"Prefix": "run list", "Out": "[" + formatGitHubRun(4, "deploy", succeeded) + "]"},
+				toolsReply{"Prefix": "run view 3 --json", "Out": formatGitHubRun(3, "lint", succeeded)},
+			)
+		}
+
+		Eventually(session.DrawnAfter(pushedOff)).Should(ContainSubstring("Run lint passed on feature"))
+	})
+
 	It("shows why a PR's branch could not be listed, and none of the runs of the branch shown before", func() {
 		theToolsAnswer(script, toolsCalled, "passed",
 			toolsReply{"Prefix": "pr list", "Out": aPRWhoseBranchCannotBeListed},

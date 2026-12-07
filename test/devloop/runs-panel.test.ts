@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Status } from "../../cmd/agent/extensions/devloop/runs.ts";
+import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { idle, press, run } from "./doubles.ts";
 import { openRuns, type RunsGiven, type RunsView, runsOnMain } from "./panels.ts";
@@ -369,6 +369,100 @@ describe("RunsPanel", () => {
       notes: [["Stopped watching ci: it is no longer listed on main", "info"]],
       loadsAfter: 0,
     });
+  });
+
+  it("stops watching a run that is no longer listed, saying why, when looking it up fails, and loads idly again", async () => {
+    const notes: [string, string][] = [];
+    let listed = [run("ci", "running")];
+    let loads = 0;
+    const loadRuns = async (): Promise<RunsView> => {
+      loads++;
+      return { branch: "main", runs: listed };
+    };
+    const lookUpRun = async (): Promise<Run> => {
+      throw new Error("run 7 not found");
+    };
+    const notify = (message: string, level: string) => notes.push([message, level]);
+    const panel = await openRuns({ loadRuns, lookUpRun, notify });
+    press(panel, RUNS_KEYS.watch);
+    listed = [run("deploy", "running")];
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const whenDropped = loads;
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect({ notes, loadsAfter: loads - whenDropped }).toEqual({
+      notes: [["Stopped watching ci on main: run 7 not found", "info"]],
+      loadsAfter: 0,
+    });
+  });
+
+  it("follows a watched run that is no longer listed by looking it up, to its end, telling the agent when it failed", async () => {
+    const notes: string[] = [];
+    const told: string[] = [];
+    let listed = [run("ci", "running", "u/1")];
+    let lookedUp: Status = "running";
+    const panel = await openRuns({
+      loadRuns: async () => ({ branch: "main", runs: listed }),
+      lookUpRun: async () => run("ci", lookedUp, "u/1"),
+      notify: (message) => notes.push(message),
+      tell: (message) => told.push(message),
+    });
+    press(panel, RUNS_KEYS.watch);
+    listed = [run("deploy", "running")];
+
+    await vi.advanceTimersByTimeAsync(3000);
+    const whileRunning = [...notes];
+    lookedUp = "fail";
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect({ whileRunning, notes, told }).toEqual({
+      whileRunning: [],
+      notes: ["Run ci failed on main"],
+      told: ["Pipeline run ci failed on main: u/1"],
+    });
+  });
+
+  it("looks up a watched run only when its branch's list leaves it out, on whichever branch it is watched", async () => {
+    const lookedUp: string[] = [];
+    let mainLists = [run("ci", "running")];
+    const loadRuns = async (branch = "main"): Promise<RunsView> =>
+      branch === "main" ? { branch, runs: mainLists } : { branch, runs: [] };
+    const panel = await openRuns({
+      loadRuns,
+      lookUpRun: async (watched) => {
+        lookedUp.push(watched.id);
+        return run("ci", "running");
+      },
+    });
+    press(panel, RUNS_KEYS.watch);
+    await vi.advanceTimersByTimeAsync(1000);
+    const whileListed = [...lookedUp];
+
+    panel.follow("feature");
+    mainLists = [];
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect({ whileListed, afterwards: lookedUp.length > 0 }).toEqual({ whileListed: [], afterwards: true });
+  });
+
+  it("cancels looking up a watched run once it is stopped", async () => {
+    const signals: AbortSignal[] = [];
+    let listed = [run("ci", "running")];
+    const panel = await openRuns({
+      loadRuns: async () => ({ branch: "main", runs: listed }),
+      lookUpRun: (_watched, signal) => {
+        signals.push(signal);
+        return new Promise(() => {});
+      },
+    });
+    press(panel, RUNS_KEYS.watch);
+    listed = [];
+    await vi.advanceTimersByTimeAsync(1000);
+
+    panel.stop();
+
+    expect(signals.map((signal) => signal.aborted)).toEqual([true]);
   });
 
   it("says how a watched run ended, once", async () => {
