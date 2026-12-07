@@ -14,6 +14,7 @@ type World = {
 export class TestRunners {
   private readonly stoppingAll = new AbortController();
   private list: TestRunner[] | undefined;
+  private draining?: Promise<void>;
 
   constructor(
     definitions: Runner[] | undefined,
@@ -64,12 +65,22 @@ export class TestRunners {
   }
 
   async runAll(): Promise<void> {
-    const waiting = this.runners.filter((runner) => runner.status !== "running");
-    for (const runner of waiting) runner.queue();
-    for (const runner of waiting) {
+    for (const runner of this.runners) if (runner.status !== "running") runner.queue();
+    this.draining ??= this.runTheQueued().finally(() => {
+      this.draining = undefined;
+    });
+    await this.draining;
+  }
+
+  private async runTheQueued(): Promise<void> {
+    for (let next = this.nextQueued(); next; next = this.nextQueued()) {
       if (this.stoppingAll.signal.aborted) return;
-      if (runner.isQueued) await this.run(runner);
+      await this.run(next);
     }
+  }
+
+  private nextQueued(): TestRunner | undefined {
+    return this.runners.find((runner) => runner.isQueued);
   }
 
   stop(runner: TestRunner): void {

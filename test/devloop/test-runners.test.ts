@@ -95,6 +95,39 @@ describe("TestRunners", () => {
     });
   });
 
+  it("still runs one runner at a time when asked to run all a second time meanwhile", async () => {
+    let atOnce = 0;
+    let mostAtOnce = 0;
+    const counting = async () => {
+      mostAtOnce = Math.max(mostAtOnce, ++atOnce);
+      const result = await resultIn(100, passed);
+      atOnce--;
+      return result;
+    };
+    const { runners } = testRunners(counting, [jest, go, lint]);
+
+    void runners.runAll();
+    void runners.runAll();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(mostAtOnce).toBe(1);
+  });
+
+  it("does not run a runner removed while it waited its turn", async () => {
+    const starts: string[] = [];
+    const slow = (runner: Runner) => {
+      starts.push(runner.name);
+      return resultIn(100, passed);
+    };
+    const { runners, the } = testRunners(slow, [jest, go, lint]);
+    void runners.runAll();
+
+    runners.remove(the("go"));
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(starts).toEqual(["jest", "lint"]);
+  });
+
   it("counts its runners by how each one stands", async () => {
     const endings: Record<string, Promise<Result>> = {
       jest: resultIn(0, passed),
