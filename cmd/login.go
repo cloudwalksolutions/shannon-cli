@@ -64,17 +64,26 @@ type session struct {
 }
 
 func signInAndRemember(env Env) (session, error) {
-	var signedIn session
-	token, err := exec.Command(locateCloudflared(env), "access", "token", "-app="+env.Deployment.URL).Output()
+	accessToken, err := exec.Command(locateCloudflared(env), "access", "token", "-app="+env.Deployment.URL).Output()
 	if err != nil {
-		return signedIn, errSignedOut
+		return session{}, errSignedOut
 	}
-	request, err := http.NewRequest(http.MethodPost, env.Deployment.URL+"/api/v1/auths/signin", strings.NewReader(`{"email":"","password":""}`))
+	signedIn, err := signIn(env.Deployment, strings.TrimSpace(string(accessToken)))
+	if err != nil {
+		return signedIn, err
+	}
+	saved, _ := json.Marshal(signedIn)
+	return signedIn, os.WriteFile(locateSession(env), saved, 0o600)
+}
+
+func signIn(deployment Deployment, accessToken string) (session, error) {
+	var signedIn session
+	request, err := http.NewRequest(http.MethodPost, deployment.URL+"/api/v1/auths/signin", strings.NewReader(`{"email":"","password":""}`))
 	if err != nil {
 		return signedIn, err
 	}
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("cf-access-token", strings.TrimSpace(string(token)))
+	request.Header.Set("cf-access-token", accessToken)
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		return signedIn, err
@@ -87,6 +96,5 @@ func signInAndRemember(env Env) (session, error) {
 	if json.Unmarshal(body, &signedIn) != nil {
 		return signedIn, errSignedOut
 	}
-	saved, _ := json.Marshal(signedIn)
-	return signedIn, os.WriteFile(locateSession(env), saved, 0o600)
+	return signedIn, nil
 }
