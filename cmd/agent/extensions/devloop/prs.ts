@@ -1,11 +1,11 @@
 import { type Static, Type } from "typebox";
 import { type Exec, type Row, runFilled, runList, visibleText } from "./command.ts";
 import type { Listing } from "./row-list.ts";
-import { closed, yoursOnly } from "./schema.ts";
+import { closed, forbidToProjects } from "./schema.ts";
 
 export const PrSourceSchema = closed({
-  list: yoursOnly(Type.Array(Type.String(), { minItems: 1 })),
-  fields: yoursOnly(
+  list: forbidToProjects(Type.Array(Type.String(), { minItems: 1 })),
+  fields: forbidToProjects(
     closed({
       id: Type.String(),
       title: Type.String(),
@@ -14,7 +14,7 @@ export const PrSourceSchema = closed({
       draft: Type.Optional(Type.String()),
     }),
   ),
-  open: yoursOnly(Type.Array(Type.String(), { minItems: 1 })),
+  open: forbidToProjects(Type.Array(Type.String(), { minItems: 1 })),
 });
 
 export type PrSource = Static<typeof PrSourceSchema>;

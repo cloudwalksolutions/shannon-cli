@@ -7,7 +7,15 @@ import { isKey } from "./key.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
-import { closed, inFile, type JsonFile, parseJson, problemsIn, settingsThatAreYoursOnly, yoursOnly } from "./schema.ts";
+import {
+  closed,
+  findSettingsForbiddenToProjects,
+  forbidToProjects,
+  inFile,
+  type JsonFile,
+  parseJson,
+  problemsIn,
+} from "./schema.ts";
 import { DOCK_WIDTH, isDockWidth, percentOf } from "./width.ts";
 
 const Key = Type.Unsafe<KeyId>(Type.String());
@@ -32,7 +40,7 @@ const ConfigSchema = closed({
   }),
   runs: closed({ provider: Type.String(), tellAgent: Type.Boolean() }),
   tests: closed({ tellAgent: Type.Boolean() }),
-  providers: yoursOnly(Type.Record(Type.String(), ProviderSchema)),
+  providers: forbidToProjects(Type.Record(Type.String(), ProviderSchema)),
   lazygit: LazygitSchema,
   keys: closed({ toggle: Key, focus: Key, narrower: Key, wider: Key, lazygit: Key, mode: Key }),
 });
@@ -51,7 +59,7 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
   for (const { path, text, fromProject } of layers) {
     if (text === undefined) continue;
     const parsed = parseJson(text);
-    const refused = fromProject ? yoursOnlySetBy(parsed) : [];
+    const refused = fromProject ? refuseForbiddenSettingsIn(parsed) : [];
     const checked = refused.length ? refused : check(merge(config, parsed));
     if (Array.isArray(checked)) {
       problems.push(...checked.map(inFile(path)));
@@ -61,10 +69,10 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
   return { config, problems, leftOut };
 }
 
-function yoursOnlySetBy(layer: unknown): string[] {
+function refuseForbiddenSettingsIn(layer: unknown): string[] {
   const at = (setting: string) =>
     setting.split(".").reduce<unknown>((value, key) => (isPlainObject(value) ? value[key] : undefined), layer);
-  return settingsThatAreYoursOnly(ConfigSchema)
+  return findSettingsForbiddenToProjects(ConfigSchema)
     .filter((setting) => at(setting) !== undefined)
     .map((setting) => `${setting} can only be set in your own devloop.json, not a project's`);
 }
