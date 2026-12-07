@@ -38,6 +38,10 @@ export class RunRows {
     return this.list.summary((runs) => `${statusIcon(this.theme, worstStatusNow(runs) ?? "idle", 0)} ${this.branch}`);
   }
 
+  failure(): string | undefined {
+    return this.list.failure();
+  }
+
   position(): string {
     return this.list.position();
   }

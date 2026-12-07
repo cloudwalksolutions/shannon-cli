@@ -26,6 +26,10 @@ export class PrRows {
     return this.list.summary((prs) => `${prs.length} ${scope}`);
   }
 
+  failure(): string | undefined {
+    return this.list.failure();
+  }
+
   position(): string {
     return this.list.position();
   }

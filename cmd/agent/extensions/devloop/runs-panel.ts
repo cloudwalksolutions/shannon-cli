@@ -54,7 +54,8 @@ export class RunsPanel implements Panel {
   }
 
   render(width: number, look: Look): string[] {
-    return listWithNote(this.theme, this.notice, { width, rows: look.rows }, (rows) =>
+    const said = this.notice ?? this.rows.failure();
+    return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
       this.rows.render(width, { ...look, rows, watched: this.watched?.run.id }),
     );
   }
@@ -162,8 +163,7 @@ export class RunsPanel implements Panel {
     this.rows.show(view);
     this.following.showing(view.branch);
     this.heading = view.branch ? `Runs · ${view.branch}` : "Runs";
-    const running = view.items?.filter(isRunning) ?? [];
-    this.running = new Set(running.map((run) => run.id));
+    if (view.items) this.running = new Set(view.items.filter(isRunning).map((run) => run.id));
     this.host.redraw();
   }
 

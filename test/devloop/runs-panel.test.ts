@@ -357,6 +357,39 @@ describe("RunsPanel", () => {
     });
   });
 
+  it("keeps its runs on screen when a later load fails, saying what failed under them", async () => {
+    let failing = false;
+    const loadRuns = async (): Promise<RunsView> =>
+      failing ? { branch: "main", error: "gh: timed out" } : { branch: "main", runs: [run("ci", "pass")] };
+    const panel = await openRuns({ loadRuns, idleMs: 1000 });
+
+    failing = true;
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(panel.render(30, idle)).toEqual(["✓ ci", "gh: timed out"]);
+  });
+
+  it("goes on loading a running run's logs after a load of the runs fails", async () => {
+    const { showOutput } = spyOutput();
+    let failing = false;
+    let logLoads = 0;
+    const panel = await openRuns({
+      loadRuns: async () =>
+        failing ? { branch: "main", error: "gh: timed out" } : { branch: "main", runs: [run("ci", "running")] },
+      loadLogs: async () => `load ${++logLoads}`,
+      showOutput,
+      idleMs: 1000,
+    });
+    press(panel, RUNS_KEYS.logs);
+
+    failing = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    const whenTheRunsFailed = logLoads;
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(logLoads - whenTheRunsFailed).toBe(3);
+  });
+
   it("sums itself up as how the followed branch's run went", async () => {
     const panel = await openRuns({ loadRuns: runsOnMain(run("ci", "pass")) });
 
