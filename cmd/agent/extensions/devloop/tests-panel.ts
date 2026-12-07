@@ -1,5 +1,4 @@
 import type { Ask } from "./ask.ts";
-import type { FailureReports } from "./failure-reports.ts";
 import { listWithNote, type Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
@@ -20,7 +19,6 @@ export const TESTS_KEYS = {
 
 export type TestsHost = {
   runners: TestRunners;
-  reports: FailureReports;
   showOutput(title: string, text: string): void;
   ask: Ask;
 };
@@ -42,7 +40,7 @@ export class TestsPanel implements Panel {
   }
 
   badge(): string {
-    return badgeOf(this.rows.position(), this.host.reports);
+    return badgeOf(this.rows.position(), this.host.runners.reports);
   }
 
   summary(): string | undefined {
@@ -96,7 +94,7 @@ export class TestsPanel implements Panel {
       { key: TESTS_KEYS.run, hint: "run", act: () => this.runChosen() },
       { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: TESTS_KEYS.stop, hint: "stop", act: () => this.stopChosen() },
-      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => this.host.reports.flip() },
+      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => this.host.runners.reports.flip() },
       { key: TESTS_KEYS.runAll, hint: "run all", act: () => void this.host.runners.runAll() },
       { key: TESTS_KEYS.add, hint: "new", act: () => void this.addRunner() },
       { key: TESTS_KEYS.edit, hint: "edit", act: () => void this.editChosen() },

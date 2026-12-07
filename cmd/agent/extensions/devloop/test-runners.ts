@@ -23,6 +23,10 @@ export class TestRunners {
     this.list = definitions?.map((definition) => new TestRunner(definition, world));
   }
 
+  get reports(): FailureReports {
+    return this.world.reports;
+  }
+
   get all(): TestRunner[] | undefined {
     return this.list;
   }
