@@ -1,7 +1,7 @@
 import { replaceControlCharacters, stripTerminalSequences } from "@earendil-works/pi-tui";
 import { parseJson } from "./schema.ts";
 
-type Ended = { stdout: string; stderr: string; code: number; killed?: boolean };
+type Ended = { stdout: string; stderr: string; code: number; killed?: boolean; signal?: string };
 
 export type Exec = (
   command: string,

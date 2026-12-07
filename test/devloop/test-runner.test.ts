@@ -143,6 +143,35 @@ describe("TestRunner", () => {
     expect({ status: runner.status, last: runner.last }).toEqual({ status: "running", last: passed });
   });
 
+  it("describes its failure in plain text and at most 4000 characters of what it printed, however long its last line", async () => {
+    const output = `\x1b[31mFAIL\x1b[0m ${"x".repeat(70_000)}THE END`;
+    const runner = runnerThat(async () => ({ status: "fail", output, ms: 10 }));
+
+    await runner.run();
+
+    const [, , ...printed] = runner.failureReport()?.split("\n") ?? [];
+    expect({
+      printed: printed.join("\n").length,
+      end: printed.at(-1)?.slice(-8),
+      coloured: printed.join().includes("\x1b"),
+    }).toEqual({
+      printed: 4000,
+      end: "xTHE END",
+      coloured: false,
+    });
+  });
+
+  it.each([
+    [{ code: 3 }, "Test runner jest failed: npx jest exited with 3"],
+    [{ code: 137, signal: "SIGKILL" }, "Test runner jest failed: npx jest was stopped by SIGKILL"],
+  ])("says how its command ended, %j, when it describes its failure", async (ended, said) => {
+    const runner = runnerThat(async () => ({ status: "fail", output: "", ms: 10, ...ended }));
+
+    await runner.run();
+
+    expect(runner.failureReport()?.split("\n")[0]).toBe(said);
+  });
+
   it("describes its failure by its command and the last 40 lines it printed, and nothing while it has not failed", async () => {
     const output = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join("\n");
     const runner = runnerThat(async () => ({ status: "fail", output, ms: 10 }));

@@ -13,6 +13,21 @@ describe("runRunner", () => {
     });
   });
 
+  it("says how the command ended: with which exit code, and by which signal when it was stopped from outside", async () => {
+    const endedBy = async (ended: { code: number; signal?: string }) => {
+      const { code, signal } = await runRunner(async () => ({ stdout: "", stderr: "", ...ended }), {
+        name: "jest",
+        command: ["npx", "jest"],
+      });
+      return { code, signal };
+    };
+
+    expect([await endedBy({ code: 3 }), await endedBy({ code: 137, signal: "SIGKILL" })]).toEqual([
+      { code: 3, signal: undefined },
+      { code: 137, signal: "SIGKILL" },
+    ]);
+  });
+
   it("fails a runner whose command cannot start, saying why", async () => {
     const exec = async () => {
       throw new Error("spawn npx ENOENT");
@@ -61,7 +76,7 @@ describe("runRunner", () => {
 
     expect({ calls, result }).toEqual({
       calls: [["npx", ["jest", "pass"], "test/fixtures"]],
-      result: { status: "pass", output: "ok\n", ms: 1500 },
+      result: { status: "pass", output: "ok\n", ms: 1500, code: 0 },
     });
   });
 });

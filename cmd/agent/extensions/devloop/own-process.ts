@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { newest } from "./command.ts";
 
 const FORCE_AFTER_MS = 5000;
@@ -6,7 +7,7 @@ const SIGNALLED = 128;
 
 type Options = { cwd?: string; signal?: AbortSignal; forceAfterMs?: number };
 
-type Ended = { stdout: string; stderr: string; code: number };
+type Ended = { stdout: string; stderr: string; code: number; signal?: string };
 
 const stillRunning = new Set<ChildProcess>();
 
@@ -52,8 +53,14 @@ export function runInItsOwnGroup(command: string, args: string[], options: Optio
     stillRunning.add(child);
     child.stdout?.on("data", keepItsEnd);
     child.stderr?.on("data", keepItsEnd);
-    child.on("error", (error) => endWith({ stdout: printed, stderr: error.message, code: 1 }));
-    child.on("close", (code) => endWith({ stdout: printed, stderr: "", code: code ?? SIGNALLED }));
+    child.on("error", (error) => {
+      const noFolder = cwd !== undefined && !existsSync(cwd);
+      const why = noFolder ? `There is no folder ${cwd} to run ${command} in` : error.message;
+      endWith({ stdout: printed, stderr: why, code: 1 });
+    });
+    child.on("close", (code, endedBy) =>
+      endWith({ stdout: printed, stderr: "", code: code ?? SIGNALLED, signal: endedBy ?? undefined }),
+    );
     if (signal?.aborted) stop();
     else signal?.addEventListener("abort", stop, { once: true });
   });
