@@ -74,7 +74,7 @@ var declaredInAFile = []struct {
 func (p project) runnersItsFilesDeclare() []runner {
 	var found []runner
 	for _, declared := range declaredInAFile {
-		if declared.saying.MatchString(p.read(declared.file)) {
+		if declared.saying.MatchString(p.readWhatItCan(declared.file)) {
 			found = append(found, declared.runner)
 		}
 	}

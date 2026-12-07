@@ -22,16 +22,27 @@ function testRunners(run: (runner: Runner, signal: AbortSignal) => Promise<Resul
   const changes = { count: 0 };
   const reports = new FailureReports(true, { send: (failure) => told.push(failure), remember: () => {} });
   const kept: Runner[][] = [];
+  const file = {
+    holds: definitions as Runner[] | undefined,
+    problems: [] as string[],
+    load: () => ({ runners: file.holds, problems: file.problems }),
+    save: (list: Runner[]) => {
+      if (file.problems.length > 0) return "test-runners.json could not be read; fix it first";
+      kept.push(list);
+      file.holds = list;
+      return undefined;
+    },
+  };
   const runners = new TestRunners(definitions, {
     run,
     reports,
     redraw: () => changes.count++,
     now: () => Date.now(),
-    file: { save: (list) => void kept.push(list) },
+    file,
   });
   const the = (name: string) => runners.all?.find((runner) => runner.definition.name === name) as TestRunner;
   const listed = () => runners.all?.map((runner) => runner.definition);
-  return { runners, the, listed, told, changes, kept };
+  return { runners, the, listed, told, changes, kept, file };
 }
 
 describe("TestRunners", () => {
@@ -141,6 +152,43 @@ describe("TestRunners", () => {
     const counted = (["pass", "fail", "running", "idle", "stopped"] as const).map((status) => runners.count(status));
 
     expect(counted).toEqual([1, 1, 1, 1, 0]);
+  });
+
+  it("adds a runner beside the ones written to its file since the session started, and keeps what the others had done", async () => {
+    const { runners, the, listed, file } = testRunners(async () => passed, [jest]);
+    await runners.run(the("jest"));
+    file.holds = [jest, go];
+
+    const refused = runners.add(lint);
+
+    expect({ refused, listed: listed(), held: file.holds, jest: the("jest").status }).toEqual({
+      refused: undefined,
+      listed: [jest, go, lint],
+      held: [jest, go, lint],
+      jest: "pass",
+    });
+  });
+
+  it("takes in a runner changed or removed in its file before changing another, but not one that is running", async () => {
+    const { runners, the, listed, file } = testRunners(() => resultIn(1000, passed), [jest, go, lint]);
+    void runners.run(the("lint"));
+    file.holds = [{ ...jest, command: ["npx", "jest", "--ci"] }];
+
+    runners.remove(the("jest"));
+
+    expect(listed()).toEqual([lint]);
+  });
+
+  it("keeps the runners it had, and saves nothing, while its file cannot be read", () => {
+    const { runners, listed, file, kept } = testRunners(async () => passed, [jest]);
+    file.problems = ["runners.0: A runner needs a name (test-runners.json)"];
+    file.holds = [];
+
+    expect({ refused: typeof runners.add(lint), listed: listed(), kept }).toEqual({
+      refused: "string",
+      listed: [jest],
+      kept: [],
+    });
   });
 
   it("adds a runner after the others, keeps the new list, and says it changed", () => {

@@ -69,9 +69,29 @@ var _ = Describe("shannon init", func() {
 			err := initProjectAnswering("y\n", true)
 
 			Expect(err).To(MatchError(ContainSubstring(file)))
-			Expect(stdout.String()).NotTo(ContainSubstring("Fill in AGENTS.md"))
+			Expect(stdout.String()).NotTo(SatisfyAny(
+				ContainSubstring("Fill in AGENTS.md"),
+				ContainSubstring("Wrote "+file),
+				ContainSubstring("Moved"),
+			))
 			Expect(launched).To(BeNil())
 		},
+		Entry("when a folder sits where CLAUDE.md belongs",
+			func() { has("CLAUDE.md/notes.txt", "") },
+			"CLAUDE.md",
+		),
+		Entry("when AGENTS.md is there but cannot be read, and CLAUDE.md has something to move into it",
+			func() {
+				has("AGENTS.md", "# Ours\n")
+				has("CLAUDE.md", "Always run the linter.\n")
+				Expect(os.Chmod(filepath.Join(project, "AGENTS.md"), 0o200)).To(Succeed())
+				DeferCleanup(func() {
+					Expect(os.Chmod(filepath.Join(project, "AGENTS.md"), 0o600)).To(Succeed())
+					Expect(read("AGENTS.md")).To(Equal("# Ours\n"))
+				})
+			},
+			"AGENTS.md",
+		),
 		Entry("when a file sits where its .pi folder belongs",
 			func() {
 				has("go.mod", "module example.test/app\n")
@@ -87,6 +107,60 @@ var _ = Describe("shannon init", func() {
 			"AGENTS.md",
 		),
 	)
+
+	DescribeTable("leaves both files as they are when one is a link to the other, since they are one file already",
+		func(real, link string) {
+			has(real, "# Ours\n")
+			Expect(os.Symlink(real, filepath.Join(project, link))).To(Succeed())
+
+			Expect(initProject()).To(Succeed())
+
+			Expect(read(real)).To(Equal("# Ours\n"))
+			Expect(os.Readlink(filepath.Join(project, link))).To(Equal(real))
+			Expect(stdout.String()).NotTo(ContainSubstring("Moved"))
+		},
+		Entry("CLAUDE.md linked to AGENTS.md", "AGENTS.md", "CLAUDE.md"),
+		Entry("AGENTS.md linked to CLAUDE.md", "CLAUDE.md", "AGENTS.md"),
+	)
+
+	DescribeTable("keeps what a project already has, whatever its folder is called",
+		func(folder string) {
+			project = filepath.Join(project, folder)
+			has("AGENTS.md", "# Ours\n")
+			has(".pi/test-runners.json", `{"runners": []}`)
+			has("Billing.sln", "")
+
+			Expect(initProject()).To(Succeed())
+
+			Expect(read("AGENTS.md")).To(Equal("# Ours\n"))
+			Expect(read(".pi/test-runners.json")).To(MatchJSON(`{"runners": []}`))
+		},
+		Entry("with brackets", "[draft] app"),
+		Entry("with a star", "app*"),
+		Entry("with a question mark", "app?"),
+	)
+
+	It("finds a solution file by its ending in a folder whose name has brackets", func() {
+		project = filepath.Join(project, "[draft] app")
+		has("Billing.sln", "")
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(read(".pi/test-runners.json")).To(ContainSubstring("dotnet"))
+	})
+
+	It("moves what CLAUDE.md said only once, however often it is run after a move that could not finish", func() {
+		has("AGENTS.md", "# Ours\n")
+		has("CLAUDE.md", "Always run the linter.\n")
+		Expect(os.Chmod(filepath.Join(project, "CLAUDE.md"), 0o400)).To(Succeed())
+		Expect(initProject()).NotTo(Succeed())
+		Expect(os.Chmod(filepath.Join(project, "CLAUDE.md"), 0o600)).To(Succeed())
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(strings.Count(read("AGENTS.md"), "Always run the linter.")).To(Equal(1))
+		Expect(read("CLAUDE.md")).To(Equal("@AGENTS.md\n"))
+	})
 
 	It("offers to fill in AGENTS.md, and on a yes starts a session on its init prompt", func() {
 		agent := installSpyAgent(home)

@@ -73,13 +73,17 @@ func toolServersFile(env Env) string {
 
 func addKnownToolServer(env Env, name string) error {
 	server := knownToolServers[name]
-	err := changeJSONFile(toolServersFile(env), func(file map[string]any) {
-		servers, _ := file["mcpServers"].(map[string]any)
+	err := changeJSONFile(toolServersFile(env), func(file map[string]any) error {
+		servers, err := takePart[map[string]any](file, "mcpServers")
+		if err != nil {
+			return err
+		}
 		if servers == nil {
 			servers = map[string]any{}
 		}
 		servers[name] = server
 		file["mcpServers"] = servers
+		return nil
 	})
 	if err == nil {
 		fmt.Fprintf(env.Stderr, "Added %s. %s\n", name, server.gives)

@@ -39,7 +39,12 @@ type Env struct {
 type command func(args []string, env Env) error
 
 func takingNoArguments(run func(Env) error) command {
-	return func(_ []string, env Env) error { return run(env) }
+	return func(args []string, env Env) error {
+		if len(args) > 1 {
+			return fmt.Errorf("shannon %s takes no arguments: %s", args[0], strings.Join(args[1:], " "))
+		}
+		return run(env)
+	}
 }
 
 func commandNamed(name string) (command, bool) {
@@ -70,7 +75,11 @@ func printVersion(env Env) error {
 
 func startSession(args []string, env Env) error {
 	dir := agentDir(env)
-	if err := restore(dir, ownRules(env)); err != nil {
+	ownRules, err := readOwnRules(env)
+	if err != nil {
+		return err
+	}
+	if err := restore(dir, ownRules); err != nil {
 		return err
 	}
 	noticeNewerShannon(env)
@@ -97,10 +106,12 @@ func startSession(args []string, env Env) error {
 	if localModels.downloaded {
 		local, _ = ollama(env.Ollama).prepareModelsForTheAgent()
 	}
-	if err := keepOnlyTheseOfOurProviders(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {
+	ourLocal := &ourProvider{name: "local", offered: local, isOurs: heldAt(ollama(env.Ollama).address())}
+	ourShannon := &ourProvider{name: "shannon", offered: &shannon, isOurs: anyHeldUnderOurName}
+	if err := keepOnlyTheseOfOurProviders(dir, []*ourProvider{ourShannon, ourLocal}); err != nil {
 		return err
 	}
-	if local != nil && !choosesModel(args) && !canReach(env.Deployment.URL) {
+	if local != nil && !ourLocal.leftAlone && !choosesModel(args) && !canReach(env.Deployment.URL) {
 		fallback := local.Models[0].ID
 		fmt.Fprintln(env.Stderr, "Shannon is unreachable; using local model", fallback)
 		args = append([]string{"--model", "local/" + fallback}, args...)

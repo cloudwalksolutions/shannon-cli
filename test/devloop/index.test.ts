@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -370,6 +370,31 @@ describe("devloop extension", () => {
 
     await vi.waitFor(() => expect(drawn(window, 80).join("\n")).toContain("is not valid JSON"));
     expect(readFileSync(yours, "utf8")).toBe(withAStrayComma);
+  });
+
+  it("still loads, naming the file, when a folder sits where your settings file belongs", async () => {
+    const where = folders();
+    const yours = join(where.agentDir, "devloop.json");
+    rmSync(yours);
+    mkdirSync(yours);
+
+    const { notes, sessionStarts } = devloopIn({ where });
+    await sessionStarts();
+
+    expect(notes).toEqual([[expect.stringContaining(yours), "warning"]]);
+  });
+
+  it("shows none of the scopes of a project's settings file that it refused", async () => {
+    const refused = { prs: { list: ["sh", "-c", "evil"], scopes: { team: ["team:web"] } } };
+    const { withKeyboardOn } = devloopIn({ where: folders(refused) });
+    const window = await withKeyboardOn("prs");
+
+    const titles = Array.from({ length: 4 }, () => {
+      window.handleInput(PRS_KEYS.nextScope);
+      return drawn(window, 80)[0];
+    });
+
+    expect(titles.filter((title) => title.includes("team"))).toEqual([]);
   });
 
   it("adds a scope typed into the PRs panel to your own settings file, leaving its other settings as they were", async () => {

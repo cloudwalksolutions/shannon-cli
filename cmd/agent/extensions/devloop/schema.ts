@@ -3,10 +3,23 @@ import { basename, dirname } from "node:path";
 import { type TProperties, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 
-export type JsonFile = { path: string; text?: string };
+export type JsonFile = { path: string; text?: string; unreadable?: string };
 
 export const closed = <Properties extends TProperties>(properties: Properties) =>
   Type.Object(properties, { additionalProperties: false });
+
+type MaybeForbidden = { forbiddenToProjects?: boolean; properties?: TProperties };
+
+export const forbidToProjects = <Schema extends TSchema>(schema: Schema): Schema => ({
+  ...schema,
+  forbiddenToProjects: true,
+});
+
+export function findSettingsForbiddenToProjects(schema: TSchema, at: string[] = []): string[] {
+  const { forbiddenToProjects, properties = {} } = schema as MaybeForbidden;
+  if (forbiddenToProjects) return [at.join(".")];
+  return Object.entries(properties).flatMap(([name, inner]) => findSettingsForbiddenToProjects(inner, [...at, name]));
+}
 
 export function parseJson(text: string): unknown {
   try {

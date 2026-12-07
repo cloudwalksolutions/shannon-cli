@@ -1,12 +1,21 @@
 import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
+import { isPlainText } from "./command.ts";
 import defaults from "./defaults.json" with { type: "json" };
 import { isKey } from "./key.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
-import { closed, inFile, type JsonFile, parseJson, problemsIn } from "./schema.ts";
+import {
+  closed,
+  findSettingsForbiddenToProjects,
+  forbidToProjects,
+  inFile,
+  type JsonFile,
+  parseJson,
+  problemsIn,
+} from "./schema.ts";
 import { DOCK_WIDTH, isDockWidth, percentOf } from "./width.ts";
 
 const Key = Type.Unsafe<KeyId>(Type.String());
@@ -31,7 +40,7 @@ const ConfigSchema = closed({
   }),
   runs: closed({ provider: Type.String(), tellAgent: Type.Boolean() }),
   tests: closed({ tellAgent: Type.Boolean() }),
-  providers: Type.Record(Type.String(), ProviderSchema),
+  providers: forbidToProjects(Type.Record(Type.String(), ProviderSchema)),
   lazygit: LazygitSchema,
   keys: closed({ toggle: Key, focus: Key, narrower: Key, wider: Key, lazygit: Key, mode: Key }),
 });
@@ -42,29 +51,34 @@ export const SHIPPED_SCOPES: Config["prs"]["scopes"] = defaults.prs.scopes;
 
 type Layer = JsonFile & { fromProject?: boolean };
 
-const COMMANDS = [["prs", "list"], ["prs", "open"], ["providers"], ["lazygit", "command"]];
-
-export function resolveConfig(layers: Layer[]): { config: Config; problems: string[] } {
+export function resolveConfig(layers: Layer[]): { config: Config; problems: string[]; leftOut: string[] } {
   const problems: string[] = [];
+  const leftOut: string[] = [];
   const { default: _addedBySomeLoaders, ...shipped }: Record<string, unknown> = defaults;
   let config = Value.Parse(ConfigSchema, shipped);
-  for (const { path, text, fromProject } of layers) {
+  for (const { path, text, unreadable, fromProject } of layers) {
+    if (unreadable !== undefined) {
+      problems.push(inFile(path)(`The file could not be read: ${unreadable}`));
+      leftOut.push(path);
+    }
     if (text === undefined) continue;
     const parsed = parseJson(text);
-    const refused = fromProject ? commandsSetBy(parsed) : [];
+    const refused = fromProject ? refuseForbiddenSettingsIn(parsed) : [];
     const checked = refused.length ? refused : check(merge(config, parsed));
-    if (Array.isArray(checked)) problems.push(...checked.map(inFile(path)));
-    else config = checked;
+    if (Array.isArray(checked)) {
+      problems.push(...checked.map(inFile(path)));
+      leftOut.push(path);
+    } else config = checked;
   }
-  return { config, problems };
+  return { config, problems, leftOut };
 }
 
-function commandsSetBy(layer: unknown): string[] {
-  const at = (path: string[]) =>
-    path.reduce<unknown>((value, key) => (isPlainObject(value) ? value[key] : undefined), layer);
-  return COMMANDS.filter((path) => at(path) !== undefined).map(
-    (path) => `${path.join(".")} can only be set in your own devloop.json, not a project's`,
-  );
+function refuseForbiddenSettingsIn(layer: unknown): string[] {
+  const at = (setting: string) =>
+    setting.split(".").reduce<unknown>((value, key) => (isPlainObject(value) ? value[key] : undefined), layer);
+  return findSettingsForbiddenToProjects(ConfigSchema)
+    .filter((setting) => at(setting) !== undefined)
+    .map((setting) => `${setting} can only be set in your own devloop.json, not a project's`);
 }
 
 function check(candidate: unknown): Config | string[] {
@@ -77,6 +91,7 @@ function unusableValues({ prs, runs, providers, dock, keys }: Config): string[] 
   const { min, max } = DOCK_WIDTH;
   return [
     Object.hasOwn(providers, runs.provider) ? [] : [`runs.provider names no provider in providers: ${runs.provider}`],
+    Object.keys(prs.scopes).every(isPlainText) ? [] : ["prs.scopes has a name that is not plain text"],
     Object.hasOwn(prs.scopes, prs.scope) ? [] : [`prs.scope names no scope in prs.scopes: ${prs.scope}`],
     isDockWidth(percentOf(dock.width)) ? [] : [`dock.width must be from ${min}% to ${max}%`],
     Object.entries(keys).flatMap(([action, key], at, all) => keyProblems(action, key, all.slice(0, at))),

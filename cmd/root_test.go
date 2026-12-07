@@ -87,27 +87,32 @@ var _ = Describe("shannon", func() {
 		})
 
 		DescribeTable("says why it cannot set itself up, and starts nothing",
-			func(arrange func()) {
-				arrange()
+			func(arrange func() (inTheWay string)) {
+				inTheWay := arrange()
 
-				Expect(run()).NotTo(Succeed())
+				Expect(run()).To(MatchError(ContainSubstring(inTheWay)))
 				Expect(launched).To(BeNil())
 			},
-			Entry("when home is not a directory", func() {
+			Entry("when home is not a directory", func() string {
 				home = filepath.Join(home, "file")
 				Expect(os.WriteFile(home, nil, 0o600)).To(Succeed())
+				return home
 			}),
-			Entry("when a file sits where its prompts belong", func() {
+			Entry("when a file sits where its prompts belong", func() string {
 				dir := filepath.Join(home, ".shannon", "agent")
 				Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
 				Expect(os.WriteFile(filepath.Join(dir, "prompts"), nil, 0o600)).To(Succeed())
+				return filepath.Join(dir, "prompts")
 			}),
-			Entry("when a directory sits where its settings belong", func() {
-				Expect(os.MkdirAll(filepath.Join(home, ".shannon", "agent", "settings.json"), 0o700)).To(Succeed())
+			Entry("when a directory sits where its settings belong", func() string {
+				settings := filepath.Join(home, ".shannon", "agent", "settings.json")
+				Expect(os.MkdirAll(settings, 0o700)).To(Succeed())
+				return settings
 			}),
-			Entry("when a file sits where its config directory belongs", func() {
+			Entry("when a file sits where its config directory belongs", func() string {
 				Expect(os.MkdirAll(filepath.Join(home, ".shannon"), 0o700)).To(Succeed())
 				Expect(os.WriteFile(filepath.Join(home, ".shannon", "agent"), nil, 0o600)).To(Succeed())
+				return filepath.Join(home, ".shannon", "agent")
 			}),
 		)
 
@@ -206,19 +211,35 @@ var _ = Describe("shannon", func() {
 		})
 
 		DescribeTable("leaves a file it cannot read as it is, says which, and starts nothing",
-			func(name string) {
+			func(name, held string) {
 				path := filepath.Join(home, ".shannon", "agent", name)
 				Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
-				Expect(os.WriteFile(path, []byte(`{"providers": {`), 0o600)).To(Succeed())
+				Expect(os.WriteFile(path, []byte(held), 0o600)).To(Succeed())
 
 				Expect(run()).To(MatchError(ContainSubstring(path)))
 
-				Expect(os.ReadFile(path)).To(Equal([]byte(`{"providers": {`)))
+				Expect(os.ReadFile(path)).To(Equal([]byte(held)))
 				Expect(launched).To(BeNil())
 			},
-			Entry("its models", "models.json"),
-			Entry("its settings", "settings.json"),
+			Entry("its models, cut short", "models.json", `{"providers": {`),
+			Entry("its settings, cut short", "settings.json", `{"providers": {`),
+			Entry("its models, holding nothing at all", "models.json", `null`),
+			Entry("its settings, holding nothing at all", "settings.json", `null`),
+			Entry("its models, with providers that are not a set of providers", "models.json", `{"providers": ["lab"]}`),
+			Entry("its settings, with packages that are not a list", "settings.json", `{"packages": "npm:acme-tools"}`),
 		)
+
+		It("keeps packages the user wrote as objects beside Shannon's", func() {
+			path := filepath.Join(home, ".shannon", "agent", "settings.json")
+			Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+			Expect(os.WriteFile(path, []byte(`{"packages": [{"source": "npm:a"}, {"source": "npm:b"}, {"source": "npm:a"}]}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+
+			Expect(readSettings()["packages"]).To(ContainElements(
+				HaveKeyWithValue("source", "npm:a"), HaveKeyWithValue("source", "npm:b"), "npm:pi-subagents",
+			))
+		})
 
 		It("keeps the providers the user added, and replaces an outdated Shannon", func() {
 			models := filepath.Join(home, ".shannon", "agent", "models.json")
@@ -264,6 +285,15 @@ var _ = Describe("shannon", func() {
 				Expect(err).NotTo(HaveOccurred())
 				Expect(os.ReadFile(filepath.Join(dir, file))).To(Equal(shipped), file)
 			}
+		})
+
+		It("does not start without the developer's own rules when their file is there but cannot be read, and names it", func() {
+			own := filepath.Join(home, ".shannon", "AGENTS.md")
+			Expect(os.MkdirAll(filepath.Join(own, "a-folder-where-the-file-belongs"), 0o700)).To(Succeed())
+
+			Expect(run()).To(MatchError(ContainSubstring(own)))
+
+			Expect(launched).To(BeNil())
 		})
 
 		It("loads the developer's own rules after Shannon's on every start, and leaves their file alone", func() {
@@ -333,7 +363,6 @@ var _ = Describe("shannon", func() {
 
 			Expect(readSettings()).To(HaveKeyWithValue("defaultThinkingLevel", "high"))
 			Expect(readSettings()["packages"]).To(ContainElements("npm:acme-tools", "npm:pi-subagents", "npm:@gotgenes/pi-permission-system"))
-			Expect(readSettings()["packages"]).NotTo(ContainElement(ContainSubstring("context-mode")))
 		})
 
 		It("drops a package Shannon used to add from settings it wrote before, keeping the user's own", func() {

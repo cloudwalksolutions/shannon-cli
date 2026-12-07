@@ -38,19 +38,40 @@ func buildShannonProvider(deployment Deployment, cloudflared string) provider {
 	}
 }
 
-func keepOnlyTheseOfOurProviders(dir string, ours map[string]*provider) error {
-	return changeJSONFile(filepath.Join(dir, "models.json"), func(file map[string]any) {
-		providers, _ := file["providers"].(map[string]any)
+type ourProvider struct {
+	name      string
+	offered   *provider
+	isOurs    func(held map[string]any) bool
+	leftAlone bool
+}
+
+func anyHeldUnderOurName(map[string]any) bool { return true }
+
+func heldAt(address string) func(held map[string]any) bool {
+	return func(held map[string]any) bool { return held["baseUrl"] == address }
+}
+
+func keepOnlyTheseOfOurProviders(dir string, ours []*ourProvider) error {
+	return changeJSONFile(filepath.Join(dir, "models.json"), func(file map[string]any) error {
+		providers, err := takePart[map[string]any](file, "providers")
+		if err != nil {
+			return err
+		}
 		if providers == nil {
 			providers = map[string]any{}
 		}
-		for name, provider := range ours {
-			if provider == nil {
-				delete(providers, name)
-			} else {
-				providers[name] = provider
+		for _, our := range ours {
+			held, _ := providers[our.name].(map[string]any)
+			switch {
+			case held != nil && !our.isOurs(held):
+				our.leftAlone = true
+			case our.offered == nil:
+				delete(providers, our.name)
+			default:
+				providers[our.name] = our.offered
 			}
 		}
 		file["providers"] = providers
+		return nil
 	})
 }

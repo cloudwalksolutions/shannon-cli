@@ -1,18 +1,20 @@
 import { type Static, Type } from "typebox";
 import { type Exec, type Row, runFilled, runList, visibleText } from "./command.ts";
 import type { Listing } from "./row-list.ts";
-import { closed } from "./schema.ts";
+import { closed, forbidToProjects } from "./schema.ts";
 
 export const PrSourceSchema = closed({
-  list: Type.Array(Type.String(), { minItems: 1 }),
-  fields: closed({
-    id: Type.String(),
-    title: Type.String(),
-    branch: Type.String(),
-    url: Type.String(),
-    draft: Type.Optional(Type.String()),
-  }),
-  open: Type.Array(Type.String(), { minItems: 1 }),
+  list: forbidToProjects(Type.Array(Type.String(), { minItems: 1 })),
+  fields: forbidToProjects(
+    closed({
+      id: Type.String(),
+      title: Type.String(),
+      branch: Type.String(),
+      url: Type.String(),
+      draft: Type.Optional(Type.String()),
+    }),
+  ),
+  open: forbidToProjects(Type.Array(Type.String(), { minItems: 1 })),
 });
 
 export type PrSource = Static<typeof PrSourceSchema>;

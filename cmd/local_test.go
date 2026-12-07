@@ -248,6 +248,18 @@ var _ = Describe("shannon, with local models", func() {
 		Expect(launched.argv).To(Equal([]string{"pi", "--model", "local/shannon-qwen3:8b"}))
 	})
 
+	It("does not fall back to a local model it could not offer, the name being taken by a provider of the user's own", func() {
+		shannon.Close()
+		ollama.models["qwen3:8b"] = []string{"completion", "tools", "thinking"}
+		models := filepath.Join(home, ".shannon", "agent", "models.json")
+		Expect(os.MkdirAll(filepath.Dir(models), 0o700)).To(Succeed())
+		Expect(os.WriteFile(models, []byte(`{"providers": {"local": {"baseUrl": "http://localhost:1234/v1"}}}`), 0o600)).To(Succeed())
+
+		Expect(run()).To(Succeed())
+
+		Expect(launched.argv).To(Equal([]string{"pi"}))
+	})
+
 	It("keeps the model the user asked for, even without Shannon", func() {
 		shannon.Close()
 		ollama.models["qwen3.6:35b"] = []string{"completion", "tools", "vision", "thinking"}
@@ -320,6 +332,24 @@ var _ = Describe("shannon, with local models", func() {
 		Expect(launched.argv).To(Equal([]string{"pi", "fix the build"}))
 		Expect(stderr.String()).To(BeEmpty())
 	})
+
+	DescribeTable("leaves alone a provider the user named local themselves, pointing somewhere of their own",
+		func(ollamaHasAModel bool) {
+			if ollamaHasAModel {
+				ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
+			}
+			theirs := `{"baseUrl": "http://localhost:1234/v1", "api": "openai-completions", "models": [{"id": "lm-studio"}]}`
+			models := filepath.Join(home, ".shannon", "agent", "models.json")
+			Expect(os.MkdirAll(filepath.Dir(models), 0o700)).To(Succeed())
+			Expect(os.WriteFile(models, []byte(`{"providers": {"local": `+theirs+`}}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+
+			Expect(readProviders()["local"]).To(MatchJSON(theirs))
+		},
+		Entry("when Ollama has nothing to offer", false),
+		Entry("when Ollama has a model Shannon would have offered", true),
+	)
 
 	It("stops offering local models once Ollama is gone", func() {
 		ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}

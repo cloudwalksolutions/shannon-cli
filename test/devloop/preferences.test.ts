@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -36,6 +36,14 @@ describe("Preferences", () => {
     ]);
   });
 
+  it("writes to its file only what you changed", () => {
+    const path = aFile();
+
+    new Preferences(path, config).rememberMode("horizontal");
+
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ mode: "horizontal" });
+  });
+
   it("remembers telling the agent for each panel apart", () => {
     const path = aFile();
     const preferences = new Preferences(path, config);
@@ -56,6 +64,24 @@ describe("Preferences", () => {
     preferences.rememberMode("horizontal");
 
     expect({ width: preferences.width, mode: preferences.mode }).toEqual({ width: 45, mode: "horizontal" });
+  });
+
+  it("keeps what it can read when one thing in its file is not something it wrote", () => {
+    const path = aFile();
+    writeFileSync(path, '{"width": 45, "mode": "sideways", "tellAgent": {"runs": false, "tests": "often"}}');
+
+    expect(seen(new Preferences(path, config))).toEqual({ ...fromSettings, width: 45, runs: false });
+  });
+
+  it("starts from the settings, and keeps what you do for the session, when a folder sits where its file belongs", () => {
+    const path = aFile();
+    mkdirSync(path);
+    const preferences = new Preferences(path, config);
+    const atFirst = seen(preferences);
+
+    preferences.rememberWidth(45);
+
+    expect([atFirst, seen(preferences)]).toEqual([fromSettings, { ...fromSettings, width: 45 }]);
   });
 
   it.each([

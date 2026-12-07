@@ -37,12 +37,12 @@ func agentDirVariable(env Env) string {
 
 const rulesFile = "AGENTS.md"
 
-func ownRules(env Env) []byte {
+func readOwnRules(env Env) ([]byte, error) {
 	own, err := os.ReadFile(env.shannonHome().file(rulesFile))
-	if err != nil {
-		return nil
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
 	}
-	return append([]byte("\n# Your own rules\n\n"), own...)
+	return append([]byte("\n# Your own rules\n\n"), own...), err
 }
 
 func restore(dir string, ownRules []byte) error {

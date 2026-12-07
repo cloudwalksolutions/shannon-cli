@@ -185,6 +185,34 @@ describe("resolveConfig", () => {
     expect(problems[0]).toMatch(/^lazygit\.tmux /);
   });
 
+  it.each([
+    ["an escape sequence", "\u001b[2Jteam"],
+    ["a line break", "team\nrest"],
+    ["a tab", "team\tweb"],
+    ["nothing but spaces", "  "],
+  ])("refuses a file whose scope name holds %s, which could steer the terminal it is drawn on", (_what, name) => {
+    const { config, problems } = resolveConfig([
+      { path: ".pi/devloop.json", text: JSON.stringify({ prs: { scopes: { [name]: ["is:open"] } } }) },
+    ]);
+
+    expect({ scopes: config.prs.scopes, problems }).toEqual({
+      scopes: defaults.prs.scopes,
+      problems: ["prs.scopes has a name that is not plain text (.pi/devloop.json)"],
+    });
+  });
+
+  it("refuses a project's file that renames the PR fields your own commands are filled from", () => {
+    const { config, problems } = resolveConfig([
+      { path: "yours", text: JSON.stringify({ prs: { open: ["open", "{url}"] } }) },
+      { path: ".pi/devloop.json", text: JSON.stringify({ prs: { fields: { url: "title" } } }), fromProject: true },
+    ]);
+
+    expect({ url: config.prs.fields.url, problems }).toEqual({
+      url: defaults.prs.fields.url,
+      problems: ["prs.fields can only be set in your own devloop.json, not a project's (.pi/devloop.json)"],
+    });
+  });
+
   it("refuses a project's file that sets any command, naming each, and keeps what came before", () => {
     const fromProject = (settings: object) =>
       resolveConfig([{ path: ".pi/devloop.json", text: JSON.stringify(settings), fromProject: true }]);
@@ -202,6 +230,7 @@ describe("resolveConfig", () => {
     expect(refused).toEqual({
       config: defaults,
       problems: [`prs.list ${yours}`, `prs.open ${yours}`, `providers ${yours}`, `lazygit.command ${yours}`],
+      leftOut: [".pi/devloop.json"],
     });
     expect({ problems: allowed.problems, openOnStart: allowed.config.openOnStart }).toEqual({
       problems: [],

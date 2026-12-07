@@ -89,14 +89,31 @@ var _ = Describe("shannon, with tool servers it knows by name", func() {
 
 	It("says Playwright could not be installed, and starts the session, when its servers file cannot be written", func() {
 		shannon.atTheTerminalTypes("y\n")
-		theServersFileHolds("{}")
-		Expect(os.Mkdir(serversFile+".new", 0o700)).To(Succeed())
+		keptWhereNothingCanBeWritten := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(keptWhereNothingCanBeWritten, "mcp.json"), []byte("{}"), 0o600)).To(Succeed())
+		Expect(os.Chmod(keptWhereNothingCanBeWritten, 0o500)).To(Succeed())
+		DeferCleanup(os.Chmod, keptWhereNothingCanBeWritten, os.FileMode(0o700))
+		Expect(os.MkdirAll(filepath.Dir(serversFile), 0o700)).To(Succeed())
+		Expect(os.Symlink(filepath.Join(keptWhereNothingCanBeWritten, "mcp.json"), serversFile)).To(Succeed())
 
 		Expect(shannon.Run()).To(Succeed())
 
 		Expect(shannon.said.String()).To(ContainSubstring("playwright could not be installed: "))
 		Expect(shannon.launched).NotTo(BeNil())
 	})
+
+	DescribeTable("leaves its servers file as it is, and names it, when the file is not written as a set of servers",
+		func(held string) {
+			theServersFileHolds(held)
+
+			Expect(shannon.Run("mcp", "add", "playwright")).To(MatchError(ContainSubstring(serversFile)))
+
+			Expect(os.ReadFile(serversFile)).To(BeEquivalentTo(held))
+		},
+		Entry("its servers are a list", `{"mcpServers": []}`),
+		Entry("its servers are a word", `{"mcpServers": "playwright"}`),
+		Entry("it holds nothing at all", `null`),
+	)
 
 	It("says why when the folder its settings live in cannot be made", func() {
 		Expect(os.WriteFile(shannon.shannonsFile("agent"), nil, 0o600)).To(Succeed())

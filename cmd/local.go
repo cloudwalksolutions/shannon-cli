@@ -17,6 +17,10 @@ const (
 
 type ollama string
 
+func (server ollama) address() string {
+	return string(server) + "/v1"
+}
+
 func (server ollama) isRunning() bool {
 	_, err := server.installed()
 	return err == nil
@@ -82,7 +86,7 @@ func (server ollama) prepareModelsForTheAgent() (local *provider, running bool) 
 		return nil, true
 	}
 	slices.SortStableFunc(models, func(a, b model) int { return rank(a.ID) - rank(b.ID) })
-	return &provider{BaseURL: string(server) + "/v1", API: "openai-completions", APIKey: "local", Models: models}, true
+	return &provider{BaseURL: server.address(), API: "openai-completions", APIKey: "local", Models: models}, true
 }
 
 type rung struct {

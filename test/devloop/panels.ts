@@ -129,12 +129,15 @@ export function openTests(given: Partial<TestsGiven> = {}) {
   } = given;
   const all = "runners" in given ? given.runners : [JEST];
   const reports = new FailureReports(true, { send: tell, remember: rememberTelling });
-  const runners = new TestRunners(all, {
-    run: runTest,
-    reports,
-    redraw,
-    now: () => Date.now(),
-    file: { save: (list) => void keep(list) },
-  });
+  let held = all;
+  const file = {
+    load: () => ({ runners: held, problems: [] }),
+    save: (list: Runner[]) => {
+      held = list;
+      keep(list);
+      return undefined;
+    },
+  };
+  const runners = new TestRunners(all, { run: runTest, reports, redraw, now: () => Date.now(), file });
   return new TestsPanel(stubPaint, { runners, showOutput, ask });
 }
