@@ -5,7 +5,7 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
-import { MOVE_KEYS } from "../../cmd/agent/extensions/devloop/key.ts";
+import { MOVE_KEYS, REFRESH_KEY } from "../../cmd/agent/extensions/devloop/key.ts";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
@@ -454,10 +454,10 @@ describe("devloop extension", () => {
     const window = await withKeyboardOn("prs");
     await vi.waitFor(() => expect(listed).toHaveLength(2));
 
-    window.handleInput(PRS_KEYS.refresh);
+    window.handleInput(REFRESH_KEY);
     await vi.waitFor(() => expect(listed).toHaveLength(4));
     window.handleInput(MOVE_KEYS.nextPanel);
-    window.handleInput(RUNS_KEYS.refresh);
+    window.handleInput(REFRESH_KEY);
 
     await vi.waitFor(() => expect(listed.toSorted()).toEqual(["pr", "pr", "pr", "run", "run", "run"]));
   });

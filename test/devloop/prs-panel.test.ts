@@ -132,15 +132,6 @@ describe("PrsPanel", () => {
     });
   });
 
-  it("asks its host to reload every panel on refresh", async () => {
-    let reloads = 0;
-    const panel = await openPrs({ reloadAll: () => reloads++ });
-
-    press(panel, PRS_KEYS.refresh);
-
-    expect(reloads).toBe(1);
-  });
-
   it("loads the PRs again at once when told to reload", async () => {
     let loads = 0;
     const panel = await openPrs({ loadPrs: async () => ({ currentBranch: `b${++loads}`, prs: [] }) });

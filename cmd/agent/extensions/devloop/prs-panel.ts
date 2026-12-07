@@ -10,7 +10,6 @@ import { type Scopes, searchesTyped } from "./scopes.ts";
 export const PRS_KEYS = {
   open: CONFIRM,
   nextScope: "s",
-  refresh: "r",
   newScope: "n",
   editScope: "e",
   removeScope: "d",
@@ -22,7 +21,6 @@ export type PrsHost = {
   ask: Ask;
   idleMs: number;
   showRunsOf(branch?: string): void;
-  reloadAll(): void;
   redraw(): void;
 };
 
@@ -96,7 +94,6 @@ export class PrsPanel implements Panel {
     return [
       { key: PRS_KEYS.open, hint: "open", act: () => this.openChosen() },
       { key: PRS_KEYS.nextScope, hint: "scope", act: () => this.nextScope() },
-      { key: PRS_KEYS.refresh, hint: "refresh", act: () => this.host.reloadAll() },
       { key: PRS_KEYS.newScope, hint: "new scope", act: () => void this.addScope() },
       { key: PRS_KEYS.editScope, hint: "edit scope", act: () => void this.editScope() },
       { key: PRS_KEYS.removeScope, hint: "delete scope", act: () => void this.removeScope() },

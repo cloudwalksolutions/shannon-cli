@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dockModeNamed } from "../../cmd/agent/extensions/devloop/dock-mode.ts";
-import { MOVE_KEYS } from "../../cmd/agent/extensions/devloop/key.ts";
+import { MOVE_KEYS, REFRESH_KEY } from "../../cmd/agent/extensions/devloop/key.ts";
 import { Keyboard } from "../../cmd/agent/extensions/devloop/keyboard.ts";
 import { CONFIRM, type Key, type Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { DevloopWindow } from "../../cmd/agent/extensions/devloop/window.ts";
@@ -124,6 +124,17 @@ describe("DevloopWindow", () => {
     expect(reached).toEqual(["PRs", "Runs", "Tests", "Runs"]);
   });
 
+  it("reloads every panel that can be reloaded on refresh, whichever panel has the keyboard", () => {
+    const reloaded: string[] = [];
+    const reloading = (title: string) => stubPanel(title, { reload: () => reloaded.push(title) });
+    const { press } = openWindow([reloading("PRs"), reloading("Runs"), stubPanel("Tests")]);
+
+    press(MOVE_KEYS.nextPanel);
+    press(REFRESH_KEY);
+
+    expect(reloaded).toEqual(["PRs", "Runs"]);
+  });
+
   it("goes to the top of the panel on gg, not on one g or with another key between", () => {
     let tops = 0;
     const { press } = openWindow([stubPanel("PRs", { toTop: () => tops++ })]);
@@ -229,6 +240,7 @@ describe("DevloopWindow", () => {
           [`${MOVE_KEYS.rowBelow} ${MOVE_KEYS.rowAbove}`, "row below or above, into the next panel past the last"],
           [`${MOVE_KEYS.previousPanel} ${MOVE_KEYS.nextPanel}`, "previous or next panel"],
           ["gg G", "first or last row"],
+          [REFRESH_KEY, "refresh"],
           ["space esc", "back to the chat"],
         ],
       },

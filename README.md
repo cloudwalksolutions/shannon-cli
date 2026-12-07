@@ -202,6 +202,7 @@ Moving around while the panels have the keyboard:
 | `j` `k` or the arrow keys | Choose the row below or above. Past the last row, `j` goes into the panel below; past the first, `k` goes into the panel above. |
 | `h` `l` | Move to the previous or the next panel, as in lazygit. |
 | `gg` `G` | Go to the first or the last row of the panel. |
+| `r` | Lists the PRs and the runs again now, from any panel. |
 | `Space` or `Esc` | Gives the keyboard back to the chat. |
 
 The panel with the keyboard lists its keys in its bottom border, as many as fit. `?` lists them all.
@@ -219,7 +220,6 @@ output yet asks for a second double-click, then runs.
 | PRs | `d` | Removes the shown scope, once you confirm. |
 | Runs | `Enter` | Shows the chosen run's logs, read again every few seconds while the run is running. |
 | Runs | `w` | Watches the chosen run while it is running: checks it more often, then rings the bell and says how it ended. Press it again to stop watching. |
-| PRs, Runs | `r` | Lists the PRs and the runs again now. |
 | Tests | `Enter` | Runs the chosen runner. |
 | Tests | `o` | Shows the chosen runner's last output. |
 | Tests | `x` | Stops the chosen runner, or takes it out of a run of all of them. |
