@@ -221,8 +221,9 @@ var _ = Describe("shannon update", func() {
 		Expect(os.ReadFile(calls)).To(HavePrefix("update "))
 	})
 
-	DescribeTable("leaves itself to the package manager that installed it",
+	DescribeTable("leaves itself to the package manager that installed it, once that has fetched its newest list of packages",
 		func(installedAt, manager, upgrade string) {
+			const logged = " PI_CODING_AGENT_DIR=\n"
 			self = filepath.Join(home, filepath.FromSlash(installedAt), nameExecutable("shannon"))
 			Expect(os.MkdirAll(filepath.Dir(self), 0o700)).To(Succeed())
 			Expect(os.WriteFile(self, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
@@ -232,11 +233,26 @@ var _ = Describe("shannon update", func() {
 			Expect(run("update")).To(Succeed())
 
 			Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
-			Expect(os.ReadFile(calls)).To(ContainSubstring(upgrade + " PI_CODING_AGENT_DIR=\n"))
+			called, _ := os.ReadFile(calls)
+			Expect(string(called)).To(HavePrefix("update" + logged + upgrade + logged))
 		},
 		Entry("Homebrew", "opt/homebrew/Caskroom/shannon-cli/1.2.3", "brew", "upgrade --cask shannon-cli"),
 		Entry("Scoop", "scoop/apps/shannon-cli/current", "scoop", "update shannon-cli"),
 	)
+
+	It("fails and upgrades nothing when its package manager cannot fetch its newest list", func() {
+		self = filepath.Join(home, "opt", "homebrew", "Caskroom", "shannon-cli", "1.2.3", nameExecutable("shannon"))
+		Expect(os.MkdirAll(filepath.Dir(self), 0o700)).To(Succeed())
+		Expect(os.WriteFile(self, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
+		installSpyTool("brew")
+		failing, _ := json.Marshal(map[string]any{"Log": calls, "Replies": []reply{{Prefix: "update", Exit: 1}}})
+		Expect(os.WriteFile(filepath.Join(home, "script.json"), failing, 0o600)).To(Succeed())
+
+		Expect(run("update")).NotTo(Succeed())
+
+		called, _ := os.ReadFile(calls)
+		Expect(string(called)).To(Equal("update\n"))
+	})
 
 	DescribeTable("re-runs Ollama's installer only where Ollama does not update itself, and only if it is installed",
 		func(updatesItself, installed bool, rerun types.GomegaMatcher) {
