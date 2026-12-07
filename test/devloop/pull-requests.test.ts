@@ -9,7 +9,7 @@ const source = {
   open: ["prs", "open", "{id}"],
 };
 
-const scopes = new Scopes("all", { mine: ["author:@me"], all: ["is:open"] }, {}, () => {});
+const scopes = new Scopes("all", { mine: ["author:@me"], all: ["is:open"] }, {}, () => undefined);
 
 describe("PullRequests", () => {
   it("lists a scope's PRs beside the checked-out branch", async () => {

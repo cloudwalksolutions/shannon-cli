@@ -5,7 +5,7 @@ const shipped = { mine: ["author:@me"], all: ["is:open"] };
 
 function scopes(yours: Record<string, string[]> = {}, first = "mine") {
   const kept: Record<string, string[]>[] = [];
-  return { scopes: new Scopes(first, shipped, yours, (own) => kept.push(own)), kept };
+  return { scopes: new Scopes(first, shipped, yours, (own) => void kept.push(own)), kept };
 }
 
 describe("Scopes", () => {
@@ -62,7 +62,7 @@ describe("Scopes", () => {
 
   it("lets the project's scopes win over yours, and refuses to change one the project sets", () => {
     const kept: unknown[] = [];
-    const listed = new Scopes("mine", shipped, { team: ["team:web"] }, (own) => kept.push(own), {
+    const listed = new Scopes("mine", shipped, { team: ["team:web"] }, (own) => void kept.push(own), {
       team: ["team:platform"],
     });
 

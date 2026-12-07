@@ -22,7 +22,7 @@ import { RunnersFile } from "./runners-file.ts";
 import { RunsPanel } from "./runs-panel.ts";
 import type { JsonFile } from "./schema.ts";
 import { Scopes } from "./scopes.ts";
-import { keepScopes, scopesIn } from "./scopes-file.ts";
+import { ScopesFile } from "./scopes-file.ts";
 import { openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TestsPanel } from "./tests-panel.ts";
@@ -45,12 +45,13 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     yourSettings,
     { ...projectsSettings, fromProject: true },
   ]);
+  const yourScopes = new ScopesFile(yourSettings.path);
   const scopes = new Scopes(
     config.prs.scope,
     resolveConfig([]).config.prs.scopes,
-    scopesIn(yourSettings),
-    (yours) => keepScopes(readFile(yourSettings.path), yours),
-    scopesIn(projectsSettings),
+    yourScopes.scopes(),
+    (yours) => yourScopes.keep(yours),
+    new ScopesFile(projectsSettings.path).scopes(),
   );
   const runnersFile = new RunnersFile(join(folders.cwd, ".pi", "test-runners.json"));
   const { runners, problems: runnerProblems } = runnersFile.load();

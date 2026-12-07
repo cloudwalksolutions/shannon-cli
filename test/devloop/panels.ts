@@ -56,7 +56,7 @@ export async function openPrs({
   ...given
 }: Partial<PrsGiven> = {}) {
   const shipped = Object.fromEntries(names.map((name) => [name, [name]]));
-  const scopes = new Scopes(names[0], shipped, yourScopes, keepScopes);
+  const scopes = new Scopes(names[0], shipped, yourScopes, (yours) => void keepScopes(yours));
   const panel = new PrsPanel(stubPaint, {
     pullRequests: {
       list: async (scope, signal) => {

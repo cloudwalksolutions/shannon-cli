@@ -337,6 +337,21 @@ describe("devloop extension", () => {
     expect(filledIn.slice(0, 2)).toEqual(["jest", "npx jest"]);
   });
 
+  it("leaves your own settings file as it is when it could not be read, and says why, when a scope is added", async () => {
+    const where = folders();
+    const yours = join(where.agentDir, "devloop.json");
+    const withAStrayComma = '{"keys": {"toggle": "alt+r"},}';
+    writeFileSync(yours, withAStrayComma);
+    const { answers, withKeyboardOn } = devloopIn({ where });
+    const window = await withKeyboardOn("prs");
+
+    answers.push("team", "team:web");
+    window.handleInput("n");
+
+    await vi.waitFor(() => expect(drawn(window, 80).join("\n")).toContain("is not valid JSON"));
+    expect(readFileSync(yours, "utf8")).toBe(withAStrayComma);
+  });
+
   it("adds a scope typed into the PRs panel to your own settings file, leaving its other settings as they were", async () => {
     const yours = { poll: { idleSeconds: 30 }, prs: { scope: "all" } };
     const { where, answers, withKeyboardOn } = devloopIn({ where: folders({}, yours) });

@@ -11,7 +11,7 @@ export class Scopes {
     private readonly first: string,
     private readonly shipped: Searches,
     private yours: Searches,
-    private readonly keep: (yours: Searches) => void,
+    private readonly keep: (yours: Searches) => string | undefined,
     private readonly projects: Searches = {},
   ) {}
 
@@ -41,21 +41,20 @@ export class Scopes {
   change(name: string, searches: string[]): string | undefined {
     if (name in this.projects) return `The project sets ${name}; change it in the project's devloop.json`;
     if (searches.length === 0) return "A scope needs at least one search";
-    this.become({ ...this.yours, [name]: searches });
-    return undefined;
+    return this.become({ ...this.yours, [name]: searches });
   }
 
   remove(name: string): string | undefined {
     if (!(name in this.yours)) return `${name} came with Shannon or the project, so it stays`;
     if (name === this.first && !(name in this.others)) return `${name} is the scope shown first, so it stays`;
     const { [name]: _removed, ...rest } = this.yours;
-    this.become(rest);
-    return undefined;
+    return this.become(rest);
   }
 
-  private become(yours: Searches): void {
-    this.yours = yours;
-    this.keep(yours);
+  private become(yours: Searches): string | undefined {
+    const refused = this.keep(yours);
+    if (!refused) this.yours = yours;
+    return refused;
   }
 
   private get others(): Searches {
