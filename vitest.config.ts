@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     unstubEnvs: true,
     coverage: {
-      include: ["cmd/agent/extensions/**/*.ts"],
+      include: ["cmd/agent/extensions/**/*.ts", "cmd/agent/lib/**/*.ts"],
       reporter: ["text"],
       thresholds: { statements: 97, branches: 93, functions: 94, lines: 98 },
     },

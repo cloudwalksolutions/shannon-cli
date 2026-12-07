@@ -12,8 +12,36 @@ describe("a shell command, read into the commands it runs", () => {
     ]);
   });
 
-  it("says it cannot be read when a quote is never closed", () => {
-    expect(readShell(`echo "done > main.go`)).toEqual({ commands: [], unreadable: "a quote is never closed" });
+  it("says it cannot be read when a quote, a substitution or a subshell is never closed", () => {
+    expect({
+      doubleQuote: readShell(`echo "done > main.go`).unreadable,
+      singleQuote: readShell("echo 'done > main.go").unreadable,
+      substitution: readShell("echo $(date").unreadable,
+      backticks: readShell("echo `date").unreadable,
+      subshell: readShell("(cd web; ls").unreadable,
+    }).toEqual({
+      doubleQuote: "a quote is never closed",
+      singleQuote: "a quote is never closed",
+      substitution: "a ) is never closed",
+      backticks: "a ` is never closed",
+      subshell: "a ) is never closed",
+    });
+  });
+
+  it("reads past a comment and a trailing backslash without taking either for a command", () => {
+    const run = (typed: string) => readShell(typed).commands.map(({ name, given }) => [name, ...given].join(" "));
+
+    expect({
+      comment: run("go test ./... # > main.go; rm -rf /\necho after"),
+      onlyAComment: run("# nothing to run"),
+      trailingBackslash: run("echo abc\\"),
+      continuedLine: run("go test \\\n  ./..."),
+    }).toEqual({
+      comment: ["go test ./...", "echo after"],
+      onlyAComment: [],
+      trailingBackslash: ["echo abc"],
+      continuedLine: ["go test ./..."],
+    });
   });
 
   it("reads each command of a chain, a pipe, a subshell and a substitution", () => {

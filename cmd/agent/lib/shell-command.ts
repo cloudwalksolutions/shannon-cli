@@ -69,11 +69,16 @@ function named(words: string[]): Command {
 
 type Redirected = Pick<Command, "writesTo" | "fed">;
 
+const CONTINUES_THE_LINE = /\\\n/g;
+
 class Reading {
   private commands: Command[] = [];
   private at = 0;
+  private typed: string;
 
-  constructor(private typed: string) {}
+  constructor(typed: string) {
+    this.typed = typed.replace(CONTINUES_THE_LINE, "");
+  }
 
   commandsUntil(closing?: string): void {
     while (this.at < this.typed.length) {
@@ -105,7 +110,8 @@ class Reading {
     while (this.at < this.typed.length) {
       const char = this.typed[this.at];
       if (this.redirect(redirected, closing)) continue;
-      if (ENDS_A_COMMAND.includes(char) || char === closing) break;
+      if (char === "#") this.at = this.endOfLine();
+      if (char === "#" || ENDS_A_COMMAND.includes(char) || char === closing) break;
       if (/\s/.test(char)) this.at += 1;
       else words.push(this.word(closing));
     }
@@ -113,6 +119,11 @@ class Reading {
     const command = { ...named(words), ...redirected };
     if (command.name || command.writesTo.length > 0) this.commands.push(command, ...whatItRuns(command));
     this.commands.push(...substituted);
+  }
+
+  private endOfLine(): number {
+    const end = this.typed.indexOf("\n", this.at);
+    return end < 0 ? this.typed.length : end;
   }
 
   private redirect(command: Redirected, closing?: string): boolean {
@@ -133,7 +144,7 @@ class Reading {
     const ends = lines.findIndex((line) => line.replace(/^\t+/, "") === delimiter);
     if (ends < 0) throw new Unreadable("a here-document is never ended");
     this.typed = this.typed.slice(0, starts) + lines.slice(ends + 1).join("\n");
-    return lines.slice(0, ends).join("\n") + "\n";
+    return `${lines.slice(0, ends).join("\n")}\n`;
   }
 
   private word(closing?: string): string {
