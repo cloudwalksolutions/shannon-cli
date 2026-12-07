@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"bytes"
 	"embed"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,7 +14,19 @@ import (
 //go:embed all:agent
 var content embed.FS
 
-var writtenOnceThenLeftToTheUser = []string{"extensions/pi-permission-system/config.json"}
+var keptAsTheDevelopersOwn = map[string]string{
+	"extensions/pi-permission-system/config.json": "extensions/pi-permission-system/config.local.json",
+}
+
+func handOverToTheDeveloper(shannons, theirs string, shipped []byte) {
+	held, err := os.ReadFile(shannons)
+	if err != nil || bytes.Equal(held, shipped) {
+		return
+	}
+	if _, err := os.Stat(theirs); errors.Is(err, os.ErrNotExist) {
+		_ = os.Rename(shannons, theirs)
+	}
+}
 
 func agentDir(env Env) string {
 	return env.shannonHome().agentDir()
@@ -43,8 +57,8 @@ func restore(dir string, ownRules []byte) error {
 			data = slices.Concat(data, ownRules)
 		}
 		target := filepath.Join(dir, name)
-		if _, err := os.Stat(target); err == nil && slices.Contains(writtenOnceThenLeftToTheUser, name) {
-			return nil
+		if theirs, kept := keptAsTheDevelopersOwn[name]; kept {
+			handOverToTheDeveloper(target, filepath.Join(dir, theirs), data)
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
