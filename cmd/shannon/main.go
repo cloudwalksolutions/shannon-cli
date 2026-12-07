@@ -53,8 +53,5 @@ func main() {
 
 func locateSelf() string {
 	self, _ := os.Executable()
-	if resolved, err := filepath.EvalSymlinks(self); err == nil {
-		return resolved
-	}
 	return self
 }

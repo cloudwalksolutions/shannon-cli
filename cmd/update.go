@@ -47,7 +47,14 @@ var packageManagers = []struct {
 }
 
 func updateShannon(env Env) error {
+	if !semver.IsValid("v" + env.Version) {
+		fmt.Fprintln(env.Stdout, "This shannon was built from source, so it is left as it is")
+		return nil
+	}
 	name := path.Base(env.Deployment.Repository)
+	if linkedTo, err := filepath.EvalSymlinks(env.Self); err == nil {
+		env.Self = linkedTo
+	}
 	installedAt := filepath.ToSlash(env.Self)
 	for _, manager := range packageManagers {
 		if strings.Contains(installedAt, manager.installsUnder) {

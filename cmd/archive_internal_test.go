@@ -90,6 +90,54 @@ var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows
 	})
 })
 
+func packTarOf(entries ...tar.Header) []byte {
+	var packed bytes.Buffer
+	zipped := gzip.NewWriter(&packed)
+	archive := tar.NewWriter(zipped)
+	for _, entry := range entries {
+		holds := []byte(entry.Linkname)
+		entry.Linkname = ""
+		if entry.Typeflag == tar.TypeSymlink {
+			entry.Linkname, holds = string(holds), nil
+		}
+		entry.Mode, entry.Size = 0o755, int64(len(holds))
+		Expect(archive.WriteHeader(&entry)).To(Succeed())
+		_, err := archive.Write(holds)
+		Expect(err).NotTo(HaveOccurred())
+	}
+	Expect(archive.Close()).To(Succeed())
+	Expect(zipped.Close()).To(Succeed())
+	return packed.Bytes()
+}
+
+var _ = Describe("a release archive holding more than one thing called shannon", func() {
+	unpack := func(entries ...tar.Header) (string, error) {
+		unpacked, err := shannonPackagedFor("shannon-cli", "1.2.4", "linux", "amd64").unpack(packTarOf(entries...))
+		return string(unpacked), err
+	}
+	theBinary := tar.Header{Name: "shannon", Typeflag: tar.TypeReg, Linkname: "the binary"}
+
+	It("gives up the program itself, not a folder, a link or a file deeper in that shares its name", func() {
+		Expect(unpack(
+			tar.Header{Name: "shannon/", Typeflag: tar.TypeDir},
+			tar.Header{Name: "completions/shannon", Typeflag: tar.TypeReg, Linkname: "a completion script"},
+			theBinary,
+		)).To(Equal("the binary"))
+	})
+
+	DescribeTable("gives up nothing, and says so, when all it holds under that name is",
+		func(entry tar.Header) {
+			_, err := unpack(entry)
+
+			Expect(err).To(MatchError(ContainSubstring("the archive has no shannon")))
+		},
+		Entry("a folder", tar.Header{Name: "shannon/", Typeflag: tar.TypeDir}),
+		Entry("a link", tar.Header{Name: "shannon", Typeflag: tar.TypeSymlink, Linkname: "/bin/sh"}),
+		Entry("a file deeper in", tar.Header{Name: "docs/shannon", Typeflag: tar.TypeReg, Linkname: "notes"}),
+		Entry("an empty file", tar.Header{Name: "shannon", Typeflag: tar.TypeReg}),
+	)
+})
+
 var _ = Describe("a shannon release", func() {
 	DescribeTable("is the archive built for each machine, holding its binary beside the docs",
 		func(goos, goarch, archive, binary string) {
@@ -151,6 +199,7 @@ var _ = Describe("a shannon release", func() {
 		},
 		Entry("a zip without it", "windows", packArchive("windows", map[string]string{"README.md": "docs"}), "the archive has no shannon.exe"),
 		Entry("a zip that is not one", "windows", []byte("not a zip"), "zip"),
+		Entry("a zip holding it empty", "windows", packArchive("windows", map[string]string{"shannon.exe": ""}), "the archive has no shannon.exe"),
 		Entry("a tarball without it", "linux", packArchive("linux", map[string]string{"README.md": "docs"}), "the archive has no shannon"),
 		Entry("a tarball cut short", "linux", packArchive("linux", map[string]string{"shannon": "the binary"})[:40], "unexpected EOF"),
 	)

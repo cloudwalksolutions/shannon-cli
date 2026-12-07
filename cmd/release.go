@@ -85,7 +85,8 @@ func unpackTgz(data []byte, name string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if path.Base(header.Name) == name {
+		isTheProgram := header.Typeflag == tar.TypeReg && path.Clean(header.Name) == name && header.Size > 0
+		if isTheProgram {
 			return io.ReadAll(archive)
 		}
 	}
@@ -97,6 +98,9 @@ func unpackZip(data []byte, name string) ([]byte, error) {
 		return nil, err
 	}
 	unpacked, err := fs.ReadFile(archive, name)
+	if err == nil && len(unpacked) == 0 {
+		err = errors.New("it is empty")
+	}
 	if err != nil {
 		return nil, fmt.Errorf("the archive has no %s: %w", name, err)
 	}

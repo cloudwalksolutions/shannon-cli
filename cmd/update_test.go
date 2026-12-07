@@ -143,6 +143,7 @@ var _ = Describe("shannon update", func() {
 		home     string
 		self     string
 		calls    string
+		version  string
 		stdout   *bytes.Buffer
 		releases map[string]stubRelease
 	)
@@ -150,7 +151,7 @@ var _ = Describe("shannon update", func() {
 	run := func(args ...string) error {
 		server := serveReleases(releases)
 		return cmd.Run(args, cmd.Env{
-			Version:    "1.2.3",
+			Version:    version,
 			Self:       self,
 			Home:       home,
 			OS:         runtime.GOOS,
@@ -176,6 +177,7 @@ var _ = Describe("shannon update", func() {
 		installSpyAgent(home)
 		installSpyCloudflared(home)
 		stdout = &bytes.Buffer{}
+		version = "1.2.3"
 		calls = filepath.Join(home, "calls")
 		GinkgoT().Setenv("PI_CODING_AGENT_DIR", theUsersOwnAgentFolder)
 		script, _ := json.Marshal(map[string]any{"Log": calls, "LogEnv": "PI_CODING_AGENT_DIR"})
@@ -247,13 +249,28 @@ var _ = Describe("shannon update", func() {
 		Expect(launcher).To(BeAnExistingFile())
 	})
 
-	It("keeps itself when it is the latest, and still updates its tools", func() {
-		publishShannon("v1.2.3", []byte("shannon 1.2.3, again"))
+	DescribeTable("keeps itself, says it is up to date, and still updates its tools, when the latest release is",
+		func(latest string) {
+			publishShannon(latest, []byte("another shannon"))
+
+			Expect(run("update")).To(Succeed())
+
+			Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
+			Expect(stdout.String()).To(ContainSubstring("shannon 1.2.3 is up to date\n"))
+			Expect(os.ReadFile(calls)).To(HavePrefix("update "))
+		},
+		Entry("the one it is", "v1.2.3"),
+		Entry("an older one", "v1.2.2"),
+	)
+
+	It("leaves a shannon built from source as it is, saying so, and still updates its tools", func() {
+		version = "dev"
+		publishShannon("v1.2.4", []byte("shannon 1.2.4"))
 
 		Expect(run("update")).To(Succeed())
 
 		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
-		Expect(stdout.String()).To(ContainSubstring("shannon 1.2.3 is up to date\n"))
+		Expect(stdout.String()).To(HavePrefix("This shannon was built from source, so it is left as it is\n"))
 		Expect(os.ReadFile(calls)).To(HavePrefix("update "))
 	})
 
@@ -343,6 +360,10 @@ var _ = Describe("shannon update", func() {
 			name, packed := packShannonRelease([]byte("shannon 1.2.4"))
 			releases["acme/shannon-cli"] = stubRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf([]byte("other"))}}}
 		}, "checksum"),
+		Entry("when the release gives no checksum to hold the download to", func() {
+			name, packed := packShannonRelease([]byte("shannon 1.2.4"))
+			releases["acme/shannon-cli"] = stubRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed}}}
+		}, "checksum"),
 		Entry("when the download is no longer there", func() {
 			name, packed := packShannonRelease([]byte("shannon 1.2.4"))
 			releases["acme/shannon-cli"] = stubRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf(packed), gone: true}}}
@@ -361,6 +382,35 @@ var _ = Describe("shannon update", func() {
 			DeferCleanup(os.Chmod, filepath.Dir(self), os.FileMode(0o700))
 		}, "permission denied"),
 	)
+
+	It("follows the link it was started through to the package manager that installed it, and leaves the link a link", func() {
+		installedBy := filepath.Join(home, "opt", "homebrew", "Caskroom", "shannon-cli", "1.2.3", nameExecutable("shannon"))
+		Expect(os.MkdirAll(filepath.Dir(installedBy), 0o700)).To(Succeed())
+		Expect(os.Rename(self, installedBy)).To(Succeed())
+		Expect(os.Symlink(installedBy, self)).To(Succeed())
+		installSpyTool("brew")
+		publishShannon("v1.2.4", []byte("shannon 1.2.4"))
+
+		Expect(run("update")).To(Succeed())
+
+		called, _ := os.ReadFile(calls)
+		Expect(string(called)).To(ContainSubstring("upgrade --cask shannon-cli"))
+		Expect(os.Readlink(self)).To(Equal(installedBy))
+		Expect(os.ReadFile(installedBy)).To(Equal([]byte("shannon 1.2.3")))
+	})
+
+	It("updates the shannon a link of the user's own points at, the link staying a link", func() {
+		kept := filepath.Join(home, "tools", nameExecutable("shannon"))
+		Expect(os.MkdirAll(filepath.Dir(kept), 0o700)).To(Succeed())
+		Expect(os.Rename(self, kept)).To(Succeed())
+		Expect(os.Symlink(kept, self)).To(Succeed())
+		publishShannon("v1.2.4", []byte("shannon 1.2.4"))
+
+		Expect(run("update")).To(Succeed())
+
+		Expect(os.Readlink(self)).To(Equal(kept))
+		Expect(os.ReadFile(kept)).To(Equal([]byte("shannon 1.2.4")))
+	})
 
 	It("takes the new shannon's place in one step, past leftovers of earlier updates, keeping who may run it and leaving nothing beside it", func() {
 		if runtime.GOOS == "windows" {
