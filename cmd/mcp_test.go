@@ -1,11 +1,9 @@
 package cmd_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -16,33 +14,13 @@ import (
 
 var _ = Describe("shannon, with tool servers it knows by name", func() {
 	var (
-		home        string
-		said        *bytes.Buffer
-		launched    *launch
-		interactive bool
-		answer      string
+		shannon     *machine
+		serversFile string
 	)
-
-	run := func(args ...string) error {
-		return cmd.Run(args, cmd.Env{
-			Home:        home,
-			OS:          runtime.GOOS,
-			Agent:       locateAgentDir(home),
-			Deployment:  example,
-			Interactive: interactive,
-			Stdin:       strings.NewReader(answer),
-			Stdout:      said,
-			Stderr:      said,
-			Exec: func(argv0 string, argv, env []string) error {
-				launched = &launch{argv0, argv, env}
-				return nil
-			},
-		})
-	}
 
 	servers := func() map[string]any {
 		var file struct{ McpServers map[string]any }
-		data, err := os.ReadFile(filepath.Join(home, ".shannon", "agent", "mcp.json"))
+		data, err := os.ReadFile(serversFile)
 		if err != nil {
 			return nil
 		}
@@ -50,78 +28,77 @@ var _ = Describe("shannon, with tool servers it knows by name", func() {
 		return file.McpServers
 	}
 
+	theServersFileHolds := func(written string) {
+		Expect(os.MkdirAll(filepath.Dir(serversFile), 0o700)).To(Succeed())
+		Expect(os.WriteFile(serversFile, []byte(written), 0o600)).To(Succeed())
+	}
+
 	BeforeEach(func() {
-		home = GinkgoT().TempDir()
-		installSpyAgent(home)
-		installSpyCloudflared(home)
-		Expect(cmd.DeclineEveryOfferBut(home, "playwright")).To(Succeed())
-		said, launched = &bytes.Buffer{}, nil
-		interactive, answer = false, ""
+		shannon = aMachineSetUpForShannon(cmd.PlaywrightOffer)
+		serversFile = shannon.shannonsFile("agent", "mcp.json")
 	})
 
-	It("adds Playwright by its name alone, set up for the user's own Chrome, and starts no session", func() {
-		Expect(run("mcp", "add", "playwright")).To(Succeed())
+	It("adds Playwright by its name alone, to run with npx on the user's own Chrome, and starts no session", func() {
+		Expect(shannon.Run("mcp", "add", "playwright")).To(Succeed())
 
-		Expect(servers()).To(HaveKeyWithValue("playwright", HaveKeyWithValue("command", "npx")))
-		Expect(launched).To(BeNil())
+		Expect(servers()).To(HaveKeyWithValue("playwright", SatisfyAll(
+			HaveKeyWithValue("command", "npx"),
+			HaveKeyWithValue("args", ContainElements("--browser", "chrome")),
+		)))
+		Expect(shannon.launched).To(BeNil())
 	})
 
 	It("keeps the servers the user already has, and says when the new one can be used", func() {
-		path := filepath.Join(home, ".shannon", "agent", "mcp.json")
-		Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
-		Expect(os.WriteFile(path, []byte(`{"mcpServers": {"docs": {"url": "https://docs.example.test/mcp"}}}`), 0o600)).To(Succeed())
+		theServersFileHolds(`{"mcpServers": {"docs": {"url": "https://docs.example.test/mcp"}}}`)
 
-		Expect(run("mcp", "add", "playwright")).To(Succeed())
+		Expect(shannon.Run("mcp", "add", "playwright")).To(Succeed())
 
 		Expect(servers()).To(SatisfyAll(HaveKey("docs"), HaveKey("playwright")))
-		Expect(said.String()).To(ContainSubstring("next session"))
+		Expect(shannon.said.String()).To(ContainSubstring("next session"))
 	})
 
-	It("offers Playwright once when a session starts in a terminal, and remembers a no", func() {
-		interactive, answer = true, "\n"
+	It("offers Playwright when a session starts in a terminal, and adds nothing on a no", func() {
+		shannon.atTheTerminalTypes("\n")
 
-		Expect(run()).To(Succeed())
-		Expect(run()).To(Succeed())
+		Expect(shannon.Run()).To(Succeed())
 
-		Expect(said.String()).To(Equal("Add Playwright so Shannon can drive your Chrome? [y/N] "))
+		Expect(shannon.said.String()).To(Equal("Add Playwright so Shannon can drive your Chrome? [y/N] "))
 		Expect(servers()).To(BeNil())
 	})
 
 	It("adds Playwright on a yes, then starts the session and does not offer it again", func() {
-		interactive, answer = true, "y\n"
+		shannon.atTheTerminalTypes("y\n")
 
-		Expect(run()).To(Succeed())
-		Expect(run()).To(Succeed())
+		Expect(shannon.Run()).To(Succeed())
+		Expect(shannon.Run()).To(Succeed())
 
 		Expect(servers()).To(HaveKey("playwright"))
-		Expect(strings.Count(said.String(), "[y/N]")).To(Equal(1))
-		Expect(launched).NotTo(BeNil())
+		Expect(strings.Count(shannon.said.String(), "[y/N]")).To(Equal(1))
+		Expect(shannon.launched).NotTo(BeNil())
 	})
 
-	It("says why, and starts the session all the same, when a yes cannot be carried out", func() {
-		interactive, answer = true, "y\n"
-		path := filepath.Join(home, ".shannon", "agent", "mcp.json")
-		Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
-		Expect(os.WriteFile(path, []byte("not json"), 0o600)).To(Succeed())
+	It("asks nothing while its servers file cannot be read, names the file, and starts the session all the same", func() {
+		shannon.atTheTerminalTypes("y\n")
+		theServersFileHolds("not json")
 
-		Expect(run()).To(Succeed())
+		Expect(shannon.Run()).To(Succeed())
 
-		Expect(said.String()).To(ContainSubstring("playwright could not be added: " + path))
-		Expect(launched).NotTo(BeNil())
+		Expect(shannon.said.String()).To(SatisfyAll(ContainSubstring(serversFile), Not(ContainSubstring("[y/N]"))))
+		Expect(shannon.launched).NotTo(BeNil())
 	})
 
 	It("says why when the folder its settings live in cannot be made", func() {
-		Expect(os.WriteFile(filepath.Join(home, ".shannon", "agent"), nil, 0o600)).To(Succeed())
+		Expect(os.WriteFile(shannon.shannonsFile("agent"), nil, 0o600)).To(Succeed())
 
-		Expect(run("mcp", "add", "playwright")).To(MatchError(ContainSubstring("agent")))
+		Expect(shannon.Run("mcp", "add", "playwright")).To(MatchError(ContainSubstring(shannon.shannonsFile("agent"))))
 	})
 
 	DescribeTable("hands every other mcp command to the agent as it is typed",
 		func(typed ...string) {
-			Expect(run(typed...)).To(Succeed())
+			Expect(shannon.Run(typed...)).To(Succeed())
 
-			Expect(launched).NotTo(BeNil())
-			Expect(launched.argv[1:]).To(Equal(typed))
+			Expect(shannon.launched).NotTo(BeNil())
+			Expect(shannon.launched.argv[1:]).To(Equal(typed))
 			Expect(servers()).To(BeNil())
 		},
 		Entry("a server set up by hand under a known name", "mcp", "add", "playwright", "--", "npx", "my-own-playwright"),
