@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONFIRM } from "../../cmd/agent/extensions/devloop/panel.ts";
+import { RUNS_KEYS as ON } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import type { Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { idle, press, run } from "./doubles.ts";
 import { openRuns, type RunsGiven, type RunsView, runsOnMain } from "./panels.ts";
@@ -19,13 +19,13 @@ describe("RunsPanel", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("opens the chosen run's logs on enter, saying it is loading until they arrive, once for a finished run", async () => {
+  it("opens the chosen run's logs, saying it is loading until they arrive, once for a finished run", async () => {
     const { shown, showOutput } = spyOutput();
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", "fail")] });
     const loadLogs = async (failed: { id: string }) => `logs of ${failed.id}`;
     const panel = await openRuns({ loadRuns, loadLogs, showOutput });
 
-    press(panel, CONFIRM);
+    press(panel, ON.logs);
     const atOnce = [...shown];
     await vi.advanceTimersByTimeAsync(5000);
 
@@ -50,7 +50,7 @@ describe("RunsPanel", () => {
         showOutput,
         idleMs: 1000,
       });
-      press(panel, CONFIRM);
+      press(panel, ON.logs);
       await vi.advanceTimersByTimeAsync(2000);
       const whileRunning = loads;
       if (end === "closed") closing.close();
@@ -76,11 +76,11 @@ describe("RunsPanel", () => {
     expect(shown).toEqual(["ci logs: Loading logs…", "build failed"]);
   });
 
-  it("says the provider has no logs command on enter, within its rows, until the next move", async () => {
+  it("says the provider has no logs command when asked for logs, within its rows, until the next move", async () => {
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci"), run("lint"), run("docs")] });
     const panel = await openRuns({ loadRuns });
 
-    press(panel, CONFIRM);
+    press(panel, ON.logs);
     const said = panel.render(40, { ...idle, rows: 3 });
     panel.move(1);
 
@@ -147,7 +147,7 @@ describe("RunsPanel", () => {
     expect([(await withRun("running")).busy(), (await withRun("pass")).busy()]).toEqual([true, false]);
   });
 
-  it("watches nothing on w when the chosen run has already finished", async () => {
+  it("watches nothing when the chosen run has already finished", async () => {
     let loads = 0;
     const loadRuns = async (): Promise<RunsView> => {
       loads++;
@@ -155,13 +155,13 @@ describe("RunsPanel", () => {
     };
     const panel = await openRuns({ loadRuns });
 
-    press(panel, "w");
+    press(panel, ON.watch);
     await vi.advanceTimersByTimeAsync(5000);
 
     expect(loads).toBe(1);
   });
 
-  it("watches the chosen running run on w, loading every watch interval until it ends, then idly again", async () => {
+  it("watches the chosen running run, loading every watch interval until it ends, then idly again", async () => {
     let loads = 0;
     let status: Status = "running";
     const loadRuns = async (): Promise<RunsView> => {
@@ -170,7 +170,7 @@ describe("RunsPanel", () => {
     };
     const panel = await openRuns({ loadRuns });
 
-    press(panel, "w");
+    press(panel, ON.watch);
     await vi.advanceTimersByTimeAsync(3000);
     const whileWatching = loads;
     status = "pass";
@@ -180,17 +180,17 @@ describe("RunsPanel", () => {
     expect({ whileWatching, afterItEnded: loads }).toEqual({ whileWatching: 5, afterItEnded: 6 });
   });
 
-  it("stops watching the watched run on a second w, loading idly again", async () => {
+  it("stops watching the watched run when asked to watch it again, loading idly again", async () => {
     let loads = 0;
     const loadRuns = async (): Promise<RunsView> => {
       loads++;
       return { branch: "main", runs: [run("ci", "running")] };
     };
     const panel = await openRuns({ loadRuns });
-    press(panel, "w");
+    press(panel, ON.watch);
     await vi.advanceTimersByTimeAsync(2000);
 
-    press(panel, "w");
+    press(panel, ON.watch);
     const unmarked = panel.render(30, idle);
     await vi.advanceTimersByTimeAsync(0);
     const whenStopped = loads;
@@ -199,11 +199,11 @@ describe("RunsPanel", () => {
     expect({ unmarked, loadsAfter: loads - whenStopped }).toEqual({ unmarked: ["⠋ ci"], loadsAfter: 0 });
   });
 
-  it("asks its host to reload every panel on r", async () => {
+  it("asks its host to reload every panel on refresh", async () => {
     let reloads = 0;
     const panel = await openRuns({ reloadAll: () => reloads++ });
 
-    press(panel, "r");
+    press(panel, ON.refresh);
 
     expect(reloads).toBe(1);
   });
@@ -242,7 +242,7 @@ describe("RunsPanel", () => {
       return { branch, runs: [run("ci", "running")] };
     };
     const panel = await openRuns({ loadRuns });
-    press(panel, "w");
+    press(panel, ON.watch);
     await vi.advanceTimersByTimeAsync(0);
     const before = loads;
 
@@ -262,7 +262,7 @@ describe("RunsPanel", () => {
       return { branch, runs: [{ ...run("ci", "running"), id: branch }] };
     };
     const panel = await openRuns({ loadRuns });
-    press(panel, "w");
+    press(panel, ON.watch);
     await vi.advanceTimersByTimeAsync(0);
 
     panel.follow("b2");
@@ -278,7 +278,7 @@ describe("RunsPanel", () => {
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status)] });
     const panel = await openRuns({ loadRuns });
 
-    press(panel, "w");
+    press(panel, ON.watch);
     const watching = panel.render(30, idle);
     status = "pass";
     await vi.advanceTimersByTimeAsync(1000);
@@ -295,7 +295,7 @@ describe("RunsPanel", () => {
       return { branch: "main", runs: listed };
     };
     const panel = await openRuns({ loadRuns, notify: (message, level) => notes.push([message, level]) });
-    press(panel, "w");
+    press(panel, ON.watch);
     listed = [run("deploy", "running")];
 
     await vi.advanceTimersByTimeAsync(1000);
@@ -314,7 +314,7 @@ describe("RunsPanel", () => {
       let status: Status = "running";
       const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", status)] });
       const panel = await openRuns({ loadRuns, notify: (message, level) => notes.push([message, level]) });
-      press(panel, "w");
+      press(panel, ON.watch);
       status = end;
       await vi.advanceTimersByTimeAsync(3000);
       return notes;
@@ -327,7 +327,7 @@ describe("RunsPanel", () => {
     ]);
   });
 
-  it("tells the agent about a failed watched run, and stops telling it on t, saying so", async () => {
+  it("tells the agent about a failed watched run, and stops telling it when that is turned off, saying so", async () => {
     const told: string[] = [];
     const saved: boolean[] = [];
     let status: Status = "running";
@@ -341,13 +341,13 @@ describe("RunsPanel", () => {
     const failWatched = async () => {
       status = "running";
       await vi.advanceTimersByTimeAsync(1000);
-      press(panel, "w");
+      press(panel, ON.watch);
       status = "fail";
       await vi.advanceTimersByTimeAsync(1000);
     };
 
     await failWatched();
-    press(panel, "t");
+    press(panel, ON.tellAgent);
     await failWatched();
 
     expect({ told, saved, badge: panel.badge() }).toEqual({
