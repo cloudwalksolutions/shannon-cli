@@ -113,7 +113,6 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         run: (runner, signal) => runRunner(inAGroupOfItsOwn, runner, signal),
         reports: reports.tests,
         redraw,
-        now: Date.now,
         file: runnersFile,
       }),
       showOutput: (title, text) => showOutput(ui, title, text),

@@ -74,13 +74,14 @@ export function runnerTyped(name: string, command: string[], folder: string): Ru
 
 export async function runRunner(exec: Exec, runner: Runner, signal?: AbortSignal): Promise<Result> {
   const [command, ...args] = runner.command;
-  const started = Date.now();
+  const started = performance.now();
+  const ms = () => Math.round(performance.now() - started);
   try {
     const result = await exec(command, args, { cwd: runner.cwd, signal });
     const output = newest(result.stdout + result.stderr);
     const { code, signal: endedBy } = result;
-    return { status: code === 0 ? "pass" : "fail", output, ms: Date.now() - started, code, signal: endedBy };
+    return { status: code === 0 ? "pass" : "fail", output, ms: ms(), code, signal: endedBy };
   } catch (error) {
-    return { status: "fail", output: (error as Error).message, ms: Date.now() - started };
+    return { status: "fail", output: (error as Error).message, ms: ms() };
   }
 }

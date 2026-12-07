@@ -138,6 +138,6 @@ export function openTests(given: Partial<TestsGiven> = {}) {
       return undefined;
     },
   };
-  const runners = new TestRunners(all, { run: runTest, reports, redraw, now: () => Date.now(), file });
+  const runners = new TestRunners(all, { run: runTest, reports, redraw, file });
   return new TestsPanel(stubPaint, { runners, showOutput, ask });
 }

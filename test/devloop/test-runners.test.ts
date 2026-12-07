@@ -37,7 +37,6 @@ function testRunners(run: (runner: Runner, signal: AbortSignal) => Promise<Resul
     run,
     reports,
     redraw: () => changes.count++,
-    now: () => Date.now(),
     file,
   });
   const the = (name: string) => runners.all?.find((runner) => runner.definition.name === name) as TestRunner;

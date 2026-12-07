@@ -10,7 +10,7 @@ const resultIn = (ms: number, result: Result) =>
   new Promise<Result>((resolve) => setTimeout(() => resolve(result), ms));
 
 const runnerThat = (run: (signal: AbortSignal) => Promise<Result>) =>
-  new TestRunner(jest, { run: (_definition, signal) => run(signal), now: () => Date.now() });
+  new TestRunner(jest, { run: (_definition, signal) => run(signal) });
 
 describe("TestRunner", () => {
   beforeEach(() => vi.useFakeTimers({ now: 5000 }));
@@ -31,6 +31,17 @@ describe("TestRunner", () => {
       { status: "running", elapsed: 400, last: undefined },
       { status: "pass", elapsed: undefined, last: passed },
     ]);
+  });
+
+  it("counts how long it has run rightly when the machine's date is set back meanwhile", async () => {
+    const runner = runnerThat(() => resultIn(2000, passed));
+    void runner.run();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    vi.setSystemTime(0);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(runner.elapsed()).toBe(1500);
   });
 
   it("is stopping, its command told to stop at once, until that command has ended, and stopped from then", async () => {

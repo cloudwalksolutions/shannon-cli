@@ -14,8 +14,9 @@ export type RunnerStatus = Result["status"] | "idle" | "running" | "stopping";
 
 type World = {
   run(definition: Runner, signal: AbortSignal): Promise<Result>;
-  now(): number;
 };
+
+const now = () => Math.round(performance.now());
 
 export class TestRunner {
   private startedAt?: number;
@@ -47,7 +48,7 @@ export class TestRunner {
   }
 
   elapsed(): number | undefined {
-    return this.startedAt === undefined ? undefined : this.world.now() - this.startedAt;
+    return this.startedAt === undefined ? undefined : now() - this.startedAt;
   }
 
   async run(everythingStops = new AbortController().signal): Promise<Result | undefined> {
@@ -55,7 +56,7 @@ export class TestRunner {
     const stopping = new AbortController();
     this.stopping = stopping;
     this.waiting = false;
-    this.startedAt = this.world.now();
+    this.startedAt = now();
     const stopped = AbortSignal.any([everythingStops, stopping.signal]);
     const result = await this.world.run(this.definition, stopped);
     if (this.stillEnding && this.result) this.result = { ...this.result, output: result.output };

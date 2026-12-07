@@ -60,6 +60,22 @@ describe("runRunner", () => {
     expect(stopped).toEqual([true]);
   });
 
+  it("times the command rightly when the machine's date is set back while it runs", async () => {
+    vi.useFakeTimers({ now: 5000 });
+    const exec = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return { stdout: "", stderr: "", code: 0 };
+    };
+
+    const running = runRunner(exec, { name: "jest", command: ["npx", "jest"] });
+    vi.setSystemTime(0);
+    await vi.advanceTimersByTimeAsync(1500);
+    const { ms } = await running;
+    vi.useRealTimers();
+
+    expect(ms).toBe(1500);
+  });
+
   it("runs the command in the runner's folder, timing it", async () => {
     vi.useFakeTimers();
     const calls: unknown[] = [];

@@ -7,7 +7,6 @@ type World = {
   run(runner: Runner, signal: AbortSignal): Promise<Result>;
   reports: FailureReports;
   redraw(): void;
-  now(): number;
   file: Pick<RunnersFile, "load" | "save">;
 };
 
