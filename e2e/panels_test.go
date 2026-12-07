@@ -240,6 +240,10 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 		Expect(yourSettings()).NotTo(ContainSubstring("team"))
 	})
 
+	It("ran all of that connected to no provider but Shannon's own, whatever keys the machine running it holds", func() {
+		Expect(session.EverythingDrawn()).NotTo(ContainSubstring("Also connected"))
+	})
+
 	It("ran all of that without one extension's key clashing with another's", func() {
 		Expect(session.EverythingDrawn()).NotTo(ContainSubstring("Extension shortcut conflict"))
 	})

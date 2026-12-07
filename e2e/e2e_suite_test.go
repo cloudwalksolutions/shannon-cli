@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ var (
 var _ = BeforeSuite(func() {
 	shannonBin = GinkgoT().TempDir()
 	GinkgoT().Setenv("npm_config_cache", GinkgoT().TempDir())
+	forgetTheMachinesProviderKeys()
 	built := filepath.Join(shannonBin, nameExecutable("spy"))
 	for target, source := range map[string]string{
 		filepath.Join(shannonBin, nameExecutable("shannon")): "../cmd/shannon",
@@ -35,6 +37,15 @@ var _ = BeforeSuite(func() {
 	scriptedSpy, err = os.ReadFile(built)
 	Expect(err).NotTo(HaveOccurred())
 })
+
+func forgetTheMachinesProviderKeys() {
+	for _, variable := range os.Environ() {
+		name, _, _ := strings.Cut(variable, "=")
+		if strings.HasSuffix(name, "_API_KEY") || strings.HasSuffix(name, "_TOKEN") {
+			Expect(os.Unsetenv(name)).To(Succeed())
+		}
+	}
+}
 
 func nameExecutable(name string) string {
 	if runtime.GOOS == "windows" {
