@@ -61,9 +61,9 @@ export class TestRunners {
     if (runner.status === "running") return;
     const running = runner.run(this.stoppingAll.signal);
     this.world.redraw();
-    const finished = await running;
+    const result = await running;
     if (this.stoppingAll.signal.aborted) return;
-    const failure = finished && runner.failureReport();
+    const failure = result && runner.failureReport();
     if (failure) this.world.reports.report(failure);
     this.world.redraw();
   }
