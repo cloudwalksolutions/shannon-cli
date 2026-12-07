@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -123,6 +124,20 @@ var _ = Describe("shannon", func() {
 				"PI_SKIP_VERSION_CHECK=1",
 				"SHANNON_SPEC=passed through",
 			))
+		})
+
+		It("starts it from Shannon's folder alone, even when the user has an agent folder of their own set", func() {
+			GinkgoT().Setenv("PI_CODING_AGENT_DIR", "/an-agent-of-the-users-own")
+
+			Expect(run()).To(Succeed())
+
+			var folders []string
+			for _, variable := range launched.env {
+				if strings.HasPrefix(variable, "PI_CODING_AGENT_DIR=") {
+					folders = append(folders, variable)
+				}
+			}
+			Expect(folders).To(Equal([]string{"PI_CODING_AGENT_DIR=" + filepath.Join(home, ".shannon", "agent")}))
 		})
 
 		It("starts on Shannon's model with thinking off, leaving its agent to update itself", func() {

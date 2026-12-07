@@ -136,6 +136,8 @@ func packCloudflaredRelease(data []byte) (string, []byte) {
 	return "cloudflared-linux-" + runtime.GOARCH, data
 }
 
+const theUsersOwnAgentFolder = "/an-agent-of-the-users-own"
+
 var _ = Describe("shannon update", func() {
 	var (
 		home     string
@@ -175,6 +177,7 @@ var _ = Describe("shannon update", func() {
 		installSpyCloudflared(home)
 		stdout = &bytes.Buffer{}
 		calls = filepath.Join(home, "calls")
+		GinkgoT().Setenv("PI_CODING_AGENT_DIR", theUsersOwnAgentFolder)
 		script, _ := json.Marshal(map[string]any{"Log": calls, "LogEnv": "PI_CODING_AGENT_DIR"})
 		Expect(os.WriteFile(filepath.Join(home, "script.json"), script, 0o600)).To(Succeed())
 		GinkgoT().Setenv("SPY_SCRIPT", filepath.Join(home, "script.json"))
@@ -256,7 +259,7 @@ var _ = Describe("shannon update", func() {
 
 	DescribeTable("leaves itself to the package manager that installed it, once that has fetched its newest list of packages",
 		func(installedAt, manager, upgrade string) {
-			const logged = " PI_CODING_AGENT_DIR=\n"
+			const logged = " PI_CODING_AGENT_DIR=" + theUsersOwnAgentFolder + "\n"
 			self = filepath.Join(home, filepath.FromSlash(installedAt), nameExecutable("shannon"))
 			Expect(os.MkdirAll(filepath.Dir(self), 0o700)).To(Succeed())
 			Expect(os.WriteFile(self, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
