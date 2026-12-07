@@ -50,6 +50,11 @@ func Run(args []string, env Env) error {
 			return command(env)
 		}
 	}
+	if len(args) == 3 && args[0] == "mcp" && args[1] == "add" {
+		if _, known := knownToolServers[args[2]]; known {
+			return addKnownToolServer(env, args[2])
+		}
+	}
 	return startSession(args, env)
 }
 
@@ -77,6 +82,7 @@ func startSession(args []string, env Env) error {
 		return err
 	}
 	offerClaudeCode(env)
+	offerKnownToolServers(env)
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
 	local, running := ollama(env.Ollama).prepareModelsForTheAgent()
 	if local == nil && offerLocalModels(env, running) {

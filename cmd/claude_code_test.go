@@ -55,6 +55,7 @@ var _ = Describe("shannon, offering Claude Code", func() {
 		home = GinkgoT().TempDir()
 		installSpyAgent(home)
 		installSpyCloudflared(home)
+		Expect(cmd.DeclineEveryOfferBut(home, "claude")).To(Succeed())
 		stderr = &bytes.Buffer{}
 		interactive, answer = true, "\n"
 		shell = filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))

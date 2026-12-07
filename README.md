@@ -126,6 +126,23 @@ Two things to know:
 - Claude Code runs with your own user-level settings and hooks.
 - If `ANTHROPIC_API_KEY` is set in your shell, Claude Code uses that key instead of your sign-in.
 
+## Driving a browser
+
+```sh
+shannon mcp add playwright
+```
+
+That sets up the [Playwright](https://github.com/microsoft/playwright-mcp) tool server, and from
+the next session Shannon can open pages, click, type and read them. `shannon` also offers this once
+when it starts; to be asked again, delete `~/.shannon/playwright-declined`.
+
+It uses the Chrome already on your machine, in a window you can watch, with a profile of its own
+that is kept between sessions, so a site you sign in to stays signed in. It needs Chrome installed.
+
+`/mcp` in a session lists the server and its state. `shannon mcp remove playwright` takes it away.
+Any other tool server is added the long way, for example
+`shannon mcp add docs --url https://example.com/mcp`.
+
 ## Files
 
 | Path | Holds |

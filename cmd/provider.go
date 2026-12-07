@@ -1,11 +1,6 @@
 package cmd
 
-import (
-	"encoding/json"
-	"fmt"
-	"os"
-	"path/filepath"
-)
+import "path/filepath"
 
 type provider struct {
 	BaseURL string            `json:"baseUrl"`
@@ -44,25 +39,18 @@ func buildShannonProvider(deployment Deployment, cloudflared string) provider {
 }
 
 func keepOnlyTheseOfOurProviders(dir string, ours map[string]*provider) error {
-	path := filepath.Join(dir, "models.json")
-	file := map[string]any{}
-	if data, err := os.ReadFile(path); err == nil {
-		if err := json.Unmarshal(data, &file); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+	return changeJSONFile(filepath.Join(dir, "models.json"), func(file map[string]any) {
+		providers, _ := file["providers"].(map[string]any)
+		if providers == nil {
+			providers = map[string]any{}
 		}
-	}
-	providers, _ := file["providers"].(map[string]any)
-	if providers == nil {
-		providers = map[string]any{}
-	}
-	for name, provider := range ours {
-		if provider == nil {
-			delete(providers, name)
-		} else {
-			providers[name] = provider
+		for name, provider := range ours {
+			if provider == nil {
+				delete(providers, name)
+			} else {
+				providers[name] = provider
+			}
 		}
-	}
-	file["providers"] = providers
-	models, _ := json.MarshalIndent(file, "", "  ")
-	return os.WriteFile(path, models, 0o600)
+		file["providers"] = providers
+	})
 }
