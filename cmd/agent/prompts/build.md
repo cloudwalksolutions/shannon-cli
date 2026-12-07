@@ -12,6 +12,8 @@ The test comes first because it is the code's first user: write it the way a cal
 4. On green, look over what this slice touched, design before lines, using the list under "Clean code" in the rules. Then the smaller things: names that no longer fit, a spec in the wrong file, setup repeated across specs, a test double named for what it is not. Fix what is worth fixing now without editing the tests that describe the behaviour, run the package once more, and tell me what you cleaned up or that nothing was worth it.
 5. Repeat from step 2 for the next slice until the behavior is complete, then run the full suite and lint.
 
+Step 4 is part of every cycle, not something to collect for a later pull request: clean-up that waits for its own pull request tends not to happen, or to be reviewed with less care.
+
 One step is one change. Never write a second test before the first is green, and never make an edit you have not run the tests after. If the next step seems to need many edits at once, stop: that is rigidity, so name what is known in too many places and put it in one first.
 
 Stop and ask if the expected behavior is ambiguous.
