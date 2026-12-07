@@ -8,7 +8,7 @@ type World = {
   reports: FailureReports;
   redraw(): void;
   now(): number;
-  file: Pick<RunnersFile, "save">;
+  file: Pick<RunnersFile, "load" | "save">;
 };
 
 export class TestRunners {
@@ -32,21 +32,38 @@ export class TestRunners {
   }
 
   add(definition: Runner): string | undefined {
+    this.takeInItsFile();
     const refusal = this.whyNot(definition);
     if (refusal) return refusal;
     return this.become([...this.runners, new TestRunner(definition, this.world)]);
   }
 
-  change(runner: TestRunner, to: Runner): string | undefined {
+  change({ definition: { name } }: TestRunner, to: Runner): string | undefined {
+    this.takeInItsFile();
+    const runner = this.runners.find((held) => held.definition.name === name);
+    if (!runner) return `${name} is no longer in the file`;
     const refusal = this.whyNotWhileRunning(runner) ?? this.whyNot(to, runner);
     if (refusal) return refusal;
     return this.become(this.runners.map((other) => (other === runner ? new TestRunner(to, this.world) : other)));
   }
 
-  remove(runner: TestRunner): string | undefined {
-    const refusal = this.whyNotWhileRunning(runner);
+  remove({ definition: { name } }: TestRunner): string | undefined {
+    this.takeInItsFile();
+    const runner = this.runners.find((held) => held.definition.name === name);
+    const refusal = runner && this.whyNotWhileRunning(runner);
     if (refusal) return refusal;
     return this.become(this.runners.filter((other) => other !== runner));
+  }
+
+  private takeInItsFile(): void {
+    const { runners: written, problems } = this.world.file.load();
+    if (!written || problems.length > 0) return;
+    const held = this.runners;
+    const asWritten = (definition: Runner) =>
+      held.find((runner) => JSON.stringify(runner.definition) === JSON.stringify(definition)) ??
+      new TestRunner(definition, this.world);
+    const taken = written.map(asWritten);
+    this.list = [...taken, ...held.filter((runner) => runner.status === "running" && !taken.includes(runner))];
   }
 
   anyRunning(): boolean {
