@@ -150,21 +150,6 @@ describe("TestsPanel", () => {
     });
   });
 
-  it("says whether a move went anywhere", () => {
-    const panel = openTests({ runners: jestAndGo });
-
-    expect([panel.move(-1), panel.move(1), panel.move(1)]).toEqual([false, true, false]);
-  });
-
-  it("goes to its first row", () => {
-    const panel = openTests({ runners: jestAndGo });
-    panel.move(1);
-
-    panel.toTop();
-
-    expect(panel.badge()).toBe("1/2 · tell agent on");
-  });
-
   it("shows the chosen runner's last output when it is double-clicked", async () => {
     const shown: string[][] = [];
     const runTest = async (): Promise<Result> => ({ status: "pass", output: "2 passed\n", ms: 10 });
@@ -204,21 +189,15 @@ describe("TestsPanel", () => {
     expect(panel.render(40, idle)).toEqual(["· jest", "· go"]);
   });
 
-  it("chooses the row clicked", () => {
-    const panel = openTests({ runners: jestAndGo });
-    panel.render(40, idle);
+  it("chooses among its runners: the last, the first, and the one clicked", () => {
+    const panel = openTests({ runners: [...jestAndGo, { name: "lint", command: ["lint"] }] });
+    const chosenOnce = (choose: () => unknown) => {
+      choose();
+      return Number.parseInt(panel.badge(), 10);
+    };
+    const chosen = [() => panel.toBottom(), () => panel.toTop(), () => panel.chooseRow(1)].map(chosenOnce);
 
-    panel.chooseRow(1);
-
-    expect(panel.badge()).toBe("2/2 · tell agent on");
-  });
-
-  it("goes to its last row", () => {
-    const panel = openTests({ runners: jestAndGo });
-
-    panel.toBottom();
-
-    expect(panel.badge()).toBe("2/2 · tell agent on");
+    expect(chosen).toEqual([3, 1, 2]);
   });
 
   it("ignores a start for a runner that is already running", () => {

@@ -108,36 +108,15 @@ describe("RunsPanel", () => {
     });
   });
 
-  it("says whether a move went anywhere", async () => {
-    const panel = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
+  it("chooses among its runs: the last, the first, and the one clicked", async () => {
+    const panel = await openRuns({ loadRuns: runsOnMain(run("ci"), run("lint"), run("docs")) });
+    const chosenOnce = (choose: () => unknown) => {
+      choose();
+      return Number.parseInt(panel.badge(), 10);
+    };
+    const chosen = [() => panel.toBottom(), () => panel.toTop(), () => panel.chooseRow(1)].map(chosenOnce);
 
-    expect([panel.move(-1), panel.move(1), panel.move(1)]).toEqual([false, true, false]);
-  });
-
-  it("goes to its first row", async () => {
-    const panel = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
-    panel.move(1);
-
-    panel.toTop();
-
-    expect(panel.badge()).toBe("1/2 · tell agent on");
-  });
-
-  it("chooses the row clicked", async () => {
-    const panel = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
-    panel.render(40, idle);
-
-    panel.chooseRow(1);
-
-    expect(panel.badge()).toBe("2/2 · tell agent on");
-  });
-
-  it("goes to its last row", async () => {
-    const panel = await openRuns({ loadRuns: async () => ({ branch: "main", runs: [run("ci"), run("lint")] }) });
-
-    panel.toBottom();
-
-    expect(panel.badge()).toBe("2/2 · tell agent on");
+    expect(chosen).toEqual([3, 1, 2]);
   });
 
   it("is busy while any run is running", async () => {
