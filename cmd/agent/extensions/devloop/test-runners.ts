@@ -29,22 +29,19 @@ export class TestRunners {
   add(definition: Runner): string | undefined {
     const refusal = this.whyNot(definition);
     if (refusal) return refusal;
-    this.become([...this.runners, new TestRunner(definition, this.world)]);
-    return undefined;
+    return this.become([...this.runners, new TestRunner(definition, this.world)]);
   }
 
   change(runner: TestRunner, to: Runner): string | undefined {
     const refusal = this.whyNotWhileRunning(runner) ?? this.whyNot(to, runner);
     if (refusal) return refusal;
-    this.become(this.runners.map((other) => (other === runner ? new TestRunner(to, this.world) : other)));
-    return undefined;
+    return this.become(this.runners.map((other) => (other === runner ? new TestRunner(to, this.world) : other)));
   }
 
   remove(runner: TestRunner): string | undefined {
     const refusal = this.whyNotWhileRunning(runner);
     if (refusal) return refusal;
-    this.become(this.runners.filter((other) => other !== runner));
-    return undefined;
+    return this.become(this.runners.filter((other) => other !== runner));
   }
 
   anyRunning(): boolean {
@@ -87,10 +84,12 @@ export class TestRunners {
     return this.list ?? [];
   }
 
-  private become(list: TestRunner[]): void {
+  private become(list: TestRunner[]): string | undefined {
+    const refused = this.world.file.save(list.map((runner) => runner.definition));
+    if (refused) return refused;
     this.list = list;
-    this.world.file.save(list.map((runner) => runner.definition));
     this.world.redraw();
+    return undefined;
   }
 
   private whyNotWhileRunning(runner: TestRunner): string | undefined {

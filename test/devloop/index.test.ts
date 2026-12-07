@@ -323,6 +323,20 @@ describe("devloop extension", () => {
     );
   });
 
+  it("leaves the project's runners file as it is when it could not be read, and says why, when a runner is added", async () => {
+    const where = folders();
+    const withACommandThatIsNotAList = '{"runners": [{"name": "jest", "command": "npx jest"}]}';
+    writeFileSync(runnersFileOf(where), withACommandThatIsNotAList);
+    const { answers, withKeyboardOn } = devloopIn({ where });
+    const window = await withKeyboardOn("tests");
+
+    answers.push("lint", "npm run lint", "");
+    window.handleInput("n");
+
+    await vi.waitFor(() => expect(drawn(window, 80).join("\n")).toContain("fix it first"));
+    expect(readFileSync(runnersFileOf(where), "utf8")).toBe(withACommandThatIsNotAList);
+  });
+
   it("asks about an edited runner with its name and command already filled in, and saves what comes back", async () => {
     const jest = { name: "jest", command: ["npx", "jest"] };
     const { where, answers, filledIn, withKeyboardOn } = devloopIn({ where: withRunners(folders(), jest) });
@@ -335,6 +349,21 @@ describe("devloop extension", () => {
       expect(kept(runnersFileOf(where))).toEqual({ runners: [{ name: "unit", command: ["npx", "vitest", "run"] }] }),
     );
     expect(filledIn.slice(0, 2)).toEqual(["jest", "npx jest"]);
+  });
+
+  it("leaves your own settings file as it is when it could not be read, and says why, when a scope is added", async () => {
+    const where = folders();
+    const yours = join(where.agentDir, "devloop.json");
+    const withAStrayComma = '{"keys": {"toggle": "alt+r"},}';
+    writeFileSync(yours, withAStrayComma);
+    const { answers, withKeyboardOn } = devloopIn({ where });
+    const window = await withKeyboardOn("prs");
+
+    answers.push("team", "team:web");
+    window.handleInput("n");
+
+    await vi.waitFor(() => expect(drawn(window, 80).join("\n")).toContain("is not valid JSON"));
+    expect(readFileSync(yours, "utf8")).toBe(withAStrayComma);
   });
 
   it("adds a scope typed into the PRs panel to your own settings file, leaving its other settings as they were", async () => {

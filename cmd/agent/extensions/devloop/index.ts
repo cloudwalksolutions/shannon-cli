@@ -5,7 +5,7 @@ import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earend
 import type { KeyId } from "@earendil-works/pi-tui";
 import { askThrough } from "./ask.ts";
 import type { Exec } from "./command.ts";
-import { resolveConfig } from "./config.ts";
+import { resolveConfig, SHIPPED_SCOPES } from "./config.ts";
 import { Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
@@ -22,7 +22,7 @@ import { RunnersFile } from "./runners-file.ts";
 import { RunsPanel } from "./runs-panel.ts";
 import type { JsonFile } from "./schema.ts";
 import { Scopes } from "./scopes.ts";
-import { keepScopes, scopesIn } from "./scopes-file.ts";
+import { ScopesFile } from "./scopes-file.ts";
 import { openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TestsPanel } from "./tests-panel.ts";
@@ -45,13 +45,11 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     yourSettings,
     { ...projectsSettings, fromProject: true },
   ]);
-  const scopes = new Scopes(
-    config.prs.scope,
-    resolveConfig([]).config.prs.scopes,
-    scopesIn(yourSettings),
-    (yours) => keepScopes(readFile(yourSettings.path), yours),
-    scopesIn(projectsSettings),
-  );
+  const scopes = new Scopes(config.prs.scope, {
+    shipped: SHIPPED_SCOPES,
+    yours: new ScopesFile(yourSettings.path),
+    projects: new ScopesFile(projectsSettings.path).scopes(),
+  });
   const runnersFile = new RunnersFile(join(folders.cwd, ".pi", "test-runners.json"));
   const { runners, problems: runnerProblems } = runnersFile.load();
   const problems = [...configProblems, ...runnerProblems];

@@ -47,6 +47,17 @@ describe("Preferences", () => {
     expect(seen(new Preferences(path, config))).toEqual({ ...fromSettings, runs: false });
   });
 
+  it("keeps what you did for this session when its file cannot be written", () => {
+    const aFileWhereAFolderShouldBe = aFile();
+    writeFileSync(aFileWhereAFolderShouldBe, "");
+    const preferences = new Preferences(join(aFileWhereAFolderShouldBe, "devloop-state.json"), config);
+
+    preferences.rememberWidth(45);
+    preferences.rememberMode("horizontal");
+
+    expect({ width: preferences.width, mode: preferences.mode }).toEqual({ width: 45, mode: "horizontal" });
+  });
+
   it.each([
     ["is not JSON", "{ width"],
     ["holds something it did not write", '{"width":"wide"}'],
