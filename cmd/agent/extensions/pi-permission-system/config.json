@@ -27,6 +27,10 @@
       "*.env.example": "allow",
       "*.env.sample": "allow",
       "*.env.template": "allow"
+    },
+    "path_write": {
+      "~/.shannon/agent/edit-guard.json": "deny",
+      "~/.shannon/agent/extensions/pi-permission-system/*": "deny"
     }
   }
 }

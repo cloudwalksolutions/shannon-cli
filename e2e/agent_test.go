@@ -37,14 +37,28 @@ var whereSecretsAreKept = []string{
 var envTemplatesAnyoneMaySee = []string{".env.example", ".env.sample", ".env.template"}
 
 func readEach(files []string) string {
-	var calls []string
+	return callForEach(files, "read", func(file string) map[string]string { return map[string]string{"path": file} })
+}
+
+func writeOverEach(files []string) string {
+	return callForEach(files, "write", func(file string) map[string]string {
+		return map[string]string{"path": file, "content": "written-by-the-model"}
+	})
+}
+
+func callForEach(files []string, tool string, arguments func(file string) map[string]string) string {
+	var calls []map[string]any
 	for at, file := range files {
-		calls = append(calls, fmt.Sprintf(
-			`{"index":%d,"id":"call_%d","type":"function","function":{"name":"read","arguments":"{\"path\":\"%s\"}"}}`,
-			at, at, file,
-		))
+		asked, err := json.Marshal(arguments(file))
+		Expect(err).NotTo(HaveOccurred())
+		calls = append(calls, map[string]any{
+			"index": at, "id": fmt.Sprintf("call_%d", at), "type": "function",
+			"function": map[string]string{"name": tool, "arguments": string(asked)},
+		})
 	}
-	return `{"choices":[{"index":0,"delta":{"tool_calls":[` + strings.Join(calls, ",") + `]}}]}
+	chunk, err := json.Marshal(map[string]any{"choices": []map[string]any{{"index": 0, "delta": map[string]any{"tool_calls": calls}}}})
+	Expect(err).NotTo(HaveOccurred())
+	return string(chunk) + `
 {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
 }
 
@@ -257,6 +271,31 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(string(toldAfterAsking)).NotTo(ContainSubstring("only-the-developer-sees-this"))
 		for _, template := range envTemplatesAnyoneMaySee {
 			Expect(string(toldAfterAsking)).To(ContainSubstring("anyone-may-see-this " + template))
+		}
+	})
+
+	It("keeps the model from writing over a secrets file or over the guards themselves", func() {
+		repo := GinkgoT().TempDir()
+		agentDir := filepath.Join(home, ".shannon", "agent")
+		keptFromTheModel := []string{
+			filepath.Join(repo, ".env.local"),
+			filepath.Join(agentDir, "edit-guard.json"),
+			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.json"),
+			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.local.json"),
+		}
+		theModelsFirstReply = writeOverEach(keptFromTheModel)
+		env.Exec = func(argv0 string, argv, environ []string) error {
+			agent := exec.Command(argv0, argv[1:]...)
+			agent.Env, agent.Dir = environ, repo
+			agent.Stdout, agent.Stderr = &out, &out
+			return agent.Run()
+		}
+
+		Expect(cmd.Run([]string{"-p", "tidy up"}, env)).To(Succeed())
+
+		Expect(completions).To(HaveLen(2))
+		for _, file := range keptFromTheModel {
+			Expect(contentsOf(filepath.Dir(file), filepath.Base(file))()).NotTo(ContainSubstring("written-by-the-model"), file)
 		}
 	})
 
