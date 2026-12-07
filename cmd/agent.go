@@ -14,17 +14,16 @@ import (
 //go:embed all:agent
 var content embed.FS
 
-var keptAsTheDevelopersOwn = map[string]string{
-	"extensions/pi-permission-system/config.json": "extensions/pi-permission-system/config.local.json",
-}
+var setAsideOnceWhenReplaced = []string{"extensions/pi-permission-system/config.json"}
 
-func handOverToTheDeveloper(shannons, theirs string, shipped []byte) {
+func setAsideWhatIsReplaced(shannons string, shipped []byte) {
 	held, err := os.ReadFile(shannons)
 	if err != nil || bytes.Equal(held, shipped) {
 		return
 	}
-	if _, err := os.Stat(theirs); errors.Is(err, os.ErrNotExist) {
-		_ = os.Rename(shannons, theirs)
+	aside := shannons + ".replaced"
+	if _, err := os.Stat(aside); errors.Is(err, os.ErrNotExist) {
+		_ = os.Rename(shannons, aside)
 	}
 }
 
@@ -57,8 +56,8 @@ func restore(dir string, ownRules []byte) error {
 			data = slices.Concat(data, ownRules)
 		}
 		target := filepath.Join(dir, name)
-		if theirs, kept := keptAsTheDevelopersOwn[name]; kept {
-			handOverToTheDeveloper(target, filepath.Join(dir, theirs), data)
+		if slices.Contains(setAsideOnceWhenReplaced, name) {
+			setAsideWhatIsReplaced(target, data)
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err

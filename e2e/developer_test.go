@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -33,6 +34,9 @@ var (
 
 	theModelsFirstReply string
 	toolsCalled         string
+
+	theJudgeAllows []string
+	commandsJudged []string
 )
 
 func aDeveloperSignedInToShannon() {
@@ -44,7 +48,7 @@ func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) {
 	Expect(err).NotTo(HaveOccurred())
 	agent = filepath.Join(realHome, ".pi", "agent")
 	home = theirHome
-	completions = nil
+	completions, commandsJudged, theJudgeAllows = nil, nil, nil
 	theModelsFirstReply = anInPlaceEditAfterThinking
 
 	cloudflared := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
@@ -92,6 +96,10 @@ func shannonsModel(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		data, _ := io.ReadAll(r.Body)
 		Expect(json.Unmarshal(data, &body)).To(Succeed())
+		if _, offersTools := body["tools"]; !offersTools {
+			stream(w, theJudgesVerdictOn(body))
+			return
+		}
 		mu.Lock()
 		completions = append(completions, completion{r.Header.Clone(), body})
 		first := len(completions) == 1
@@ -104,6 +112,26 @@ func shannonsModel(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func theJudgesVerdictOn(asked map[string]any) string {
+	messages, _ := asked["messages"].([]any)
+	typed, _ := json.Marshal(messages[len(messages)-1])
+	var command struct{ Content any }
+	Expect(json.Unmarshal(typed, &command)).To(Succeed())
+	judged, _ := json.Marshal(command.Content)
+	mu.Lock()
+	commandsJudged = append(commandsJudged, string(judged))
+	mu.Unlock()
+	verdict := "DENY: the stand-in judge allows only what a scenario names"
+	for _, allowed := range theJudgeAllows {
+		if strings.Contains(string(judged), allowed) {
+			verdict = "ALLOW"
+		}
+	}
+	said, _ := json.Marshal(map[string]any{"choices": []map[string]any{{"index": 0, "delta": map[string]string{"role": "assistant", "content": verdict}}}})
+	return string(said) + `
+{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`
 }
 
 func stream(w http.ResponseWriter, chunks string) {
