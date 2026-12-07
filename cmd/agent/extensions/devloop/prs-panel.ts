@@ -83,13 +83,17 @@ export class PrsPanel implements Panel {
   }
 
   doubleClicked(): void {
+    this.openChosen();
+  }
+
+  private openChosen(): void {
     const pr = this.rows.chosen();
     if (pr) void this.host.pullRequests.open(pr);
   }
 
   keys(): Key[] {
     return [
-      { key: PRS_KEYS.open, hint: "open", act: () => this.doubleClicked() },
+      { key: PRS_KEYS.open, hint: "open", act: () => this.openChosen() },
       { key: PRS_KEYS.nextScope, hint: "scope", act: () => this.nextScope() },
       { key: PRS_KEYS.refresh, hint: "refresh", act: () => this.host.reloadAll() },
       { key: PRS_KEYS.newScope, hint: "new scope", act: () => void this.addScope() },

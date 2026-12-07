@@ -2,7 +2,7 @@ import type { ExtensionUIContext, KeybindingsManager } from "@earendil-works/pi-
 import { type Component, type TuiMouseEvent, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { visibleText } from "./command.ts";
 import { frame, innerWidth, note, type Paint } from "./frame.ts";
-import { bound, Shortcuts, TO, typing } from "./key.ts";
+import { bound, MOVE_KEYS, Shortcuts, typing } from "./key.ts";
 
 const HEIGHT_PERCENT = 80;
 
@@ -81,7 +81,7 @@ export class OutputView implements Component {
     if (!shown.length)
       return frame(theme, { title, footer: CLOSE, focused: true }, [note(theme, "No output", width)], width);
     const badge = `${top + 1}-${top + shown.length}/${wrapped.length}`;
-    const footer = `${TO.rowBelow}/${TO.rowAbove} ${SCROLL} · ${CLOSE}`;
+    const footer = `${MOVE_KEYS.rowBelow}/${MOVE_KEYS.rowAbove} ${SCROLL} · ${CLOSE}`;
     return frame(theme, { title, badge, footer, focused: true }, shown, width);
   }
 
@@ -93,8 +93,8 @@ export class OutputView implements Component {
     const by = (rows: () => number) => () => this.scroll(rows());
     return new Shortcuts([
       { on: [bound(keybindings, "tui.select.cancel")], does: "close", act: () => this.close() },
-      { on: [typing(TO.rowBelow), bound(keybindings, "tui.select.down")], does: SCROLL, act: by(() => 1) },
-      { on: [typing(TO.rowAbove), bound(keybindings, "tui.select.up")], does: SCROLL, act: by(() => -1) },
+      { on: [typing(MOVE_KEYS.rowBelow), bound(keybindings, "tui.select.down")], does: SCROLL, act: by(() => 1) },
+      { on: [typing(MOVE_KEYS.rowAbove), bound(keybindings, "tui.select.up")], does: SCROLL, act: by(() => -1) },
       { on: [typing("pageDown")], does: SCROLL, act: by(() => this.rows()) },
       { on: [typing("pageUp")], does: SCROLL, act: by(() => -this.rows()) },
       { on: [typing("home")], does: SCROLL, act: by(() => -this.wrapped.length) },

@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dockModeNamed } from "../../cmd/agent/extensions/devloop/dock-mode.ts";
-import { TO } from "../../cmd/agent/extensions/devloop/key.ts";
+import { MOVE_KEYS } from "../../cmd/agent/extensions/devloop/key.ts";
 import { Keyboard } from "../../cmd/agent/extensions/devloop/keyboard.ts";
 import { CONFIRM, type Key, type Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { DevloopWindow } from "../../cmd/agent/extensions/devloop/window.ts";
@@ -78,8 +78,8 @@ describe("DevloopWindow", () => {
     });
     const { press } = openWindow([atItsLastRow, next]);
 
-    press(TO.rowBelow);
-    press(TO.rowBelow);
+    press(MOVE_KEYS.rowBelow);
+    press(MOVE_KEYS.rowBelow);
 
     expect(below).toEqual(["top", "move 1"]);
   });
@@ -95,10 +95,10 @@ describe("DevloopWindow", () => {
     });
     const atItsFirstRow = stubPanel("Runs", { move: () => false });
     const { press } = openWindow([previous, atItsFirstRow]);
-    press(TO.nextPanel);
+    press(MOVE_KEYS.nextPanel);
 
-    press(TO.rowAbove);
-    press(TO.rowAbove);
+    press(MOVE_KEYS.rowAbove);
+    press(MOVE_KEYS.rowAbove);
 
     expect(above).toEqual(["bottom", "move -1"]);
   });
@@ -109,11 +109,11 @@ describe("DevloopWindow", () => {
     const { press } = openWindow([named("PRs"), named("Runs"), named("Tests")]);
     const panelAfter = (...keys: string[]) => {
       for (const key of keys) press(key);
-      press(TO.rowBelow);
+      press(MOVE_KEYS.rowBelow);
       return moved.at(-1);
     };
 
-    const { previousPanel, nextPanel } = TO;
+    const { previousPanel, nextPanel } = MOVE_KEYS;
     const reached = [
       panelAfter(previousPanel),
       panelAfter(nextPanel),
@@ -162,7 +162,7 @@ describe("DevloopWindow", () => {
         ],
       });
     const { renders, press } = openWindow([keyed("PRs"), keyed("Runs")]);
-    press(TO.nextPanel);
+    press(MOVE_KEYS.nextPanel);
     const before = renders.count;
 
     press("tui.select.confirm");
@@ -226,8 +226,8 @@ describe("DevloopWindow", () => {
         keys: [
           ["enter", "open"],
           ["s", "scope"],
-          [`${TO.rowBelow} ${TO.rowAbove}`, "row below or above, into the next panel past the last"],
-          [`${TO.previousPanel} ${TO.nextPanel}`, "previous or next panel"],
+          [`${MOVE_KEYS.rowBelow} ${MOVE_KEYS.rowAbove}`, "row below or above, into the next panel past the last"],
+          [`${MOVE_KEYS.previousPanel} ${MOVE_KEYS.nextPanel}`, "previous or next panel"],
           ["gg G", "first or last row"],
           ["space esc", "back to the chat"],
         ],

@@ -5,7 +5,7 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
-import { TO } from "../../cmd/agent/extensions/devloop/key.ts";
+import { MOVE_KEYS } from "../../cmd/agent/extensions/devloop/key.ts";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
@@ -110,7 +110,7 @@ function devloopIn({ where = folders(), exec, terminal }: Given = {}) {
   const window = () => session.ui.opened[0].component;
   const withKeyboardOn = async (panel: (typeof PANELS)[number]) => {
     await press(KEYS.focus);
-    for (let along = 0; along < PANELS.indexOf(panel); along++) window().handleInput(TO.nextPanel);
+    for (let along = 0; along < PANELS.indexOf(panel); along++) window().handleInput(MOVE_KEYS.nextPanel);
     return window();
   };
   const sessionStarts = () => pi.handlers.session_start({}, session.ctx);
@@ -417,7 +417,7 @@ describe("devloop extension", () => {
     const window = await withKeyboardOn("prs");
     await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("#2 SSO"));
 
-    window.handleInput(TO.rowBelow);
+    window.handleInput(MOVE_KEYS.rowBelow);
 
     await vi.waitFor(() => expect(listedFor.at(-1)).toBe("feat/login"));
   });
@@ -456,7 +456,7 @@ describe("devloop extension", () => {
 
     window.handleInput(PRS_KEYS.refresh);
     await vi.waitFor(() => expect(listed).toHaveLength(4));
-    window.handleInput(TO.nextPanel);
+    window.handleInput(MOVE_KEYS.nextPanel);
     window.handleInput(RUNS_KEYS.refresh);
 
     await vi.waitFor(() => expect(listed.toSorted()).toEqual(["pr", "pr", "pr", "run", "run", "run"]));

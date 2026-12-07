@@ -45,7 +45,7 @@ export class KeysInARow {
   }
 }
 
-export const TO = { rowBelow: "j", rowAbove: "k", previousPanel: "h", nextPanel: "l" } as const;
+export const MOVE_KEYS = { rowBelow: "j", rowAbove: "k", previousPanel: "h", nextPanel: "l" } as const;
 
 type Typed = ReturnType<KeysInARow["typed"]>;
 

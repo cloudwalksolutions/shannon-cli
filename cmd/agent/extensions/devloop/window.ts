@@ -1,7 +1,7 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
-import { bound, type Shortcut, Shortcuts, TO, typing } from "./key.ts";
+import { bound, MOVE_KEYS, type Shortcut, Shortcuts, typing } from "./key.ts";
 import type { Keyboard } from "./keyboard.ts";
 import type { Arranged, Layout } from "./layout.ts";
 import { CONFIRM, type Key, type Panel } from "./panel.ts";
@@ -153,10 +153,10 @@ export class DevloopWindow implements Component {
     const also = (binding: "tui.select.down" | "tui.select.up") => bound(this.keybindings, binding);
     const backToTheChat = () => this.keyboard.giveBack();
     return [
-      { on: [typing(TO.rowBelow), also("tui.select.down")], does: ROW_BY_ROW, act: () => this.step(1) },
-      { on: [typing(TO.rowAbove), also("tui.select.up")], does: ROW_BY_ROW, act: () => this.step(-1) },
-      { on: [typing(TO.previousPanel)], does: PANEL_BY_PANEL, act: () => this.toPanel(this.at - 1) },
-      { on: [typing(TO.nextPanel)], does: PANEL_BY_PANEL, act: () => this.toPanel(this.at + 1) },
+      { on: [typing(MOVE_KEYS.rowBelow), also("tui.select.down")], does: ROW_BY_ROW, act: () => this.step(1) },
+      { on: [typing(MOVE_KEYS.rowAbove), also("tui.select.up")], does: ROW_BY_ROW, act: () => this.step(-1) },
+      { on: [typing(MOVE_KEYS.previousPanel)], does: PANEL_BY_PANEL, act: () => this.toPanel(this.at - 1) },
+      { on: [typing(MOVE_KEYS.nextPanel)], does: PANEL_BY_PANEL, act: () => this.toPanel(this.at + 1) },
       { on: [typing("gg")], does: TO_AN_END, act: () => panel.toTop() },
       { on: [typing("G")], does: TO_AN_END, act: () => panel.toBottom() },
       { on: [typing("space")], does: BACK_TO_THE_CHAT, act: backToTheChat },
