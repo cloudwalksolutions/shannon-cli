@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 )
 
 func locateCloudflared(env Env) string {
@@ -23,36 +22,25 @@ func ensureCloudflared(env Env) (string, error) {
 }
 
 func installCloudflared(env Env, path string) error {
-	latest, err := findLatestRelease(env, "cloudflare/cloudflared")
+	latest, err := findLatestRelease(env, "cloudflare/cloudflared", asLongAsItTakes)
 	if err != nil {
 		return fmt.Errorf("finding the latest cloudflared: %w", err)
 	}
-	cloudflared := cloudflaredPackagedFor(env.OS, env.Arch)
-	asset, found := latest.asset(cloudflared.asset)
-	if !found {
-		return fmt.Errorf("no cloudflared for %s/%s", env.OS, env.Arch)
-	}
-	packed, err := asset.download()
+	data, err := latest.binary(cloudflaredPackagedFor(env.OS, env.Arch))
 	if err != nil {
 		return err
 	}
-	data, err := cloudflared.unpack(packed)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0o755)
+	return replaceWhole(path, data, 0o755)
 }
 
 func cloudflaredPackagedFor(goos, goarch string) packaged {
+	what := fmt.Sprintf("cloudflared for %s/%s", goos, goarch)
 	asIs := func(binary []byte) ([]byte, error) { return binary, nil }
 	switch goos {
 	case "darwin":
-		return packaged{"cloudflared-darwin-" + goarch + ".tgz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "cloudflared") }}
+		return packaged{what, "cloudflared-darwin-" + goarch + ".tgz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "cloudflared") }}
 	case "windows":
-		return packaged{"cloudflared-windows-amd64.exe", asIs}
+		return packaged{what, "cloudflared-windows-amd64.exe", asIs}
 	}
-	return packaged{"cloudflared-" + goos + "-" + goarch, asIs}
+	return packaged{what, "cloudflared-" + goos + "-" + goarch, asIs}
 }

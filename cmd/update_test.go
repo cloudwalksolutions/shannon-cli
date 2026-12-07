@@ -25,11 +25,19 @@ var _ = Describe("shannon, when a newer shannon is out", func() {
 		stderr  *bytes.Buffer
 		version string
 		checks  int
+
+		githubIsWedged bool
 	)
 
 	start := func() error {
 		releases := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			checks++
+			if githubIsWedged {
+				select {
+				case <-r.Context().Done():
+				case <-time.After(5 * time.Second):
+				}
+			}
 			fmt.Fprint(w, `{"tag_name": "v1.2.4"}`)
 		}))
 		DeferCleanup(releases.Close)
@@ -50,7 +58,18 @@ var _ = Describe("shannon, when a newer shannon is out", func() {
 		installSpyAgent(home)
 		installSpyCloudflared(home)
 		stderr = &bytes.Buffer{}
-		version, checks = "1.2.3", 0
+		version, checks, githubIsWedged = "1.2.3", 0, false
+	})
+
+	It("starts without the news when GitHub takes too long to say", func() {
+		githubIsWedged = true
+		DeferCleanup(cmd.WaitForQuickAnswersOnly(50 * time.Millisecond))
+		started := time.Now()
+
+		Expect(start()).To(Succeed())
+
+		Expect(time.Since(started)).To(BeNumerically("<", 2*time.Second))
+		Expect(stderr.String()).To(BeEmpty())
 	})
 
 	It("says so once, and not again the same day", func() {
@@ -175,6 +194,20 @@ var _ = Describe("shannon update", func() {
 		Expect(stdout.String()).To(ContainSubstring("Updated shannon to 1.2.4\n"))
 		Expect(os.ReadFile(calls)).To(Equal([]byte("update --all PI_CODING_AGENT_DIR=" + filepath.Join(home, ".shannon", "agent") + "\n")))
 		Expect(os.ReadFile(filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")))).To(Equal([]byte("cloudflared 2026.12.1")))
+	})
+
+	It("puts the new cloudflared in place of the old one, and writes nothing into a copy a session may still be running", func() {
+		publishShannon("v1.2.3", []byte("shannon 1.2.3"))
+		installed := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
+		before, err := os.ReadFile(installed)
+		Expect(err).NotTo(HaveOccurred())
+		stillRunning := filepath.Join(home, "cloudflared-still-running")
+		Expect(os.Link(installed, stillRunning)).To(Succeed())
+
+		Expect(run("update")).To(Succeed())
+
+		Expect(os.ReadFile(stillRunning)).To(Equal(before))
+		Expect(os.ReadFile(installed)).To(Equal([]byte("cloudflared 2026.12.1")))
 	})
 
 	It("installs its agent when shannon was never started on this machine", func() {
@@ -307,6 +340,10 @@ var _ = Describe("shannon update", func() {
 			name, packed := packShannonRelease([]byte("shannon 1.2.4"))
 			releases["acme/shannon-cli"] = stubRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf([]byte("other"))}}}
 		}, "checksum"),
+		Entry("when the download is no longer there", func() {
+			name, packed := packShannonRelease([]byte("shannon 1.2.4"))
+			releases["acme/shannon-cli"] = stubRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf(packed), gone: true}}}
+		}, "404"),
 		Entry("when the archive does not hold shannon", func() {
 			name, _ := packShannonRelease(nil)
 			packed := packTgz("README.md", []byte("docs"))

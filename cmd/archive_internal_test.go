@@ -5,9 +5,14 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"os"
+	"path/filepath"
+	"strings"
+	"text/template"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"gopkg.in/yaml.v3"
 )
 
 func packArchive(goos string, files map[string]string) []byte {
@@ -50,6 +55,43 @@ var _ = Describe("a shannon release", func() {
 		Entry("Linux", "linux", "amd64", "shannon-cli_1.2.4_linux_amd64.tar.gz", "shannon"),
 		Entry("Windows", "windows", "amd64", "shannon-cli_1.2.4_windows_amd64.zip", "shannon.exe"),
 	)
+
+	It("is named by the release build as shannon update looks for it, for every machine it is built for", func() {
+		var build struct {
+			ProjectName string `yaml:"project_name"`
+			Builds      []struct{ Goos, Goarch []string }
+			Archives    []struct {
+				NameTemplate    string `yaml:"name_template"`
+				Formats         []string
+				FormatOverrides []struct {
+					Goos    string
+					Formats []string
+				} `yaml:"format_overrides"`
+			}
+		}
+		config, err := os.ReadFile(filepath.Join("..", ".goreleaser.yaml"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(yaml.Unmarshal(config, &build)).To(Succeed())
+		archive := build.Archives[0]
+		name := template.Must(template.New("archive").Parse(archive.NameTemplate))
+
+		for _, goos := range build.Builds[0].Goos {
+			format := archive.Formats[0]
+			for _, override := range archive.FormatOverrides {
+				if override.Goos == goos {
+					format = override.Formats[0]
+				}
+			}
+			for _, goarch := range build.Builds[0].Goarch {
+				var built strings.Builder
+				Expect(name.Execute(&built, map[string]string{
+					"ProjectName": build.ProjectName, "Version": "1.2.4", "Os": goos, "Arch": goarch,
+				})).To(Succeed())
+
+				Expect(shannonPackagedFor(build.ProjectName, "1.2.4", goos, goarch).asset).To(Equal(built.String() + "." + format))
+			}
+		}
+	})
 
 	DescribeTable("says when its archive cannot give up the binary",
 		func(goos string, packed []byte, reason string) {

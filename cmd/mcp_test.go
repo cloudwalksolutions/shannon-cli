@@ -90,7 +90,7 @@ var _ = Describe("shannon, with tool servers it knows by name", func() {
 	It("says Playwright could not be installed, and starts the session, when its servers file cannot be written", func() {
 		shannon.atTheTerminalTypes("y\n")
 		theServersFileHolds("{}")
-		Expect(os.Chmod(serversFile, 0o400)).To(Succeed())
+		Expect(os.Mkdir(serversFile+".new", 0o700)).To(Succeed())
 
 		Expect(shannon.Run()).To(Succeed())
 

@@ -22,7 +22,7 @@ func noticeNewerShannon(env Env) {
 		return
 	}
 	_ = os.WriteFile(checked, nil, 0o600)
-	latest, err := findLatestRelease(env, env.Deployment.Repository)
+	latest, err := findLatestRelease(env, env.Deployment.Repository, quickAnswer)
 	if err == nil && semver.Compare(latest.Tag, "v"+env.Version) > 0 {
 		fmt.Fprintf(env.Stderr, "shannon %s is out; run: shannon update\n", strings.TrimPrefix(latest.Tag, "v"))
 	}
@@ -56,7 +56,7 @@ func updateShannon(env Env) error {
 			return runAttached(env, nil, manager.command, append(slices.Clone(manager.upgrade), name)...)
 		}
 	}
-	latest, err := findLatestRelease(env, env.Deployment.Repository)
+	latest, err := findLatestRelease(env, env.Deployment.Repository, asLongAsItTakes)
 	if err != nil {
 		return fmt.Errorf("finding the latest shannon: %w", err)
 	}
@@ -65,16 +65,7 @@ func updateShannon(env Env) error {
 		fmt.Fprintln(env.Stdout, "shannon", env.Version, "is up to date")
 		return nil
 	}
-	shannon := shannonPackagedFor(name, version, env.OS, env.Arch)
-	asset, found := latest.asset(shannon.asset)
-	if !found {
-		return fmt.Errorf("no shannon %s for %s/%s", version, env.OS, env.Arch)
-	}
-	packed, err := asset.download()
-	if err != nil {
-		return err
-	}
-	data, err := shannon.unpack(packed)
+	data, err := latest.binary(shannonPackagedFor(name, version, env.OS, env.Arch))
 	if err != nil {
 		return err
 	}
@@ -85,17 +76,13 @@ func updateShannon(env Env) error {
 	return nil
 }
 
-type packaged struct {
-	asset  string
-	unpack func(packed []byte) ([]byte, error)
-}
-
 func shannonPackagedFor(name, version, goos, goarch string) packaged {
+	what := fmt.Sprintf("shannon %s for %s/%s", version, goos, goarch)
 	archive := name + "_" + version + "_" + goos + "_" + goarch
 	if goos == "windows" {
-		return packaged{archive + ".zip", func(packed []byte) ([]byte, error) { return unpackZip(packed, "shannon.exe") }}
+		return packaged{what, archive + ".zip", func(packed []byte) ([]byte, error) { return unpackZip(packed, "shannon.exe") }}
 	}
-	return packaged{archive + ".tar.gz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "shannon") }}
+	return packaged{what, archive + ".tar.gz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "shannon") }}
 }
 
 func replaceSelf(self string, data []byte) error {

@@ -27,9 +27,16 @@ type fakeOllama struct {
 	pulled  []string
 	refuse  string
 	upOnce  string
+	wedged  bool
 }
 
 func (o *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if o.wedged {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if _, err := os.Stat(o.upOnce); o.upOnce != "" && err != nil {
@@ -291,6 +298,17 @@ var _ = Describe("shannon, with local models", func() {
 				answer = "y\n"
 			}),
 		)
+	})
+
+	It("starts without local models when Ollama takes too long to say what it has", func() {
+		ollama.wedged = true
+		DeferCleanup(cmd.WaitForQuickAnswersOnly(50 * time.Millisecond))
+		started := time.Now()
+
+		Expect(run()).To(Succeed())
+
+		Expect(time.Since(started)).To(BeNumerically("<", 2*time.Second))
+		Expect(launched).NotTo(BeNil())
 	})
 
 	It("stays on Shannon while it can be reached", func() {

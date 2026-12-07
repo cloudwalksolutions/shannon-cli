@@ -5,10 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
-	"time"
 )
-
-var quickAnswer = 3 * time.Second
 
 func noticeClaudeCodeSignedOut(env Env) {
 	claude, err := exec.LookPath("claude")

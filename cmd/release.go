@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/http"
 	"path"
+	"time"
 )
 
 type release struct {
@@ -26,9 +26,9 @@ type releaseAsset struct {
 	URL    string `json:"browser_download_url"`
 }
 
-func findLatestRelease(env Env, repository string) (release, error) {
+func findLatestRelease(env Env, repository string, within time.Duration) (release, error) {
 	var latest release
-	err := call(env.Releases, "/repos/"+repository+"/releases/latest", nil, &latest)
+	err := call(within, env.Releases, "/repos/"+repository+"/releases/latest", nil, &latest)
 	return latest, err
 }
 
@@ -41,13 +41,29 @@ func (r release) asset(name string) (releaseAsset, bool) {
 	return releaseAsset{}, false
 }
 
-func (asset releaseAsset) download() ([]byte, error) {
-	response, err := http.Get(asset.URL)
+type packaged struct {
+	what   string
+	asset  string
+	unpack func(packed []byte) ([]byte, error)
+}
+
+func (r release) binary(of packaged) ([]byte, error) {
+	asset, found := r.asset(of.asset)
+	if !found {
+		return nil, fmt.Errorf("no %s", of.what)
+	}
+	packed, err := asset.download()
 	if err != nil {
 		return nil, err
 	}
-	defer response.Body.Close()
-	data, _ := io.ReadAll(response.Body)
+	return of.unpack(packed)
+}
+
+func (asset releaseAsset) download() ([]byte, error) {
+	data, err := fetch(asset.URL)
+	if err != nil {
+		return nil, err
+	}
 	sum := sha256.Sum256(data)
 	if "sha256:"+hex.EncodeToString(sum[:]) != asset.Digest {
 		return nil, fmt.Errorf("the %s download does not match its checksum", asset.Name)

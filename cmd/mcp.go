@@ -86,18 +86,3 @@ func addKnownToolServer(env Env, name string) error {
 	}
 	return err
 }
-
-func changeJSONFile(path string, change func(file map[string]any)) error {
-	file := map[string]any{}
-	if data, err := os.ReadFile(path); err == nil {
-		if err := json.Unmarshal(data, &file); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-	}
-	change(file)
-	written, _ := json.MarshalIndent(file, "", "  ")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(path, written, 0o600)
-}
