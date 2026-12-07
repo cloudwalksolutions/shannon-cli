@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
 import { MOVE_KEYS, REFRESH_KEY } from "../../cmd/agent/extensions/devloop/key.ts";
@@ -128,9 +128,12 @@ const drawn = (component: Component | undefined, width: number) =>
   component?.render(width).map(stripVTControlCharacters) ?? [];
 
 describe("devloop extension", () => {
+  beforeEach(() => vi.useFakeTimers());
+
   afterEach(() => {
     for (const pi of started.splice(0)) pi.handlers.session_shutdown({}, {});
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it("toggles the dock on the key the project's config names", async () => {
