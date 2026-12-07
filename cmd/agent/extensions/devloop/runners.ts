@@ -72,7 +72,7 @@ export function runnerTyped(name: string, command: string[], folder: string): Ru
   return { name: name.trim(), command, ...(cwd && { cwd }) };
 }
 
-export async function runRunner(exec: Exec, runner: Runner, signal?: AbortSignal): Promise<Result> {
+export async function runCommandOf(exec: Exec, runner: Runner, signal?: AbortSignal): Promise<Result> {
   const [command, ...args] = runner.command;
   const started = performance.now();
   const ms = () => Math.round(performance.now() - started);

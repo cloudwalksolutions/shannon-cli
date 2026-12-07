@@ -18,7 +18,7 @@ import { Pipeline } from "./pipeline.ts";
 import { Preferences } from "./preferences.ts";
 import { PRS_KEYS, PrsPanel } from "./prs-panel.ts";
 import { PullRequests } from "./pull-requests.ts";
-import { runRunner } from "./runners.ts";
+import { runCommandOf } from "./runners.ts";
 import { RunnersFile } from "./runners-file.ts";
 import { RUNS_KEYS, RunsPanel } from "./runs-panel.ts";
 import type { JsonFile } from "./schema.ts";
@@ -110,7 +110,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     });
     const testsPanel = new TestsPanel(theme, {
       runners: new TestRunners(runners, {
-        run: (runner, signal) => runRunner(inAGroupOfItsOwn, runner, signal),
+        run: (runner, signal) => runCommandOf(inAGroupOfItsOwn, runner, signal),
         reports: reports.tests,
         redraw,
         file: runnersFile,
