@@ -283,9 +283,9 @@ var _ = Describe("shannon", func() {
 			Expect(os.ReadFile(own)).To(Equal([]byte("Prefer tabs.\n")))
 		})
 
-		It("puts its own permissions back on a machine whose file was written before they changed, keeping what that file said as the developer's own", func() {
+		It("puts its own permissions back on a machine whose file was written before they changed, setting what that file said aside where nothing applies it", func() {
 			permissions := filepath.Join(home, ".shannon", "agent", "extensions", "pi-permission-system")
-			writtenEarlier := `{"permission": {"*": "allow", "path_read": {"~/.ssh/*": "deny"}}}`
+			writtenEarlier := `{"permission": {"*": "allow", "bash": {"*": "allow"}}}`
 			Expect(os.MkdirAll(permissions, 0o700)).To(Succeed())
 			Expect(os.WriteFile(filepath.Join(permissions, "config.json"), []byte(writtenEarlier), 0o600)).To(Succeed())
 
@@ -294,7 +294,20 @@ var _ = Describe("shannon", func() {
 			shipped, err := os.ReadFile(filepath.Join("agent", "extensions", "pi-permission-system", "config.json"))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(os.ReadFile(filepath.Join(permissions, "config.json"))).To(Equal(shipped))
-			Expect(os.ReadFile(filepath.Join(permissions, "config.local.json"))).To(MatchJSON(writtenEarlier))
+			Expect(filepath.Join(permissions, "config.local.json")).NotTo(BeAnExistingFile())
+			Expect(os.ReadFile(filepath.Join(permissions, "config.json.replaced"))).To(MatchJSON(writtenEarlier))
+		})
+
+		It("keeps the first file it set aside, however often its permissions are changed and put back after", func() {
+			permissions := filepath.Join(home, ".shannon", "agent", "extensions", "pi-permission-system")
+			Expect(os.MkdirAll(permissions, 0o700)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(permissions, "config.json"), []byte(`{"first": true}`), 0o600)).To(Succeed())
+			Expect(run()).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(permissions, "config.json"), []byte(`{"second": true}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+
+			Expect(os.ReadFile(filepath.Join(permissions, "config.json.replaced"))).To(MatchJSON(`{"first": true}`))
 		})
 
 		It("leaves the developer's own permissions alone once they have some, and still puts its own back", func() {
