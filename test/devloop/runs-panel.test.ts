@@ -255,6 +255,23 @@ describe("RunsPanel", () => {
     });
   });
 
+  it("goes on loading the branch it was told to follow after another branch is checked out", async () => {
+    const asked: (string | undefined)[] = [];
+    let checkedOut = "main";
+    const loadRuns = async (branch?: string) => {
+      asked.push(branch);
+      return { branch: branch ?? checkedOut, runs: [] };
+    };
+    const panel = await openRuns({ loadRuns, idleMs: 1000 });
+    panel.follow("main");
+    await vi.advanceTimersByTimeAsync(250);
+
+    checkedOut = "feature";
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(asked.at(-1)).toBe("main");
+  });
+
   it("stops watching when it follows another branch", async () => {
     let loads = 0;
     const loadRuns = async (branch = "b1"): Promise<RunsView> => {
@@ -388,6 +405,24 @@ describe("RunsPanel", () => {
     await vi.advanceTimersByTimeAsync(3000);
 
     expect(logLoads - whenTheRunsFailed).toBe(3);
+  });
+
+  it("stops loading a running run's logs once it is stopped", async () => {
+    const { showOutput } = spyOutput();
+    let logLoads = 0;
+    const panel = await openRuns({
+      loadRuns: runsOnMain(run("ci", "running")),
+      loadLogs: async () => `load ${++logLoads}`,
+      showOutput,
+    });
+    press(panel, RUNS_KEYS.logs);
+    await vi.advanceTimersByTimeAsync(1000);
+    const whenStopped = logLoads;
+
+    panel.stop();
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(logLoads - whenStopped).toBe(0);
   });
 
   it("sums itself up as how the followed branch's run went", async () => {

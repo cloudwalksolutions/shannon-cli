@@ -32,6 +32,7 @@ export class RunsPanel implements Panel {
   private watched?: Watch;
   private notice?: string;
   private stopPoll: () => void;
+  private stopLogs = () => {};
 
   constructor(
     private readonly theme: Paint,
@@ -101,6 +102,7 @@ export class RunsPanel implements Panel {
   stop(): void {
     this.following.stop();
     this.stopPoll();
+    this.stopLogs();
   }
 
   private switchBranch(): void {
@@ -120,13 +122,13 @@ export class RunsPanel implements Panel {
       this.notice = "This provider has no logs command";
       return;
     }
-    let stop = () => {};
-    const output = host.showOutput(`${run.name} logs`, "Loading logs…", () => stop());
-    stop = poll(
+    this.stopLogs();
+    const output = host.showOutput(`${run.name} logs`, "Loading logs…", () => this.stopLogs());
+    this.stopLogs = poll(
       (signal) => host.pipeline.logsOf(run, signal),
       (logs) => {
         output.setText(logs);
-        if (!this.running.has(run.id)) stop();
+        if (!this.running.has(run.id)) this.stopLogs();
       },
       () => host.watchMs,
     );
@@ -149,10 +151,9 @@ export class RunsPanel implements Panel {
 
   private poll(): () => void {
     const { host } = this;
-    const { branch } = this.following;
     const everyMs = () => (this.watched ? host.watchMs : host.idleMs);
     return poll(
-      (signal) => host.pipeline.runsOn(branch, signal),
+      (signal) => host.pipeline.runsOn(this.following.branch, signal),
       (view) => this.show(view),
       everyMs,
     );
