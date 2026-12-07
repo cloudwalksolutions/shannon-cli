@@ -44,7 +44,7 @@ function openWindow(
       resizeTo() {},
       commands: [],
       focusKey: "alt+n",
-      layout: () => dockModeNamed(mode).layout,
+      mode: () => dockModeNamed(mode),
       keyboard,
       showKeys,
     },

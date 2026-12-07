@@ -153,7 +153,7 @@ export class Dock {
       resizeTo: (width) => this.setWidth(width),
       commands: this.commands,
       focusKey: this.options.keys.focus,
-      layout: () => this.mode.layout,
+      mode: () => this.mode,
       keyboard: this.keyboard,
       showKeys: (title, keys) => this.options.showKeys(`${title} keys`, inTwoColumns(keys)),
     });

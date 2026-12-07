@@ -9,7 +9,6 @@ export type Arranged = {
 };
 
 export type Layout = {
-  dragsToResize: boolean;
   columnsEach(width: number, panels: number): number;
   rowsEach(terminalRows: number, panels: number): number;
   rowsToFill(rowsEach: number, tallest: number): number;
@@ -21,7 +20,6 @@ const rowWithin = (y: number, top: number, bottom: number) =>
 
 function stacked({ mostRows, fillsHeight }: { mostRows?: number; fillsHeight: boolean }): Layout {
   return {
-    dragsToResize: true,
     columnsEach: (width) => width,
     rowsEach: (terminalRows, panels) => {
       const share = Math.floor((terminalRows - BORDER_ROWS * panels) / panels);
@@ -44,7 +42,6 @@ function stacked({ mostRows, fillsHeight }: { mostRows?: number; fillsHeight: bo
 }
 
 export const sideBySide: Layout = {
-  dragsToResize: false,
   columnsEach: (width, panels) => Math.floor(width / panels),
   rowsEach: (terminalRows) => Math.max(Math.min(terminalRows - BORDER_ROWS, MOST_ROWS), 1),
   rowsToFill: (_rowsEach, tallest) => tallest,
