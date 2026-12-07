@@ -47,6 +47,7 @@ export class KeysInARow {
 
 export function isKey(setting: string): boolean {
   const modifiers = modifiersOf(setting);
-  const allKeys = keysOf(setting as KeyId).every((typed) => KEY_NAME.test(typed));
+  const keys = keysOf(setting as KeyId);
+  const allKeys = keys.length > 0 && keys.every((typed) => KEY_NAME.test(typed));
   return allKeys && new Set(modifiers).size === modifiers.length;
 }
