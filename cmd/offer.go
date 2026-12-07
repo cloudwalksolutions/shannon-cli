@@ -9,30 +9,50 @@ import (
 	"strings"
 )
 
-type offer struct {
-	name     string
-	question string
+type startOffer interface {
+	name() string
+	installs() string
+	question(env Env) (ask string, err error)
+	take(env Env) error
 }
 
-const (
-	localModelsOffer = "local"
-	claudeCodeOffer  = "claude"
-)
-
-func offersMadeAtStart() []string {
-	return append([]string{localModelsOffer, claudeCodeOffer}, slices.Sorted(maps.Keys(knownToolServers))...)
+func offersAtStart(local *localModelsOffer) []startOffer {
+	offers := []startOffer{claudeCodeOffer{}}
+	for _, name := range slices.Sorted(maps.Keys(knownToolServers)) {
+		offers = append(offers, toolServerOffer{name})
+	}
+	return append(offers, local)
 }
 
-func (o offer) declinedIn(home shannonHome) string {
-	return home.file(o.name + "-declined")
+func makeOffersAtStart(env Env, offers []startOffer) {
+	if !env.Interactive {
+		return
+	}
+	for _, offered := range offers {
+		ask, unreadable := offered.question(env)
+		if unreadable != nil {
+			fmt.Fprintln(env.Stderr, unreadable)
+			continue
+		}
+		if ask == "" || !askOnce(env, offered.name(), ask) {
+			continue
+		}
+		if err := offered.take(env); err != nil {
+			fmt.Fprintf(env.Stderr, "%s could not be installed: %v\n", offered.installs(), err)
+		}
+	}
 }
 
-func (o offer) askOnce(env Env) bool {
-	declined := o.declinedIn(env.shannonHome())
-	if _, err := os.Stat(declined); !env.Interactive || err == nil {
+func declinedFile(home shannonHome, offerName string) string {
+	return home.file(offerName + "-declined")
+}
+
+func askOnce(env Env, offerName, question string) bool {
+	declined := declinedFile(env.shannonHome(), offerName)
+	if _, err := os.Stat(declined); err == nil {
 		return false
 	}
-	fmt.Fprintf(env.Stderr, "%s [y/N] ", o.question)
+	fmt.Fprintf(env.Stderr, "%s [y/N] ", question)
 	typed, err := bufio.NewReader(env.Stdin).ReadString('\n')
 	answer := strings.ToLower(strings.TrimSpace(typed))
 	saidNo := err == nil && (answer == "" || strings.HasPrefix(answer, "n"))

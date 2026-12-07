@@ -33,26 +33,22 @@ func addKnownToolServerOrAskTheAgent(args []string, env Env) error {
 	return startSession(args, env)
 }
 
-func offerKnownToolServers(env Env) {
-	if !env.Interactive {
-		return
+type toolServerOffer struct{ server string }
+
+func (offered toolServerOffer) name() string { return offered.server }
+
+func (offered toolServerOffer) installs() string { return offered.server }
+
+func (offered toolServerOffer) question(env Env) (string, error) {
+	added, err := toolServersAdded(env)
+	if _, has := added[offered.server]; has || err != nil {
+		return "", err
 	}
-	if err := addTheKnownToolServersWanted(env); err != nil {
-		fmt.Fprintln(env.Stderr, err)
-	}
+	return knownToolServers[offered.server].offered, nil
 }
 
-func addTheKnownToolServersWanted(env Env) error {
-	added, failed := toolServersAdded(env)
-	if failed != nil {
-		return failed
-	}
-	for name, server := range knownToolServers {
-		if _, has := added[name]; !has && (offer{name, server.offered}).askOnce(env) {
-			failed = errors.Join(failed, addKnownToolServer(env, name))
-		}
-	}
-	return failed
+func (offered toolServerOffer) take(env Env) error {
+	return addKnownToolServer(env, offered.server)
 }
 
 func toolServersAdded(env Env) (map[string]any, error) {

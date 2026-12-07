@@ -86,11 +86,12 @@ func startSession(args []string, env Env) error {
 	if err != nil {
 		return err
 	}
-	offerClaudeCode(env)
-	offerKnownToolServers(env)
+	noticeClaudeCodeSignedOut(env)
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
 	local, running := ollama(env.Ollama).prepareModelsForTheAgent()
-	if local == nil && offerLocalModels(env, running) {
+	localModels := &localModelsOffer{hasModels: local != nil, ollamaRunning: running}
+	makeOffersAtStart(env, offersAtStart(localModels))
+	if localModels.downloaded {
 		local, _ = ollama(env.Ollama).prepareModelsForTheAgent()
 	}
 	if err := keepOnlyTheseOfOurProviders(dir, map[string]*provider{"shannon": &shannon, "local": local}); err != nil {

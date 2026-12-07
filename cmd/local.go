@@ -107,30 +107,48 @@ func rank(variant string) int {
 	return len(ladder)
 }
 
-func offerLocalModels(env Env, running bool) bool {
-	if _, err := exec.LookPath("ollama"); !running && err == nil {
-		return false
-	}
-	i := slices.IndexFunc(ladder, func(r rung) bool { return env.Memory >= r.memory })
-	if i < 0 {
-		return false
+type localModelsOffer struct {
+	hasModels     bool
+	ollamaRunning bool
+	downloaded    bool
+}
+
+func (*localModelsOffer) name() string { return "local" }
+
+func (*localModelsOffer) installs() string { return "Ollama" }
+
+func (offered *localModelsOffer) question(env Env) (string, error) {
+	_, err := exec.LookPath("ollama")
+	installedButStopped := !offered.ollamaRunning && err == nil
+	fits, some := modelThatFits(env.Memory)
+	if offered.hasModels || installedButStopped || !some {
+		return "", nil
 	}
 	doing := "Download"
-	if !running {
+	if !offered.ollamaRunning {
 		doing = "Install Ollama and"
 	}
-	question := fmt.Sprintf("%s %s (%s) to keep working when Shannon is unreachable?", doing, ladder[i].name, ladder[i].size)
-	if !(offer{localModelsOffer, question}).askOnce(env) {
-		return false
-	}
-	if !running {
+	return fmt.Sprintf("%s %s (%s) to keep working when Shannon is unreachable?", doing, fits.name, fits.size), nil
+}
+
+func (offered *localModelsOffer) take(env Env) error {
+	if !offered.ollamaRunning {
 		if err := installOllama(env); err != nil {
-			fmt.Fprintln(env.Stderr, "Ollama could not be installed:", err)
-			return false
+			return err
 		}
 	}
-	fmt.Fprintf(env.Stderr, "Downloading %s; this can take a while.\n", ladder[i].name)
-	return ollama(env.Ollama).pull(ladder[i].name) == nil
+	fits, _ := modelThatFits(env.Memory)
+	fmt.Fprintf(env.Stderr, "Downloading %s; this can take a while.\n", fits.name)
+	offered.downloaded = ollama(env.Ollama).pull(fits.name) == nil
+	return nil
+}
+
+func modelThatFits(memory uint64) (rung, bool) {
+	i := slices.IndexFunc(ladder, func(r rung) bool { return memory >= r.memory })
+	if i < 0 {
+		return rung{}, false
+	}
+	return ladder[i], true
 }
 
 func installOllama(env Env) error {

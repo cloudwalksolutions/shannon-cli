@@ -87,6 +87,17 @@ var _ = Describe("shannon, with tool servers it knows by name", func() {
 		Expect(shannon.launched).NotTo(BeNil())
 	})
 
+	It("says Playwright could not be installed, and starts the session, when its servers file cannot be written", func() {
+		shannon.atTheTerminalTypes("y\n")
+		theServersFileHolds("{}")
+		Expect(os.Chmod(serversFile, 0o400)).To(Succeed())
+
+		Expect(shannon.Run()).To(Succeed())
+
+		Expect(shannon.said.String()).To(ContainSubstring("playwright could not be installed: "))
+		Expect(shannon.launched).NotTo(BeNil())
+	})
+
 	It("says why when the folder its settings live in cannot be made", func() {
 		Expect(os.WriteFile(shannon.shannonsFile("agent"), nil, 0o600)).To(Succeed())
 
