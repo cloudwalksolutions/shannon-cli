@@ -3,7 +3,7 @@ import { basename, dirname } from "node:path";
 import { type TProperties, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
 
-export type JsonFile = { path: string; text?: string };
+export type JsonFile = { path: string; text?: string; unreadable?: string };
 
 export const closed = <Properties extends TProperties>(properties: Properties) =>
   Type.Object(properties, { additionalProperties: false });

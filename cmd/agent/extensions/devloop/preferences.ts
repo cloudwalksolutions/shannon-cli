@@ -1,14 +1,16 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { type Static, Type } from "typebox";
+import { readFileSync, writeFileSync } from "node:fs";
+import { type Static, type TObject, Type } from "typebox";
 import { Value } from "typebox/value";
 import { type Config, ModeSchema } from "./config.ts";
 import { parseJson } from "./schema.ts";
 import { percentOf } from "./width.ts";
 
+const ToldSchema = Type.Object({ tests: Type.Optional(Type.Boolean()), runs: Type.Optional(Type.Boolean()) });
+
 const RememberedSchema = Type.Object({
   width: Type.Optional(Type.Number()),
   mode: Type.Optional(ModeSchema),
-  tellAgent: Type.Optional(Type.Object({ tests: Type.Optional(Type.Boolean()), runs: Type.Optional(Type.Boolean()) })),
+  tellAgent: Type.Optional(ToldSchema),
 });
 
 type Remembered = Static<typeof RememberedSchema>;
@@ -61,7 +63,27 @@ export class Preferences {
   }
 
   private read(): Remembered {
-    const written = existsSync(this.path) ? parseJson(readFileSync(this.path, "utf8")) : undefined;
-    return Value.Check(RememberedSchema, written) ? written : {};
+    const written = asWritten(parseJson(readWhatItCan(this.path)));
+    const told = keepWhatFits(ToldSchema, asWritten(written.tellAgent));
+    const { tellAgent: _checkedPartByPart, ...rest } = keepWhatFits(RememberedSchema, written);
+    return { ...rest, ...(Object.keys(told).length > 0 && { tellAgent: told }) };
   }
+}
+
+const asWritten = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+
+function readWhatItCan(path: string): string {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+function keepWhatFits<Schema extends TObject>(schema: Schema, written: Record<string, unknown>): Static<Schema> {
+  const fitting = Object.entries(schema.properties).filter(
+    ([name, expected]) => written[name] !== undefined && Value.Check(expected, written[name]),
+  );
+  return Object.fromEntries(fitting.map(([name]) => [name, written[name]])) as Static<Schema>;
 }

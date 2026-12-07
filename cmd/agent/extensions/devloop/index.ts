@@ -178,5 +178,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
 }
 
 function readFile(path: string): JsonFile {
-  return { path, text: existsSync(path) ? readFileSync(path, "utf8") : undefined };
+  if (!existsSync(path)) return { path };
+  try {
+    return { path, text: readFileSync(path, "utf8") };
+  } catch (error) {
+    return { path, unreadable: (error as Error).message };
+  }
 }

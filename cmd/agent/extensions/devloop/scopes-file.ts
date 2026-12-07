@@ -8,7 +8,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 const asWritten = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {});
 
-const isSearches =(value: unknown): value is string[] =>
+const isSearches = (value: unknown): value is string[] =>
   Array.isArray(value) && value.length > 0 && value.every((search) => typeof search === "string");
 
 export class ScopesFile {
@@ -42,7 +42,11 @@ export class ScopesFile {
 
   private settings(): Record<string, unknown> | undefined {
     if (!existsSync(this.path)) return {};
-    const parsed = parseJson(readFileSync(this.path, "utf8"));
-    return isObject(parsed) ? parsed : undefined;
+    try {
+      const parsed = parseJson(readFileSync(this.path, "utf8"));
+      return isObject(parsed) ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
   }
 }

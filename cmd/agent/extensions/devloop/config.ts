@@ -56,7 +56,11 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
   const leftOut: string[] = [];
   const { default: _addedBySomeLoaders, ...shipped }: Record<string, unknown> = defaults;
   let config = Value.Parse(ConfigSchema, shipped);
-  for (const { path, text, fromProject } of layers) {
+  for (const { path, text, unreadable, fromProject } of layers) {
+    if (unreadable !== undefined) {
+      problems.push(inFile(path)(`The file could not be read: ${unreadable}`));
+      leftOut.push(path);
+    }
     if (text === undefined) continue;
     const parsed = parseJson(text);
     const refused = fromProject ? refuseForbiddenSettingsIn(parsed) : [];
