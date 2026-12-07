@@ -18,10 +18,13 @@ import (
 var (
 	shannonBin  string
 	scriptedSpy []byte
+
+	theMachineThePanelsAreTriedOn string
 )
 
 var _ = BeforeSuite(func() {
 	shannonBin = GinkgoT().TempDir()
+	theMachineThePanelsAreTriedOn = GinkgoT().TempDir()
 	GinkgoT().Setenv("npm_config_cache", GinkgoT().TempDir())
 	forgetTheMachinesProviderKeys()
 	built := filepath.Join(shannonBin, nameExecutable("spy"))

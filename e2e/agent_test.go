@@ -93,9 +93,10 @@ var (
 )
 
 var (
-	showThePRsHoldingTheKeyboard  = ContainSubstring("enter open · s scope")
-	showTheRunsHoldingTheKeyboard = ContainSubstring("enter logs")
-	showTheChatHoldingTheKeyboard = ContainSubstring("ctrl+, focus")
+	showThePRsHoldingTheKeyboard   = ContainSubstring("enter open · s scope")
+	showTheRunsHoldingTheKeyboard  = ContainSubstring("enter logs")
+	showTheTestsHoldingTheKeyboard = ContainSubstring("enter run")
+	showTheChatHoldingTheKeyboard  = ContainSubstring("ctrl+, focus")
 )
 
 const timeToInstallTheAgentsPackages = 2 * time.Minute
@@ -173,9 +174,7 @@ var _ = Describe("shannon, with its agent", func() {
 	BeforeEach(aDeveloperSignedInToShannon)
 
 	It("tells the user to sign in again when Cloudflare Access lets go of them mid-session", func() {
-		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Exit": 1}]}`), 0o600)).To(Succeed())
-		out.Reset()
 
 		_ = cmd.Run([]string{"-p", "check the build"}, env)
 
@@ -207,7 +206,6 @@ var _ = Describe("shannon, with its agent", func() {
 		var session *terminal
 		env.Project, env.Interactive, env.Stdin = repo, true, strings.NewReader("y\n")
 		env.Exec = startingTheAgentInATerminalIn(repo, &session)
-		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 
 		Expect(cmd.Run([]string{"init"}, env)).To(Succeed())
 
@@ -240,7 +238,6 @@ var _ = Describe("shannon, with its agent", func() {
 			agent.Stdout, agent.Stderr = &out, &out
 			return agent.Run()
 		}
-		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 
 		Expect(cmd.Run([]string{"-p", "what database do we use?"}, env)).To(Succeed())
 
@@ -251,9 +248,6 @@ var _ = Describe("shannon, with its agent", func() {
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
-		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
-		out.Reset()
-
 		Expect(cmd.Run([]string{"--thinking", "low", "-p", "check the build"}, env)).To(Succeed())
 
 		Expect(out.String()).To(ContainSubstring("All done."))
@@ -288,7 +282,6 @@ var _ = Describe("shannon, with its agent", func() {
 		repo := GinkgoT().TempDir()
 		var session *terminal
 		env.Exec = startingTheAgentInATerminalIn(repo, &session)
-		Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 		Expect(cmd.Run(nil, env)).To(Succeed())
 		Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("This terminal does not send"))
 
