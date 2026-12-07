@@ -307,6 +307,10 @@ var _ = Describe("shannon update", func() {
 			name, packed := packShannonRelease([]byte("shannon 1.2.4"))
 			releases["acme/shannon-cli"] = stubRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf([]byte("other"))}}}
 		}, "checksum"),
+		Entry("when the download is no longer there", func() {
+			name, packed := packShannonRelease([]byte("shannon 1.2.4"))
+			releases["acme/shannon-cli"] = stubRelease{tag: "v1.2.4", assets: map[string]asset{name: {data: packed, digest: digestOf(packed), gone: true}}}
+		}, "404"),
 		Entry("when the archive does not hold shannon", func() {
 			name, _ := packShannonRelease(nil)
 			packed := packTgz("README.md", []byte("docs"))

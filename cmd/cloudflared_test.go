@@ -26,6 +26,7 @@ type asset struct {
 	data   []byte
 	digest string
 	url    string
+	gone   bool
 }
 
 type stubRelease struct {
@@ -49,7 +50,7 @@ func serveReleases(releases map[string]stubRelease) *httptest.Server {
 				_ = json.NewEncoder(w).Encode(map[string]any{"tag_name": published.tag, "assets": listed})
 				return
 			}
-			if a, ok := published.assets[strings.TrimPrefix(r.URL.Path, "/download/"+repository+"/")]; ok {
+			if a, ok := published.assets[strings.TrimPrefix(r.URL.Path, "/download/"+repository+"/")]; ok && !a.gone {
 				_, _ = w.Write(a.data)
 				return
 			}

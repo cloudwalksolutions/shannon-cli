@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/http"
 	"path"
 )
 
@@ -42,12 +41,10 @@ func (r release) asset(name string) (releaseAsset, bool) {
 }
 
 func (asset releaseAsset) download() ([]byte, error) {
-	response, err := http.Get(asset.URL)
+	data, err := fetch(asset.URL)
 	if err != nil {
 		return nil, err
 	}
-	defer response.Body.Close()
-	data, _ := io.ReadAll(response.Body)
 	sum := sha256.Sum256(data)
 	if "sha256:"+hex.EncodeToString(sum[:]) != asset.Digest {
 		return nil, fmt.Errorf("the %s download does not match its checksum", asset.Name)

@@ -27,6 +27,7 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		fetched     int
 		interactive bool
 		missing     bool
+		cutOff      bool
 		launched    *launch
 		said        *bytes.Buffer
 	)
@@ -79,13 +80,16 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		shell = filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
 		Expect(os.WriteFile(shell, scriptedSpy, 0o755)).To(Succeed())
 		installSpyCloudflared(home)
-		fetched, interactive, missing, launched, said = 0, true, false, nil, &bytes.Buffer{}
+		fetched, interactive, missing, cutOff, launched, said = 0, true, false, false, nil, &bytes.Buffer{}
 		installerPrints = "Pi Installer"
 		installer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			fetched++
 			if missing {
 				http.NotFound(w, r)
 				return
+			}
+			if cutOff {
+				w.Header().Set("Content-Length", "4096")
 			}
 			fmt.Fprint(w, "install the agent")
 		}))
@@ -165,6 +169,9 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		Entry("when its installer is not there", func() {
 			missing = true
 		}, ContainSubstring("404")),
+		Entry("when its installer is cut off on the way", func() {
+			cutOff = true
+		}, ContainSubstring("EOF")),
 		Entry("when a directory sits where its installer is saved", func() {
 			Expect(os.MkdirAll(filepath.Join(home, ".shannon", "installer"), 0o700)).To(Succeed())
 		}, ContainSubstring("installer")),

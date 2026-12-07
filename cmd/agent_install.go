@@ -3,8 +3,6 @@ package cmd
 import (
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path"
@@ -53,15 +51,10 @@ func runInstaller(env Env, url, whose string) error {
 }
 
 func withInstaller(env Env, url, whose string, run func(installer *exec.Cmd) error) error {
-	response, err := http.Get(url)
+	script, err := fetch(url)
 	if err != nil {
-		return err
+		return fmt.Errorf("fetching %s installer: %w", whose, err)
 	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("fetching %s installer: %s", whose, response.Status)
-	}
-	script, _ := io.ReadAll(response.Body)
 	saved := env.shannonHome().file("installer" + path.Ext(url))
 	_ = os.MkdirAll(filepath.Dir(saved), 0o700)
 	if err := os.WriteFile(saved, script, 0o600); err != nil {
