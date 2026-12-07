@@ -571,7 +571,9 @@ describe("devloop extension", () => {
 
     await press("alt+l");
 
-    expect(calls).toEqual([["tmux", "split-window", "-h", "-c", where.cwd, "gitui"]]);
+    expect(calls.filter(([command]) => command === "tmux")).toEqual([
+      ["tmux", "split-window", "-h", "-c", where.cwd, "gitui"],
+    ]);
   });
 
   it.each([

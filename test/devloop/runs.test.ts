@@ -42,6 +42,12 @@ describe("listRuns", () => {
     await expect(listRuns(exec, github, "main")).rejects.toThrow("gh exited with 1");
   });
 
+  it("says the command took too long when it was stopped at its time limit, not that it exited", async () => {
+    const { exec } = spyExecAnswering({ gh: { code: 143, killed: true } });
+
+    await expect(listRuns(exec, github, "main")).rejects.toThrow("gh took too long and was stopped");
+  });
+
   it("fails naming the command when its output is not a JSON list", async () => {
     const { exec } = spyExecAnswering({ gh: { stdout: "STATUS  NAME\n✓ ci" } });
 

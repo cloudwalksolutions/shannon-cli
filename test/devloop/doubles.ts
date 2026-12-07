@@ -78,7 +78,7 @@ export const answering = (...answers: (string | undefined)[]) => ({
 
 export const declining = { for: async () => undefined, whether: async () => false };
 
-type Reply = { stdout?: string; stderr?: string; code?: number };
+type Reply = { stdout?: string; stderr?: string; code?: number; killed?: boolean };
 
 export const stubExec: Exec = async () => ({ stdout: "", stderr: "", code: 0 });
 

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
@@ -23,7 +23,7 @@ import { RunsPanel } from "./runs-panel.ts";
 import type { JsonFile } from "./schema.ts";
 import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
-import { openInTerminal, pauseScreen } from "./terminal.ts";
+import { type Ended, openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TestsPanel } from "./tests-panel.ts";
 
@@ -124,8 +124,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         inTmux: Boolean(process.env.TMUX),
         cwd: folders.cwd,
         exec,
+        has: async (program) => (await exec("sh", ["-c", 'command -v "$1"', "sh", program])).code === 0,
         pause: pauseScreen(ui),
-        spawn: (command, args) => spawnSync(command, args, { cwd: folders.cwd, stdio: "inherit" }).error,
+        spawn: (command, args) => holdTheTerminalWith(command, args, folders.cwd),
         notify: (message) => ui.notify(message, "error"),
       },
     );
@@ -175,6 +176,14 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     fromAnywhere(keys[action.key], action.fromAnywhere, (ui) => action.act(dockIn(ui)));
   }
   fromAnywhere(keys.lazygit, "Open lazygit in this project", lazygitIn);
+}
+
+function holdTheTerminalWith(command: string, args: string[], cwd: string): Promise<Ended> {
+  return new Promise((ended) => {
+    const tool = spawn(command, args, { cwd, stdio: "inherit" });
+    tool.on("error", (error) => ended({ error }));
+    tool.on("close", (code, signal) => ended({ code, signal }));
+  });
 }
 
 function readFile(path: string): JsonFile {
