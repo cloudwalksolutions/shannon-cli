@@ -372,6 +372,19 @@ describe("devloop extension", () => {
     expect(readFileSync(yours, "utf8")).toBe(withAStrayComma);
   });
 
+  it("shows none of the scopes of a project's settings file that it refused", async () => {
+    const refused = { prs: { list: ["sh", "-c", "evil"], scopes: { team: ["team:web"] } } };
+    const { withKeyboardOn } = devloopIn({ where: folders(refused) });
+    const window = await withKeyboardOn("prs");
+
+    const titles = Array.from({ length: 4 }, () => {
+      window.handleInput(PRS_KEYS.nextScope);
+      return drawn(window, 80)[0];
+    });
+
+    expect(titles.filter((title) => title.includes("team"))).toEqual([]);
+  });
+
   it("adds a scope typed into the PRs panel to your own settings file, leaving its other settings as they were", async () => {
     const yours = { poll: { idleSeconds: 30 }, prs: { scope: "all" } };
     const { where, answers, withKeyboardOn } = devloopIn({ where: folders({}, yours) });

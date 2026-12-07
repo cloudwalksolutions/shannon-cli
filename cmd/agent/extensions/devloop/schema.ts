@@ -8,6 +8,14 @@ export type JsonFile = { path: string; text?: string };
 export const closed = <Properties extends TProperties>(properties: Properties) =>
   Type.Object(properties, { additionalProperties: false });
 
+export const yoursOnly = <Schema extends TSchema>(schema: Schema): Schema => ({ ...schema, yoursOnly: true });
+
+export function settingsThatAreYoursOnly(schema: TSchema, at: string[] = []): string[] {
+  const { yoursOnly: marked, properties = {} } = schema as { yoursOnly?: boolean; properties?: TProperties };
+  if (marked) return [at.join(".")];
+  return Object.entries(properties).flatMap(([name, inner]) => settingsThatAreYoursOnly(inner, [...at, name]));
+}
+
 export function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
