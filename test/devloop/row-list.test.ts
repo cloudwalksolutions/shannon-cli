@@ -7,7 +7,7 @@ const WORDS = { loading: "Loading…", empty: "Nothing here" };
 function aList(...names: string[]) {
   const list = new RowList<string>(stubPaint, (name) => name);
   if (names.length) list.show({ items: names });
-  return { list, drawn: () => list.render(20, idle, WORDS, (name) => name) };
+  return { list, drawn: () => list.renderEach(20, idle, WORDS, (name) => name) };
 }
 
 describe("RowList", () => {
@@ -27,10 +27,10 @@ describe("RowList", () => {
   it("sums itself up as failed while the rows it shows are from before a failed load", () => {
     const { list } = aList("first");
     const count = (names: string[]) => String(names.length);
-    const before = list.summary(count);
+    const before = list.summaryOf(count);
 
     list.show({ error: "gh: timed out" });
 
-    expect([before, list.summary(count)]).toEqual(["1", "!"]);
+    expect([before, list.summaryOf(count)]).toEqual(["1", "!"]);
   });
 });

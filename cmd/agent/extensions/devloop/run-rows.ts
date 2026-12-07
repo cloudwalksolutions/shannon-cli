@@ -18,58 +18,29 @@ function ago(ms: number): string {
   return size ? `${Math.floor(ms / size)}${unit}` : "now";
 }
 
-export class RunRows {
+export class RunRows extends RowList<Run> {
   private branch = "";
-  private readonly list: RowList<Run>;
 
   constructor(
-    private readonly theme: Paint,
+    theme: Paint,
     private readonly now: () => number = Date.now,
   ) {
-    this.list = new RowList(theme, (run) => run.id);
+    super(theme, (run) => run.id);
   }
 
   show({ branch, ...listing }: RunsView): void {
     this.branch = branch;
-    this.list.show(listing);
+    super.show(listing);
   }
 
   summary(): string {
-    return this.list.summary((runs) => `${statusIcon(this.theme, worstStatusNow(runs) ?? "idle", 0)} ${this.branch}`);
-  }
-
-  failure(): string | undefined {
-    return this.list.failure();
-  }
-
-  position(): string {
-    return this.list.position();
-  }
-
-  move(delta: number): boolean {
-    return this.list.move(delta);
-  }
-
-  chooseRow(row: number): boolean {
-    return this.list.chooseRow(row);
-  }
-
-  toTop(): void {
-    this.list.toTop();
-  }
-
-  toBottom(): void {
-    this.list.toBottom();
-  }
-
-  chosen(): Run | undefined {
-    return this.list.chosen();
+    return this.summaryOf((runs) => `${statusIcon(this.theme, worstStatusNow(runs) ?? "idle", 0)} ${this.branch}`);
   }
 
   render(width: number, look: Look): string[] {
     const { branch } = this;
     const words = { loading: `Loading runs for ${branch}…`, empty: `No runs for ${branch}` };
-    return this.list.render(width, look, words, (run) => this.row(run, width, look));
+    return this.renderEach(width, look, words, (run) => this.row(run, width, look));
   }
 
   private row(run: Run, width: number, { spin, watched }: Look): string {

@@ -4,56 +4,27 @@ import { RowList } from "./row-list.ts";
 
 const WORDS = { loading: "Loading PRs…", empty: "No open PRs" };
 
-export class PrRows {
+export class PrRows extends RowList<Pr> {
   private currentBranch = "";
-  private readonly list: RowList<Pr>;
 
-  constructor(private readonly theme: Paint) {
-    this.list = new RowList(theme, (pr) => pr.id);
+  constructor(theme: Paint) {
+    super(theme, (pr) => pr.id);
   }
 
   show({ currentBranch, items, error }: PrsView): void {
     this.currentBranch = currentBranch;
     const here = (pr: Pr) => pr.branch === currentBranch;
-    this.list.show({ items: items && [...items.filter(here), ...items.filter((pr) => !here(pr))], error });
-  }
-
-  chosen(): Pr | undefined {
-    return this.list.chosen();
+    super.show({ items: items && [...items.filter(here), ...items.filter((pr) => !here(pr))], error });
   }
 
   summary(scope: string): string {
-    return this.list.summary((prs) => `${prs.length} ${scope}`);
-  }
-
-  failure(): string | undefined {
-    return this.list.failure();
-  }
-
-  position(): string {
-    return this.list.position();
-  }
-
-  move(delta: number): boolean {
-    return this.list.move(delta);
-  }
-
-  chooseRow(row: number): boolean {
-    return this.list.chooseRow(row);
-  }
-
-  toTop(): void {
-    this.list.toTop();
-  }
-
-  toBottom(): void {
-    this.list.toBottom();
+    return this.summaryOf((prs) => `${prs.length} ${scope}`);
   }
 
   render(width: number, look: { focused: boolean; rows: number; marked?: boolean }): string[] {
     const chosen = look.marked && !look.focused ? this.chosen() : undefined;
     const draft = this.theme.fg("muted", "draft · ");
-    return this.list.render(
+    return this.renderEach(
       width,
       look,
       WORDS,

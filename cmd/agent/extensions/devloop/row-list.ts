@@ -20,7 +20,7 @@ export class RowList<T> {
   private top = 0;
 
   constructor(
-    private readonly theme: Paint,
+    protected readonly theme: Paint,
     private readonly key: (item: T) => string,
   ) {}
 
@@ -63,7 +63,7 @@ export class RowList<T> {
     return this.items[this.index];
   }
 
-  summary(ofItems: (items: T[]) => string): string {
+  summaryOf(ofItems: (items: T[]) => string): string {
     const { items, error } = this.listed;
     if (error || this.failed) return "!";
     return items ? ofItems(items) : "…";
@@ -73,7 +73,7 @@ export class RowList<T> {
     return this.items.length ? `${this.index + 1}/${this.items.length}` : "";
   }
 
-  render(
+  renderEach(
     width: number,
     { focused, rows }: { focused: boolean; rows: number },
     words: Words,
