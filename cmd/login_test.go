@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -176,6 +177,34 @@ var _ = Describe("shannon login", func() {
 			Entry("has a date still to come but no token", `{"expires_at":4102444800}`),
 			Entry("was cut short", `{"token":"half`),
 			Entry("is empty", ``),
+		)
+
+		DescribeTable("gives up, hands out no token and says who did not answer, when",
+			func(arrange func(), whoDidNotAnswer string) {
+				arrange()
+				DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(400 * time.Millisecond))
+				started := time.Now()
+
+				Expect(run("token")).To(MatchError(ContainSubstring(whoDidNotAnswer)))
+
+				Expect(time.Since(started)).To(BeNumerically("<", 4*time.Second))
+				Expect(stdout.String()).To(BeEmpty())
+			},
+			Entry("Shannon accepts the sign-in and never answers", func() {
+				letGo := make(chan struct{})
+				shannon := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+					select {
+					case <-letGo:
+					case <-time.After(5 * time.Second):
+					}
+				}))
+				DeferCleanup(shannon.Close)
+				DeferCleanup(func() { close(letGo) })
+				url = shannon.URL
+			}, "/api/v1/auths/signin"),
+			Entry("cloudflared never says who the user is", func() {
+				scriptSpyTools(bin, reply{Prefix: "access token", Out: "cf-token", SleepMs: 5000})
+			}, "cloudflared did not answer"),
 		)
 
 		When("Cloudflare Access has no session either", func() {
