@@ -487,6 +487,29 @@ describe("devloop extension", () => {
     expect(output()).toBe(shown);
   });
 
+  it("rings the bell, says so, and tells the agent on its next turn when a watched run fails", async () => {
+    const rung = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const ci = { databaseId: 7, name: "ci", url: "u/7", status: "in_progress", conclusion: "" };
+    let runs = [ci];
+    const exec: PiExec = (command, args) => ghListing({ runs, branch: "main" })(command, args);
+    const { pi, notes, withKeyboardOn } = devloopIn({ where: folders({}, { poll: { watchSeconds: 1 } }), exec });
+    const window = await withKeyboardOn("runs");
+    await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("ci"));
+
+    window.handleInput(RUNS_KEYS.watch);
+    runs = [{ ...ci, status: "completed", conclusion: "failure" }];
+
+    await vi.waitFor(() => expect(pi.sent).toHaveLength(1), 3000);
+    expect({ rung: rung.mock.calls, notes, told: pi.sent[0] }).toEqual({
+      rung: [["\x07"]],
+      notes: [["Run ci failed on main", "error"]],
+      told: [
+        { customType: "devloop", content: "Pipeline run ci failed on main: u/7", display: true },
+        { deliverAs: "nextTurn" },
+      ],
+    });
+  });
+
   it("lists both the PRs and the runs again on refresh, from either panel", async () => {
     const listed: string[] = [];
     const exec: PiExec = async (_command, args) => {

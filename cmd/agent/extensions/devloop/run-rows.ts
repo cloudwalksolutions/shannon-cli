@@ -3,7 +3,7 @@ import { statusIcon } from "./icons.ts";
 import { RowList } from "./row-list.ts";
 import { type Run, type RunsView, worstStatusNow } from "./runs.ts";
 
-type Look = { focused: boolean; spin: number; rows: number; watched?: string };
+type Look = { focused: boolean; spin: number; rows: number; isWatched?(run: Run): boolean };
 
 const MINUTE = 60_000;
 
@@ -43,10 +43,10 @@ export class RunRows extends RowList<Run> {
     return this.renderEach(width, look, words, (run) => this.row(run, width, look));
   }
 
-  private row(run: Run, width: number, { spin, watched }: Look): string {
+  private row(run: Run, width: number, { spin, isWatched }: Look): string {
     const muted = (text: string) => this.theme.fg("muted", text);
     const title = run.title ? muted(` ${run.title}`) : "";
-    const watching = run.id === watched ? muted(" · watching") : "";
+    const watching = isWatched?.(run) ? muted(" · watching") : "";
     const age = run.started === undefined ? "" : muted(ago(this.now() - run.started));
     return spread(`${statusIcon(this.theme, run.status, spin)} ${run.name}${watching}${title}`, age, width);
   }

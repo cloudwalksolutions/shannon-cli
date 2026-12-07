@@ -242,22 +242,49 @@ describe("RunsPanel", () => {
     expect(asked.at(-1)).toBe("main");
   });
 
-  it("stops watching when it follows another branch", async () => {
-    let loads = 0;
-    const loadRuns = async (branch = "b1"): Promise<RunsView> => {
-      loads++;
-      return { branch, runs: [{ ...run("ci", "running"), id: branch }] };
-    };
-    const panel = await openRuns({ loadRuns });
+  it("goes on watching a run on its branch after it follows another, saying how it ended there and marking nothing here", async () => {
+    const notes: string[] = [];
+    let onMain: Status = "running";
+    const loadRuns = async (branch = "main"): Promise<RunsView> => ({
+      branch,
+      runs: [run("ci", branch === "main" ? onMain : "running")],
+    });
+    const panel = await openRuns({ loadRuns, notify: (message) => notes.push(message) });
     press(panel, RUNS_KEYS.watch);
-    await vi.advanceTimersByTimeAsync(0);
 
-    panel.follow("b2");
+    panel.follow("feature");
     await vi.advanceTimersByTimeAsync(250);
-    const followed = loads;
-    await vi.advanceTimersByTimeAsync(5000);
+    const shownMeanwhile = { title: panel.title(), rows: panel.render(30, idle) };
+    onMain = "fail";
+    await vi.advanceTimersByTimeAsync(1000);
 
-    expect(loads).toBe(followed);
+    expect({ shownMeanwhile, notes }).toEqual({
+      shownMeanwhile: { title: "Runs · feature", rows: ["⠋ ci"] },
+      notes: ["Run ci failed on main"],
+    });
+  });
+
+  it("goes on watching a run on its branch after another branch is checked out, and on through a load of it that fails", async () => {
+    const notes: string[] = [];
+    let checkedOut = "main";
+    let main: RunsView = { branch: "main", runs: [run("ci", "running")] };
+    const loadRuns = async (branch = checkedOut): Promise<RunsView> =>
+      branch === "main" ? main : { branch, runs: [run("lint", "pass")] };
+    const panel = await openRuns({ loadRuns, notify: (message) => notes.push(message) });
+    press(panel, RUNS_KEYS.watch);
+
+    checkedOut = "feature";
+    main = { branch: "main", error: "gh: timed out" };
+    await vi.advanceTimersByTimeAsync(1000);
+    const afterTheFailedLoad = [...notes];
+    main = { branch: "main", runs: [run("ci", "pass")] };
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect({ title: panel.title(), afterTheFailedLoad, notes }).toEqual({
+      title: "Runs · feature",
+      afterTheFailedLoad: [],
+      notes: ["Run ci passed on main"],
+    });
   });
 
   it("marks the watched run until it ends", async () => {
@@ -312,6 +339,30 @@ describe("RunsPanel", () => {
       [["Run ci failed on main", "error"]],
       [["Run ci was skipped on main", "info"]],
     ]);
+  });
+
+  it("goes on watching a run when another is watched too, saying how each ended", async () => {
+    const notes: string[] = [];
+    const statuses: Record<string, Status> = { ci: "running", deploy: "running" };
+    const loadRuns = async (): Promise<RunsView> => ({
+      branch: "main",
+      runs: [run("ci", statuses.ci), run("deploy", statuses.deploy)],
+    });
+    const panel = await openRuns({ loadRuns, notify: (message) => notes.push(message) });
+    press(panel, RUNS_KEYS.watch);
+    panel.move(1);
+    press(panel, RUNS_KEYS.watch);
+    const bothMarked = panel.render(30, idle);
+
+    statuses.ci = "pass";
+    await vi.advanceTimersByTimeAsync(1000);
+    statuses.deploy = "fail";
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect({ bothMarked, notes }).toEqual({
+      bothMarked: ["⠋ ci · watching", "⠋ deploy · watching"],
+      notes: ["Run ci passed on main", "Run deploy failed on main"],
+    });
   });
 
   it("tells the agent about a failed watched run, and stops telling it when that is turned off, saying so", async () => {

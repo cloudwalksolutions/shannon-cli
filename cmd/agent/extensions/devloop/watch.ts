@@ -16,9 +16,13 @@ const ENDED: Record<Status, string> = {
 export type Outcome = { said: string; level: "info" | "error"; failure?: string };
 
 export class Watch {
-  constructor(readonly run: Run) {}
+  constructor(
+    readonly run: Run,
+    readonly branch: string,
+  ) {}
 
-  outcomeOn(branch: string, listed: Run[]): Outcome | undefined {
+  outcomeAmong(listed: Run[]): Outcome | undefined {
+    const { branch } = this;
     const now = listed.find((run) => run.id === this.run.id);
     if (!now) return { said: `Stopped watching ${this.run.name}: it is no longer listed on ${branch}`, level: "info" };
     if (isRunning(now)) return undefined;
@@ -26,5 +30,41 @@ export class Watch {
     return now.status === "fail"
       ? { said, level: "error", failure: failureReport(now, branch) }
       : { said, level: "info" };
+  }
+}
+
+export class Watches {
+  private held: Watch[] = [];
+
+  get any(): boolean {
+    return this.held.length > 0;
+  }
+
+  branchesOtherThan(branch: string): string[] {
+    const others = this.held.map((watch) => watch.branch).filter((watched) => watched !== branch);
+    return [...new Set(others)];
+  }
+
+  includes(run: Run, branch: string): boolean {
+    return this.held.some((watch) => watch.run.id === run.id && watch.branch === branch);
+  }
+
+  start(run: Run, branch: string): void {
+    this.held.push(new Watch(run, branch));
+  }
+
+  stop(run: Run, branch: string): void {
+    this.held = this.held.filter((watch) => watch.run.id !== run.id || watch.branch !== branch);
+  }
+
+  endThoseOver(branch: string, listed: Run[]): Outcome[] {
+    const ended = this.held
+      .filter((watch) => watch.branch === branch)
+      .flatMap((watch) => {
+        const outcome = watch.outcomeAmong(listed);
+        return outcome ? [{ watch, outcome }] : [];
+      });
+    this.held = this.held.filter((watch) => !ended.some((over) => over.watch === watch));
+    return ended.map((over) => over.outcome);
   }
 }
