@@ -170,6 +170,14 @@ describe("resolveConfig", () => {
     expect(problems).toEqual(["poll.watchSeconds must be >= 1 (p)"]);
   });
 
+  it("names an interval of more than a day, which a timer would turn into no wait at all", () => {
+    const settings = { poll: { idleSeconds: 99_999_999, watchSeconds: 99_999_999 } };
+
+    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify(settings) }]);
+
+    expect(problems).toEqual(["poll.idleSeconds must be <= 86400 (p)", "poll.watchSeconds must be <= 86400 (p)"]);
+  });
+
   it("names a lazygit tmux layout other than a split or a popup", () => {
     const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ lazygit: { tmux: "window" } }) }]);
 
