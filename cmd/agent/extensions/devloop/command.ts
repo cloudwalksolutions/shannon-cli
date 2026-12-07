@@ -19,6 +19,8 @@ export function visibleText(value: unknown): string {
   return replaceControlCharacters(stripTerminalSequences(String(value)));
 }
 
+export const isPlainText = (name: string) => name.trim() !== "" && visibleText(name) === name;
+
 export async function runList(exec: Exec, argv: string[], vars: Record<string, string>): Promise<Row[]> {
   const rows = parseJson(await runFilled(exec, argv, vars));
   if (!Array.isArray(rows)) throw new Error(`${argv[0]} did not print a JSON list`);

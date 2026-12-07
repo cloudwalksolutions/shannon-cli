@@ -54,12 +54,12 @@ export async function runLogs(exec: Exec, logs: string[], id: string): Promise<s
 }
 
 function toRun(row: Row, { fields, status }: Provider): Run {
-  const raw = fields.status.map((field) => row[field]).find((value) => value);
+  const word = String(fields.status.map((field) => row[field]).find((value) => value) ?? "");
   return {
     id: visibleText(row[fields.id]),
     name: visibleText(row[fields.name]),
     url: fields.url ? visibleText(row[fields.url]) : "",
-    status: status[String(raw ?? "")] ?? "unknown",
+    status: Object.hasOwn(status, word) ? status[word] : "unknown",
     title: fields.title ? visibleText(row[fields.title] ?? "") : undefined,
     started: fields.age ? Date.parse(String(row[fields.age])) || undefined : undefined,
   };

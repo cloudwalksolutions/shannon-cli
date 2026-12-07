@@ -41,14 +41,15 @@ type Ui = Pick<
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
   const yourSettings = readFile(join(folders.agentDir, "devloop.json"));
   const projectsSettings = readFile(join(folders.cwd, ".pi", "devloop.json"));
-  const { config, problems: configProblems } = resolveConfig([
-    yourSettings,
-    { ...projectsSettings, fromProject: true },
-  ]);
+  const {
+    config,
+    problems: configProblems,
+    leftOut,
+  } = resolveConfig([yourSettings, { ...projectsSettings, fromProject: true }]);
   const scopes = new Scopes(config.prs.scope, {
     shipped: SHIPPED_SCOPES,
     yours: new ScopesFile(yourSettings.path),
-    projects: new ScopesFile(projectsSettings.path).scopes(),
+    projects: leftOut.includes(projectsSettings.path) ? {} : new ScopesFile(projectsSettings.path).scopes(),
   });
   const runnersFile = new RunnersFile(join(folders.cwd, ".pi", "test-runners.json"));
   const { runners, problems: runnerProblems } = runnersFile.load();
