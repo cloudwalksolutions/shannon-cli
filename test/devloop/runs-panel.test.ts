@@ -65,6 +65,55 @@ describe("RunsPanel", () => {
     ]);
   });
 
+  it("keeps the logs it has when loading them again fails, saying why under them, and says only why when it has none", async () => {
+    const { shown, showOutput } = spyOutput();
+    const loads: (() => string)[] = [
+      () => {
+        throw new Error("run 7 has no logs yet");
+      },
+      () => "compiled in 4s",
+      () => {
+        throw new Error("gh: timed out");
+      },
+    ];
+    const panel = await openRuns({
+      loadRuns: runsOnMain(run("ci", "running")),
+      loadLogs: async () => (loads.shift() ?? (() => "compiled in 4s"))(),
+      showOutput,
+    });
+
+    press(panel, RUNS_KEYS.logs);
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(shown.slice(1, 4)).toEqual([
+      "run 7 has no logs yet",
+      "compiled in 4s",
+      "compiled in 4s\n\nCouldn't load the logs again: gh: timed out",
+    ]);
+  });
+
+  it("goes on loading the logs opened last when an earlier log view is closed", async () => {
+    const closes: (() => void)[] = [];
+    let loads = 0;
+    const panel = await openRuns({
+      loadRuns: runsOnMain(run("ci", "running")),
+      loadLogs: async () => `load ${++loads}`,
+      showOutput: (_title, _text, onClose) => {
+        closes.push(onClose);
+        return { setText: () => {} };
+      },
+    });
+    press(panel, RUNS_KEYS.logs);
+    press(panel, RUNS_KEYS.logs);
+    await vi.advanceTimersByTimeAsync(0);
+    const whenBothWereOpen = loads;
+
+    closes[0]();
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(loads - whenBothWereOpen).toBe(3);
+  });
+
   it("opens the chosen run's logs when it is double-clicked", async () => {
     const { shown, showOutput } = spyOutput();
     const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci", "fail")] });

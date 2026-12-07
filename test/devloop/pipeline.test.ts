@@ -60,7 +60,7 @@ describe("Pipeline", () => {
 
     expect({
       logs: await new Pipeline(provider, () => working.exec).logsOf(run("7")),
-      whyNot: await new Pipeline(provider, () => broken.exec).logsOf(run("7")),
+      whyNot: await new Pipeline(provider, () => broken.exec).logsOf(run("7")).catch((error: Error) => error.message),
       has: [new Pipeline(provider, () => working.exec).hasLogs, new Pipeline(withoutLogs, () => working.exec).hasLogs],
     }).toEqual({ logs: "compiled\n", whyNot: "no such run", has: [true, false] });
   });

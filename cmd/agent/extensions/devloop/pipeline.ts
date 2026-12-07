@@ -20,6 +20,6 @@ export class Pipeline {
 
   logsOf(run: Run, signal?: AbortSignal): Promise<string> {
     const { logs = [] } = this.provider;
-    return runLogs(this.commands(signal), logs, run.id).catch((error: Error) => error.message);
+    return runLogs(this.commands(signal), logs, run.id);
   }
 }

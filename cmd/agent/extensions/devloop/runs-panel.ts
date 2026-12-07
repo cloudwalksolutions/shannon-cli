@@ -1,6 +1,7 @@
 import { BranchFollow } from "./branch-follow.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import { listWithNote, type Paint } from "./frame.ts";
+import { LogView } from "./log-view.ts";
 import type { Output } from "./output.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import type { Pipeline } from "./pipeline.ts";
@@ -31,7 +32,7 @@ export class RunsPanel implements Panel {
   private readonly watches = new Watches();
   private notice?: string;
   private readonly polling: Polling;
-  private stopLogs = () => {};
+  private logs?: LogView;
 
   constructor(
     private readonly theme: Paint,
@@ -100,7 +101,7 @@ export class RunsPanel implements Panel {
   stop(): void {
     this.following.stop();
     this.polling.stop();
-    this.stopLogs();
+    this.logs?.stop();
   }
 
   doubleClicked(): void {
@@ -115,17 +116,13 @@ export class RunsPanel implements Panel {
       this.notice = "This provider has no logs command";
       return;
     }
-    this.stopLogs();
-    const output = host.showOutput(`${run.name} logs`, "Loading logs…", () => this.stopLogs());
-    const reloading = poll(
-      (signal) => host.pipeline.logsOf(run, signal),
-      (logs) => {
-        output.setText(logs);
-        if (!this.running.has(run.id)) this.stopLogs();
-      },
-      () => host.watchMs,
-    );
-    this.stopLogs = () => reloading.stop();
+    this.logs?.stop();
+    this.logs = new LogView(run, {
+      logsOf: (ofRun, signal) => host.pipeline.logsOf(ofRun, signal),
+      showOutput: host.showOutput,
+      isRunning: ({ id }) => this.running.has(id),
+      everyMs: host.watchMs,
+    });
   }
 
   private watchChosen(): void {
