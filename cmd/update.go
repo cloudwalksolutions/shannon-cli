@@ -22,7 +22,7 @@ func noticeNewerShannon(env Env) {
 		return
 	}
 	_ = os.WriteFile(checked, nil, 0o600)
-	latest, err := findLatestRelease(env, env.Deployment.Repository)
+	latest, err := findLatestRelease(env, env.Deployment.Repository, quickAnswer)
 	if err == nil && semver.Compare(latest.Tag, "v"+env.Version) > 0 {
 		fmt.Fprintf(env.Stderr, "shannon %s is out; run: shannon update\n", strings.TrimPrefix(latest.Tag, "v"))
 	}
@@ -56,7 +56,7 @@ func updateShannon(env Env) error {
 			return runAttached(env, nil, manager.command, append(slices.Clone(manager.upgrade), name)...)
 		}
 	}
-	latest, err := findLatestRelease(env, env.Deployment.Repository)
+	latest, err := findLatestRelease(env, env.Deployment.Repository, asLongAsItTakes)
 	if err != nil {
 		return fmt.Errorf("finding the latest shannon: %w", err)
 	}

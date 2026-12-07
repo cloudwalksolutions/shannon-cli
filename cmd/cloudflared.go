@@ -22,7 +22,7 @@ func ensureCloudflared(env Env) (string, error) {
 }
 
 func installCloudflared(env Env, path string) error {
-	latest, err := findLatestRelease(env, "cloudflare/cloudflared")
+	latest, err := findLatestRelease(env, "cloudflare/cloudflared", asLongAsItTakes)
 	if err != nil {
 		return fmt.Errorf("finding the latest cloudflared: %w", err)
 	}

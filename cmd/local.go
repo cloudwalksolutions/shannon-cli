@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,16 +18,17 @@ const (
 type ollama string
 
 func (server ollama) isRunning() bool {
-	return call(string(server), "/api/tags", nil, nil) == nil
+	_, err := server.installed()
+	return err == nil
 }
 
 func (server ollama) pull(name string) error {
-	return call(string(server), "/api/pull", map[string]any{"model": name, "stream": false}, nil)
+	return call(asLongAsItTakes, string(server), "/api/pull", map[string]any{"model": name, "stream": false}, nil)
 }
 
 func (server ollama) installed() ([]string, error) {
 	var tags struct{ Models []struct{ Name string } }
-	err := call(string(server), "/api/tags", nil, &tags)
+	err := call(quickAnswer, string(server), "/api/tags", nil, &tags)
 	names := make([]string, len(tags.Models))
 	for i, tag := range tags.Models {
 		names[i] = tag.Name
@@ -39,12 +38,12 @@ func (server ollama) installed() ([]string, error) {
 
 func (server ollama) capabilitiesOf(name string) []string {
 	var shown struct{ Capabilities []string }
-	_ = call(string(server), "/api/show", map[string]any{"model": name}, &shown)
+	_ = call(asLongAsItTakes, string(server), "/api/show", map[string]any{"model": name}, &shown)
 	return shown.Capabilities
 }
 
 func (server ollama) createWithRoomForAnAgent(variant, from string) error {
-	return call(string(server), "/api/create", map[string]any{
+	return call(asLongAsItTakes, string(server), "/api/create", map[string]any{
 		"model": variant, "from": from, "stream": false,
 		"parameters": map[string]any{"num_ctx": localContext},
 	}, nil)
@@ -167,7 +166,7 @@ func installOllama(env Env) error {
 
 func canReach(shannon string) bool {
 	client := http.Client{
-		Timeout:       3 * time.Second,
+		Timeout:       quickAnswer,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	response, err := client.Get(shannon)
@@ -176,26 +175,4 @@ func canReach(shannon string) bool {
 	}
 	response.Body.Close()
 	return response.StatusCode < http.StatusInternalServerError
-}
-
-func call(base, path string, body, out any) error {
-	var response *http.Response
-	var err error
-	if body == nil {
-		response, err = http.Get(base + path)
-	} else {
-		payload, _ := json.Marshal(body)
-		response, err = http.Post(base+path, "application/json", bytes.NewReader(payload))
-	}
-	if err != nil {
-		return err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return errors.New(response.Status)
-	}
-	if out == nil {
-		return nil
-	}
-	return json.NewDecoder(response.Body).Decode(out)
 }

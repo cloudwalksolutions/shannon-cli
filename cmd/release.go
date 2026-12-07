@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"time"
 )
 
 type release struct {
@@ -25,9 +26,9 @@ type releaseAsset struct {
 	URL    string `json:"browser_download_url"`
 }
 
-func findLatestRelease(env Env, repository string) (release, error) {
+func findLatestRelease(env Env, repository string, within time.Duration) (release, error) {
 	var latest release
-	err := call(env.Releases, "/repos/"+repository+"/releases/latest", nil, &latest)
+	err := call(within, env.Releases, "/repos/"+repository+"/releases/latest", nil, &latest)
 	return latest, err
 }
 

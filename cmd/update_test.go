@@ -25,11 +25,19 @@ var _ = Describe("shannon, when a newer shannon is out", func() {
 		stderr  *bytes.Buffer
 		version string
 		checks  int
+
+		githubIsWedged bool
 	)
 
 	start := func() error {
 		releases := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			checks++
+			if githubIsWedged {
+				select {
+				case <-r.Context().Done():
+				case <-time.After(5 * time.Second):
+				}
+			}
 			fmt.Fprint(w, `{"tag_name": "v1.2.4"}`)
 		}))
 		DeferCleanup(releases.Close)
@@ -50,7 +58,18 @@ var _ = Describe("shannon, when a newer shannon is out", func() {
 		installSpyAgent(home)
 		installSpyCloudflared(home)
 		stderr = &bytes.Buffer{}
-		version, checks = "1.2.3", 0
+		version, checks, githubIsWedged = "1.2.3", 0, false
+	})
+
+	It("starts without the news when GitHub takes too long to say", func() {
+		githubIsWedged = true
+		DeferCleanup(cmd.WaitForQuickAnswersOnly(50 * time.Millisecond))
+		started := time.Now()
+
+		Expect(start()).To(Succeed())
+
+		Expect(time.Since(started)).To(BeNumerically("<", 2*time.Second))
+		Expect(stderr.String()).To(BeEmpty())
 	})
 
 	It("says so once, and not again the same day", func() {
