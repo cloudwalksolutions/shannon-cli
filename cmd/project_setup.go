@@ -44,34 +44,49 @@ func (p project) setUpRunners() ([]step, error) {
 	if len(runners) == 0 {
 		return []step{{runnersFile, foundNothingFor}}, nil
 	}
-	return []step{{runnersFile, wrote}}, p.write(runnersFile, runnersDocument(runners))
+	return reportOnceDone(step{runnersFile, wrote}, p.write(runnersFile, runnersDocument(runners)))
+}
+
+func reportOnceDone(taken step, err error) ([]step, error) {
+	if err != nil {
+		return nil, err
+	}
+	return []step{taken}, nil
 }
 
 func (p project) setUpFacts() ([]step, error) {
 	if p.has(factsFile) {
 		return []step{{factsFile, kept}}, nil
 	}
-	return []step{{factsFile, wrote}}, p.write(factsFile, factsDocument(p.name()))
+	return reportOnceDone(step{factsFile, wrote}, p.write(factsFile, factsDocument(p.name())))
 }
 
 func (p project) setUpClaude() ([]step, error) {
-	claudeSays := strings.TrimSpace(p.read(claudeFile))
+	written, err := p.read(claudeFile)
+	if err != nil {
+		return nil, err
+	}
+	claudeSays := strings.TrimSpace(written)
 	alreadyLinked := claudeSays == linkToFacts
 	usesClaude := claudeSays != "" || p.has(claudeFolder)
 	switch {
-	case alreadyLinked || !usesClaude:
+	case alreadyLinked || !usesClaude || p.holdsAsOneFile(claudeFile, factsFile):
 		return nil, nil
 	case claudeSays == "":
-		return []step{{claudeFile, wrote}}, p.linkClaudeToFacts()
+		return reportOnceDone(step{claudeFile, wrote}, p.linkClaudeToFacts())
 	}
 	if err := p.addToFacts(claudeSays); err != nil {
 		return nil, err
 	}
-	return []step{{claudeFile, moved}}, p.linkClaudeToFacts()
+	return reportOnceDone(step{claudeFile, moved}, p.linkClaudeToFacts())
 }
 
 func (p project) addToFacts(more string) error {
-	return p.write(factsFile, []byte(p.read(factsFile)+"\n"+more+"\n"))
+	facts, err := p.read(factsFile)
+	if err != nil || strings.Contains(facts, more) {
+		return err
+	}
+	return p.write(factsFile, []byte(facts+"\n"+more+"\n"))
 }
 
 func (p project) linkClaudeToFacts() error {

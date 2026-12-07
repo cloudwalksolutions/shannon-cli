@@ -24,7 +24,7 @@ func (n nodePackage) manager() string {
 
 func (n nodePackage) scripts() []string {
 	var manifest struct{ Scripts json.RawMessage }
-	if json.Unmarshal([]byte(n.in.read("package.json")), &manifest) != nil {
+	if json.Unmarshal([]byte(n.in.readWhatItCan("package.json")), &manifest) != nil {
 		return nil
 	}
 	return keysInOrder(manifest.Scripts)

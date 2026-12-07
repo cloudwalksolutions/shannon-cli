@@ -39,7 +39,12 @@ type Env struct {
 type command func(args []string, env Env) error
 
 func takingNoArguments(run func(Env) error) command {
-	return func(_ []string, env Env) error { return run(env) }
+	return func(args []string, env Env) error {
+		if len(args) > 1 {
+			return fmt.Errorf("shannon %s takes no arguments: %s", args[0], strings.Join(args[1:], " "))
+		}
+		return run(env)
+	}
 }
 
 func commandNamed(name string) (command, bool) {
