@@ -206,19 +206,35 @@ var _ = Describe("shannon", func() {
 		})
 
 		DescribeTable("leaves a file it cannot read as it is, says which, and starts nothing",
-			func(name string) {
+			func(name, held string) {
 				path := filepath.Join(home, ".shannon", "agent", name)
 				Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
-				Expect(os.WriteFile(path, []byte(`{"providers": {`), 0o600)).To(Succeed())
+				Expect(os.WriteFile(path, []byte(held), 0o600)).To(Succeed())
 
 				Expect(run()).To(MatchError(ContainSubstring(path)))
 
-				Expect(os.ReadFile(path)).To(Equal([]byte(`{"providers": {`)))
+				Expect(os.ReadFile(path)).To(Equal([]byte(held)))
 				Expect(launched).To(BeNil())
 			},
-			Entry("its models", "models.json"),
-			Entry("its settings", "settings.json"),
+			Entry("its models, cut short", "models.json", `{"providers": {`),
+			Entry("its settings, cut short", "settings.json", `{"providers": {`),
+			Entry("its models, holding nothing at all", "models.json", `null`),
+			Entry("its settings, holding nothing at all", "settings.json", `null`),
+			Entry("its models, with providers that are not a set of providers", "models.json", `{"providers": ["lab"]}`),
+			Entry("its settings, with packages that are not a list", "settings.json", `{"packages": "npm:acme-tools"}`),
 		)
+
+		It("keeps packages the user wrote as objects beside Shannon's", func() {
+			path := filepath.Join(home, ".shannon", "agent", "settings.json")
+			Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+			Expect(os.WriteFile(path, []byte(`{"packages": [{"source": "npm:a"}, {"source": "npm:b"}, {"source": "npm:a"}]}`), 0o600)).To(Succeed())
+
+			Expect(run()).To(Succeed())
+
+			Expect(readSettings()["packages"]).To(ContainElements(
+				HaveKeyWithValue("source", "npm:a"), HaveKeyWithValue("source", "npm:b"), "npm:pi-subagents",
+			))
+		})
 
 		It("keeps the providers the user added, and replaces an outdated Shannon", func() {
 			models := filepath.Join(home, ".shannon", "agent", "models.json")

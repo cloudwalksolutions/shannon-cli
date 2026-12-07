@@ -39,8 +39,11 @@ func buildShannonProvider(deployment Deployment, cloudflared string) provider {
 }
 
 func keepOnlyTheseOfOurProviders(dir string, ours map[string]*provider) error {
-	return changeJSONFile(filepath.Join(dir, "models.json"), func(file map[string]any) {
-		providers, _ := file["providers"].(map[string]any)
+	return changeJSONFile(filepath.Join(dir, "models.json"), func(file map[string]any) error {
+		providers, err := takePart[map[string]any](file, "providers")
+		if err != nil {
+			return err
+		}
 		if providers == nil {
 			providers = map[string]any{}
 		}
@@ -52,5 +55,6 @@ func keepOnlyTheseOfOurProviders(dir string, ours map[string]*provider) error {
 			}
 		}
 		file["providers"] = providers
+		return nil
 	})
 }

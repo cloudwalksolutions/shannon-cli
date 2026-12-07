@@ -98,6 +98,19 @@ var _ = Describe("shannon, with tool servers it knows by name", func() {
 		Expect(shannon.launched).NotTo(BeNil())
 	})
 
+	DescribeTable("leaves its servers file as it is, and names it, when the file is not written as a set of servers",
+		func(held string) {
+			theServersFileHolds(held)
+
+			Expect(shannon.Run("mcp", "add", "playwright")).To(MatchError(ContainSubstring(serversFile)))
+
+			Expect(os.ReadFile(serversFile)).To(BeEquivalentTo(held))
+		},
+		Entry("its servers are a list", `{"mcpServers": []}`),
+		Entry("its servers are a word", `{"mcpServers": "playwright"}`),
+		Entry("it holds nothing at all", `null`),
+	)
+
 	It("says why when the folder its settings live in cannot be made", func() {
 		Expect(os.WriteFile(shannon.shannonsFile("agent"), nil, 0o600)).To(Succeed())
 

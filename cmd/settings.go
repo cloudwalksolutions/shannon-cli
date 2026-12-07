@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 )
 
@@ -26,15 +27,23 @@ var retired = []any{
 
 type agentSettings map[string]any
 
-func (settings agentSettings) keepOurPackagesBesideTheirs() {
-	theirs, _ := settings["packages"].([]any)
+func (settings agentSettings) keepOurPackagesBesideTheirs() error {
+	theirs, err := takePart[[]any](settings, "packages")
+	if err != nil {
+		return err
+	}
 	merged := slices.Clone(packages)
 	for _, source := range theirs {
-		if !slices.Contains(merged, source) && !slices.Contains(retired, source) {
+		if !holds(merged, source) && !holds(retired, source) {
 			merged = append(merged, source)
 		}
 	}
 	settings["packages"] = merged
+	return nil
+}
+
+func holds(sources []any, source any) bool {
+	return slices.ContainsFunc(sources, func(held any) bool { return reflect.DeepEqual(held, source) })
 }
 
 func (settings agentSettings) unlessChosen(setting string, ours any) {
@@ -51,9 +60,11 @@ func shellTheAgentWasInstalledWith(agent string) string {
 }
 
 func keepAgentSettingsAsShannonNeeds(dir string, model Model, agent string) error {
-	return changeJSONFile(filepath.Join(dir, "settings.json"), func(file map[string]any) {
+	return changeJSONFile(filepath.Join(dir, "settings.json"), func(file map[string]any) error {
 		settings := agentSettings(file)
-		settings.keepOurPackagesBesideTheirs()
+		if err := settings.keepOurPackagesBesideTheirs(); err != nil {
+			return err
+		}
 		delete(settings, "selfUpdateCommand")
 		settings.unlessChosen("defaultProvider", "shannon")
 		settings.unlessChosen("defaultModel", model.ID)
@@ -62,5 +73,6 @@ func keepAgentSettingsAsShannonNeeds(dir string, model Model, agent string) erro
 		if shell := shellTheAgentWasInstalledWith(agent); shell != "" {
 			settings.unlessChosen("shellPath", shell)
 		}
+		return nil
 	})
 }
