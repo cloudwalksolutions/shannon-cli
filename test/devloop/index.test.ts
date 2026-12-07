@@ -5,7 +5,7 @@ import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
-import { TO } from "../../cmd/agent/extensions/devloop/window.ts";
+import { TO } from "../../cmd/agent/extensions/devloop/key.ts";
 import { type Component, fakeUi, stubPaint } from "./doubles.ts";
 
 const KEYS = defaults.keys;

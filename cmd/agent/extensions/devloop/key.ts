@@ -45,6 +45,8 @@ export class KeysInARow {
   }
 }
 
+export const TO = { rowBelow: "j", rowAbove: "k", previousPanel: "h", nextPanel: "l" } as const;
+
 type Typed = ReturnType<KeysInARow["typed"]>;
 
 export type Trigger = { shown?: string; typed(data: string): Typed };

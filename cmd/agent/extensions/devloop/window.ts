@@ -1,7 +1,7 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
-import { bound, type Shortcut, Shortcuts, typing } from "./key.ts";
+import { bound, type Shortcut, Shortcuts, TO, typing } from "./key.ts";
 import type { Keyboard } from "./keyboard.ts";
 import type { Arranged, Layout } from "./layout.ts";
 import { CONFIRM, type Key, type Panel } from "./panel.ts";
@@ -27,8 +27,6 @@ const ALL_KEYS = "? keys";
 const ROW_BY_ROW = "row below or above, into the next panel past the last";
 
 const PANEL_BY_PANEL = "previous or next panel";
-
-export const TO = { rowBelow: "j", rowAbove: "k", previousPanel: "h", nextPanel: "l" } as const;
 
 const TO_AN_END = "first or last row";
 
