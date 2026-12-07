@@ -36,10 +36,14 @@ var (
 )
 
 func aDeveloperSignedInToShannon() {
+	aDeveloperSignedInToShannonOnTheMachineAt(GinkgoT().TempDir())
+}
+
+func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) {
 	realHome, err := os.UserHomeDir()
 	Expect(err).NotTo(HaveOccurred())
 	agent = filepath.Join(realHome, ".pi", "agent")
-	home = GinkgoT().TempDir()
+	home = theirHome
 	completions = nil
 	theModelsFirstReply = toolCall
 
@@ -75,6 +79,8 @@ func aDeveloperSignedInToShannon() {
 			return agent.Run()
 		},
 	}
+	Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
+	out.Reset()
 }
 
 func shannonsModel(w http.ResponseWriter, r *http.Request) {

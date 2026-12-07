@@ -14,23 +14,29 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd"
 )
 
-func aSessionInAProject(yourOwnSettings string) (session *terminal, repo, agentDir string) {
+func aNewSessionInANewProject(yourOwnSettings string) (session *terminal, repo, agentDir string) {
 	if runtime.GOOS == "windows" {
 		Skip("no pseudo-terminal to drive on Windows")
 	}
+	aDeveloperSignedInToShannonOnTheMachineAt(theMachineThePanelsAreTriedOn)
 	agentDir = filepath.Join(home, ".shannon", "agent")
 	Expect(os.MkdirAll(agentDir, 0o700)).To(Succeed())
 	Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(yourOwnSettings), 0o600)).To(Succeed())
+	Expect(os.RemoveAll(filepath.Join(agentDir, "devloop-state.json"))).To(Succeed())
 	GinkgoT().Setenv("TMUX", "")
 	repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
 	gitHubAndLazygitOnThePath()
 	theToolsAnswer(script, toolsCalled, "running")
 	env.Exec = startingTheAgentInATerminalIn(repo, &session)
-	Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 	Expect(cmd.Run(nil, env)).To(Succeed())
 	Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
 	Eventually(session.EverythingDrawn).Should(MatchRegexp(`PRs \d+ mine`))
 	return session, repo, agentDir
+}
+
+func thePanelsShownWithThePRsHoldingTheKeyboard(session *terminal) {
+	Eventually(session.DrawnAfterTyping(ctrlQ)).Should(ContainSubstring("● #9 Sign in with SSO"))
+	Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showThePRsHoldingTheKeyboard)
 }
 
 func theProjectHasARunnerThatWaitsToBeReleased(repo string) {
@@ -42,33 +48,45 @@ func release(repo string) {
 	Expect(os.WriteFile(filepath.Join(repo, "released"), nil, 0o600)).To(Succeed())
 }
 
-var _ = Describe("shannon's panels, floating over a session in a terminal", Ordered, func() {
-	var (
-		session      *terminal
-		repo         string
-		savedState   func() string
-		yourSettings func() string
-		runnersFile  func() string
-	)
+var _ = Describe("shannon's panels, from a session just started and the panels still hidden", Ordered, func() {
+	var session *terminal
 
 	BeforeAll(func() {
-		aDeveloperSignedInToShannon()
-		var agentDir string
-		session, repo, agentDir = aSessionInAProject(yourOwnDevloopSettings)
-		savedState = contentsOf(agentDir, "devloop-state.json")
-		yourSettings = contentsOf(agentDir, "devloop.json")
-		runnersFile = contentsOf(repo, filepath.Join(".pi", "test-runners.json"))
+		session, _, _ = aNewSessionInANewProject(yourOwnDevloopSettings)
 	})
 
 	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
 
-	It("says at the start that this terminal cannot send Ctrl-comma, and what to press instead", func() {
+	It("says that this terminal cannot send Ctrl-comma, and what to press instead", func() {
 		Eventually(session.EverythingDrawn).Should(ContainSubstring("This terminal does not send ctrl+,"))
 	})
 
-	It("sums up the PRs, the branch's runs and the tests in the footer while the panels are still hidden", func() {
+	It("sums up the PRs, the branch's runs and the tests in the footer", func() {
 		Eventually(session.EverythingDrawn).Should(MatchRegexp(`PRs \d+ mine · Runs ⠋ feature · Tests ·`))
 	})
+
+	It("is connected to no provider but Shannon's own, whatever keys the machine running it holds", func() {
+		Expect(session.EverythingDrawn()).NotTo(ContainSubstring("Also connected"))
+	})
+
+	It("has no extension's key clashing with another's", func() {
+		Expect(session.EverythingDrawn()).NotTo(ContainSubstring("Extension shortcut conflict"))
+	})
+})
+
+var _ = Describe("shannon's panels, floating over a session just started", Ordered, func() {
+	var (
+		session    *terminal
+		savedState func() string
+	)
+
+	BeforeAll(func() {
+		var agentDir string
+		session, _, agentDir = aNewSessionInANewProject(yourOwnDevloopSettings)
+		savedState = contentsOf(agentDir, "devloop-state.json")
+	})
+
+	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
 
 	It("shows the PRs, the branch's runs and the tests with Ctrl+Q", func() {
 		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(SatisfyAll(
@@ -102,6 +120,17 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 		Eventually(session.DrawnAfterClicking(theRun)).Should(showTheRunsHoldingTheKeyboard)
 		Eventually(session.DrawnAfterTyping(previousPanel)).Should(showThePRsHoldingTheKeyboard)
 	})
+})
+
+var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the PRs and the branch's runs", Ordered, func() {
+	var session *terminal
+
+	BeforeAll(func() {
+		session, _, _ = aNewSessionInANewProject(yourOwnDevloopSettings)
+		thePanelsShownWithThePRsHoldingTheKeyboard(session)
+	})
+
+	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
 
 	It("opens the chosen PR with Enter", func() {
 		session.Type(enter)
@@ -131,9 +160,29 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 		Eventually(session.DrawnAfterDoubleClicking(theRun)).Should(ContainSubstring("compiled in 4s"))
 		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
 	})
+})
 
-	It("moves on to the tests, to their last row and back to their first", func() {
-		session.Type(nextPanel)
+var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the test runners", Ordered, func() {
+	var (
+		session     *terminal
+		repo        string
+		savedState  func() string
+		runnersFile func() string
+	)
+
+	BeforeAll(func() {
+		var agentDir string
+		session, repo, agentDir = aNewSessionInANewProject(yourOwnDevloopSettings)
+		savedState = contentsOf(agentDir, "devloop-state.json")
+		runnersFile = contentsOf(repo, filepath.Join(".pi", "test-runners.json"))
+		thePanelsShownWithThePRsHoldingTheKeyboard(session)
+	})
+
+	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
+
+	It("moves on past the runs to the tests, to their last row and back to their first", func() {
+		Eventually(session.DrawnAfterTyping(nextPanel)).Should(showTheRunsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping(nextPanel)).Should(showTheTestsHoldingTheKeyboard)
 
 		Eventually(session.DrawnAfterTyping(lastRow)).Should(ContainSubstring("2/2 · tell agent on"))
 		Eventually(session.DrawnAfterTyping(firstRow)).Should(ContainSubstring("1/2 · tell agent on"))
@@ -161,7 +210,7 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 		Eventually(session.DrawnAfterTyping("true", enter)).Should(ContainSubstring("Folder to run it in"))
 		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· quick"))
 
-		Expect(contentsOf(repo, filepath.Join(".pi", "test-runners.json"))()).To(ContainSubstring(`"quick"`))
+		Expect(runnersFile()).To(ContainSubstring(`"quick"`))
 		Eventually(session.DrawnAfterTyping("a")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
 	})
 
@@ -170,8 +219,8 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 
 		Eventually(theToolsCalled).Should(ContainSubstring("\nlazygit\n"))
 		Expect(filepath.Join(repo, "lazygit-hijacked")).NotTo(BeAnExistingFile())
-		Eventually(handedBack).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
-		Eventually(session.DrawnAfterTyping(wider)).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
+		Eventually(handedBack).Should(showTheTestsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping(wider)).Should(showTheTestsHoldingTheKeyboard)
 		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
 	})
 
@@ -215,10 +264,24 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 
 		Eventually(session.DrawnAfter(func() { release(repo) })).Should(MatchRegexp(`Tests \d+✓`))
 	})
+})
+
+var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: PR scopes", Ordered, func() {
+	var (
+		session      *terminal
+		yourSettings func() string
+	)
+
+	BeforeAll(func() {
+		var agentDir string
+		session, _, agentDir = aNewSessionInANewProject(yourOwnDevloopSettings)
+		yourSettings = contentsOf(agentDir, "devloop.json")
+		thePanelsShownWithThePRsHoldingTheKeyboard(session)
+	})
+
+	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
 
 	It("adds a PR scope with n from its name and its searches, shows it, and saves it to your own settings", func() {
-		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showThePRsHoldingTheKeyboard)
-
 		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("New scope's name"))
 		Eventually(session.DrawnAfterTyping("team", enter)).Should(ContainSubstring("Searches of team"))
 		Eventually(session.DrawnAfterTyping("is:open", enter)).Should(ContainSubstring("PRs · team"))
@@ -239,27 +302,18 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 
 		Expect(yourSettings()).NotTo(ContainSubstring("team"))
 	})
-
-	It("ran all of that connected to no provider but Shannon's own, whatever keys the machine running it holds", func() {
-		Expect(session.EverythingDrawn()).NotTo(ContainSubstring("Also connected"))
-	})
-
-	It("ran all of that without one extension's key clashing with another's", func() {
-		Expect(session.EverythingDrawn()).NotTo(ContainSubstring("Extension shortcut conflict"))
-	})
 })
 
-var _ = Describe("shannon's panels, side by side below the editor in a terminal", Ordered, func() {
+var _ = Describe("shannon's panels, side by side below the editor in a session just started", Ordered, func() {
 	var (
 		session    *terminal
 		savedState func() string
 	)
 
 	BeforeAll(func() {
-		aDeveloperSignedInToShannon()
 		horizontal := strings.Replace(yourOwnDevloopSettings, `"poll"`, `"dock": {"mode": "horizontal"}, "poll"`, 1)
 		var agentDir string
-		session, _, agentDir = aSessionInAProject(horizontal)
+		session, _, agentDir = aNewSessionInANewProject(horizontal)
 		savedState = contentsOf(agentDir, "devloop-state.json")
 	})
 
