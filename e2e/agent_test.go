@@ -262,10 +262,11 @@ const aPRWhoseBranchCannotBeListed = `[
 ]`
 
 func lintAndDeploy(lint, deploy string) string {
-	return fmt.Sprintf(`[
-		{"databaseId": 3, "name": "lint", %s, "url": ""},
-		{"databaseId": 4, "name": "deploy", %s, "url": ""}
-	]`, lint, deploy)
+	return "[" + formatGitHubRun(3, "lint", lint) + "," + formatGitHubRun(4, "deploy", deploy) + "]"
+}
+
+func formatGitHubRun(id int, name, state string) string {
+	return fmt.Sprintf(`{"databaseId": %d, "name": %q, %s, "url": ""}`, id, name, state)
 }
 
 func whatTheModelWasSent() string {

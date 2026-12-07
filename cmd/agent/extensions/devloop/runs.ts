@@ -1,7 +1,7 @@
 import { type Static, Type } from "typebox";
 import { type Exec, newest, type Row, readField, readRequiredField, runFilled, runList } from "./command.ts";
 import type { Listing } from "./row-list.ts";
-import { closed } from "./schema.ts";
+import { closed, parseJson } from "./schema.ts";
 
 const StatusSchema = Type.Union([
   Type.Literal("running"),
@@ -14,6 +14,7 @@ const StatusSchema = Type.Union([
 export const ProviderSchema = closed({
   list: Type.Array(Type.String(), { minItems: 1 }),
   logs: Type.Optional(Type.Array(Type.String(), { minItems: 1 })),
+  view: Type.Optional(Type.Array(Type.String(), { minItems: 1 })),
   fields: closed({
     id: Type.String(),
     name: Type.String(),
@@ -47,6 +48,14 @@ export type RunsView = { branch: string } & Listing<Run>;
 
 export async function listRuns(exec: Exec, provider: Provider, branch: string): Promise<Run[]> {
   return (await runList(exec, provider.list, { branch })).map((row) => toRun(row, provider));
+}
+
+export async function lookUpRun(exec: Exec, provider: Provider, id: string): Promise<Run> {
+  const view = provider.view ?? [];
+  const row = parseJson(await runFilled(exec, view, { id }));
+  if (typeof row !== "object" || row === null || Array.isArray(row))
+    throw new Error(`${view[0]} did not print a JSON object`);
+  return toRun(row as Row, provider);
 }
 
 export async function runLogs(exec: Exec, logs: string[], id: string): Promise<string> {

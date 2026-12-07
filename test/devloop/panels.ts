@@ -34,6 +34,7 @@ export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> &
   ToldOrNot & {
     loadRuns(branch: string | undefined, signal: AbortSignal): Promise<RunsView>;
     loadLogs?(run: Run, signal: AbortSignal): Promise<string>;
+    lookUpRun?(run: Run, signal: AbortSignal): Promise<Run>;
   };
 
 type ToldOrNot = { tell(message: string): void; rememberTelling(on: boolean): void };
@@ -91,9 +92,13 @@ export async function openRuns({
   rememberTelling = () => {},
   loadRuns = runsOnMain(),
   loadLogs,
+  lookUpRun,
   ...given
 }: Partial<RunsGiven> = {}) {
   const noLogs = async () => "";
+  const noLookUp = async (): Promise<Run> => {
+    throw new Error("this provider cannot look up a run");
+  };
   const panel = new RunsPanel(stubPaint, {
     pipeline: {
       runsOn: async (branch, signal) => {
@@ -102,6 +107,8 @@ export async function openRuns({
       },
       logsOf: loadLogs ?? noLogs,
       hasLogs: loadLogs !== undefined,
+      lookUp: (run, signal) => (lookUpRun ?? noLookUp)(run, signal as AbortSignal),
+      canLookUpRuns: lookUpRun !== undefined,
     },
     notify: () => {},
     idleMs: 60_000,
