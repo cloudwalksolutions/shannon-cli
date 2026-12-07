@@ -91,6 +91,7 @@ var _ = Describe("shannon init", func() {
 	It("offers to fill in AGENTS.md, and on a yes starts a session on its init prompt", func() {
 		agent := installSpyAgent(home)
 		installSpyCloudflared(home)
+		Expect(cmd.DeclineEveryOfferBut(home)).To(Succeed())
 
 		Expect(initProjectAnswering("\n", true)).To(Succeed())
 

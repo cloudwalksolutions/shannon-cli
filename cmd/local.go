@@ -120,7 +120,7 @@ func offerLocalModels(env Env, running bool) bool {
 		doing = "Install Ollama and"
 	}
 	question := fmt.Sprintf("%s %s (%s) to keep working when Shannon is unreachable?", doing, ladder[i].name, ladder[i].size)
-	if !(offer{"local", question}).acceptedBy(env) {
+	if !(offer{localModelsOffer, question}).acceptedBy(env) {
 		return false
 	}
 	if !running {

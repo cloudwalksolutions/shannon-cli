@@ -3,7 +3,9 @@ package cmd
 import (
 	"bufio"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -12,8 +14,21 @@ type offer struct {
 	question string
 }
 
+const (
+	localModelsOffer = "local"
+	claudeCodeOffer  = "claude"
+)
+
+func offersMadeAtStart() []string {
+	return append([]string{localModelsOffer, claudeCodeOffer}, slices.Sorted(maps.Keys(knownToolServers))...)
+}
+
+func (o offer) declinedIn(home shannonHome) string {
+	return home.file(o.name + "-declined")
+}
+
 func (o offer) acceptedBy(env Env) bool {
-	declined := env.shannonHome().file(o.name + "-declined")
+	declined := o.declinedIn(env.shannonHome())
 	if _, err := os.Stat(declined); !env.Interactive || err == nil {
 		return false
 	}

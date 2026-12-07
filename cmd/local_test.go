@@ -134,6 +134,7 @@ var _ = Describe("shannon, with local models", func() {
 		home = GinkgoT().TempDir()
 		installSpyAgent(home)
 		installSpyCloudflared(home)
+		Expect(cmd.DeclineEveryOfferBut(home, "local")).To(Succeed())
 		stderr = &bytes.Buffer{}
 		launched = nil
 		interactive, memory, answer = false, 0, ""

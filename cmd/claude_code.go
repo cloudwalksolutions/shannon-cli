@@ -18,7 +18,7 @@ func offerClaudeCode(env Env) {
 		}
 		return
 	}
-	if !(offer{"claude", "Install Claude Code so Shannon can hand tasks to it?"}).acceptedBy(env) {
+	if !(offer{claudeCodeOffer, "Install Claude Code so Shannon can hand tasks to it?"}).acceptedBy(env) {
 		return
 	}
 	if err := runInstaller(env, env.ClaudeInstaller, "Claude Code's"); err != nil {
