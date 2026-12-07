@@ -2,6 +2,8 @@ package cmd
 
 import "os"
 
+const PlaywrightOffer = "playwright"
+
 func DeclineEveryOfferBut(home string, kept ...string) error {
 	shannons := Env{Home: home}.shannonHome()
 	if err := os.MkdirAll(shannons.file(), 0o700); err != nil {

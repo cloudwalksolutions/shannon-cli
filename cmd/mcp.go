@@ -28,7 +28,7 @@ func offerKnownToolServers(env Env) {
 	file, _ := os.ReadFile(toolServersFile(env))
 	_ = json.Unmarshal(file, &has)
 	for name, server := range knownToolServers {
-		if _, added := has.McpServers[name]; added || !(offer{name, server.offered}).acceptedBy(env) {
+		if _, added := has.McpServers[name]; added || !(offer{name, server.offered}).askOnce(env) {
 			continue
 		}
 		if err := addKnownToolServer(env, name); err != nil {
