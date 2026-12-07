@@ -20,13 +20,13 @@ func changeJSONFile(path string, change func(file map[string]any)) error {
 	}
 	change(file)
 	changed, _ := json.MarshalIndent(file, "", "  ")
-	if bytes.Equal(changed, held) {
-		return nil
-	}
 	return replaceWhole(path, changed, 0o600)
 }
 
 func replaceWhole(path string, data []byte, mode os.FileMode) error {
+	if held, err := os.ReadFile(path); err == nil && bytes.Equal(held, data) {
+		return nil
+	}
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
 	beside := path + ".new"
 	if err := os.WriteFile(beside, data, mode); err != nil {

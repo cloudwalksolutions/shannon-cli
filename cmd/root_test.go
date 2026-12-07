@@ -223,16 +223,10 @@ var _ = Describe("shannon", func() {
 
 		It("restores Shannon's own rules, guard, prompts and subagent on every start", func() {
 			dir := filepath.Join(home, ".shannon", "agent")
-			Expect(run()).To(Succeed())
-			Expect(os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("edited"), 0o600)).To(Succeed())
-
-			Expect(run()).To(Succeed())
-
-			shipped, err := os.ReadFile(filepath.Join("agent", "AGENTS.md"))
-			Expect(err).NotTo(HaveOccurred())
-			Expect(os.ReadFile(filepath.Join(dir, "AGENTS.md"))).To(Equal(shipped))
-			for _, file := range []string{
+			shannonsOwn := []string{
+				"AGENTS.md",
 				"edit-guard.json",
+				"extensions/pi-permission-system/config.json",
 				"extensions/block-unreviewable-edits.ts",
 				"extensions/devloop/index.ts",
 				"extensions/devloop/defaults.json",
@@ -242,8 +236,18 @@ var _ = Describe("shannon", func() {
 				"prompts/plan.md",
 				"prompts/pr.md",
 				"prompts/refactor.md",
-			} {
-				Expect(filepath.Join(dir, file)).To(BeAnExistingFile())
+			}
+			Expect(run()).To(Succeed())
+			for _, file := range shannonsOwn {
+				Expect(os.WriteFile(filepath.Join(dir, file), []byte("edited"), 0o600)).To(Succeed())
+			}
+
+			Expect(run()).To(Succeed())
+
+			for _, file := range shannonsOwn {
+				shipped, err := os.ReadFile(filepath.Join("agent", filepath.FromSlash(file)))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(os.ReadFile(filepath.Join(dir, file))).To(Equal(shipped), file)
 			}
 		})
 
