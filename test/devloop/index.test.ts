@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
 import { TO } from "../../cmd/agent/extensions/devloop/key.ts";
+import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
+import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
+import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { type Component, fakeUi, stubPaint } from "./doubles.ts";
 
 const KEYS = defaults.keys;
@@ -314,7 +317,7 @@ describe("devloop extension", () => {
     const window = await withKeyboardOn("tests");
 
     answers.push("lint", "npm run lint", "");
-    window.handleInput("n");
+    window.handleInput(TESTS_KEYS.add);
 
     await vi.waitFor(() =>
       expect(kept(runnersFileOf(where))).toEqual({
@@ -331,7 +334,7 @@ describe("devloop extension", () => {
     const window = await withKeyboardOn("tests");
 
     answers.push("lint", "npm run lint", "");
-    window.handleInput("n");
+    window.handleInput(TESTS_KEYS.add);
 
     await vi.waitFor(() => expect(drawn(window, 80).join("\n")).toContain("fix it first"));
     expect(readFileSync(runnersFileOf(where), "utf8")).toBe(withACommandThatIsNotAList);
@@ -343,7 +346,7 @@ describe("devloop extension", () => {
     const window = await withKeyboardOn("tests");
 
     answers.push("unit", "npx vitest run", "");
-    window.handleInput("e");
+    window.handleInput(TESTS_KEYS.edit);
 
     await vi.waitFor(() =>
       expect(kept(runnersFileOf(where))).toEqual({ runners: [{ name: "unit", command: ["npx", "vitest", "run"] }] }),
@@ -360,7 +363,7 @@ describe("devloop extension", () => {
     const window = await withKeyboardOn("prs");
 
     answers.push("team", "team:web");
-    window.handleInput("n");
+    window.handleInput(PRS_KEYS.newScope);
 
     await vi.waitFor(() => expect(drawn(window, 80).join("\n")).toContain("is not valid JSON"));
     expect(readFileSync(yours, "utf8")).toBe(withAStrayComma);
@@ -372,7 +375,7 @@ describe("devloop extension", () => {
     const window = await withKeyboardOn("prs");
 
     answers.push("team", "team:web");
-    window.handleInput("n");
+    window.handleInput(PRS_KEYS.newScope);
 
     await vi.waitFor(() =>
       expect(kept(join(where.agentDir, "devloop.json"))).toEqual({
@@ -441,7 +444,7 @@ describe("devloop extension", () => {
     expect(output()).toBe(shown);
   });
 
-  it("lists both the PRs and the runs again on r, from either panel", async () => {
+  it("lists both the PRs and the runs again on refresh, from either panel", async () => {
     const listed: string[] = [];
     const exec: PiExec = async (_command, args) => {
       if (args[1] === "list") listed.push(args[0]);
@@ -451,10 +454,10 @@ describe("devloop extension", () => {
     const window = await withKeyboardOn("prs");
     await vi.waitFor(() => expect(listed).toHaveLength(2));
 
-    window.handleInput("r");
+    window.handleInput(PRS_KEYS.refresh);
     await vi.waitFor(() => expect(listed).toHaveLength(4));
     window.handleInput(TO.nextPanel);
-    window.handleInput("r");
+    window.handleInput(RUNS_KEYS.refresh);
 
     await vi.waitFor(() => expect(listed.toSorted()).toEqual(["pr", "pr", "pr", "run", "run", "run"]));
   });
@@ -480,7 +483,7 @@ describe("devloop extension", () => {
     );
   });
 
-  it("shows a runner's last output over the session on o", async () => {
+  it("shows a runner's last output over the session", async () => {
     const { pi, ui, withKeyboardOn } = devloopIn({
       where: withRunners(folders(), { name: "jest", command: ["jest"] }),
       exec: async () => failingWith("expected 2 to be 3"),
@@ -489,7 +492,7 @@ describe("devloop extension", () => {
     window.handleInput(ENTER);
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
-    window.handleInput("o");
+    window.handleInput(TESTS_KEYS.output);
 
     expect(drawn(ui.opened.at(-1)?.component, 30).slice(0, 2)).toEqual([
       "╭─ jest output ────── 1-1/1 ─╮",
@@ -499,7 +502,7 @@ describe("devloop extension", () => {
 
   it("keeps telling the agent turned off with t after the panels are closed and opened again", async () => {
     const { ui, press, withKeyboardOn } = devloopIn();
-    (await withKeyboardOn("tests")).handleInput("t");
+    (await withKeyboardOn("tests")).handleInput(TESTS_KEYS.tellAgent);
 
     await press(KEYS.toggle);
     await press(KEYS.toggle);
@@ -511,7 +514,7 @@ describe("devloop extension", () => {
   it("remembers telling the agent turned off with t into the next session, over the config", async () => {
     const where = folders({ tests: { tellAgent: true } });
 
-    (await devloopIn({ where }).withKeyboardOn("tests")).handleInput("t");
+    (await devloopIn({ where }).withKeyboardOn("tests")).handleInput(TESTS_KEYS.tellAgent);
 
     const nextSession = await devloopIn({ where }).withKeyboardOn("tests");
     expect(nextSession.render(40).find((line) => line.includes("Tests"))).toContain("tell agent off");
@@ -520,8 +523,8 @@ describe("devloop extension", () => {
   it("keeps one panel's saved choice about telling the agent when the other panel's is changed", async () => {
     const where = folders();
 
-    (await devloopIn({ where }).withKeyboardOn("runs")).handleInput("t");
-    (await devloopIn({ where }).withKeyboardOn("tests")).handleInput("t");
+    (await devloopIn({ where }).withKeyboardOn("runs")).handleInput(RUNS_KEYS.tellAgent);
+    (await devloopIn({ where }).withKeyboardOn("tests")).handleInput(TESTS_KEYS.tellAgent);
 
     const nextSession = await devloopIn({ where }).withKeyboardOn("prs");
     const titles = nextSession.render(40).filter((line) => /Runs|Tests/.test(line));

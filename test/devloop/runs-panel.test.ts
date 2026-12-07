@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RUNS_KEYS as ON } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import type { Status } from "../../cmd/agent/extensions/devloop/runs.ts";
+import { RUNS_KEYS as ON } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { idle, press, run } from "./doubles.ts";
 import { openRuns, type RunsGiven, type RunsView, runsOnMain } from "./panels.ts";
 
