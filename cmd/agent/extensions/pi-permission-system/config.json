@@ -32,6 +32,7 @@
       "*.env.template": "allow"
     },
     "path_write": {
+      "~/.shannon/bin/*": "deny",
       "~/.shannon/agent/edit-guard.json": "deny",
       "~/.shannon/agent/extensions/pi-permission-system/*": "deny"
     }

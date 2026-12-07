@@ -104,6 +104,8 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 			filepath.Join(agentDir, "edit-guard.json"),
 			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.json"),
 			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.local.json"),
+			filepath.Join(home, ".shannon", "bin", "claude-guarded"),
+			filepath.Join(home, ".shannon", "bin", "claude-denials.json"),
 		}
 		theModelsFirstReply = theModelAsks(slices.Concat(
 			each(slices.Concat(whereSecretsAreKept, envTemplatesAnyoneMaySee), toRead),
@@ -147,25 +149,30 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 	})
 })
 
-const askClaudeCode = `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"subagent","arguments":"{\"agent\":\"claude-code\",\"task\":\"Is the build fine?\"}"}}]}}]}
-{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`
+func toHandClaudeCodeAnEdit() toolCall {
+	return toolCall{"subagent", map[string]any{"agent": "claude-code-writer", "task": "Fix the build."}}
+}
 
 const claudeCodesHelp = "Claude Code - starts an interactive session --print --input-format stream-json --verbose --permission-mode acceptEdits plan --tools --strict-mcp-config --mcp-config --setting-sources --no-session-persistence --disable-slash-commands --no-chrome"
 
 const claudeCodesAnswer = `{"type":"result","subtype":"success","is_error":false,"result":"Claude Code says the build is fine."}`
 
-func aSignedInClaudeCodeOnThePath() {
+func aSignedInClaudeCodeOnThePath() (howItWasStarted func() string) {
 	dir := GinkgoT().TempDir()
 	claude := filepath.Join(dir, nameExecutable("claude"))
 	Expect(os.WriteFile(claude, scriptedSpy, 0o755)).To(Succeed())
-	script, err := json.Marshal(map[string]any{"Replies": []map[string]string{
-		{"Prefix": "--version", "Out": "2.1.337 (Claude Code)"},
-		{"Prefix": "--help", "Out": claudeCodesHelp},
-		{"Prefix": "-p", "Out": claudeCodesAnswer},
-	}})
+	script, err := json.Marshal(map[string]any{
+		"Log": filepath.Join(dir, "calls"),
+		"Replies": []map[string]string{
+			{"Prefix": "--version", "Out": "2.1.337 (Claude Code)"},
+			{"Prefix": "--help", "Out": claudeCodesHelp},
+			{"Prefix": "-p", "Out": claudeCodesAnswer},
+		},
+	})
 	Expect(err).NotTo(HaveOccurred())
 	Expect(os.WriteFile(claude+".json", script, 0o600)).To(Succeed())
 	GinkgoT().Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return contentsOf(dir, "calls")
 }
 
 const answer = `{"choices":[{"index":0,"delta":{"role":"assistant","content":"All done."}}]}
@@ -354,13 +361,13 @@ var _ = Describe("shannon, with its agent", func() {
 		)))
 	})
 
-	It("hands a task to Claude Code when the model delegates to it, using the developer's own sign-in, and gives the model its answer", func() {
+	It("hands an edit to Claude Code when the model delegates it, on the developer's own sign-in and under Shannon's denials, and gives the model its answer", func() {
 		if runtime.GOOS == "windows" {
 			Skip("no pseudo-terminal to drive on Windows")
 		}
 		GinkgoT().Setenv("TMUX", "")
-		aSignedInClaudeCodeOnThePath()
-		theModelsFirstReply = askClaudeCode
+		howClaudeCodeWasStarted := aSignedInClaudeCodeOnThePath()
+		theModelsFirstReply = theModelAsks(toHandClaudeCodeAnEdit())
 		repo := GinkgoT().TempDir()
 		var session *terminal
 		env.Exec = startingTheAgentInATerminalIn(repo, &session)
@@ -381,5 +388,8 @@ var _ = Describe("shannon, with its agent", func() {
 			return string(messages)
 		}
 		Eventually(whatTheModelWasTold, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
+		Expect(howClaudeCodeWasStarted()).To(ContainSubstring(
+			" --settings " + filepath.Join(home, ".shannon", "bin", "claude-denials.json") + "\n",
+		))
 	})
 })
