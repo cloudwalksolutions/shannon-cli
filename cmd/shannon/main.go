@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -43,6 +44,7 @@ func main() {
 			Stdout:          os.Stdout,
 			Stderr:          os.Stderr,
 			Exec:            handOver,
+			Notify:          signal.Notify,
 		})
 	}
 	if err != nil {

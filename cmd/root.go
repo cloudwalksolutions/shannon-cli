@@ -34,6 +34,7 @@ type Env struct {
 	Stdout          io.Writer
 	Stderr          io.Writer
 	Exec            Exec
+	Notify          func(heard chan<- os.Signal, of ...os.Signal)
 }
 
 type command func(args []string, env Env) error

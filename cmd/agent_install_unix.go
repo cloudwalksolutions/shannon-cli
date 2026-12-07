@@ -3,10 +3,11 @@
 package cmd
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"os/signal"
 	"regexp"
 	"syscall"
 	"time"
@@ -16,24 +17,48 @@ var nodeIsTooOld = regexp.MustCompile(`Node\.js \S+ or newer is required`)
 
 func runCutOffFromTheTerminal(env Env, installer *exec.Cmd) error {
 	fmt.Fprintln(env.Stderr, "Setting up Shannon's agent…")
-	var printed bytes.Buffer
-	installer.Stdin, installer.Stdout, installer.Stderr = nil, &printed, &printed
+	printing, err := os.CreateTemp("", "shannon-installer-output-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = printing.Close()
+		_ = os.Remove(printing.Name())
+	}()
+	installer.Stdin, installer.Stdout, installer.Stderr = nil, printing, printing
 	installer.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := installer.Start(); err != nil {
 		return err
 	}
-	tookTooLong := time.AfterFunc(agentInstallerPatience, func() {
+	interrupted := make(chan os.Signal, 1)
+	if env.Notify != nil {
+		env.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		defer signal.Stop(interrupted)
+	}
+	finished := make(chan struct{})
+	go func() {
+		err = installer.Wait()
+		close(finished)
+	}()
+	stopEverythingItStarted := func() {
 		_ = syscall.Kill(-installer.Process.Pid, syscall.SIGKILL)
-	})
-	err := installer.Wait()
-	if !tookTooLong.Stop() {
+		<-finished
+	}
+	select {
+	case <-finished:
+	case <-interrupted:
+		stopEverythingItStarted()
+		return errors.New("setting up Shannon's agent was interrupted")
+	case <-time.After(agentInstallerPatience):
+		stopEverythingItStarted()
 		return fmt.Errorf("the agent's installer was stopped after %s", agentInstallerPatience)
 	}
 	if err == nil {
 		return nil
 	}
-	_, _ = env.Stderr.Write(printed.Bytes())
-	if nodeIsTooOld.Match(printed.Bytes()) {
+	printed, _ := os.ReadFile(printing.Name())
+	_, _ = env.Stderr.Write(printed)
+	if nodeIsTooOld.Match(printed) {
 		return errors.New("install Node.js 22.19 or newer and npm, then run shannon again")
 	}
 	return err

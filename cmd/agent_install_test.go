@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"syscall"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -37,8 +39,10 @@ var _ = Describe("shannon, before its agent is installed", func() {
 	)
 
 	var (
-		installerPrints string
-		installerTakes  time.Duration
+		installerPrints           string
+		installerTakes            time.Duration
+		installerLeavesRunningFor time.Duration
+		theUserInterrupts         func(interrupted chan<- os.Signal)
 	)
 
 	launcherIn := func(folder string) string {
@@ -62,11 +66,30 @@ var _ = Describe("shannon, before its agent is installed", func() {
 			Stdin:          bytes.NewReader(nil),
 			Stdout:         GinkgoWriter,
 			Stderr:         io.MultiWriter(GinkgoWriter, said),
+			Notify: func(interrupted chan<- os.Signal, _ ...os.Signal) {
+				if theUserInterrupts != nil {
+					go func() {
+						defer GinkgoRecover()
+						theUserInterrupts(interrupted)
+					}()
+				}
+			},
 			Exec: func(argv0 string, argv, env []string) error {
 				launched = &launch{argv0, argv, env}
 				return nil
 			},
 		})
+	}
+
+	leftRunning := func() string { return filepath.Join(home, "left-running.pid") }
+
+	whatTheInstallerLeftIsStillRunning := func() bool {
+		written, err := os.ReadFile(leftRunning())
+		Expect(err).NotTo(HaveOccurred())
+		pid, err := strconv.Atoi(string(written))
+		Expect(err).NotTo(HaveOccurred())
+		left, _ := os.FindProcess(pid)
+		return left.Signal(syscall.Signal(0)) == nil
 	}
 
 	answerInstall := func(installs string, exit int) {
@@ -76,6 +99,7 @@ var _ = Describe("shannon, before its agent is installed", func() {
 			"LogEnv":     "PI_CODING_AGENT_DIR",
 			"Replies": []map[string]any{{
 				"Prefix": "", "Install": installs, "Out": installerPrints, "Exit": exit, "SleepMs": installerTakes.Milliseconds(),
+				"Leaves": map[string]any{"RunningForMs": installerLeavesRunningFor.Milliseconds(), "PidIn": leftRunning()},
 			}},
 		})
 		path := filepath.Join(home, "script.json")
@@ -91,7 +115,8 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		installSpyCloudflared(home)
 		fetched, interactive, missing, cutOff, launched, said = 0, true, false, false, nil, &bytes.Buffer{}
 		neverAnswers, stopsPartWay = false, false
-		installerPrints, installerTakes = "Pi Installer", 0
+		installerPrints, installerTakes, installerLeavesRunningFor = "Pi Installer", 0, 0
+		theUserInterrupts = nil
 		installer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			fetched++
 			if missing {
@@ -129,6 +154,16 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		Expect(os.ReadFile(filepath.Join(home, "installer-runs"))).To(HaveSuffix(" PI_CODING_AGENT_DIR=" + shannons + "\n"))
 		Expect(launched).NotTo(BeNil())
 		Expect(launched.argv0).To(Equal(launcherIn(shannons)))
+	})
+
+	It("leaves neither the installer's script nor what it printed behind once it is done", func() {
+		answerInstall(launcher(), 0)
+
+		Expect(run()).To(Succeed())
+
+		leftBehind, err := filepath.Glob(filepath.Join(home, ".shannon", "installer*"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(leftBehind).To(BeEmpty())
 	})
 
 	It("runs its installer cut off from the terminal, so the installer can ask nothing and start nothing itself", func() {
@@ -177,15 +212,52 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		if runtime.GOOS == "windows" {
 			Skip("the Windows installer is left to the user to stop")
 		}
-		installerTakes = 5 * time.Second
+		installerTakes, installerLeavesRunningFor = 5*time.Second, 5*time.Second
 		answerInstall(launcher(), 0)
-		DeferCleanup(cmd.WaitForTheAgentsInstallerOnly(100 * time.Millisecond))
+		DeferCleanup(cmd.WaitForTheAgentsInstallerOnly(300 * time.Millisecond))
 		started := time.Now()
 
-		Expect(run()).To(MatchError(ContainSubstring("the agent's installer was stopped after 100ms")))
+		Expect(run()).To(MatchError(ContainSubstring("the agent's installer was stopped after 300ms")))
 
 		Expect(time.Since(started)).To(BeNumerically("<", 2*time.Second))
 		Expect(launched).To(BeNil())
+		Eventually(whatTheInstallerLeftIsStillRunning).Should(BeFalse())
+	})
+
+	It("stops its installer and what that left running when the user interrupts, clears up after it, and says so", func() {
+		if runtime.GOOS == "windows" {
+			Skip("the Windows installer keeps the terminal, so Ctrl-C reaches it directly")
+		}
+		installerTakes, installerLeavesRunningFor = 5*time.Second, 5*time.Second
+		answerInstall(launcher(), 0)
+		theUserInterrupts = func(interrupted chan<- os.Signal) {
+			Eventually(leftRunning()).Should(BeAnExistingFile())
+			interrupted <- os.Interrupt
+		}
+		started := time.Now()
+
+		Expect(run()).To(MatchError(ContainSubstring("interrupted")))
+
+		Expect(time.Since(started)).To(BeNumerically("<", 3*time.Second))
+		Expect(launched).To(BeNil())
+		Eventually(whatTheInstallerLeftIsStillRunning).Should(BeFalse())
+		leftBehind, err := filepath.Glob(filepath.Join(home, ".shannon", "installer*"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(leftBehind).To(BeEmpty())
+	})
+
+	It("does not wait for what its installer leaves running once the installer itself is done", func() {
+		if runtime.GOOS == "windows" {
+			Skip("the Windows installer keeps the terminal")
+		}
+		installerLeavesRunningFor = 5 * time.Second
+		answerInstall(launcher(), 0)
+		started := time.Now()
+
+		Expect(run()).To(Succeed())
+
+		Expect(time.Since(started)).To(BeNumerically("<", 2*time.Second))
+		Expect(launched).NotTo(BeNil())
 	})
 
 	It("does not install it again once it is installed", func() {
@@ -228,6 +300,12 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		Entry("when a directory sits where its installer is saved", func() {
 			Expect(os.MkdirAll(filepath.Join(home, ".shannon", "installer"), 0o700)).To(Succeed())
 		}, ContainSubstring("installer")),
+		Entry("when it has nowhere to keep what its installer prints", func() {
+			if runtime.GOOS == "windows" {
+				Skip("the Windows installer prints to the terminal")
+			}
+			GinkgoT().Setenv("TMPDIR", filepath.Join(home, "no-such-folder"))
+		}, ContainSubstring("no-such-folder")),
 		Entry("when the shell that runs its installer is not there", func() {
 			Expect(os.Remove(shell)).To(Succeed())
 		}, ContainSubstring(nameExecutable("shell"))),

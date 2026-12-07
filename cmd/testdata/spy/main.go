@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -20,10 +22,29 @@ type script struct {
 		Exit    int
 		Install string
 		SleepMs int
+		Leaves  struct {
+			RunningForMs int
+			PidIn        string
+		}
 	}
 }
 
+const leftRunning = "--left-running-for-ms"
+
+func leaveRunning(forMs int, pidIn string) {
+	self, _ := os.Executable()
+	left := exec.Command(self, leftRunning, strconv.Itoa(forMs))
+	left.Stdout, left.Stderr = os.Stdout, os.Stderr
+	_ = left.Start()
+	_ = os.WriteFile(pidIn, []byte(strconv.Itoa(left.Process.Pid)), 0o600)
+}
+
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == leftRunning {
+		ms, _ := strconv.Atoi(os.Args[2])
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+		return
+	}
 	args := strings.Join(os.Args[1:], " ")
 	var s script
 	if data, err := os.ReadFile(scriptPath()); err == nil {
@@ -46,6 +67,9 @@ func main() {
 	}
 	for _, reply := range s.Replies {
 		if strings.HasPrefix(args, reply.Prefix) {
+			if reply.Leaves.RunningForMs > 0 {
+				leaveRunning(reply.Leaves.RunningForMs, reply.Leaves.PidIn)
+			}
 			time.Sleep(time.Duration(reply.SleepMs) * time.Millisecond)
 			if reply.Install != "" {
 				installSelf(reply.Install)
