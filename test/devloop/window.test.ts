@@ -41,7 +41,7 @@ function openWindow(
     panels,
     {
       resizeTo() {},
-      handleDockKey: () => false,
+      commands: [],
       focusKey: "alt+n",
       layout: () => dockModeNamed(mode).layout,
       keyboard,
@@ -275,7 +275,8 @@ describe("DevloopWindow", () => {
     const { window } = openWindow([oneRow], { mode: "vertical", terminalRows: 12 });
     window.render(30);
     const doubleClick = (y: number) => {
-      for (const _click of [1, 2]) window.handleMouse({ type: "click", button: "left", x: 5, y, screenX: 0, width: 30 });
+      for (const _click of [1, 2])
+        window.handleMouse({ type: "click", button: "left", x: 5, y, screenX: 0, width: 30 });
     };
 
     doubleClick(4);
