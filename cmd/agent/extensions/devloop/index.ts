@@ -9,24 +9,25 @@ import { resolveConfig, SHIPPED_SCOPES } from "./config.ts";
 import { DOCK_ACTIONS, Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
-import { hasModifier, needsExtendedKeys } from "./key.ts";
+import { findClash, needsExtendedKeys, typesNothingInTheChat } from "./key.ts";
 import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
 import { showOutput } from "./output.ts";
 import { runInItsOwnGroup } from "./own-process.ts";
-import type { Panel } from "./panel.ts";
+import { CONFIRM, type Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
 import { Preferences } from "./preferences.ts";
-import { PrsPanel } from "./prs-panel.ts";
+import { PRS_KEYS, PrsPanel } from "./prs-panel.ts";
 import { PullRequests } from "./pull-requests.ts";
 import { runRunner } from "./runners.ts";
 import { RunnersFile } from "./runners-file.ts";
-import { RunsPanel } from "./runs-panel.ts";
+import { RUNS_KEYS, RunsPanel } from "./runs-panel.ts";
 import type { JsonFile } from "./schema.ts";
 import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
 import { type Ended, openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
-import { TestsPanel } from "./tests-panel.ts";
+import { TESTS_KEYS, TestsPanel } from "./tests-panel.ts";
+import { WINDOW_KEYS } from "./window.ts";
 
 const QUICK_COMMAND_MS = 30_000;
 
@@ -54,7 +55,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   });
   const runnersFile = new RunnersFile(join(folders.cwd, ".pi", "test-runners.json"));
   const { runners, problems: runnerProblems } = runnersFile.load();
-  const problems = [...configProblems, ...runnerProblems];
+  const problems = [...configProblems, ...runnerProblems, ...findClashesWithPanelKeys(config.keys)];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
   const inAGroupOfItsOwn: Exec = (command, args, { cwd = ".", signal } = {}) =>
@@ -165,7 +166,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   });
 
   const fromAnywhere = (key: KeyId, description: string, act: (ui: Ui) => unknown) => {
-    if (!hasModifier(key)) return;
+    if (!typesNothingInTheChat(key)) return;
     pi.registerShortcut(key, {
       description,
       handler: async (ctx) => {
@@ -179,6 +180,17 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     fromAnywhere(keys[action.key], action.fromAnywhere, (ui) => action.act(dockIn(ui)));
   }
   fromAnywhere(keys.lazygit, "Open lazygit in this project", lazygitIn);
+}
+
+const KEYS_THE_PANELS_USE = [WINDOW_KEYS, PRS_KEYS, RUNS_KEYS, TESTS_KEYS]
+  .flatMap((keys) => Object.values(keys))
+  .filter((key) => key !== CONFIRM);
+
+function findClashesWithPanelKeys(settings: Record<string, string>): string[] {
+  return Object.entries(settings).flatMap(([action, key]) => {
+    const clash = findClash(key, KEYS_THE_PANELS_USE);
+    return clash ? [`keys.${action} (${key}) clashes with ${clash}, which the panels use`] : [];
+  });
 }
 
 function holdTheTerminalWith(command: string, args: string[], cwd: string): Promise<Ended> {

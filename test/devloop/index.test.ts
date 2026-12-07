@@ -143,6 +143,12 @@ describe("devloop extension", () => {
     vi.useRealTimers();
   });
 
+  it("takes from the chat a function key, which types nothing there, and never a plus, which does", () => {
+    const { pi } = devloopIn({ where: folders({ keys: { toggle: "f5", wider: "+", narrower: "-" } }) });
+
+    expect(pi.shortcuts.toSorted()).toEqual(["f5", KEYS.focus].toSorted());
+  });
+
   it("toggles the dock on the key the project's config names", async () => {
     const { pi, ui, press } = devloopIn({ where: folders({ keys: { toggle: "alt+r" } }) });
 
@@ -623,6 +629,25 @@ describe("devloop extension", () => {
 
     const runsTitle = drawn(window(), 60).find((line) => line.includes("Runs"));
     expect(runsTitle).toContain(`tell agent ${onOrOff}`);
+  });
+
+  it("says at session start which key settings are, start, or start with a key the panels already use", async () => {
+    const where = folders({}, { keys: { lazygit: MOVE_KEYS.rowBelow, mode: "g", wider: `${TESTS_KEYS.output}k` } });
+    const { notes, sessionStarts } = devloopIn({ where });
+
+    await sessionStarts();
+
+    expect(notes).toEqual([
+      [
+        [
+          "devloop config:",
+          "keys.wider (ok) clashes with o, which the panels use",
+          "keys.lazygit (j) clashes with j, which the panels use",
+          "keys.mode (g) clashes with gg, which the panels use",
+        ].join("\n"),
+        "warning",
+      ],
+    ]);
   });
 
   it("says at session start when the terminal cannot send one of its keys, and what to press instead", async () => {

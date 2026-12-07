@@ -3,7 +3,7 @@ import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { isPlainText } from "./command.ts";
 import defaults from "./defaults.json" with { type: "json" };
-import { isKey } from "./key.ts";
+import { isKey, respellNamedKey } from "./key.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
@@ -99,6 +99,8 @@ function unusableValues({ prs, runs, providers, dock, keys }: Config): string[] 
 }
 
 function keyProblems(action: string, key: string, earlier: [action: string, key: string][]): string[] {
+  const respelt = respellNamedKey(key);
+  if (respelt !== key) return [`keys.${action} is not a key: ${key}, write it ${respelt}`];
   if (!isKey(key)) return [`keys.${action} is not a key: ${key}`];
   const twin = earlier.find(([, taken]) => taken === key);
   return twin ? [`keys.${action} is also the key for ${twin[0]}: ${key}`] : [];

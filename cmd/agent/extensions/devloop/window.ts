@@ -23,7 +23,17 @@ type Docked = {
   showKeys(title: string, keys: string[][]): void;
 };
 
-const ALL_KEYS = "? keys";
+const KEYS_KEY = "?";
+
+const TOP_KEY = "gg";
+
+const BOTTOM_KEY = "G";
+
+const CHAT_KEY = "space";
+
+export const WINDOW_KEYS = [...Object.values(MOVE_KEYS), TOP_KEY, BOTTOM_KEY, REFRESH_KEY, KEYS_KEY, CHAT_KEY];
+
+const ALL_KEYS = `${KEYS_KEY} keys`;
 
 const ROW_BY_ROW = "row below or above, into the next panel past the last";
 
@@ -139,7 +149,7 @@ export class DevloopWindow implements Component {
     const showEveryKey = () => this.dock.showKeys(panel.title(), this.everyKeyOf(panel));
     return new Shortcuts([
       ...this.dock.commands,
-      { on: [typing("?")], does: ALL_KEYS, act: showEveryKey },
+      { on: [typing(KEYS_KEY)], does: ALL_KEYS, act: showEveryKey },
       ...this.moves(panel),
       ...this.keysOf(panel),
     ]);
@@ -162,10 +172,10 @@ export class DevloopWindow implements Component {
       { on: [typing(MOVE_KEYS.rowAbove), also("tui.select.up")], does: ROW_BY_ROW, act: () => this.step(-1) },
       { on: [typing(MOVE_KEYS.previousPanel)], does: PANEL_BY_PANEL, act: () => this.toPanel(this.at - 1) },
       { on: [typing(MOVE_KEYS.nextPanel)], does: PANEL_BY_PANEL, act: () => this.toPanel(this.at + 1) },
-      { on: [typing("gg")], does: TO_AN_END, act: () => panel.toTop() },
-      { on: [typing("G")], does: TO_AN_END, act: () => panel.toBottom() },
+      { on: [typing(TOP_KEY)], does: TO_AN_END, act: () => panel.toTop() },
+      { on: [typing(BOTTOM_KEY)], does: TO_AN_END, act: () => panel.toBottom() },
       { on: [typing(REFRESH_KEY)], does: "refresh", act: () => this.reloadEveryPanel() },
-      { on: [typing("space")], does: BACK_TO_THE_CHAT, act: backToTheChat },
+      { on: [typing(CHAT_KEY)], does: BACK_TO_THE_CHAT, act: backToTheChat },
       { on: [bound(this.keybindings, "tui.select.cancel", "esc")], does: BACK_TO_THE_CHAT, act: backToTheChat },
     ];
   }
