@@ -73,6 +73,18 @@ const (
 	escape    = "\x1b"
 )
 
+const (
+	previousPanel = "h"
+	nextPanel     = "l"
+	rowBelow      = "j"
+	firstRow      = "gg"
+	lastRow       = "G"
+	wider         = ">"
+	narrower      = "<"
+	nextMode      = "m"
+	openLazygit   = "L"
+)
+
 var (
 	theRun          = cell{column: 100, row: 5}
 	theSecondRunner = cell{column: 100, row: 9}

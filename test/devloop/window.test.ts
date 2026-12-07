@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dockModeNamed } from "../../cmd/agent/extensions/devloop/dock-mode.ts";
 import { Keyboard } from "../../cmd/agent/extensions/devloop/keyboard.ts";
 import { CONFIRM, type Key, type Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
-import { DevloopWindow } from "../../cmd/agent/extensions/devloop/window.ts";
+import { DevloopWindow, TO } from "../../cmd/agent/extensions/devloop/window.ts";
 import { literalKeybindings, stubPaint, stubPanel, taggedFg } from "./doubles.ts";
 
 const threePanels = () => [stubPanel("PRs"), stubPanel("Runs"), stubPanel("Tests")];
@@ -65,7 +65,7 @@ describe("DevloopWindow", () => {
     expect(moves).toEqual(["PRs 1", "PRs 1", "PRs -1", "PRs -1"]);
   });
 
-  it("goes into the panel below on j at a panel's last row, landing on its first row", () => {
+  it("goes into the panel below from a panel's last row, landing on its first row", () => {
     const below: string[] = [];
     const atItsLastRow = stubPanel("PRs", { move: () => false });
     const next = stubPanel("Runs", {
@@ -77,13 +77,13 @@ describe("DevloopWindow", () => {
     });
     const { press } = openWindow([atItsLastRow, next]);
 
-    press("j");
-    press("j");
+    press(TO.rowBelow);
+    press(TO.rowBelow);
 
     expect(below).toEqual(["top", "move 1"]);
   });
 
-  it("goes into the panel above on k at a panel's first row, landing on its last row", () => {
+  it("goes into the panel above from a panel's first row, landing on its last row", () => {
     const above: string[] = [];
     const previous = stubPanel("PRs", {
       toBottom: () => above.push("bottom"),
@@ -94,31 +94,33 @@ describe("DevloopWindow", () => {
     });
     const atItsFirstRow = stubPanel("Runs", { move: () => false });
     const { press } = openWindow([previous, atItsFirstRow]);
-    press("l");
+    press(TO.nextPanel);
 
-    press("k");
-    press("k");
+    press(TO.rowAbove);
+    press(TO.rowAbove);
 
     expect(above).toEqual(["bottom", "move -1"]);
   });
 
-  it("moves to the next panel on l and the previous on h, stopping at the first and last, and not on J or K", () => {
+  it("moves to the next panel and back to the previous, stopping at the first and last", () => {
     const moved: string[] = [];
     const named = (title: string) => stubPanel(title, { move: () => moved.push(title) > 0 });
     const { press } = openWindow([named("PRs"), named("Runs"), named("Tests")]);
     const panelAfter = (...keys: string[]) => {
       for (const key of keys) press(key);
-      press("j");
+      press(TO.rowBelow);
       return moved.at(-1);
     };
 
-    expect([panelAfter("h"), panelAfter("l"), panelAfter("l", "l"), panelAfter("h"), panelAfter("J", "K")]).toEqual([
-      "PRs",
-      "Runs",
-      "Tests",
-      "Runs",
-      "Runs",
-    ]);
+    const { previousPanel, nextPanel } = TO;
+    const reached = [
+      panelAfter(previousPanel),
+      panelAfter(nextPanel),
+      panelAfter(nextPanel, nextPanel),
+      panelAfter(previousPanel),
+    ];
+
+    expect(reached).toEqual(["PRs", "Runs", "Tests", "Runs"]);
   });
 
   it("goes to the top of the panel on gg, not on one g or with another key between", () => {
@@ -129,9 +131,7 @@ describe("DevloopWindow", () => {
       return tops;
     };
 
-    expect([topsAfter("g"), topsAfter("j", "g"), topsAfter("h", "g"), topsAfter("z"), topsAfter("g", "g")]).toEqual([
-      0, 0, 0, 0, 1,
-    ]);
+    expect([topsAfter("g"), topsAfter("z", "g"), topsAfter("z"), topsAfter("g", "g")]).toEqual([0, 0, 0, 1]);
   });
 
   it("goes to the bottom of the panel on G", () => {
@@ -161,7 +161,7 @@ describe("DevloopWindow", () => {
         ],
       });
     const { renders, press } = openWindow([keyed("PRs"), keyed("Runs")]);
-    press("l");
+    press(TO.nextPanel);
     const before = renders.count;
 
     press("tui.select.confirm");
@@ -225,8 +225,8 @@ describe("DevloopWindow", () => {
         keys: [
           ["enter", "open"],
           ["s", "scope"],
-          ["j k", "row below or above, into the next panel past the last"],
-          ["h l", "previous or next panel"],
+          [`${TO.rowBelow} ${TO.rowAbove}`, "row below or above, into the next panel past the last"],
+          [`${TO.previousPanel} ${TO.nextPanel}`, "previous or next panel"],
           ["gg G", "first or last row"],
           ["space esc", "back to the chat"],
         ],

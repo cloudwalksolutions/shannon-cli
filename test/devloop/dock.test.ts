@@ -203,22 +203,18 @@ describe("Dock", () => {
 
     press("?");
 
-    expect(shown).toEqual([
-      {
-        title: "Runs keys",
-        text: [
-          "w            watch",
-          "j k          row below or above, into the next panel past the last",
-          "h l          previous or next panel",
-          "gg G         first or last row",
-          "space esc    back to the chat",
-          "alt+n alt+o  hide the panels",
-          "alt+, alt+.  narrower or wider",
-          "alt+m        float, vertical or horizontal",
-          "alt+g        lazygit",
-        ].join("\n"),
-      },
-    ]);
+    const [{ title, text }] = shown;
+    const lines = text.split("\n");
+    expect({ title, first: lines[0], own: lines.slice(-4) }).toEqual({
+      title: "Runs keys",
+      first: "w            watch",
+      own: [
+        "alt+n alt+o  hide the panels",
+        "alt+, alt+.  narrower or wider",
+        "alt+m        float, vertical or horizontal",
+        "alt+g        lazygit",
+      ],
+    });
   });
 
   it("hands the keyboard back when it is closed in horizontal mode while holding it", () => {

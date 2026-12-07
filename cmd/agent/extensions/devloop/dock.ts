@@ -1,9 +1,9 @@
 import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
-import { type KeyId, matchesKey, type TUI } from "@earendil-works/pi-tui";
+import type { TUI } from "@earendil-works/pi-tui";
 import type { Config } from "./config.ts";
 import { DOCK_MODES, type DockMode, dockModeAfter, dockModeNamed } from "./dock-mode.ts";
 import type { Paint } from "./frame.ts";
-import { KeysInARow, keysOf } from "./key.ts";
+import { KeysInARow } from "./key.ts";
 import { Keyboard } from "./keyboard.ts";
 import type { Panel } from "./panel.ts";
 import type { PlacementUi } from "./placement.ts";
@@ -40,7 +40,7 @@ export class Dock {
   private width: number;
   private mode: DockMode;
   private readonly keyboard = new Keyboard();
-  private readonly commands: { typing: KeysInARow; act(): void }[];
+  private readonly commands: (DockCommand & { typing: KeysInARow })[];
 
   constructor(
     private readonly ui: DockUi,
@@ -48,7 +48,10 @@ export class Dock {
   ) {
     this.width = withinBounds(options.width);
     this.mode = options.mode ? dockModeNamed(options.mode) : DOCK_MODES[0];
-    this.commands = options.commands.map(({ keys, act }) => ({ typing: new KeysInARow(keys), act }));
+    this.commands = [...this.ownCommands(), ...options.commands].map((command) => ({
+      ...command,
+      typing: new KeysInARow(command.keys),
+    }));
   }
 
   toggle(): void {
@@ -99,27 +102,20 @@ export class Dock {
     this.hide = undefined;
   }
 
-  private handleKey(data: string): boolean {
-    if (this.typedTowardsACommand(data)) return true;
-    const pressed = this.ownKeys().find(({ key }) => matchesKey(data, keysOf(key)[0]));
-    pressed?.act();
-    return pressed !== undefined;
-  }
-
-  private ownKeys(): { key: KeyId; does: string; act(): void }[] {
+  private ownCommands(): DockCommand[] {
     const { keys } = this.options;
     return [
-      { key: keys.focus, does: "hide the panels", act: () => this.focus() },
-      { key: keys.toggle, does: "hide the panels", act: () => this.close() },
-      { key: keys.narrower, does: "narrower or wider", act: () => this.narrower() },
-      { key: keys.wider, does: "narrower or wider", act: () => this.wider() },
-      { key: keys.mode, does: oneOf(DOCK_MODES.map((mode) => mode.name)), act: () => this.nextMode() },
+      { keys: keys.focus, does: "hide the panels", act: () => this.focus() },
+      { keys: keys.toggle, does: "hide the panels", act: () => this.close() },
+      { keys: keys.narrower, does: "narrower or wider", act: () => this.narrower() },
+      { keys: keys.wider, does: "narrower or wider", act: () => this.wider() },
+      { keys: keys.mode, does: oneOf(DOCK_MODES.map((mode) => mode.name)), act: () => this.nextMode() },
     ];
   }
 
-  private typedTowardsACommand(data: string): boolean {
+  private handleKey(data: string): boolean {
     const typed = this.commands.map((command) => ({ command, typed: command.typing.typed(data) }));
-    for (const { command } of typed.filter((each) => each.typed === "whole")) command.act();
+    typed.find((each) => each.typed === "whole")?.command.act();
     return typed.some((each) => each.typed !== "no");
   }
 
@@ -136,13 +132,9 @@ export class Dock {
   }
 
   private keysHelp(): string[][] {
-    const own = this.ownKeys();
-    const done = [...new Set(own.map(({ does }) => does))];
-    const keysThat = (does: string) => own.filter((each) => each.does === does).map(({ key }) => key);
-    return [
-      ...done.map((does) => [keysThat(does).join(" "), does]),
-      ...this.options.commands.map((command) => [command.keys, command.does]),
-    ];
+    const done = [...new Set(this.commands.map(({ does }) => does))];
+    const keysThat = (does: string) => this.commands.filter((each) => each.does === does).map(({ keys }) => keys);
+    return done.map((does) => [keysThat(does).join(" "), does]);
   }
 
   private show(focus: boolean, open?: DevloopWindow): void {

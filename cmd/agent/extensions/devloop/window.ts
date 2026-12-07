@@ -28,6 +28,8 @@ const ROW_BY_ROW = "row below or above, into the next panel past the last";
 
 const PANEL_BY_PANEL = "previous or next panel";
 
+export const TO = { rowBelow: "j", rowAbove: "k", previousPanel: "h", nextPanel: "l" } as const;
+
 const TO_AN_END = "first or last row";
 
 const BACK_TO_THE_CHAT = "back to the chat";
@@ -150,10 +152,20 @@ export class DevloopWindow implements Component {
     const typed = (key: KeyId, also?: Parameters<typeof keybindings.matches>[1]) => (data: string) =>
       matchesKey(data, key) || (also !== undefined && keybindings.matches(data, also));
     return [
-      { key: "j", does: ROW_BY_ROW, pressedBy: typed("j", "tui.select.down"), act: () => this.step(1) },
-      { key: "k", does: ROW_BY_ROW, pressedBy: typed("k", "tui.select.up"), act: () => this.step(-1) },
-      { key: "h", does: PANEL_BY_PANEL, pressedBy: typed("h"), act: () => this.toPanel(this.at - 1) },
-      { key: "l", does: PANEL_BY_PANEL, pressedBy: typed("l"), act: () => this.toPanel(this.at + 1) },
+      { key: TO.rowBelow, does: ROW_BY_ROW, pressedBy: typed(TO.rowBelow, "tui.select.down"), act: () => this.step(1) },
+      { key: TO.rowAbove, does: ROW_BY_ROW, pressedBy: typed(TO.rowAbove, "tui.select.up"), act: () => this.step(-1) },
+      {
+        key: TO.previousPanel,
+        does: PANEL_BY_PANEL,
+        pressedBy: typed(TO.previousPanel),
+        act: () => this.toPanel(this.at - 1),
+      },
+      {
+        key: TO.nextPanel,
+        does: PANEL_BY_PANEL,
+        pressedBy: typed(TO.nextPanel),
+        act: () => this.toPanel(this.at + 1),
+      },
       { key: "gg", does: TO_AN_END, pressedBy: (_data, typedInFull) => typedInFull, act: () => panel.toTop() },
       { key: "G", does: TO_AN_END, pressedBy: typed("shift+g"), act: () => panel.toBottom() },
       { key: "space", does: BACK_TO_THE_CHAT, pressedBy: typed("space"), act: () => this.keyboard.giveBack() },

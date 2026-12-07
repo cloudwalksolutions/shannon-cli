@@ -92,15 +92,15 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 	})
 
 	It("makes the panels wider, then narrower, remembering their width each time", func() {
-		Eventually(session.DrawnAfterTyping(">")).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping(wider)).Should(showThePRsHoldingTheKeyboard)
 		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
-		Eventually(session.DrawnAfterTyping("<")).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping(narrower)).Should(showThePRsHoldingTheKeyboard)
 		Eventually(savedState).Should(MatchJSON(`{"width": 35}`))
 	})
 
-	It("gives the runs the keyboard when the run is clicked, and goes back to the PRs with h", func() {
+	It("gives the runs the keyboard when the run is clicked, and goes back to the previous panel, the PRs", func() {
 		Eventually(session.DrawnAfterClicking(theRun)).Should(showTheRunsHoldingTheKeyboard)
-		Eventually(session.DrawnAfterTyping("h")).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping(previousPanel)).Should(showThePRsHoldingTheKeyboard)
 	})
 
 	It("opens the chosen PR with Enter", func() {
@@ -110,7 +110,7 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 	})
 
 	It("watches the running run until it ends, then rings the bell and says how it went", func() {
-		Eventually(session.DrawnAfterTyping("j", "w")).Should(ContainSubstring("ci · watching"))
+		Eventually(session.DrawnAfterTyping(rowBelow, "w")).Should(ContainSubstring("ci · watching"))
 
 		Eventually(session.DrawnAfter(func() { theToolsAnswer(script, toolsCalled, "passed") })).Should(SatisfyAll(
 			ContainSubstring("✓ ci"),
@@ -132,11 +132,11 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
 	})
 
-	It("moves to the tests with l, to their last row with G and back to their first with gg", func() {
-		session.Type("l")
+	It("moves on to the tests, to their last row and back to their first", func() {
+		session.Type(nextPanel)
 
-		Eventually(session.DrawnAfterTyping("G")).Should(ContainSubstring("2/2 · tell agent on"))
-		Eventually(session.DrawnAfterTyping("gg")).Should(ContainSubstring("1/2 · tell agent on"))
+		Eventually(session.DrawnAfterTyping(lastRow)).Should(ContainSubstring("2/2 · tell agent on"))
+		Eventually(session.DrawnAfterTyping(firstRow)).Should(ContainSubstring("1/2 · tell agent on"))
 	})
 
 	It("chooses the runner that is clicked", func() {
@@ -166,17 +166,17 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 	})
 
 	It("hands the terminal to lazygit and takes it back, the tests still holding the keyboard, and never runs the project's own command", func() {
-		handedBack := session.DrawnAfterTyping("L")
+		handedBack := session.DrawnAfterTyping(openLazygit)
 
 		Eventually(theToolsCalled).Should(ContainSubstring("\nlazygit\n"))
 		Expect(filepath.Join(repo, "lazygit-hijacked")).NotTo(BeAnExistingFile())
 		Eventually(handedBack).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
-		Eventually(session.DrawnAfterTyping(">")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
+		Eventually(session.DrawnAfterTyping(wider)).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
 		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
 	})
 
 	It("changes the chosen runner with e, each question holding what the runner has now", func() {
-		session.Type("G")
+		session.Type(lastRow)
 
 		Eventually(session.DrawnAfterTyping("e")).Should(ContainSubstring("Runner's name"))
 		Eventually(session.DrawnAfterTyping("er", enter)).Should(ContainSubstring("Command that quicker runs"))
@@ -199,7 +199,7 @@ var _ = Describe("shannon's panels, floating over a session in a terminal", Orde
 		Eventually(session.DrawnAfterTyping("gated", enter)).Should(ContainSubstring("Command that gated runs"))
 		Eventually(session.DrawnAfterTyping("sh gated.sh", enter)).Should(ContainSubstring("Folder to run it in"))
 		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· gated"))
-		Eventually(session.DrawnAfterTyping("G", enter)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] gated`))
+		Eventually(session.DrawnAfterTyping(lastRow, enter)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] gated`))
 
 		Eventually(session.DrawnAfterTyping("x")).Should(ContainSubstring("■ gated"))
 		Eventually(session.DrawnAfterTyping("o")).Should(SatisfyAll(
@@ -278,18 +278,18 @@ var _ = Describe("shannon's panels, side by side below the editor in a terminal"
 		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheRunsHoldingTheKeyboard)
 	})
 
-	It("moves to the PRs with h", func() {
-		Eventually(session.DrawnAfterTyping("h")).Should(showThePRsHoldingTheKeyboard)
+	It("moves back to the previous panel, the PRs", func() {
+		Eventually(session.DrawnAfterTyping(previousPanel)).Should(showThePRsHoldingTheKeyboard)
 	})
 
-	It("changes to the floating mode with m, where the PRs keep the keyboard, and remembers it", func() {
-		Eventually(session.DrawnAfterTyping("m")).Should(showThePRsHoldingTheKeyboard)
+	It("changes to the next mode, floating, where the PRs keep the keyboard, and remembers it", func() {
+		Eventually(session.DrawnAfterTyping(nextMode)).Should(showThePRsHoldingTheKeyboard)
 		Eventually(savedState).Should(MatchJSON(`{"mode": "float"}`))
 	})
 
-	It("changes to the vertical mode with m, remembers it, and moves on to the runs with l", func() {
-		Eventually(session.DrawnAfterTyping("m")).Should(showThePRsHoldingTheKeyboard)
+	It("changes to the next mode, vertical, remembers it, and moves on to the next panel, the runs", func() {
+		Eventually(session.DrawnAfterTyping(nextMode)).Should(showThePRsHoldingTheKeyboard)
 		Eventually(savedState).Should(MatchJSON(`{"mode": "vertical"}`))
-		Eventually(session.DrawnAfterTyping("l")).Should(showTheRunsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping(nextPanel)).Should(showTheRunsHoldingTheKeyboard)
 	})
 })
