@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,10 +37,12 @@ func update(env Env) error {
 
 var packageManagers = []struct {
 	installsUnder string
+	command       string
+	fetchNewest   []string
 	upgrade       []string
 }{
-	{"/Caskroom/", []string{"brew", "upgrade", "--cask"}},
-	{"/scoop/apps/", []string{"scoop", "update"}},
+	{"/Caskroom/", "brew", []string{"update"}, []string{"upgrade", "--cask"}},
+	{"/scoop/apps/", "scoop", []string{"update"}, []string{"update"}},
 }
 
 func updateShannon(env Env) error {
@@ -47,7 +50,10 @@ func updateShannon(env Env) error {
 	installedAt := filepath.ToSlash(env.Self)
 	for _, manager := range packageManagers {
 		if strings.Contains(installedAt, manager.installsUnder) {
-			return runAttached(env, nil, manager.upgrade[0], append(manager.upgrade[1:], name)...)
+			if err := runAttached(env, nil, manager.command, manager.fetchNewest...); err != nil {
+				return err
+			}
+			return runAttached(env, nil, manager.command, append(slices.Clone(manager.upgrade), name)...)
 		}
 	}
 	latest, err := findLatestRelease(env, env.Deployment.Repository)
