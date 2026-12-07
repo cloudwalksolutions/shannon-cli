@@ -177,6 +177,20 @@ var _ = Describe("shannon update", func() {
 		Expect(os.ReadFile(filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")))).To(Equal([]byte("cloudflared 2026.12.1")))
 	})
 
+	It("puts the new cloudflared in place of the old one, and writes nothing into a copy a session may still be running", func() {
+		publishShannon("v1.2.3", []byte("shannon 1.2.3"))
+		installed := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
+		before, err := os.ReadFile(installed)
+		Expect(err).NotTo(HaveOccurred())
+		stillRunning := filepath.Join(home, "cloudflared-still-running")
+		Expect(os.Link(installed, stillRunning)).To(Succeed())
+
+		Expect(run("update")).To(Succeed())
+
+		Expect(os.ReadFile(stillRunning)).To(Equal(before))
+		Expect(os.ReadFile(installed)).To(Equal([]byte("cloudflared 2026.12.1")))
+	})
+
 	It("installs its agent when shannon was never started on this machine", func() {
 		publishShannon("v1.2.3", []byte("shannon 1.2.3"))
 		launcher := installSpyAgent(home)

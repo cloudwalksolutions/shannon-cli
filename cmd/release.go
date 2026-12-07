@@ -40,6 +40,24 @@ func (r release) asset(name string) (releaseAsset, bool) {
 	return releaseAsset{}, false
 }
 
+type packaged struct {
+	what   string
+	asset  string
+	unpack func(packed []byte) ([]byte, error)
+}
+
+func (r release) binary(of packaged) ([]byte, error) {
+	asset, found := r.asset(of.asset)
+	if !found {
+		return nil, fmt.Errorf("no %s", of.what)
+	}
+	packed, err := asset.download()
+	if err != nil {
+		return nil, err
+	}
+	return of.unpack(packed)
+}
+
 func (asset releaseAsset) download() ([]byte, error) {
 	data, err := fetch(asset.URL)
 	if err != nil {
