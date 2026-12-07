@@ -1,8 +1,17 @@
 package cmd
 
-import "os"
+import (
+	"os"
+	"time"
+)
 
 const PlaywrightOffer = "playwright"
+
+func WaitForQuickAnswersOnly(patience time.Duration) (restore func()) {
+	before := quickAnswer
+	quickAnswer = patience
+	return func() { quickAnswer = before }
+}
 
 func DeclineEveryOfferBut(home string, kept ...string) error {
 	shannons := Env{Home: home}.shannonHome()

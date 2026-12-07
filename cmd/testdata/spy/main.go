@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type script struct {
@@ -18,6 +19,7 @@ type script struct {
 		Out     string
 		Exit    int
 		Install string
+		SleepMs int
 	}
 }
 
@@ -44,6 +46,7 @@ func main() {
 	}
 	for _, reply := range s.Replies {
 		if strings.HasPrefix(args, reply.Prefix) {
+			time.Sleep(time.Duration(reply.SleepMs) * time.Millisecond)
 			if reply.Install != "" {
 				installSelf(reply.Install)
 			}
