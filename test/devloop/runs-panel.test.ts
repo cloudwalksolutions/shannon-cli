@@ -356,6 +356,20 @@ describe("RunsPanel", () => {
     expect(panel.render(30, idle)).toEqual(["✓ ci", "gh: timed out"]);
   });
 
+  it("shows only what failed, not the runs of the branch it showed before, when the branch it follows next cannot be loaded", async () => {
+    const loadRuns = async (branch = "main"): Promise<RunsView> =>
+      branch === "main" ? { branch, runs: [run("ci", "pass")] } : { branch, error: "gh: timed out" };
+    const panel = await openRuns({ loadRuns });
+
+    panel.follow("feature");
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect({ title: panel.title(), rows: panel.render(30, idle) }).toEqual({
+      title: "Runs · feature",
+      rows: ["gh: timed out"],
+    });
+  });
+
   it("goes on loading a running run's logs after a load of the runs fails", async () => {
     const { showOutput } = spyOutput();
     let failing = false;

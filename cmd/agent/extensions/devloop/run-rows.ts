@@ -30,7 +30,7 @@ export class RunRows extends RowList<Run> {
 
   show({ branch, ...listing }: RunsView): void {
     this.branch = branch;
-    super.show(listing);
+    super.show({ ...listing, of: branch });
   }
 
   summary(): string {

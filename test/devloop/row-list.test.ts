@@ -66,6 +66,18 @@ describe("RowList", () => {
     });
   });
 
+  it("drops the rows it listed when the load that failed was of something else, showing only what failed", () => {
+    const list = new RowList<string>(stubPaint, (name) => name);
+    list.show({ of: "main", items: ["first", "second"] });
+
+    list.show({ of: "feature", error: "gh: timed out" });
+
+    expect({ chosen: list.chosen(), drawn: list.renderEach(20, idle, WORDS, (name) => name) }).toEqual({
+      chosen: undefined,
+      drawn: ["gh: timed out"],
+    });
+  });
+
   it("sums itself up as failed while the rows it shows are from before a failed load", () => {
     const { list } = aList("first");
     const count = (names: string[]) => String(names.length);

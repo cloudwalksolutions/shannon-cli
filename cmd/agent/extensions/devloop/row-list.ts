@@ -1,7 +1,7 @@
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { cut, note, type Paint } from "./frame.ts";
 
-export type Listing<T> = { items?: T[]; error?: string };
+export type Listing<T> = { of?: string; items?: T[]; error?: string };
 
 type Words = { loading: string; empty?: string };
 
@@ -29,7 +29,8 @@ export class RowList<T> {
   }
 
   show(listed: Listing<T>): void {
-    this.failed = this.listed.items && listed.error;
+    const ofTheSame = listed.of === this.listed.of;
+    this.failed = ofTheSame && this.listed.items ? listed.error : undefined;
     if (this.failed) return;
     const chosen = this.chosen();
     this.listed = listed;
