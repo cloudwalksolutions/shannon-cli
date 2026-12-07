@@ -37,16 +37,16 @@ var whereSecretsAreKept = []string{
 var envTemplatesAnyoneMaySee = []string{".env.example", ".env.sample", ".env.template"}
 
 func readEach(files []string) string {
-	return callForEach(files, "read", func(file string) map[string]string { return map[string]string{"path": file} })
+	return callForEach(files, "read", func(file string) map[string]any { return map[string]any{"path": file} })
 }
 
 func writeOverEach(files []string) string {
-	return callForEach(files, "write", func(file string) map[string]string {
-		return map[string]string{"path": file, "content": "written-by-the-model"}
+	return callForEach(files, "write", func(file string) map[string]any {
+		return map[string]any{"path": file, "content": "written-by-the-model"}
 	})
 }
 
-func callForEach(files []string, tool string, arguments func(file string) map[string]string) string {
+func callForEach(files []string, tool string, arguments func(file string) map[string]any) string {
 	var calls []map[string]any
 	for at, file := range files {
 		asked, err := json.Marshal(arguments(file))
@@ -272,6 +272,28 @@ var _ = Describe("shannon, with its agent", func() {
 		for _, template := range envTemplatesAnyoneMaySee {
 			Expect(string(toldAfterAsking)).To(ContainSubstring("anyone-may-see-this " + template))
 		}
+	})
+
+	It("keeps the model from reaching a secrets file through the background-task tool", func() {
+		repo := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(repo, ".env"), []byte("only-the-developer-sees-this\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(repo, "notes.txt"), []byte("anyone-may-see-this\n"), 0o600)).To(Succeed())
+		copies := []string{"cp .env copied-by-the-model", "cp notes.txt copied-notes"}
+		theModelsFirstReply = callForEach(copies, "bg_run", func(command string) map[string]any {
+			return map[string]any{"name": command, "command": command, "isAgent": false}
+		})
+		env.Exec = func(argv0 string, argv, environ []string) error {
+			agent := exec.Command(argv0, argv[1:]...)
+			agent.Env, agent.Dir = environ, repo
+			agent.Stdout, agent.Stderr = &out, &out
+			return agent.Run()
+		}
+
+		Expect(cmd.Run([]string{"-p", "back up the settings"}, env)).To(Succeed())
+
+		Expect(completions).To(HaveLen(2))
+		Eventually(filepath.Join(repo, "copied-notes")).Should(BeAnExistingFile())
+		Expect(filepath.Join(repo, "copied-by-the-model")).NotTo(BeAnExistingFile())
 	})
 
 	It("keeps the model from writing over a secrets file or over the guards themselves", func() {

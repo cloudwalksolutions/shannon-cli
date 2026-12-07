@@ -1,4 +1,6 @@
-import { resolve } from "node:path";
+import { copyFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, vi } from "vitest";
 import editGuard, { denialReason, loadRules } from "../cmd/agent/extensions/block-unreviewable-edits.ts";
@@ -11,11 +13,15 @@ const USE_TOOLS =
 
 type ToolCall = { toolName: string; input: object };
 
-function onToolCall(call: ToolCall) {
-  vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
-  let handler: ((event: ToolCall) => Promise<unknown>) | undefined;
-  editGuard({ on: (_event: string, given: typeof handler) => (handler = given) } as unknown as ExtensionAPI);
-  return handler?.(call);
+function onToolCall(call: ToolCall, installedIn = agentDir) {
+  vi.stubEnv("PI_CODING_AGENT_DIR", installedIn);
+  const handlers: Record<string, (event: ToolCall) => Promise<unknown>> = {};
+  editGuard({
+    on: (event: string, given: (event: ToolCall) => Promise<unknown>) => {
+      handlers[event] = given;
+    },
+  } as unknown as ExtensionAPI);
+  return handlers.tool_call(call);
 }
 
 describe("the shipped edit guard rules", () => {
@@ -65,6 +71,31 @@ describe("the edit guard extension", () => {
     expect(await onToolCall({ toolName: "bash", input: { command: "sed -i s/a/b/ main.go" } })).toEqual({
       block: true,
       reason: `Blocked: sed in-place edit. ${USE_TOOLS}`,
+    });
+  });
+
+  it("blocks the same edit sent through the background-task tool, which is a shell too", async () => {
+    expect(await onToolCall({ toolName: "bg_run", input: { name: "x", command: "sed -i s/a/b/ main.go" } })).toEqual({
+      block: true,
+      reason: `Blocked: sed in-place edit. ${USE_TOOLS}`,
+    });
+  });
+
+  it("still guards bash when the list of other shell tools cannot be read", async () => {
+    const withoutPermissions = mkdtempSync(join(tmpdir(), "guard-"));
+    copyFileSync(resolve(agentDir, "edit-guard.json"), join(withoutPermissions, "edit-guard.json"));
+
+    expect(
+      await onToolCall({ toolName: "bash", input: { command: "sed -i s/a/b/ main.go" } }, withoutPermissions),
+    ).toMatchObject({ block: true });
+  });
+
+  it("blocks every shell call, saying why, when its own rules cannot be read", async () => {
+    const withoutRules = mkdtempSync(join(tmpdir(), "guard-"));
+
+    expect(await onToolCall({ toolName: "bash", input: { command: "go test ./..." } }, withoutRules)).toEqual({
+      block: true,
+      reason: expect.stringContaining(join(withoutRules, "edit-guard.json")),
     });
   });
 

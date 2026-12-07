@@ -1,4 +1,7 @@
 {
+  "shellTools": {
+    "bg_run": { "commandArgument": "command" }
+  },
   "permission": {
     "*": "allow",
     "bash": {
