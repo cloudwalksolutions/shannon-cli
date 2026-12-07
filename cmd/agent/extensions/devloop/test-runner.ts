@@ -36,8 +36,8 @@ export class TestRunner {
     return this.startedAt === undefined ? undefined : this.world.now() - this.startedAt;
   }
 
-  async run(everythingStops = new AbortController().signal): Promise<boolean> {
-    if (this.startedAt !== undefined) return false;
+  async run(everythingStops = new AbortController().signal): Promise<Result | undefined> {
+    if (this.startedAt !== undefined) return undefined;
     const stopping = new AbortController();
     this.stopping = stopping;
     this.waiting = false;
@@ -46,10 +46,10 @@ export class TestRunner {
     const result = await this.world.run(this.definition, stopped);
     if (stopping.signal.aborted && this.stopping === stopping && this.result?.status === "stopped")
       this.result = { ...this.result, output: result.output };
-    if (stopped.aborted) return false;
+    if (stopped.aborted) return undefined;
     this.result = result;
     this.startedAt = undefined;
-    return true;
+    return result;
   }
 
   failureReport(): string | undefined {

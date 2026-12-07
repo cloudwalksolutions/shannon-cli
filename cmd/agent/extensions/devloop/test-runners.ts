@@ -14,12 +14,17 @@ type World = {
 export class TestRunners {
   private readonly stoppingAll = new AbortController();
   private list: TestRunner[] | undefined;
+  private draining?: Promise<void>;
 
   constructor(
     definitions: Runner[] | undefined,
     private readonly world: World,
   ) {
     this.list = definitions?.map((definition) => new TestRunner(definition, world));
+  }
+
+  get reports(): FailureReports {
+    return this.world.reports;
   }
 
   get all(): TestRunner[] | undefined {
@@ -56,20 +61,30 @@ export class TestRunners {
     if (runner.status === "running") return;
     const running = runner.run(this.stoppingAll.signal);
     this.world.redraw();
-    const finished = await running;
+    const result = await running;
     if (this.stoppingAll.signal.aborted) return;
-    const failure = finished && runner.failureReport();
+    const failure = result && runner.failureReport();
     if (failure) this.world.reports.report(failure);
     this.world.redraw();
   }
 
   async runAll(): Promise<void> {
-    const waiting = this.runners.filter((runner) => runner.status !== "running");
-    for (const runner of waiting) runner.queue();
-    for (const runner of waiting) {
+    for (const runner of this.runners) if (runner.status !== "running") runner.queue();
+    this.draining ??= this.runTheQueued().finally(() => {
+      this.draining = undefined;
+    });
+    await this.draining;
+  }
+
+  private async runTheQueued(): Promise<void> {
+    for (let next = this.nextQueued(); next; next = this.nextQueued()) {
       if (this.stoppingAll.signal.aborted) return;
-      if (runner.isQueued) await this.run(runner);
+      await this.run(next);
     }
+  }
+
+  private nextQueued(): TestRunner | undefined {
+    return this.runners.find((runner) => runner.isQueued);
   }
 
   stop(runner: TestRunner): void {

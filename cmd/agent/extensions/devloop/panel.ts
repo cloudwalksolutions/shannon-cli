@@ -21,6 +21,7 @@ export type Panel = {
   toTop(): void;
   toBottom(): void;
   keys(): Key[];
+  reload?(): void;
   busy(): boolean;
   stop(): void;
 };

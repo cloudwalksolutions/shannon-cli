@@ -47,6 +47,8 @@ export class KeysInARow {
 
 export const MOVE_KEYS = { rowBelow: "j", rowAbove: "k", previousPanel: "h", nextPanel: "l" } as const;
 
+export const REFRESH_KEY = "r";
+
 type Typed = ReturnType<KeysInARow["typed"]>;
 
 export type Trigger = { shown?: string; typed(data: string): Typed };

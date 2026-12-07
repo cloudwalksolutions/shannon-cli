@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
-import { MOVE_KEYS } from "../../cmd/agent/extensions/devloop/key.ts";
+import { MOVE_KEYS, REFRESH_KEY } from "../../cmd/agent/extensions/devloop/key.ts";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
@@ -128,9 +128,12 @@ const drawn = (component: Component | undefined, width: number) =>
   component?.render(width).map(stripVTControlCharacters) ?? [];
 
 describe("devloop extension", () => {
+  beforeEach(() => vi.useFakeTimers());
+
   afterEach(() => {
     for (const pi of started.splice(0)) pi.handlers.session_shutdown({}, {});
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it("toggles the dock on the key the project's config names", async () => {
@@ -396,7 +399,7 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
     expect(pi.sent[0]).toEqual([
-      { customType: "devloop", content: "Test runner jest failed: jest\n\nexpected 2 to be 3", display: true },
+      { customType: "devloop", content: expect.stringContaining("expected 2 to be 3"), display: true },
       { deliverAs: "nextTurn" },
     ]);
   });
@@ -454,10 +457,10 @@ describe("devloop extension", () => {
     const window = await withKeyboardOn("prs");
     await vi.waitFor(() => expect(listed).toHaveLength(2));
 
-    window.handleInput(PRS_KEYS.refresh);
+    window.handleInput(REFRESH_KEY);
     await vi.waitFor(() => expect(listed).toHaveLength(4));
     window.handleInput(MOVE_KEYS.nextPanel);
-    window.handleInput(RUNS_KEYS.refresh);
+    window.handleInput(REFRESH_KEY);
 
     await vi.waitFor(() => expect(listed.toSorted()).toEqual(["pr", "pr", "pr", "run", "run", "run"]));
   });

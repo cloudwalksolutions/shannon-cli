@@ -178,15 +178,6 @@ describe("RunsPanel", () => {
     expect({ unmarked, loadsAfter: loads - whenStopped }).toEqual({ unmarked: ["⠋ ci"], loadsAfter: 0 });
   });
 
-  it("asks its host to reload every panel on refresh", async () => {
-    let reloads = 0;
-    const panel = await openRuns({ reloadAll: () => reloads++ });
-
-    press(panel, RUNS_KEYS.refresh);
-
-    expect(reloads).toBe(1);
-  });
-
   it("loads the runs again at once when told to reload", async () => {
     let loads = 0;
     const panel = await openRuns({ loadRuns: async () => ({ branch: `b${++loads}`, runs: [] }) });

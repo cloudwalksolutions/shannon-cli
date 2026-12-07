@@ -11,7 +11,7 @@ import { Watch } from "./watch.ts";
 
 const SETTLE_MS = 250;
 
-export const RUNS_KEYS = { logs: CONFIRM, watch: "w", tellAgent: "t", refresh: "r" } as const;
+export const RUNS_KEYS = { logs: CONFIRM, watch: "w", tellAgent: "t" } as const;
 
 export type RunsHost = {
   pipeline: Pick<Pipeline, "runsOn" | "logsOf" | "hasLogs">;
@@ -20,7 +20,6 @@ export type RunsHost = {
   watchMs: number;
   reports: FailureReports;
   showOutput(title: string, text: string, onClose: () => void): Output;
-  reloadAll(): void;
   redraw(): void;
 };
 
@@ -83,7 +82,6 @@ export class RunsPanel implements Panel {
       { key: RUNS_KEYS.logs, hint: "logs", act: () => this.showLogsOfChosen() },
       { key: RUNS_KEYS.watch, hint: "watch", act: () => this.watchChosen() },
       { key: RUNS_KEYS.tellAgent, hint: "tell agent", act: () => this.host.reports.flip() },
-      { key: RUNS_KEYS.refresh, hint: "refresh", act: () => this.host.reloadAll() },
     ];
   }
 

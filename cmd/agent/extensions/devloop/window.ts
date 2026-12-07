@@ -2,7 +2,7 @@ import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import type { DockMode } from "./dock-mode.ts";
 import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
-import { bound, MOVE_KEYS, type Shortcut, Shortcuts, typing } from "./key.ts";
+import { bound, MOVE_KEYS, REFRESH_KEY, type Shortcut, Shortcuts, typing } from "./key.ts";
 import type { Keyboard } from "./keyboard.ts";
 import type { Arranged, Layout } from "./layout.ts";
 import { CONFIRM, type Key, type Panel } from "./panel.ts";
@@ -164,9 +164,14 @@ export class DevloopWindow implements Component {
       { on: [typing(MOVE_KEYS.nextPanel)], does: PANEL_BY_PANEL, act: () => this.toPanel(this.at + 1) },
       { on: [typing("gg")], does: TO_AN_END, act: () => panel.toTop() },
       { on: [typing("G")], does: TO_AN_END, act: () => panel.toBottom() },
+      { on: [typing(REFRESH_KEY)], does: "refresh", act: () => this.reloadEveryPanel() },
       { on: [typing("space")], does: BACK_TO_THE_CHAT, act: backToTheChat },
       { on: [bound(this.keybindings, "tui.select.cancel", "esc")], does: BACK_TO_THE_CHAT, act: backToTheChat },
     ];
+  }
+
+  private reloadEveryPanel(): void {
+    for (const panel of this.panels) panel.reload?.();
   }
 
   private toPanel(at: number): void {

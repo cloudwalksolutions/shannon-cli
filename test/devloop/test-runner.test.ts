@@ -83,7 +83,7 @@ describe("TestRunner", () => {
     expect(runner.last?.output).toBe("second");
   });
 
-  it("starts its command once while it is running, saying whether this start ran to its end", async () => {
+  it("starts its command once while it is running, answering the result only to the start that ran it", async () => {
     let starts = 0;
     const runner = runnerThat(() => {
       starts++;
@@ -93,7 +93,7 @@ describe("TestRunner", () => {
     const ran = [runner.run(), runner.run()];
     await vi.advanceTimersByTimeAsync(100);
 
-    expect({ starts, ran: await Promise.all(ran) }).toEqual({ starts: 1, ran: [true, false] });
+    expect({ starts, ran: await Promise.all(ran) }).toEqual({ starts: 1, ran: [passed, undefined] });
   });
 
   it("waits its turn once queued, until it runs or is stopped", () => {
@@ -126,7 +126,7 @@ describe("TestRunner", () => {
 
     expect({ commandStopped: signals[0].aborted, ran: await running, last: runner.last }).toEqual({
       commandStopped: true,
-      ran: false,
+      ran: undefined,
       last: undefined,
     });
   });

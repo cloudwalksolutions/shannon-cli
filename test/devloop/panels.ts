@@ -79,7 +79,6 @@ export async function openPrs({
     ask,
     idleMs: 60_000,
     showRunsOf: () => {},
-    reloadAll: () => {},
     redraw: () => {},
     ...given,
   });
@@ -109,7 +108,6 @@ export async function openRuns({
     watchMs: 1000,
     reports: new FailureReports(true, { send: tell, remember: rememberTelling }),
     showOutput: () => ({ setText: () => {} }),
-    reloadAll: () => {},
     redraw: () => {},
     ...given,
   });
@@ -138,5 +136,5 @@ export function openTests(given: Partial<TestsGiven> = {}) {
     now: () => Date.now(),
     file: { save: (list) => void keep(list) },
   });
-  return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
+  return new TestsPanel(stubPaint, { runners, showOutput, ask });
 }

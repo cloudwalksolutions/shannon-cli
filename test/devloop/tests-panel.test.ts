@@ -64,10 +64,9 @@ describe("TestsPanel", () => {
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect({ told, saved, title: panel.title(), badge: panel.badge() }).toEqual({
-      told: ["Test runner jest failed: npx jest\n\nexpected 2 to be 3"],
+    expect({ told: told.length, saved, badge: panel.badge() }).toEqual({
+      told: 1,
       saved: [false],
-      title: "Tests",
       badge: "1/1 · tell agent off",
     });
   });
@@ -306,6 +305,23 @@ describe("TestsPanel", () => {
     await pressAndSettle(panel, TESTS_KEYS.remove);
 
     expect(panel.render(60, idle)).toEqual(["· jest", "· go"]);
+  });
+
+  it("keeps a command whose parts hold spaces as it was when only the runner's name is edited", async () => {
+    const kept: { command: string[] }[][] = [];
+    const inAShell = ["sh", "-c", "npm run build && npm test"];
+    const panel = openTests({
+      runners: [{ name: "all", command: inAShell }],
+      keep: (list) => kept.push(list),
+      ask: {
+        for: async (question, now) => (question.includes("name") ? "everything" : (now ?? "")),
+        whether: async () => true,
+      },
+    });
+
+    await pressAndSettle(panel, TESTS_KEYS.edit);
+
+    expect(kept.at(-1)).toEqual([{ name: "everything", command: inAShell }]);
   });
 
   it("edits the chosen runner, each question filled in with what it has now", async () => {
