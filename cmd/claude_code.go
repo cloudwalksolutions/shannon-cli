@@ -1,12 +1,9 @@
 package cmd
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
-	"strings"
 )
 
 func offerClaudeCode(env Env) {
@@ -21,14 +18,7 @@ func offerClaudeCode(env Env) {
 		}
 		return
 	}
-	declined := env.shannonHome().file("claude-declined")
-	if _, err := os.Stat(declined); err == nil {
-		return
-	}
-	fmt.Fprint(env.Stderr, "Install Claude Code so Shannon can hand tasks to it? [y/N] ")
-	answer, _ := bufio.NewReader(env.Stdin).ReadString('\n')
-	if strings.ToLower(strings.TrimSpace(answer)) != "y" {
-		_ = os.WriteFile(declined, nil, 0o600)
+	if !(offer{"claude", "Install Claude Code so Shannon can hand tasks to it?"}).acceptedBy(env) {
 		return
 	}
 	if err := runInstaller(env, env.ClaudeInstaller, "Claude Code's"); err != nil {

@@ -1,13 +1,11 @@
 package cmd
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -113,19 +111,16 @@ func offerLocalModels(env Env, running bool) bool {
 	if _, err := exec.LookPath("ollama"); !running && err == nil {
 		return false
 	}
-	declined := env.shannonHome().file("local-declined")
 	i := slices.IndexFunc(ladder, func(r rung) bool { return env.Memory >= r.memory })
-	if _, err := os.Stat(declined); i < 0 || !env.Interactive || err == nil {
+	if i < 0 {
 		return false
 	}
-	offer := "Download"
+	doing := "Download"
 	if !running {
-		offer = "Install Ollama and"
+		doing = "Install Ollama and"
 	}
-	fmt.Fprintf(env.Stderr, "%s %s (%s) to keep working when Shannon is unreachable? [y/N] ", offer, ladder[i].name, ladder[i].size)
-	answer, _ := bufio.NewReader(env.Stdin).ReadString('\n')
-	if strings.ToLower(strings.TrimSpace(answer)) != "y" {
-		_ = os.WriteFile(declined, nil, 0o600)
+	question := fmt.Sprintf("%s %s (%s) to keep working when Shannon is unreachable?", doing, ladder[i].name, ladder[i].size)
+	if !(offer{"local", question}).acceptedBy(env) {
 		return false
 	}
 	if !running {
