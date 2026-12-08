@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
-import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
+import type { Pr, PrsView } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
 import type { Run, RunsView } from "../../cmd/agent/extensions/devloop/runs.ts";
@@ -10,19 +10,16 @@ import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts"
 import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { declining, fakeScopesFile, stubPaint } from "./doubles.ts";
 
-export type PrsView = { branch: string; prs?: Pr[]; error?: string };
-
-export type PrsGiven = Omit<PrsHost, "pullRequests"> & {
-  keepScopes(yours: ScopesByName): void;
-  loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;
-  openPr(pr: Pr): void;
-  scopeNames: string[];
-  yourScopes: ScopesByName;
-};
+export type PrsGiven = Omit<PrsHost, "pullRequests"> &
+  PrsHost["pullRequests"] & {
+    keepScopes(yours: ScopesByName): void;
+    scopeNames: string[];
+    yourScopes: ScopesByName;
+  };
 
 export const prsOnMain =
-  (...prs: Pr[]) =>
-  async (): Promise<PrsView> => ({ branch: "main", prs });
+  (...items: Pr[]) =>
+  async (): Promise<PrsView> => ({ branch: "main", items });
 
 export const runsOnMain =
   (...items: Run[]) =>
@@ -41,8 +38,8 @@ export type TestsGiven = Pick<TestsHost, "showOutput" | "ask"> &
   };
 
 export async function openPrs({
-  loadPrs = prsOnMain(),
-  openPr = () => {},
+  list = prsOnMain(),
+  open = async () => {},
   scopeNames: names = ["mine", "all"],
   yourScopes = {},
   keepScopes = () => {},
@@ -62,13 +59,7 @@ export async function openPrs({
   };
   const scopes = new Scopes(names[0], { shipped, yours, projects: {} });
   const panel = new PrsPanel(stubPaint, {
-    pullRequests: {
-      list: async (scope, signal) => {
-        const { prs, ...view } = await loadPrs(scope, signal as AbortSignal);
-        return { ...view, items: prs };
-      },
-      open: async (pr) => openPr(pr),
-    },
+    pullRequests: { list, open },
     scopes,
     ask,
     idleMs: 60_000,
