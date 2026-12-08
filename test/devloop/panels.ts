@@ -3,7 +3,7 @@ import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-repor
 import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
-import type { Run } from "../../cmd/agent/extensions/devloop/runs.ts";
+import type { Run, RunsView } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { type RunsHost, RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { Scopes, type ScopesByName } from "../../cmd/agent/extensions/devloop/scopes.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
@@ -11,8 +11,6 @@ import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/t
 import { declining, fakeScopesFile, stubPaint } from "./doubles.ts";
 
 export type PrsView = { branch: string; prs?: Pr[]; error?: string };
-
-export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
 export type PrsGiven = Omit<PrsHost, "pullRequests"> & {
   keepScopes(yours: ScopesByName): void;
@@ -27,15 +25,10 @@ export const prsOnMain =
   async (): Promise<PrsView> => ({ branch: "main", prs });
 
 export const runsOnMain =
-  (...runs: Run[]) =>
-  async (): Promise<RunsView> => ({ branch: "main", runs });
+  (...items: Run[]) =>
+  async (): Promise<RunsView> => ({ branch: "main", items });
 
-export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> &
-  ToldOrNot & {
-    loadRuns(branch: string | undefined, signal: AbortSignal): Promise<RunsView>;
-    loadLogs?(run: Run, signal: AbortSignal): Promise<string>;
-    lookUpRun?(run: Run, signal: AbortSignal): Promise<Run>;
-  };
+export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> & ToldOrNot & RunsHost["pipeline"];
 
 type ToldOrNot = { tell(message: string): void; rememberTelling(on: boolean): void };
 
@@ -90,21 +83,13 @@ export async function openPrs({
 export async function openRuns({
   tell = () => {},
   rememberTelling = () => {},
-  loadRuns = runsOnMain(),
-  loadLogs,
-  lookUpRun,
+  runsOn = runsOnMain(),
+  logsOf = async () => "",
+  lookUp = async () => undefined,
   ...given
 }: Partial<RunsGiven> = {}) {
-  const noLogs = async () => "";
   const panel = new RunsPanel(stubPaint, {
-    pipeline: {
-      runsOn: async (branch, signal) => {
-        const { runs, ...view } = await loadRuns(branch, signal as AbortSignal);
-        return { ...view, items: runs };
-      },
-      logsOf: loadLogs ?? noLogs,
-      lookUp: async (run, signal) => lookUpRun?.(run, signal as AbortSignal),
-    },
+    pipeline: { runsOn, logsOf, lookUp },
     notify: () => {},
     idleMs: 60_000,
     watchMs: 1000,
