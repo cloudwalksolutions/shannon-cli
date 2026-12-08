@@ -126,7 +126,7 @@ func updateTools(env Env) error {
 	if err != nil {
 		return err
 	}
-	if err := runAttached(env, []string{agentDirVariable(env)}, agent, "update", "--all"); err != nil {
+	if err := runAttached(env, []string{env.shannonHome().agentFolder().variable()}, agent, "update", "--all"); err != nil {
 		return err
 	}
 	if err := installCloudflared(env, locateCloudflared(env)); err != nil {

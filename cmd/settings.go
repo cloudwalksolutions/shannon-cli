@@ -59,8 +59,8 @@ func shellTheAgentWasInstalledWith(agent string) string {
 	return installed.ShellPath
 }
 
-func keepAgentSettingsAsShannonNeeds(dir string, model Model, agent string) error {
-	return changeJSONFile(filepath.Join(dir, "settings.json"), func(file map[string]any) error {
+func (folder agentFolder) keepSettingsAsShannonNeeds(model Model, agent string) error {
+	return changeJSONFile(folder.file("settings.json"), func(file map[string]any) error {
 		settings := agentSettings(file)
 		if err := settings.keepOurPackagesBesideTheirs(); err != nil {
 			return err

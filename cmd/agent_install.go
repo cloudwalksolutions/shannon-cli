@@ -19,7 +19,7 @@ func locateAgent(env Env) (string, bool) {
 	if env.OS == "windows" {
 		name += ".cmd"
 	}
-	for _, installedIn := range []string{agentDir(env), env.Agent} {
+	for _, installedIn := range []string{string(env.shannonHome().agentFolder()), env.Agent} {
 		launcher := filepath.Join(installedIn, "bin", name)
 		if _, err := os.Stat(launcher); err == nil {
 			return launcher, true
@@ -36,7 +36,7 @@ func ensureAgent(env Env) (string, error) {
 		return "", errors.New("run shannon in a terminal once to finish setting up")
 	}
 	intoShannonsFolder := func(installer *exec.Cmd) error {
-		installer.Env = append(installer.Env, agentDirVariable(env))
+		installer.Env = append(installer.Env, env.shannonHome().agentFolder().variable())
 		return runCutOffFromTheTerminal(env, installer)
 	}
 	if err := withInstaller(env, env.AgentInstaller, "the agent's", intoShannonsFolder); err != nil {

@@ -27,14 +27,6 @@ func setAsideWhatIsReplaced(shannons string, shipped []byte) {
 	}
 }
 
-func agentDir(env Env) string {
-	return env.shannonHome().agentDir()
-}
-
-func agentDirVariable(env Env) string {
-	return "PI_CODING_AGENT_DIR=" + agentDir(env)
-}
-
 const rulesFile = "AGENTS.md"
 
 func readOwnRules(env Env) ([]byte, error) {
@@ -45,7 +37,7 @@ func readOwnRules(env Env) ([]byte, error) {
 	return append([]byte("\n# Your own rules\n\n"), own...), err
 }
 
-func restore(dir string, ownRules []byte) error {
+func (folder agentFolder) restore(ownRules []byte) error {
 	return fs.WalkDir(content, "agent", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
@@ -55,7 +47,7 @@ func restore(dir string, ownRules []byte) error {
 		if name == rulesFile {
 			data = slices.Concat(data, ownRules)
 		}
-		target := filepath.Join(dir, name)
+		target := folder.file(name)
 		if slices.Contains(setAsideOnceWhenReplaced, name) {
 			setAsideWhatIsReplaced(target, data)
 		}

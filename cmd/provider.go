@@ -52,9 +52,9 @@ func (our ourProvider) isHeldIn(held map[string]any) bool {
 	return our.heldAt == "" || held["baseUrl"] == our.heldAt
 }
 
-func keepOnlyTheseOfOurProviders(dir string, ours ...ourProvider) (leftAlone map[string]bool, err error) {
+func (folder agentFolder) keepOnlyTheseOfOurProviders(ours ...ourProvider) (leftAlone map[string]bool, err error) {
 	leftAlone = map[string]bool{}
-	err = changeJSONFile(filepath.Join(dir, "models.json"), func(file map[string]any) error {
+	err = changeJSONFile(folder.file("models.json"), func(file map[string]any) error {
 		providers, err := takePart[map[string]any](file, "providers")
 		if err != nil {
 			return err

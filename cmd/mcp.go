@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 )
 
 type toolServer struct {
@@ -68,7 +67,7 @@ func toolServersAdded(env Env) (map[string]any, error) {
 }
 
 func toolServersFile(env Env) string {
-	return filepath.Join(agentDir(env), "mcp.json")
+	return env.shannonHome().agentFolder().file("mcp.json")
 }
 
 func addKnownToolServer(env Env, name string) error {
