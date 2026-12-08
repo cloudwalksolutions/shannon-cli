@@ -1,6 +1,9 @@
 package cmd
 
-import "path/filepath"
+import (
+	"os"
+	"path/filepath"
+)
 
 type platform struct{ os, arch string }
 
@@ -17,6 +20,18 @@ func (p platform) nameProgram(name, onWindows string) string {
 		return name + onWindows
 	}
 	return name
+}
+
+func (p platform) replaceProgram(path string, data []byte) error {
+	mayRun := os.FileMode(0o755)
+	if installed, err := os.Stat(path); err == nil {
+		mayRun = installed.Mode().Perm()
+	}
+	takeItsPlace := func() error { return replaceWhole(path, data, mayRun) }
+	if p.isWindows() {
+		return withSelfSetAside(path, takeItsPlace)
+	}
+	return takeItsPlace()
 }
 
 func (p platform) String() string {

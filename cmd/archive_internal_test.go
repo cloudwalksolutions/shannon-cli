@@ -41,10 +41,12 @@ func packArchive(goos string, files map[string]string) []byte {
 	return packed.Bytes()
 }
 
-var onWindows = platform{"windows", "amd64"}
-
 var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows", func() {
 	var self string
+
+	replace := func(data string) error {
+		return platform{os: "windows"}.replaceProgram(self, []byte(data))
+	}
 
 	besideSelf := func() []string {
 		beside, err := filepath.Glob(self + ".*")
@@ -58,8 +60,8 @@ var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows
 	})
 
 	It("is set aside under a name of its own, and the new one takes its place", func() {
-		Expect(replaceSelf(onWindows, self, []byte("shannon 1.2.4"))).To(Succeed())
-		Expect(replaceSelf(onWindows, self, []byte("shannon 1.2.5"))).To(Succeed())
+		Expect(replace("shannon 1.2.4")).To(Succeed())
+		Expect(replace("shannon 1.2.5")).To(Succeed())
 
 		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.5")))
 		Expect(besideSelf()).To(HaveLen(2))
@@ -76,7 +78,7 @@ var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows
 	It("leaves nothing behind when the shannon it was told to set aside is not there", func() {
 		Expect(os.Remove(self)).To(Succeed())
 
-		Expect(replaceSelf(onWindows, self, []byte("shannon 1.2.4"))).To(MatchError(ContainSubstring(self)))
+		Expect(replace("shannon 1.2.4")).To(MatchError(ContainSubstring(self)))
 
 		Expect(besideSelf()).To(BeEmpty())
 		Expect(self).NotTo(BeAnExistingFile())
@@ -86,7 +88,7 @@ var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows
 		Expect(os.Chmod(filepath.Dir(self), 0o500)).To(Succeed())
 		DeferCleanup(os.Chmod, filepath.Dir(self), os.FileMode(0o700))
 
-		Expect(replaceSelf(onWindows, self, []byte("shannon 1.2.4"))).To(MatchError(ContainSubstring("permission denied")))
+		Expect(replace("shannon 1.2.4")).To(MatchError(ContainSubstring("permission denied")))
 
 		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
 	})

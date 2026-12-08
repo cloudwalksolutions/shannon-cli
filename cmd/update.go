@@ -95,7 +95,7 @@ func updateShannon(env Env) error {
 	if err != nil {
 		return err
 	}
-	if err := replaceSelf(env.platform(), env.Self, data); err != nil {
+	if err := env.platform().replaceProgram(env.Self, data); err != nil {
 		return err
 	}
 	fmt.Fprintln(env.Stdout, "Updated shannon to", newest)
@@ -109,18 +109,6 @@ func shannonPackagedFor(name, version string, on platform) packaged {
 		return packaged{what, archive + ".zip", "shannon.exe"}
 	}
 	return packaged{what, archive + ".tar.gz", "shannon"}
-}
-
-func replaceSelf(on platform, self string, data []byte) error {
-	mayRun := os.FileMode(0o755)
-	if installed, err := os.Stat(self); err == nil {
-		mayRun = installed.Mode().Perm()
-	}
-	takeItsPlace := func() error { return replaceWhole(self, data, mayRun) }
-	if on.isWindows() {
-		return withSelfSetAside(self, takeItsPlace)
-	}
-	return takeItsPlace()
 }
 
 func withSelfSetAside(self string, install func() error) error {
