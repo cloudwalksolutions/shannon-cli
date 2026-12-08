@@ -1,5 +1,5 @@
 import type { Ask } from "./ask.ts";
-import { listWithNote, type Paint } from "./frame.ts";
+import type { Paint } from "./frame.ts";
 import { CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import { type Polling, poll } from "./poll.ts";
 import { PrRows } from "./pr-rows.ts";
@@ -27,12 +27,11 @@ export type PrsHost = {
 export class PrsPanel implements Panel {
   private readonly rows: PrRows;
   private shown?: string;
-  private refusal?: string;
   private chose = false;
   private readonly polling: Polling;
 
   constructor(
-    private readonly theme: Paint,
+    theme: Paint,
     private readonly host: PrsHost,
   ) {
     this.rows = new PrRows(theme);
@@ -52,14 +51,10 @@ export class PrsPanel implements Panel {
   }
 
   render(width: number, look: Look): string[] {
-    const said = this.refusal ?? this.rows.failure();
-    return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
-      this.rows.render(width, { ...look, rows, marked: this.chose }),
-    );
+    return this.rows.render(width, { ...look, marked: this.chose });
   }
 
   move(delta: number): boolean {
-    this.refusal = undefined;
     const moved = this.rows.move(delta);
     if (moved) this.choose();
     return moved;
@@ -104,8 +99,9 @@ export class PrsPanel implements Panel {
     const { ask, scopes } = this.host;
     const { scope } = this;
     if (!(await ask.whether(`Remove the scope ${scope}?`))) return;
-    this.refusal = scopes.remove(scope);
-    if (!this.refusal) this.reload();
+    const refusal = scopes.remove(scope);
+    this.rows.say(refusal);
+    if (!refusal) this.reload();
   }
 
   private async editScope(): Promise<void> {
@@ -113,8 +109,9 @@ export class PrsPanel implements Panel {
     const { scope } = this;
     const searches = await ask.for(`Searches of ${scope}, one a line`, scopes.searchesOf(scope).join("\n"));
     if (searches === undefined) return;
-    this.refusal = scopes.change(scope, searchesTyped(searches));
-    if (!this.refusal) this.reload();
+    const refusal = scopes.change(scope, searchesTyped(searches));
+    this.rows.say(refusal);
+    if (!refusal) this.reload();
   }
 
   private async addScope(): Promise<void> {
@@ -123,8 +120,9 @@ export class PrsPanel implements Panel {
     if (name === undefined) return;
     const searches = await ask.for(`Searches of ${name}, one a line`, "");
     if (searches === undefined) return;
-    this.refusal = scopes.add(name.trim(), searchesTyped(searches));
-    if (!this.refusal) this.switchTo(name.trim());
+    const refusal = scopes.add(name.trim(), searchesTyped(searches));
+    this.rows.say(refusal);
+    if (!refusal) this.switchTo(name.trim());
   }
 
   busy(): boolean {

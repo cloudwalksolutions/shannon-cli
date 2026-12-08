@@ -18,9 +18,9 @@ export class RunnerRows<Runner extends Shown = TestRunner> extends RowList<Runne
     this.show({ items: runners.all });
   }
 
-  render(width: number, look: { focused: boolean; spin: number; rows: number }): string[] {
+  render(width: number, look: { focused: boolean; spin: number; rows: number; hint?: string }): string[] {
     this.show({ items: this.runners.all });
-    return this.renderEach(width, look, WORDS, (runner) => this.row(runner, width, look.spin));
+    return this.renderEach(width, look, WORDS, (runner) => this.row(runner, width, look.spin), look.hint);
   }
 
   private row(runner: Runner, width: number, spin: number): string {

@@ -1,6 +1,6 @@
 import { BranchFollow } from "./branch-follow.ts";
 import type { FailureReports } from "./failure-reports.ts";
-import { listWithNote, type Paint } from "./frame.ts";
+import type { Paint } from "./frame.ts";
 import { LogView } from "./log-view.ts";
 import type { Output } from "./output.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
@@ -34,7 +34,7 @@ export class RunsPanel implements Panel {
   private logs?: LogView;
 
   constructor(
-    private readonly theme: Paint,
+    theme: Paint,
     private readonly host: RunsHost,
   ) {
     this.rows = new RunRows(theme);
@@ -55,10 +55,7 @@ export class RunsPanel implements Panel {
   }
 
   render(width: number, look: Look): string[] {
-    const said = this.rows.failure();
-    return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
-      this.rows.render(width, { ...look, rows, isWatched: (run) => this.watched.includes(run, this.branch) }),
-    );
+    return this.rows.render(width, { ...look, isWatched: (run) => this.watched.includes(run, this.branch) });
   }
 
   move(delta: number): boolean {

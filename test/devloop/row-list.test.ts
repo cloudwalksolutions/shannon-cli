@@ -61,6 +61,35 @@ describe("RowList", () => {
     expect(list.renderEach(20, fourRows, WORDS, (name) => name)).toEqual(["a", "b", "c"]);
   });
 
+  it("says what it is told under its rows, in place of the last one that fits, until the next move", () => {
+    const list = new RowList<string>(stubPaint, (name) => name);
+    const threeRows = { ...idle, rows: 3 };
+    list.show({ items: ["a", "b", "c"] });
+
+    list.say("Stop jest first");
+    const said = list.renderEach(20, threeRows, WORDS, (name) => name);
+    list.move(1);
+
+    expect([said, list.renderEach(20, threeRows, WORDS, (name) => name)]).toEqual([
+      ["a", "b", "Stop jest first"],
+      ["a", "b", "c"],
+    ]);
+  });
+
+  it("says a load's failure under the rows it kept, and a hint it is given when there is nothing else to say", () => {
+    const list = new RowList<string>(stubPaint, (name) => name);
+    const twoRows = { ...idle, rows: 2 };
+    list.show({ items: ["a", "b"] });
+    const hinted = list.renderEach(20, twoRows, WORDS, (name) => name, "npx jest");
+
+    list.show({ error: "gh: timed out" });
+
+    expect([hinted, list.renderEach(20, twoRows, WORDS, (name) => name, "npx jest")]).toEqual([
+      ["a", "npx jest"],
+      ["a", "gh: timed out"],
+    ]);
+  });
+
   it("says nothing of where it is while it has no rows", () => {
     expect(aList().list.position()).toBe("");
   });
@@ -71,10 +100,9 @@ describe("RowList", () => {
 
     list.show({ error: "gh: timed out" });
 
-    expect({ chosen: list.chosen(), failed: list.failure(), drawn: drawn() }).toEqual({
+    expect({ chosen: list.chosen(), drawn: drawn() }).toEqual({
       chosen: "second",
-      failed: "gh: timed out",
-      drawn: ["first", "second"],
+      drawn: ["first", "second", "gh: timed out"],
     });
   });
 

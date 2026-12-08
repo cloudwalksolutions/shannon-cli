@@ -1,6 +1,6 @@
 import type { Ask } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
-import { listWithNote, type Paint } from "./frame.ts";
+import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
@@ -33,7 +33,6 @@ export type TestsHost = {
 export class TestsPanel implements Panel {
   private readonly rows: RunnerRows;
   private askedToRun?: string;
-  private refusal?: string;
 
   constructor(
     private readonly theme: Paint,
@@ -65,14 +64,10 @@ export class TestsPanel implements Panel {
     const chosen = this.rows.chosen();
     const asking = this.askedToRun !== undefined && this.askedToRun === chosen?.name;
     const wouldRun = look.focused && chosen ? visibleText(chosen.quoteCommand()).trim() : undefined;
-    const said = asking ? "Double click again to run" : (this.refusal ?? wouldRun);
-    return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
-      this.rows.render(width, { ...look, rows }),
-    );
+    return this.rows.render(width, { ...look, hint: asking ? "Double click again to run" : wouldRun });
   }
 
   move(delta: number): boolean {
-    this.refusal = undefined;
     return this.rows.move(delta);
   }
 
@@ -95,7 +90,10 @@ export class TestsPanel implements Panel {
     this.askedToRun = undefined;
     if (runner.lastOutput() !== undefined) this.showChosenOutput();
     else if (asked) void this.host.runners.run(runner);
-    else this.askedToRun = runner.name;
+    else {
+      this.askedToRun = runner.name;
+      this.rows.say(undefined);
+    }
   }
 
   keys(): Key[] {
@@ -114,18 +112,18 @@ export class TestsPanel implements Panel {
   private async removeChosen(): Promise<void> {
     const runner = this.rows.chosen();
     if (!runner || !(await this.host.ask.whether(`Remove the runner ${runner.name}?`))) return;
-    this.refusal = this.host.runners.remove(runner);
+    this.rows.say(this.host.runners.remove(runner));
   }
 
   private async addRunner(): Promise<void> {
     const typed = await this.askForARunner();
-    if (typed) this.refusal = this.host.runners.add(typed);
+    if (typed) this.rows.say(this.host.runners.add(typed));
   }
 
   private async editChosen(): Promise<void> {
     const runner = this.rows.chosen();
     const typed = runner && (await this.askForARunner(runner.toDefinition()));
-    if (typed) this.refusal = this.host.runners.change(runner, typed);
+    if (typed) this.rows.say(this.host.runners.change(runner, typed));
   }
 
   private async askForARunner(now?: Runner): Promise<Runner | undefined> {
@@ -137,7 +135,7 @@ export class TestsPanel implements Panel {
     const folder = await ask.for("Folder to run it in (empty for the project's)", now?.cwd);
     if (folder === undefined) return undefined;
     const parts = splitTypedCommand(command);
-    if (!parts) this.refusal = "The command has a quote that is never closed";
+    if (!parts) this.rows.say("The command has a quote that is never closed");
     return parts && runnerTyped(name, parts, folder);
   }
 
