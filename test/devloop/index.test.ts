@@ -559,6 +559,27 @@ describe("devloop extension", () => {
     expect(existsSync(stopped)).toBe(true);
   });
 
+  it("gives the agent tools to list the project's programs, run one, and read what it printed", async () => {
+    const where = folders();
+    writeFileSync(join(where.cwd, ".shannon", "programs.yaml"), "jobs:\n  - name: seed\n    command: [echo, seeded]\n");
+    const { pi } = devloopIn({ where });
+
+    const listed = await pi.useTool("list_programs");
+    const ran = await pi.useTool("start_program", { name: "seed" });
+
+    expect({
+      tools: pi.toolNames(),
+      listed,
+      ran,
+      printed: await pi.useTool("read_program_logs", { name: "seed" }),
+    }).toEqual({
+      tools: ["list_programs", "read_program_logs", "start_program", "stop_program"],
+      listed: "seed: job, idle, runs: echo seeded",
+      ran: "seed passed",
+      printed: "seeded",
+    });
+  });
+
   it("names what is wrong with the project's programs file when the session starts", () => {
     const where = folders();
     const file = join(where.cwd, ".shannon", "programs.yaml");

@@ -1,0 +1,114 @@
+import { type Static, type TObject, Type } from "typebox";
+import { isServer, type Program, type ProjectPrograms } from "./project-programs.ts";
+import type { Server } from "./server.ts";
+import { visibleText } from "./text.ts";
+
+const LINES_READ = 100;
+
+const ASK_AGAIN_EVERY_MS = 200;
+
+const Named = Type.Object({ name: Type.String({ description: "The program's name, as list_programs gives it" }) });
+
+const Logs = Type.Object({
+  ...Named.properties,
+  lines: Type.Optional(
+    Type.Integer({ minimum: 1, description: `How many of its last lines, ${LINES_READ} if left out` }),
+  ),
+});
+
+export type ProgramTool<Params extends TObject = TObject> = {
+  name: string;
+  does: string;
+  parameters: Params;
+  answer(params: Static<Params>): Promise<string>;
+};
+
+type Programs = Pick<ProjectPrograms, "all" | "named" | "start" | "stop" | "check">;
+
+const describeStatus = (program: Program) => (program.status === "elsewhere" ? "runs elsewhere" : program.status);
+
+function describeProgram(program: Program): string {
+  const facts = [
+    isServer(program) ? "server" : "job",
+    describeStatus(program),
+    isServer(program) && program.port !== undefined && `port ${program.port}`,
+    `runs: ${program.quoteCommand()}`,
+  ];
+  return `${program.name}: ${facts.filter(Boolean).join(", ")}`;
+}
+
+const outputOf = (program: Program) => (isServer(program) ? program.output() : (program.lastOutput() ?? ""));
+
+const lastLines = (output: string, count: number) =>
+  output.trimEnd().split(/\r?\n/).slice(-count).map(visibleText).join("\n");
+
+const leftToTheUser = (server: Server) =>
+  `${server.name} already runs outside Shannon: its port ${server.port} answers. It is the user's, so it was left alone.`;
+
+async function untilItHasStarted(server: Server): Promise<void> {
+  while (server.status === "starting") await new Promise((later) => setTimeout(later, ASK_AGAIN_EVERY_MS));
+}
+
+export function programTools(programs: Programs): ProgramTool[] {
+  const onTheOneNamed = (act: (program: Program, params: Static<typeof Logs>) => Promise<string> | string) => {
+    return async (params: Static<typeof Logs>) => {
+      await programs.check();
+      const program = programs.named(params.name);
+      if (program) return act(program, params);
+      const names = (programs.all ?? []).map((each) => each.name).join(", ");
+      return `There is no program called ${params.name}. The programs are: ${names}`;
+    };
+  };
+  const start = async (program: Program) => {
+    if (program.status === "elsewhere") return leftToTheUser(program as Server);
+    await programs.start(program);
+    if (!isServer(program)) return `${program.name} ${program.status === "pass" ? "passed" : describeFailure(program)}`;
+    await untilItHasStarted(program);
+    return program.status === "running" ? `${program.name} is running` : describeFailure(program);
+  };
+  const stop = async (program: Program) => {
+    if (program.status === "elsewhere") return leftToTheUser(program as Server);
+    const up = isServer(program) ? program.isOurs : program.isBusy;
+    if (!up) return `${program.name} is not running`;
+    await programs.stop(program);
+    return `${program.name} is ${program.status === "fail" ? "still up: stopping it failed" : "stopped"}`;
+  };
+  const tools: ProgramTool<TObject>[] = [
+    {
+      name: "list_programs",
+      does: "List the project's servers and jobs from .shannon/programs: what each is, whether it is running, its port and its command.",
+      parameters: Type.Object({}),
+      answer: async () => {
+        await programs.check();
+        if (!programs.all) return "This project has no .shannon/programs.yaml, so there are no programs to start.";
+        return programs.all.map(describeProgram).join("\n");
+      },
+    },
+    {
+      name: "read_program_logs",
+      does: "Read the last lines one of the project's programs has printed since Shannon started it.",
+      parameters: Logs,
+      answer: onTheOneNamed((program, { lines = LINES_READ }) => {
+        return lastLines(outputOf(program), lines) || `${program.name} has printed nothing`;
+      }),
+    },
+    {
+      name: "start_program",
+      does: "Start one of the project's servers, or restart it if Shannon already runs it, or run one of its jobs to its end. Answers once the server is up or the job has ended.",
+      parameters: Named,
+      answer: onTheOneNamed(start),
+    },
+    {
+      name: "stop_program",
+      does: "Stop one of the project's programs that Shannon started.",
+      parameters: Named,
+      answer: onTheOneNamed(stop),
+    },
+  ];
+  return tools;
+}
+
+function describeFailure(program: Program): string {
+  const printed = lastLines(outputOf(program), LINES_READ);
+  return `${program.name} has failed. What it printed last:\n${printed}`;
+}

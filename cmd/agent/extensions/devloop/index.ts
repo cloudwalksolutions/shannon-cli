@@ -15,6 +15,7 @@ import { CONFIRM, type Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
 import { answersOn } from "./port.ts";
 import { Preferences, type ToldPanel } from "./preferences.ts";
+import { programTools } from "./program-tools.ts";
 import { ProgramsFile } from "./programs-file.ts";
 import { PROGRAMS_KEYS, ProgramsPanel } from "./programs-panel.ts";
 import { ProjectPrograms } from "./project-programs.ts";
@@ -185,6 +186,17 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       commands: toolCommands.map(({ key, does, act }) => ({ keys: key, does, act: () => void act(ui) })),
       panels: panelsIn(ui),
     }));
+
+  for (const { name, does, parameters, answer } of programTools(programs)) {
+    pi.registerTool({
+      name,
+      label: name,
+      description: does,
+      promptSnippet: does,
+      parameters,
+      execute: async (_callId, params) => ({ content: [{ type: "text", text: await answer(params) }], details: {} }),
+    });
+  }
 
   pi.on("session_start", async (_event, ctx) => {
     if (problems.length) ctx.ui.notify(["devloop config:", ...problems].join("\n"), "warning");

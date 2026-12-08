@@ -179,7 +179,7 @@ export function openPrograms(given: Partial<ProgramsGiven> = {}) {
     file,
   });
   const panel = new ProgramsPanel(stubPaint, { programs, reports, showOutput, ask: given.ask ?? declining });
-  return { panel, started, answering, told, remembered, shown, closeOutput: close, file };
+  return { panel, programs, started, answering, told, remembered, shown, closeOutput: close, file };
 }
 
 export function openTests(given: Partial<TestsGiven> = {}) {
