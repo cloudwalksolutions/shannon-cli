@@ -27,21 +27,18 @@ function aSessionWhere(models: Answering[], { chosen }: { chosen?: string } = {}
     () => chosen,
   );
   const session = pluggedIn(judging);
-  session.handlerOf<(event: unknown, ctx: unknown) => void>("session_start")(
-    {},
-    {
-      model: active,
-      modelRegistry: {
-        getAvailable: () => models,
-        complete: async (model: Answering, said: { messages: { content: { text: string }[] }[] }) => {
-          asked.push(`${model.provider}/${model.id}`);
-          sent.push(said.messages[0].content[0].text);
-          if (model.answers instanceof Error) throw model.answers;
-          return { content: [{ type: "text", text: model.answers }] };
-        },
+  session.startSession({
+    model: active,
+    modelRegistry: {
+      getAvailable: () => models,
+      complete: async (model: Answering, said: { messages: { content: { text: string }[] }[] }) => {
+        asked.push(`${model.provider}/${model.id}`);
+        sent.push(said.messages[0].content[0].text);
+        if (model.answers instanceof Error) throw model.answers;
+        return { content: [{ type: "text", text: model.answers }] };
       },
     },
-  );
+  });
   const ready = () => session.listenerOn<(data: unknown) => void>("permissions:ready")({ sessionId: "s1" });
   return { session, ready, registered, asked, sent, registrations: () => registrations };
 }
@@ -74,7 +71,7 @@ describe("the shell judge, plugged into the permission system", () => {
     await settled();
     const afterTwoAnnouncements = registrations();
 
-    session.handlerOf<() => void>("session_shutdown")();
+    session.shutDownSession();
     await settled();
     const whileShutDown = Object.keys(registered);
     ready();
