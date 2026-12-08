@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Command, readShell } from "../lib/shell-command.ts";
+import { agentDir, ShellTools } from "../lib/shell-tools.ts";
 
 type Sign = {
   flag?: string;
@@ -89,23 +90,8 @@ export function denialReason(typed: string, rules: Rules): string | undefined {
   return new EditGuard(rules).denies(typed);
 }
 
-const agentDir = () => process.env.PI_CODING_AGENT_DIR ?? "";
-
 export function loadRules(path = join(agentDir(), "edit-guard.json")): Rules {
   return JSON.parse(readFileSync(path, "utf8"));
-}
-
-type ShellTools = Record<string, { commandArgument: string }>;
-
-const BASH: ShellTools = { bash: { commandArgument: "command" } };
-
-function loadShellTools(): ShellTools {
-  const permissions = join(agentDir(), "extensions", "pi-permission-system", "config.json");
-  try {
-    return { ...JSON.parse(readFileSync(permissions, "utf8")).shellTools, ...BASH };
-  } catch {
-    return BASH;
-  }
 }
 
 type Denial = (command: string) => string | undefined;
@@ -122,11 +108,10 @@ function denialByItsRules(): Denial {
 
 export default function (pi: ExtensionAPI) {
   const denial = denialByItsRules();
-  const shells = loadShellTools();
+  const shells = ShellTools.load();
   pi.on("tool_call", async (event) => {
-    const shell = shells[event.toolName];
-    if (!shell) return;
-    const command = String((event.input as Record<string, unknown>)[shell.commandArgument] ?? "");
+    const command = shells.commandOf(event);
+    if (command === undefined) return;
     const reason = denial(command);
     if (reason) return { block: true, reason };
   });

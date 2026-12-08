@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ShellJudge, type Verdict } from "../lib/shell-judge.ts";
+import { agentDir, ShellTools } from "../lib/shell-tools.ts";
 
 export const LINK = "shannon-shell-judge";
 
@@ -26,10 +27,7 @@ type Session = Pick<ExtensionContext, "model" | "modelRegistry">;
 type Model = NonNullable<Session["model"]>;
 
 async function installedPermissions(sessionId: string): Promise<Permissions | undefined> {
-  const service = join(
-    process.env.PI_CODING_AGENT_DIR ?? "",
-    "npm/node_modules/@gotgenes/pi-permission-system/src/service.ts",
-  );
+  const service = join(agentDir(), "npm/node_modules/@gotgenes/pi-permission-system/src/service.ts");
   return (await import(service)).getPermissionsService(sessionId);
 }
 
@@ -75,9 +73,10 @@ export function judgingShell(permissionsOf: PermissionsOf, chosenModel: () => st
     pi.on("session_start", (_event, ctx) => {
       session = ctx;
     });
+    const shells = ShellTools.load();
     pi.on("tool_call", (event) => {
-      const { command } = event.input as { command?: unknown };
-      if (typeof command === "string") wholeCommandOf.set(event.toolCallId, command);
+      const command = shells.commandOf(event);
+      if (command !== undefined) wholeCommandOf.set(event.toolCallId, command);
     });
     pi.on("tool_execution_end", (event) => {
       wholeCommandOf.delete(event.toolCallId);
@@ -97,4 +96,4 @@ export function judgingShell(permissionsOf: PermissionsOf, chosenModel: () => st
   };
 }
 
-export default judgingShell(installedPermissions, () => modelChosenIn(process.env.PI_CODING_AGENT_DIR ?? ""));
+export default judgingShell(installedPermissions, () => modelChosenIn(agentDir()));
