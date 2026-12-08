@@ -19,10 +19,10 @@ export class ProgramRows extends RowList<Program> {
 
   render(width: number, look: { focused: boolean; spin: number; rows: number; hint?: string }): string[] {
     this.show({ items: this.programs.all });
-    return this.renderEach(width, look, WORDS, (program) => this.row(program, width, look.spin), look.hint);
+    return this.renderEach(width, look, WORDS, (program) => this.renderRow(program, width, look.spin), look.hint);
   }
 
-  private row(program: Program, width: number, spin: number): string {
+  private renderRow(program: Program, width: number, spin: number): string {
     const icon = statusIcon(this.theme, isServer(program) ? pickIconStatus(program) : program.status, spin);
     return spread(`${icon} ${program.name}`, describe(program), width);
   }

@@ -15,8 +15,8 @@ export const RunnerSchema = closed({
 export type Runner = Static<typeof RunnerSchema>;
 
 export function validateRunner({ name, command }: Runner, others: Runner[]): string | undefined {
-  const taken = (named: string) => others.some((other) => other.name === named);
-  const invalidName = RUNNER_NAMES.validate(name, taken);
+  const isTaken = (named: string) => others.some((other) => other.name === named);
+  const invalidName = RUNNER_NAMES.validate(name, isTaken);
   if (invalidName) return invalidName;
   return command[0]?.trim() ? undefined : "A runner needs a command";
 }

@@ -26,8 +26,8 @@ export type ProgramDefinitions = { servers: ServerDefinition[]; jobs: JobDefinit
 const runsSomething = (command: string[] | undefined) => Boolean(command?.[0]?.trim());
 
 export function validateProgram(program: ServerDefinition, others: { name: string }[]): string | undefined {
-  const taken = (named: string) => others.some((other) => other.name === named);
-  const invalidName = PROGRAM_NAMES.validate(program.name, taken);
+  const isTaken = (named: string) => others.some((other) => other.name === named);
+  const invalidName = PROGRAM_NAMES.validate(program.name, isTaken);
   if (invalidName) return invalidName;
   if (!runsSomething(program.command)) return "A program needs a command";
   return program.stop && !runsSomething(program.stop) ? "Its stop needs a command" : undefined;

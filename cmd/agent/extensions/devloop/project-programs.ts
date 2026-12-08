@@ -44,7 +44,7 @@ export class ProjectPrograms {
     return this.all?.find((program) => program.name === name);
   }
 
-  anyRunning(): boolean {
+  isAnyRunning(): boolean {
     return (this.all ?? []).some(isUp);
   }
 
@@ -76,7 +76,7 @@ export class ProjectPrograms {
   }
 
   add(kind: ProgramKind, definition: ServerDefinition): string | undefined {
-    this.takeInItsFile();
+    this.reloadFromFile();
     const refusal = validateProgram(definition, this.all ?? []);
     if (refusal) return refusal;
     return kind === "server"
@@ -85,7 +85,7 @@ export class ProjectPrograms {
   }
 
   change(program: Program, to: ServerDefinition): string | undefined {
-    this.takeInItsFile();
+    this.reloadFromFile();
     const held = this.find(program.name);
     if (!held) return `${program.name} is no longer in the file`;
     const others = (this.all ?? []).filter((other) => other !== held);
@@ -98,7 +98,7 @@ export class ProjectPrograms {
   }
 
   remove(program: Program): string | undefined {
-    this.takeInItsFile();
+    this.reloadFromFile();
     const held = this.find(program.name);
     const refusal = held && this.refuseWhileUp(held);
     if (refusal) return refusal;
@@ -112,14 +112,14 @@ export class ProjectPrograms {
     return isUp(program) ? `Stop ${program.name} first` : undefined;
   }
 
-  private takeInItsFile(): void {
+  private reloadFromFile(): void {
     const { programs: written, problems } = this.world.file.load();
     if (!written || problems.length > 0) return;
     const [servers, jobs] = [this.servers ?? [], this.jobs];
-    const asWritten = <Held extends Program>(held: Held[], definition: ServerDefinition, running: () => Held) =>
+    const findOrBuild = <Held extends Program>(held: Held[], definition: ServerDefinition, running: () => Held) =>
       held.find((program) => isDeepStrictEqual(program.toDefinition(), definition)) ?? running();
-    const serversWritten = written.servers.map((each) => asWritten(servers, each, () => this.buildServer(each)));
-    const jobsWritten = written.jobs.map((each) => asWritten(jobs, each, () => this.buildJob(each)));
+    const serversWritten = written.servers.map((each) => findOrBuild(servers, each, () => this.buildServer(each)));
+    const jobsWritten = written.jobs.map((each) => findOrBuild(jobs, each, () => this.buildJob(each)));
     this.servers = [...serversWritten, ...servers.filter((server) => isUp(server) && !serversWritten.includes(server))];
     this.jobs = [...jobsWritten, ...jobs.filter((job) => isUp(job) && !jobsWritten.includes(job))];
   }

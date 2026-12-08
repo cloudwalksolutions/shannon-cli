@@ -94,7 +94,7 @@ describe("a project's programs", () => {
     await settle();
     void programs.start(the("migrate"));
     await settle();
-    const withBothUp = programs.anyRunning();
+    const withBothUp = programs.isAnyRunning();
 
     void programs.stop(the("api"));
     void programs.stop(the("migrate"));
@@ -102,7 +102,7 @@ describe("a project's programs", () => {
     started[1].end({ code: 143 });
     await settle();
 
-    expect({ withBothUp, afterBothStopped: programs.anyRunning() }).toEqual({
+    expect({ withBothUp, afterBothStopped: programs.isAnyRunning() }).toEqual({
       withBothUp: true,
       afterBothStopped: false,
     });
