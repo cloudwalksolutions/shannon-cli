@@ -7,8 +7,8 @@ import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { type Polling, poll } from "./poll.ts";
 import { RunRows } from "./run-rows.ts";
-import { isRunning, type Run, type RunsView } from "./runs.ts";
-import { type LookedUp, Watches } from "./watch.ts";
+import { isRunning, type RunsView } from "./runs.ts";
+import { type Outcome, WatchedRuns } from "./watch.ts";
 
 const SETTLE_MS = 250;
 
@@ -29,7 +29,7 @@ export class RunsPanel implements Panel {
   private branch = "";
   private running = new Set<string>();
   private readonly following = new BranchFollow(SETTLE_MS, () => this.restartPoll());
-  private readonly watches = new Watches();
+  private readonly watched: WatchedRuns;
   private readonly polling: Polling;
   private logs?: LogView;
 
@@ -38,6 +38,7 @@ export class RunsPanel implements Panel {
     private readonly host: RunsHost,
   ) {
     this.rows = new RunRows(theme);
+    this.watched = new WatchedRuns(host.pipeline);
     this.polling = this.poll();
   }
 
@@ -56,7 +57,7 @@ export class RunsPanel implements Panel {
   render(width: number, look: Look): string[] {
     const said = this.rows.failure();
     return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
-      this.rows.render(width, { ...look, rows, isWatched: (run) => this.watches.includes(run, this.branch) }),
+      this.rows.render(width, { ...look, rows, isWatched: (run) => this.watched.includes(run, this.branch) }),
     );
   }
 
@@ -121,11 +122,7 @@ export class RunsPanel implements Panel {
 
   private watchChosen(): void {
     const run = this.rows.chosen();
-    if (!run) return;
-    if (this.watches.includes(run, this.branch)) this.watches.stop(run, this.branch);
-    else if (isRunning(run)) this.watches.start(run, this.branch);
-    else return;
-    this.restartPoll();
+    if (run && this.watched.toggle(run, this.branch)) this.restartPoll();
   }
 
   private restartPoll(): void {
@@ -135,38 +132,23 @@ export class RunsPanel implements Panel {
 
   private poll(): Polling {
     const { host } = this;
-    const everyMs = () => (this.watches.any ? host.watchMs : host.idleMs);
-    const runsShownAndWatched = async (signal: AbortSignal) => {
-      const shown = await host.pipeline.runsOn(this.following.branch, signal);
-      const elsewhere = this.watches.branchesOtherThan(shown.branch);
-      const views = [shown, ...(await Promise.all(elsewhere.map((branch) => host.pipeline.runsOn(branch, signal))))];
-      return { views, lookedUp: await this.lookUpWatchedRunsMissingFrom(views, signal) };
-    };
-    return poll(runsShownAndWatched, ({ views, lookedUp }) => this.show(views, lookedUp), everyMs);
+    const everyMs = () => (this.watched.any ? host.watchMs : host.idleMs);
+    return poll(
+      (signal) => this.watched.refresh(this.following.branch, signal),
+      ({ view, outcomes }) => this.show(view, outcomes),
+      everyMs,
+    );
   }
 
-  private async lookUpWatchedRunsMissingFrom(views: RunsView[], signal: AbortSignal): Promise<LookedUp> {
-    const { pipeline } = this.host;
-    const missing = views.flatMap(({ branch, items }) => (items ? this.watches.missingFrom(branch, items) : []));
-    const lookUp = (run: Run) => pipeline.lookUp(run, signal).catch((error: Error) => error);
-    return new Map(await Promise.all(missing.map(async (run) => [run.id, await lookUp(run)] as const)));
-  }
-
-  private show([view, ...watchedElsewhere]: RunsView[], lookedUp: LookedUp): void {
-    for (const { branch, items } of [view, ...watchedElsewhere]) {
-      if (items) this.sayHowWatchedRunsEnded(branch, items, lookedUp);
+  private show(view: RunsView, outcomes: Outcome[]): void {
+    for (const { said, level, failure } of outcomes) {
+      this.host.notify(said, level);
+      if (failure) this.host.reports.report(failure);
     }
     this.rows.show(view);
     this.following.showing(view.branch);
     this.branch = view.branch;
     if (view.items) this.running = new Set(view.items.filter(isRunning).map((run) => run.id));
     this.host.redraw();
-  }
-
-  private sayHowWatchedRunsEnded(branch: string, runs: Run[], lookedUp: LookedUp): void {
-    for (const outcome of this.watches.endThoseOver(branch, runs, lookedUp)) {
-      this.host.notify(outcome.said, outcome.level);
-      if (outcome.failure) this.host.reports.report(outcome.failure);
-    }
   }
 }

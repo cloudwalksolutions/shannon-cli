@@ -1,4 +1,5 @@
-import { isRunning, type Run, type Status } from "./runs.ts";
+import type { Pipeline } from "./pipeline.ts";
+import { isRunning, type Run, type RunsView, type Status } from "./runs.ts";
 
 function failureReport(run: Run, branch: string): string {
   const failed = `Pipeline run ${run.name} failed on ${branch}`;
@@ -13,7 +14,7 @@ const ENDED: Record<Status, string> = {
   unknown: "ended",
 };
 
-export type LookedUp = Map<string, Run | Error | undefined>;
+type LookedUp = Map<string, Run | Error | undefined>;
 
 export type Outcome = { said: string; level: "info" | "error"; failure?: string };
 
@@ -37,37 +38,58 @@ export class Watch {
   }
 }
 
-export class Watches {
+type Refreshed = { view: RunsView; outcomes: Outcome[] };
+
+export class WatchedRuns {
   private held: Watch[] = [];
+
+  constructor(private readonly pipeline: Pick<Pipeline, "runsOn" | "lookUp">) {}
 
   get any(): boolean {
     return this.held.length > 0;
-  }
-
-  branchesOtherThan(branch: string): string[] {
-    const others = this.held.map((watch) => watch.branch).filter((watched) => watched !== branch);
-    return [...new Set(others)];
   }
 
   includes(run: Run, branch: string): boolean {
     return this.held.some((watch) => watch.run.id === run.id && watch.branch === branch);
   }
 
-  start(run: Run, branch: string): void {
+  toggle(run: Run, branch: string): boolean {
+    if (this.includes(run, branch)) {
+      this.held = this.held.filter((watch) => watch.run.id !== run.id || watch.branch !== branch);
+      return true;
+    }
+    if (!isRunning(run)) return false;
     this.held.push(new Watch(run, branch));
+    return true;
   }
 
-  stop(run: Run, branch: string): void {
-    this.held = this.held.filter((watch) => watch.run.id !== run.id || watch.branch !== branch);
+  async refresh(followed: string | undefined, signal: AbortSignal): Promise<Refreshed> {
+    const view = await this.pipeline.runsOn(followed, signal);
+    const elsewhere = this.branchesOtherThan(view.branch);
+    const views = [view, ...(await Promise.all(elsewhere.map((branch) => this.pipeline.runsOn(branch, signal))))];
+    const lookedUp = await this.lookUpRunsMissingFrom(views, signal);
+    const outcomes = views.flatMap(({ branch, items }) => (items ? this.endThoseOver(branch, items, lookedUp) : []));
+    return { view, outcomes };
   }
 
-  missingFrom(branch: string, listed: Run[]): Run[] {
+  private branchesOtherThan(branch: string): string[] {
+    const others = this.held.map((watch) => watch.branch).filter((watched) => watched !== branch);
+    return [...new Set(others)];
+  }
+
+  private async lookUpRunsMissingFrom(views: RunsView[], signal: AbortSignal): Promise<LookedUp> {
+    const missing = views.flatMap(({ branch, items }) => (items ? this.missingFrom(branch, items) : []));
+    const lookUp = (run: Run) => this.pipeline.lookUp(run, signal).catch((error: Error) => error);
+    return new Map(await Promise.all(missing.map(async (run) => [run.id, await lookUp(run)] as const)));
+  }
+
+  private missingFrom(branch: string, listed: Run[]): Run[] {
     return this.held
       .filter((watch) => watch.branch === branch && !listed.some((run) => run.id === watch.run.id))
       .map((watch) => watch.run);
   }
 
-  endThoseOver(branch: string, listed: Run[], lookedUp: LookedUp): Outcome[] {
+  private endThoseOver(branch: string, listed: Run[], lookedUp: LookedUp): Outcome[] {
     const ended = this.held
       .filter((watch) => watch.branch === branch)
       .flatMap((watch) => {
