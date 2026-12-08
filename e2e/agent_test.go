@@ -326,16 +326,49 @@ servers:
     command: [sh, -c, echo created]
     stop: [touch, cache-stopped]
     logs: [sh, -c, echo cache is ready]
+  - name: web
+    command: [node, -e, "require('net').createServer().listen(process.env.PORT, '127.0.0.1')"]
+    port: %d
 jobs:
   - name: broken
     command: ["false"]
-`, listenOnAFreePort()), 0o600)).To(Succeed())
+`, listenOnAFreePort(), findFreePortsInARow(2)), 0o600)).To(Succeed())
 	return repo
 }
 
-func listenOnAFreePort() int {
+func findFreePortsInARow(count int) int {
+	GinkgoHelper()
+	for range 20 {
+		first := listenOnAnyPort()
+		port := first.Addr().(*net.TCPAddr).Port
+		held := []net.Listener{first}
+		for next := port + 1; next < port+count; next++ {
+			listening, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", next))
+			if err != nil {
+				break
+			}
+			held = append(held, listening)
+		}
+		for _, listening := range held {
+			Expect(listening.Close()).To(Succeed())
+		}
+		if len(held) == count {
+			return port
+		}
+	}
+	Fail(fmt.Sprintf("found no %d free ports in a row", count))
+	return 0
+}
+
+func listenOnAnyPort() net.Listener {
+	GinkgoHelper()
 	listening, err := net.Listen("tcp", "127.0.0.1:0")
 	Expect(err).NotTo(HaveOccurred())
+	return listening
+}
+
+func listenOnAFreePort() int {
+	listening := listenOnAnyPort()
 	DeferCleanup(listening.Close)
 	return listening.Addr().(*net.TCPAddr).Port
 }

@@ -439,7 +439,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	})
 
 	It("tells the agent, on its next turn, which job failed and how its command ended", func() {
-		Eventually(session.DrawnAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, enter)).Should(ContainSubstring("✗ broken"))
+		Eventually(session.DrawnAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, rowBelow, enter)).Should(ContainSubstring("✗ broken"))
 		dev.shannon.replyFirstWith(answer)
 		session.Type(backToTheChat)
 
@@ -457,6 +457,12 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 			ContainSubstring("cache is ready"),
 		))
 		Eventually(session.DrawnAfterTyping(escape)).Should(showTheProgramsHoldingTheKeyboard)
+	})
+
+	It("starts another copy of the chosen server with c, on the instance number it offers, up on the next port", func() {
+		Eventually(session.DrawnAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, "c")).Should(ContainSubstring("Instance number for another web"))
+
+		Eventually(session.DrawnAfterTyping(enter)).Should(MatchRegexp(`● web #1 +server :\d+`))
 	})
 
 	It("stops every server it had started once shannon is quit with Ctrl+D, the one with a command to stop it by that command", func() {

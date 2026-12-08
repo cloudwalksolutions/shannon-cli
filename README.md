@@ -259,7 +259,8 @@ runner with no output yet asks for a second double-click, then runs.
 | Programs | `x` | Stops the chosen program. |
 | Programs | `n` | Adds a program: asks whether it is a server or a job, its name, its command and its folder, and for a server its port, the command that stops it and, when it has one, the command that shows its logs. |
 | Programs | `e` | Edits the chosen program. |
-| Programs | `d` | Removes the chosen program, once you confirm. |
+| Programs | `d` | Removes the chosen program, once you confirm. On a copy, takes it off the list. |
+| Programs | `c` | Starts another copy of the chosen server: asks for its instance number, offering the lowest one not yet used. |
 | Runs, Tests, Programs | `t` | Turns telling the agent about failures off or on. The panel's title says `tells` or `quiet`. |
 
 Logs and output open over the session: `j`/`k`, `PgUp`/`PgDn`, `Home`/`End` or the mouse wheel
@@ -402,9 +403,17 @@ that command, the others by ending their processes. Programs are run with `FORCE
 `PYTHONUNBUFFERED=1`, and with no terminal, so a command that needs one (`docker run -it`, a prompt)
 does not belong here.
 
+A server that names a `port` is started with that port in the `PORT` environment variable, and so
+are its `stop` and `logs` commands. That is all a second copy of it needs: copy 1 of a server
+written with port 8100 is listed as `api #1`, gets `PORT=8101` and is looked for on 8101, copy 2 on
+8102, and so on, each with the same command. A server must read `PORT` for its copies to land on
+their own ports; one that names no port cannot be copied. Copies last for the session and are not
+written to the file, and a server cannot be edited or removed while one of its copies is up.
+
 The agent has four tools for these programs: `list_programs`, `start_program`, `stop_program` and
 `read_program_logs`. They work on the programs as the session read them at its start or as you last
 changed them in the panel, so a change the agent makes to the file starts nothing until then.
+`start_program` takes an `instance` number to start a copy of a server.
 
 ## Environment
 

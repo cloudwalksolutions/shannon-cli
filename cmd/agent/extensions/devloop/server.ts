@@ -10,7 +10,7 @@ export type ServerStatus = Ours | "idle" | "elsewhere" | "stopped" | "fail";
 
 export type RunToItsEnd = (
   command: string[],
-  given: { cwd?: string; signal: AbortSignal; onOutput(soFar: string): void },
+  given: { cwd?: string; env?: Record<string, string>; signal: AbortSignal; onOutput(soFar: string): void },
 ) => Promise<Ending>;
 
 type World = {
@@ -34,14 +34,15 @@ export class Server {
   constructor(
     private readonly definition: ServerDefinition,
     private readonly world: World,
+    readonly instance = 0,
   ) {}
 
   get name(): string {
-    return this.definition.name;
+    return this.instance === 0 ? this.definition.name : `${this.definition.name} #${this.instance}`;
   }
 
   get port(): number | undefined {
-    return this.definition.port;
+    return this.definition.port === undefined ? undefined : this.definition.port + this.instance;
   }
 
   get status(): ServerStatus {
@@ -72,7 +73,7 @@ export class Server {
   }
 
   async check(): Promise<void> {
-    const { port } = this.definition;
+    const { port } = this;
     if (port === undefined || this.state === "starting" || this.state === "stopping") return;
     const answers = await this.world.answersOn(port);
     if (this.state !== "running") this.answersElsewhere = answers;
@@ -113,16 +114,16 @@ export class Server {
       if (toldToStop.aborted) this.become("stopped");
       else this.fail(`stopped by itself: ${this.quoteCommand()}${describeEnding(ended)}`);
     });
-    if (this.definition.port === undefined) this.become("running");
-    else void this.becomeRunningOnceItsPortAnswers(this.definition.port, toldToStop);
+    if (this.port === undefined) this.become("running");
+    else void this.becomeRunningOnceItsPortAnswers(this.port, toldToStop);
   }
 
   private async comeUpOnceStartedBy(starting: Promise<Ending>, toldToStop: AbortSignal): Promise<void> {
     const started = await starting;
     if (toldToStop.aborted) return;
     if (started.code !== 0) return this.fail(`could not start: ${this.quoteCommand()}${describeEnding(started)}`);
-    if (this.definition.port === undefined) this.become("running");
-    else await this.becomeRunningOnceItsPortAnswers(this.definition.port, toldToStop);
+    if (this.port === undefined) this.become("running");
+    else await this.becomeRunningOnceItsPortAnswers(this.port, toldToStop);
     if (this.state === "running" && this.definition.logs) this.followItsLogs(this.definition.logs);
   }
 
@@ -155,6 +156,7 @@ export class Server {
     const before = this.printed;
     return this.world.run(command, {
       cwd: this.definition.cwd,
+      env: this.port === undefined ? undefined : { PORT: String(this.port) },
       signal,
       onOutput: (soFar) => {
         this.printed = before + soFar;

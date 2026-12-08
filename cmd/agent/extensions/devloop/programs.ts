@@ -5,7 +5,7 @@ import { splitTypedCommand } from "./typed-command.ts";
 
 const PROGRAM_NAMES = new NameRules("program");
 
-const HIGHEST_PORT = 65535;
+export const HIGHEST_PORT = 65535;
 
 const runsACommand = { name: Type.String(), command: Type.Array(Type.String()), cwd: Type.Optional(Type.String()) };
 

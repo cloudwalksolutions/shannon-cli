@@ -6,7 +6,7 @@ import type { Output } from "./output.ts";
 import { CONFIRM, type Key, type Look, type Panel, writeBadge } from "./panel.ts";
 import { ProgramRows } from "./program-rows.ts";
 import { buildProgram, type ServerDefinition, type TypedProgram } from "./programs.ts";
-import { isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
+import { isCopy, isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
 import { visibleText } from "./text.ts";
 import { quoteCommand } from "./typed-command.ts";
 
@@ -18,12 +18,23 @@ export const PROGRAMS_KEYS = {
   add: "n",
   edit: "e",
   remove: "d",
+  copy: "c",
 } as const;
 
 export type ProgramsHost = {
   programs: Pick<
     ProjectPrograms,
-    "all" | "count" | "start" | "stop" | "stopAll" | "check" | "add" | "change" | "remove"
+    | "all"
+    | "count"
+    | "start"
+    | "stop"
+    | "stopAll"
+    | "check"
+    | "add"
+    | "change"
+    | "remove"
+    | "addCopy"
+    | "findUnusedInstance"
   >;
   reports: FailureReports;
   showOutput(title: string, text: string, onClose: () => void): Output;
@@ -104,6 +115,7 @@ export class ProgramsPanel implements Panel {
       { key: PROGRAMS_KEYS.add, hint: "new", act: () => void this.addProgram() },
       { key: PROGRAMS_KEYS.edit, hint: "edit", act: actOnChosen((program) => this.editProgram(program)) },
       { key: PROGRAMS_KEYS.remove, hint: "delete", act: actOnChosen((program) => this.removeProgram(program)) },
+      { key: PROGRAMS_KEYS.copy, hint: "copy", act: actOnChosen((program) => this.startCopy(program)) },
     ];
   }
 
@@ -137,6 +149,7 @@ export class ProgramsPanel implements Panel {
   }
 
   private async editProgram(program: Program): Promise<void> {
+    if (isCopy(program)) return this.rows.say(`Edit ${program.toDefinition().name} instead`);
     const typed = await this.askForAProgram(isServer(program) ? "server" : "job", program.toDefinition());
     if (typed) this.rows.say(this.host.programs.change(program, typed));
   }
@@ -144,6 +157,16 @@ export class ProgramsPanel implements Panel {
   private async removeProgram(program: Program): Promise<void> {
     if (!(await this.host.ask.whether(`Remove the program ${program.name}?`))) return;
     this.rows.say(this.host.programs.remove(program));
+  }
+
+  private async startCopy(program: Program): Promise<void> {
+    const { ask, programs } = this.host;
+    const unused = String(programs.findUnusedInstance(program));
+    const typed = await ask.for(`Instance number for another ${program.toDefinition().name}`, unused);
+    if (typed === undefined) return;
+    const copy = programs.addCopy(program, Number(typed));
+    if (typeof copy === "string") return this.rows.say(copy);
+    await programs.start(copy);
   }
 
   private async askForAProgram(kind: ProgramKind, now?: ServerDefinition): Promise<ServerDefinition | undefined> {
