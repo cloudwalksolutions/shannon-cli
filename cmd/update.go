@@ -91,33 +91,33 @@ func updateShannon(env Env) error {
 		fmt.Fprintln(env.Stdout, "shannon", env.Version, "is up to date")
 		return nil
 	}
-	data, err := latest.binary(shannonPackagedFor(name, string(newest), env.OS, env.Arch))
+	data, err := latest.binary(shannonPackagedFor(name, string(newest), env.platform()))
 	if err != nil {
 		return err
 	}
-	if err := replaceSelf(env.OS, env.Self, data); err != nil {
+	if err := replaceSelf(env.platform(), env.Self, data); err != nil {
 		return err
 	}
 	fmt.Fprintln(env.Stdout, "Updated shannon to", newest)
 	return nil
 }
 
-func shannonPackagedFor(name, version, goos, goarch string) packaged {
-	what := fmt.Sprintf("shannon %s for %s/%s", version, goos, goarch)
-	archive := name + "_" + version + "_" + goos + "_" + goarch
-	if goos == "windows" {
+func shannonPackagedFor(name, version string, on platform) packaged {
+	what := fmt.Sprintf("shannon %s for %s", version, on)
+	archive := name + "_" + version + "_" + on.os + "_" + on.arch
+	if on.isWindows() {
 		return packaged{what, archive + ".zip", "shannon.exe"}
 	}
 	return packaged{what, archive + ".tar.gz", "shannon"}
 }
 
-func replaceSelf(goos, self string, data []byte) error {
+func replaceSelf(on platform, self string, data []byte) error {
 	mayRun := os.FileMode(0o755)
 	if installed, err := os.Stat(self); err == nil {
 		mayRun = installed.Mode().Perm()
 	}
 	takeItsPlace := func() error { return replaceWhole(self, data, mayRun) }
-	if goos == "windows" {
+	if on.isWindows() {
 		return withSelfSetAside(self, takeItsPlace)
 	}
 	return takeItsPlace()

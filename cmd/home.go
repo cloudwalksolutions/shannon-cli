@@ -2,6 +2,27 @@ package cmd
 
 import "path/filepath"
 
+type platform struct{ os, arch string }
+
+func (env Env) platform() platform {
+	return platform{env.OS, env.Arch}
+}
+
+func (p platform) isWindows() bool {
+	return p.os == "windows"
+}
+
+func (p platform) nameProgram(name, onWindows string) string {
+	if p.isWindows() {
+		return name + onWindows
+	}
+	return name
+}
+
+func (p platform) String() string {
+	return p.os + "/" + p.arch
+}
+
 type shannonHome string
 
 func (env Env) shannonHome() shannonHome {

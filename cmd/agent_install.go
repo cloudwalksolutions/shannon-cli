@@ -12,10 +12,7 @@ import (
 )
 
 func locateAgent(env Env) (string, bool) {
-	name := "pi"
-	if env.OS == "windows" {
-		name += ".cmd"
-	}
+	name := env.platform().nameProgram("pi", ".cmd")
 	for _, installedIn := range []string{string(env.shannonHome().agentFolder()), env.Agent} {
 		launcher := filepath.Join(installedIn, "bin", name)
 		if _, err := os.Stat(launcher); err == nil {

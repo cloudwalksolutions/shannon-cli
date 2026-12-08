@@ -43,8 +43,8 @@ func listClaudeCodeDenials() []string {
 	return deny
 }
 
-func writeClaudeCodeLauncher(goos, denials string) (name, launcher string) {
-	if goos == "windows" {
+func writeClaudeCodeLauncher(on platform, denials string) (name, launcher string) {
+	if on.isWindows() {
 		return "claude-guarded.cmd", "@claude %* --settings \"" + denials + "\"\r\n"
 	}
 	return "claude-guarded", "#!/bin/sh\nexec claude \"$@\" --settings '" + denials + "'\n"
@@ -56,6 +56,6 @@ func guardClaudeCode(env Env) error {
 	if err := replaceWhole(denials, settings, 0o600); err != nil {
 		return err
 	}
-	name, launcher := writeClaudeCodeLauncher(env.OS, denials)
+	name, launcher := writeClaudeCodeLauncher(env.platform(), denials)
 	return replaceWhole(env.shannonHome().file("bin", name), []byte(launcher), 0o755)
 }

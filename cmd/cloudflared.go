@@ -14,11 +14,7 @@ import (
 type cloudflared string
 
 func locateCloudflared(env Env) cloudflared {
-	name := "cloudflared"
-	if env.OS == "windows" {
-		name += ".exe"
-	}
-	return cloudflared(env.shannonHome().file("bin", name))
+	return cloudflared(env.shannonHome().file("bin", env.platform().nameProgram("cloudflared", ".exe")))
 }
 
 func ensureCloudflared(env Env) (cloudflared, error) {
@@ -62,20 +58,20 @@ func installCloudflared(env Env, path cloudflared) error {
 	if err != nil {
 		return fmt.Errorf("finding the latest cloudflared: %w", err)
 	}
-	data, err := latest.binary(cloudflaredPackagedFor(env.OS, env.Arch))
+	data, err := latest.binary(cloudflaredPackagedFor(env.platform()))
 	if err != nil {
 		return err
 	}
 	return replaceWhole(string(path), data, 0o755)
 }
 
-func cloudflaredPackagedFor(goos, goarch string) packaged {
-	what := fmt.Sprintf("cloudflared for %s/%s", goos, goarch)
-	switch goos {
-	case "darwin":
-		return packaged{what, "cloudflared-darwin-" + goarch + ".tgz", "cloudflared"}
-	case "windows":
+func cloudflaredPackagedFor(on platform) packaged {
+	what := fmt.Sprintf("cloudflared for %s", on)
+	switch {
+	case on.os == "darwin":
+		return packaged{what, "cloudflared-darwin-" + on.arch + ".tgz", "cloudflared"}
+	case on.isWindows():
 		return packaged{what, "cloudflared-windows-amd64.exe", ""}
 	}
-	return packaged{what, "cloudflared-" + goos + "-" + goarch, ""}
+	return packaged{what, "cloudflared-" + on.os + "-" + on.arch, ""}
 }

@@ -41,6 +41,8 @@ func packArchive(goos string, files map[string]string) []byte {
 	return packed.Bytes()
 }
 
+var onWindows = platform{"windows", "amd64"}
+
 var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows", func() {
 	var self string
 
@@ -56,8 +58,8 @@ var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows
 	})
 
 	It("is set aside under a name of its own, and the new one takes its place", func() {
-		Expect(replaceSelf("windows", self, []byte("shannon 1.2.4"))).To(Succeed())
-		Expect(replaceSelf("windows", self, []byte("shannon 1.2.5"))).To(Succeed())
+		Expect(replaceSelf(onWindows, self, []byte("shannon 1.2.4"))).To(Succeed())
+		Expect(replaceSelf(onWindows, self, []byte("shannon 1.2.5"))).To(Succeed())
 
 		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.5")))
 		Expect(besideSelf()).To(HaveLen(2))
@@ -74,7 +76,7 @@ var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows
 	It("leaves nothing behind when the shannon it was told to set aside is not there", func() {
 		Expect(os.Remove(self)).To(Succeed())
 
-		Expect(replaceSelf("windows", self, []byte("shannon 1.2.4"))).To(MatchError(ContainSubstring(self)))
+		Expect(replaceSelf(onWindows, self, []byte("shannon 1.2.4"))).To(MatchError(ContainSubstring(self)))
 
 		Expect(besideSelf()).To(BeEmpty())
 		Expect(self).NotTo(BeAnExistingFile())
@@ -84,7 +86,7 @@ var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows
 		Expect(os.Chmod(filepath.Dir(self), 0o500)).To(Succeed())
 		DeferCleanup(os.Chmod, filepath.Dir(self), os.FileMode(0o700))
 
-		Expect(replaceSelf("windows", self, []byte("shannon 1.2.4"))).To(MatchError(ContainSubstring("permission denied")))
+		Expect(replaceSelf(onWindows, self, []byte("shannon 1.2.4"))).To(MatchError(ContainSubstring("permission denied")))
 
 		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
 	})
@@ -112,7 +114,7 @@ func packTarOf(entries ...tar.Header) []byte {
 
 var _ = Describe("a release archive holding more than one thing called shannon", func() {
 	unpack := func(entries ...tar.Header) (string, error) {
-		unpacked, err := shannonPackagedFor("shannon-cli", "1.2.4", "linux", "amd64").unpack(packTarOf(entries...))
+		unpacked, err := shannonPackagedFor("shannon-cli", "1.2.4", platform{"linux", "amd64"}).unpack(packTarOf(entries...))
 		return string(unpacked), err
 	}
 	theBinary := tar.Header{Name: "shannon", Typeflag: tar.TypeReg, Linkname: "the binary"}
@@ -141,7 +143,7 @@ var _ = Describe("a release archive holding more than one thing called shannon",
 var _ = Describe("a shannon release", func() {
 	DescribeTable("is the archive built for each machine, holding its binary beside the docs",
 		func(goos, goarch, archive, binary string) {
-			shannon := shannonPackagedFor("shannon-cli", "1.2.4", goos, goarch)
+			shannon := shannonPackagedFor("shannon-cli", "1.2.4", platform{goos, goarch})
 
 			unpacked, err := shannon.unpack(packArchive(goos, map[string]string{"README.md": "docs", binary: "the binary"}))
 
@@ -186,14 +188,14 @@ var _ = Describe("a shannon release", func() {
 					"ProjectName": build.ProjectName, "Version": "1.2.4", "Os": goos, "Arch": goarch,
 				})).To(Succeed())
 
-				Expect(shannonPackagedFor(build.ProjectName, "1.2.4", goos, goarch).asset).To(Equal(built.String() + "." + format))
+				Expect(shannonPackagedFor(build.ProjectName, "1.2.4", platform{goos, goarch}).asset).To(Equal(built.String() + "." + format))
 			}
 		}
 	})
 
 	DescribeTable("says when its archive cannot give up the binary",
 		func(goos string, packed []byte, reason string) {
-			_, err := shannonPackagedFor("shannon-cli", "1.2.4", goos, "amd64").unpack(packed)
+			_, err := shannonPackagedFor("shannon-cli", "1.2.4", platform{goos, "amd64"}).unpack(packed)
 
 			Expect(err).To(MatchError(ContainSubstring(reason)))
 		},
