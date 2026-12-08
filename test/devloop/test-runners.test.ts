@@ -50,7 +50,7 @@ describe("TestRunners", () => {
 
   it("has a runner running until its result is in, and says it changed when it starts and when that is in", async () => {
     const { runners, the, changes } = testRunners(() => resultIn(1000, passed));
-    const seen = () => ({ status: the("jest").status, any: runners.anyRunning(), changes: changes.count });
+    const seen = () => ({ status: the("jest").status, any: runners.isAnyRunning(), changes: changes.count });
 
     void runners.run(the("jest"));
     const whileRunning = seen();

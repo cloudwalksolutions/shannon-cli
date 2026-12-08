@@ -24,7 +24,7 @@ export const TESTS_KEYS = {
 export type TestsHost = {
   runners: Pick<
     TestRunners,
-    "all" | "count" | "run" | "runAll" | "add" | "change" | "remove" | "anyRunning" | "stopAll"
+    "all" | "count" | "run" | "runAll" | "add" | "change" | "remove" | "isAnyRunning" | "stopAll"
   >;
   reports: FailureReports;
   showOutput(title: string, text: string, onClose: () => void): Output;
@@ -142,7 +142,7 @@ export class TestsPanel implements Panel {
   }
 
   busy(): boolean {
-    return this.host.runners.anyRunning();
+    return this.host.runners.isAnyRunning();
   }
 
   stop(): void {

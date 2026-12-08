@@ -27,14 +27,14 @@ export class TestRunners {
   }
 
   add(definition: Runner): string | undefined {
-    this.takeInItsFile();
+    this.reloadFromFile();
     const refusal = this.validateAdding(definition);
     if (refusal) return refusal;
     return this.become([...this.runners, new TestRunner(definition, this.world)]);
   }
 
   change({ name }: TestRunner, to: Runner): string | undefined {
-    this.takeInItsFile();
+    this.reloadFromFile();
     const runner = this.runners.find((held) => held.isNamed(name));
     if (!runner) return `${name} is no longer in the file`;
     const refusal = this.validateChange(runner, to);
@@ -43,24 +43,24 @@ export class TestRunners {
   }
 
   remove({ name }: TestRunner): string | undefined {
-    this.takeInItsFile();
+    this.reloadFromFile();
     const runner = this.runners.find((held) => held.isNamed(name));
     const refusal = runner && this.validateNotRunning(runner);
     if (refusal) return refusal;
     return this.become(this.runners.filter((other) => other !== runner));
   }
 
-  private takeInItsFile(): void {
+  private reloadFromFile(): void {
     const { runners: written, problems } = this.world.file.load();
     if (!written || problems.length > 0) return;
     const held = this.runners;
-    const asWritten = (definition: Runner) =>
+    const findOrBuild = (definition: Runner) =>
       held.find((runner) => runner.runsAsWritten(definition)) ?? new TestRunner(definition, this.world);
-    const taken = written.map(asWritten);
+    const taken = written.map(findOrBuild);
     this.list = [...taken, ...held.filter((runner) => runner.status === "running" && !taken.includes(runner))];
   }
 
-  anyRunning(): boolean {
+  isAnyRunning(): boolean {
     return this.count("running") > 0;
   }
 

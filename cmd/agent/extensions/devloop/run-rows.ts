@@ -40,10 +40,10 @@ export class RunRows extends RowList<Run> {
   render(width: number, look: Look): string[] {
     const { branch } = this;
     const words = { loading: `Loading runs for ${branch}…`, empty: `No runs for ${branch}` };
-    return this.renderEach(width, look, words, (run) => this.row(run, width, look));
+    return this.renderEach(width, look, words, (run) => this.renderRow(run, width, look));
   }
 
-  private row(run: Run, width: number, { spin, isWatched }: Look): string {
+  private renderRow(run: Run, width: number, { spin, isWatched }: Look): string {
     const muted = (text: string) => this.theme.fg("muted", text);
     const title = run.title ? muted(` ${run.title}`) : "";
     const watching = isWatched?.(run) ? muted(" · watching") : "";

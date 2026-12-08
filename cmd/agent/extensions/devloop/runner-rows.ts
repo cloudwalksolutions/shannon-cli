@@ -20,10 +20,10 @@ export class RunnerRows<Runner extends Shown = TestRunner> extends RowList<Runne
 
   render(width: number, look: { focused: boolean; spin: number; rows: number; hint?: string }): string[] {
     this.show({ items: this.runners.all });
-    return this.renderEach(width, look, WORDS, (runner) => this.row(runner, width, look.spin), look.hint);
+    return this.renderEach(width, look, WORDS, (runner) => this.renderRow(runner, width, look.spin), look.hint);
   }
 
-  private row(runner: Runner, width: number, spin: number): string {
+  private renderRow(runner: Runner, width: number, spin: number): string {
     return spread(`${statusIcon(this.theme, runner.status, spin)} ${runner.name}`, this.timing(runner), width);
   }
 
