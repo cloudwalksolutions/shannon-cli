@@ -5,6 +5,7 @@ package e2e_test
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -233,10 +234,11 @@ var (
 )
 
 var (
-	showThePRsHoldingTheKeyboard   = ContainSubstring("enter open · s scope")
-	showTheRunsHoldingTheKeyboard  = ContainSubstring("enter logs")
-	showTheTestsHoldingTheKeyboard = ContainSubstring("enter run")
-	showTheChatHoldingTheKeyboard  = ContainSubstring("ctrl+, focus")
+	showThePRsHoldingTheKeyboard      = ContainSubstring("enter open")
+	showTheRunsHoldingTheKeyboard     = ContainSubstring("enter logs")
+	showTheTestsHoldingTheKeyboard    = ContainSubstring("enter run")
+	showTheProgramsHoldingTheKeyboard = ContainSubstring("enter start")
+	showTheChatHoldingTheKeyboard     = ContainSubstring("ctrl+, focus")
 )
 
 const timeToInstallTheAgentsPackages = 2 * time.Minute
@@ -313,7 +315,28 @@ runners:
 	Expect(os.WriteFile(filepath.Join(repo, ".shannon", "devloop.json"), []byte(
 		`{"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
 	), 0o600)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(repo, ".shannon", "programs.yaml"), fmt.Appendf(nil, `# how this project runs
+servers:
+  - name: api
+    command: [sh, -c, "echo listening; sleep 300 & echo $! > started-by-api; wait"]
+  - name: db
+    command: [sh, -c, echo never started]
+    port: %d
+  - name: cache
+    command: [sh, -c, echo created]
+    stop: [touch, cache-stopped]
+jobs:
+  - name: broken
+    command: ["false"]
+`, aPortSomethingElseListensOn()), 0o600)).To(Succeed())
 	return repo
+}
+
+func aPortSomethingElseListensOn() int {
+	listening, err := net.Listen("tcp", "127.0.0.1:0")
+	Expect(err).NotTo(HaveOccurred())
+	DeferCleanup(listening.Close)
+	return listening.Addr().(*net.TCPAddr).Port
 }
 
 func startingTheAgentInATerminalIn(repo string, session **terminal) cmd.Exec {

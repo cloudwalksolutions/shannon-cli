@@ -96,8 +96,8 @@ describe("the programs panel", () => {
     await settle();
 
     expect({ badge, after: panel.badge(), told, remembered, summary: panel.summary() }).toEqual({
-      badge: "1/2 · tell agent on",
-      after: "2/2 · tell agent off",
+      badge: "1/2 · tells",
+      after: "2/2 · quiet",
       told: ["Server db could not start: make db-up exited with 2\n\n"],
       remembered: [false],
       summary: "Programs 2✗",

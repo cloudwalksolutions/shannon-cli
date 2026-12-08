@@ -77,7 +77,7 @@ describe("TestsPanel", () => {
     expect({ told: told.length, saved, badge: panel.badge() }).toEqual({
       told: 1,
       saved: [false],
-      badge: "1/1 · tell agent off",
+      badge: "1/1 · quiet",
     });
   });
 

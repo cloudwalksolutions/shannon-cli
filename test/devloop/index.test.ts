@@ -607,7 +607,7 @@ describe("devloop extension", () => {
     await press(KEYS.toggle);
 
     const titles = ui.screen(40).filter((line) => line.includes("╭"));
-    expect(titles.map((title) => title.includes("tell agent on"))).toEqual([false, true, false, true]);
+    expect(titles.map((title) => title.includes("tells"))).toEqual([false, true, false, true]);
   });
 
   it("remembers telling the agent turned off with t into the next session, over the config", async () => {
@@ -616,7 +616,7 @@ describe("devloop extension", () => {
     (await devloopIn({ where }).withKeyboardOn("tests")).handleInput(TESTS_KEYS.tellAgent);
 
     const nextSession = await devloopIn({ where }).withKeyboardOn("tests");
-    expect(nextSession.render(40).find((line) => line.includes("Tests"))).toContain("tell agent off");
+    expect(nextSession.render(40).find((line) => line.includes("Tests"))).toContain("quiet");
   });
 
   it("keeps one panel's saved choice about telling the agent when the other panel's is changed", async () => {
@@ -627,7 +627,7 @@ describe("devloop extension", () => {
 
     const nextSession = await devloopIn({ where }).withKeyboardOn("prs");
     const titles = nextSession.render(40).filter((line) => /Runs|Tests/.test(line));
-    expect(titles.map((title) => title.includes("tell agent off"))).toEqual([true, true]);
+    expect(titles.map((title) => title.includes("quiet"))).toEqual([true, true]);
   });
 
   it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
@@ -648,15 +648,15 @@ describe("devloop extension", () => {
   });
 
   it.each([
-    ["on", {}],
-    ["off", { runs: { tellAgent: false } }],
-  ])("starts with telling the agent about runs %s when the config is %j", async (onOrOff, project) => {
+    ["tells", {}],
+    ["quiet", { runs: { tellAgent: false } }],
+  ])("starts with the runs panel marked %s about telling the agent when the config is %j", async (marked, project) => {
     const { press, window } = devloopIn({ where: folders(project) });
 
     await press(KEYS.toggle);
 
     const runsTitle = drawn(window(), 60).find((line) => line.includes("Runs"));
-    expect(runsTitle).toContain(`tell agent ${onOrOff}`);
+    expect(runsTitle).toContain(marked);
   });
 
   it("says at session start which key settings are, start, or start with a key the panels already use", async () => {
