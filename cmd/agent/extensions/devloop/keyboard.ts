@@ -3,8 +3,9 @@ export type KeyboardReach = { focus(): void; unfocus(): void; isFocused(): boole
 export class Keyboard {
   private reach?: KeyboardReach;
 
-  reachedThrough(reach: KeyboardReach): void {
+  reachedThrough(reach: KeyboardReach, { take }: { take: boolean }): void {
     this.reach = reach;
+    if (take) this.take();
   }
 
   reachedThroughNothing(): void {
@@ -20,6 +21,6 @@ export class Keyboard {
   }
 
   giveBack(): void {
-    this.reach?.unfocus();
+    if (this.isHeld()) this.reach?.unfocus();
   }
 }

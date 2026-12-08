@@ -9,7 +9,7 @@ function aPlaceToHoldItFrom() {
 describe("Keyboard", () => {
   it("is taken and given back through the place the panels are shown in", () => {
     const keyboard = new Keyboard();
-    keyboard.reachedThrough(aPlaceToHoldItFrom());
+    keyboard.reachedThrough(aPlaceToHoldItFrom(), { take: false });
     const atFirst = keyboard.isHeld();
 
     keyboard.take();
@@ -29,8 +29,7 @@ describe("Keyboard", () => {
 
   it("is no longer held once the place it was taken through is gone", () => {
     const keyboard = new Keyboard();
-    keyboard.reachedThrough(aPlaceToHoldItFrom());
-    keyboard.take();
+    keyboard.reachedThrough(aPlaceToHoldItFrom(), { take: true });
 
     keyboard.reachedThroughNothing();
 
@@ -41,11 +40,20 @@ describe("Keyboard", () => {
     const keyboard = new Keyboard();
     const before = aPlaceToHoldItFrom();
     const now = aPlaceToHoldItFrom();
-    keyboard.reachedThrough(before);
+    keyboard.reachedThrough(before, { take: false });
 
-    keyboard.reachedThrough(now);
-    keyboard.take();
+    keyboard.reachedThrough(now, { take: true });
 
     expect([before.isFocused(), now.isFocused()]).toEqual([false, true]);
+  });
+
+  it("gives nothing back while it is not held, so whatever holds the keyboard keeps it", () => {
+    const keyboard = new Keyboard();
+    let unfocused = 0;
+    keyboard.reachedThrough({ ...aPlaceToHoldItFrom(), unfocus: () => unfocused++ }, { take: false });
+
+    keyboard.giveBack();
+
+    expect(unfocused).toBe(0);
   });
 });
