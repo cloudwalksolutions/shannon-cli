@@ -271,23 +271,6 @@ const (
 	failed     = `"status": "completed", "conclusion": "failure"`
 )
 
-var installedPrograms string
-
-func installGitHubAndLazygit() {
-	installedPrograms = GinkgoT().TempDir()
-	GinkgoT().Setenv("PATH", installedPrograms+string(os.PathListSeparator)+os.Getenv("PATH"))
-	installProgram("gh", scriptedSpy)
-	installProgram("lazygit", scriptedSpy)
-}
-
-func installProgram(name string, program []byte) {
-	Expect(os.WriteFile(filepath.Join(installedPrograms, nameExecutable(name)), program, 0o755)).To(Succeed())
-}
-
-func installShellScript(name, script string) {
-	installProgram(name, []byte("#!/bin/sh\n"+script+"\n"))
-}
-
 func uninstallProgram(name string) {
 	dirs := filepath.SplitList(os.Getenv("PATH"))
 	for at, dir := range dirs {
@@ -309,22 +292,6 @@ func linkEverythingBut(left string, dir string) string {
 		}
 	}
 	return links
-}
-
-func theToolsAnswer(script, calls, theRun string, first ...toolsReply) {
-	answers, err := json.Marshal(map[string]any{
-		"Log":     calls,
-		"LogName": true,
-		"Replies": append(first,
-			toolsReply{"Prefix": "access token", "Out": "cf-token"},
-			toolsReply{"Prefix": "pr list", "Out": thePRsGitHubLists},
-			toolsReply{"Prefix": "run list", "Out": theRunAsGitHubListsIt[theRun]},
-			toolsReply{"Prefix": "run view 1 --log", "Out": "build\tcompiled in 4s"},
-		),
-	})
-	Expect(err).NotTo(HaveOccurred())
-	Expect(os.WriteFile(script+".new", answers, 0o600)).To(Succeed())
-	Expect(os.Rename(script+".new", script)).To(Succeed())
 }
 
 func projectWithTwoRunnersAndASettingsFileThatSetsACommand() string {

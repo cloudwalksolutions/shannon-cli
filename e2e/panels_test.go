@@ -16,27 +16,26 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd"
 )
 
-func aNewSessionInANewProject(yourOwnSettings string, uninstalled ...string) (session *terminal, repo, agentDir string) {
+func aNewSessionInANewProject(yourOwnSettings string, uninstalled ...string) (session *terminal, repo string, dev *developer) {
 	if runtime.GOOS == "windows" {
 		Skip("no pseudo-terminal to drive on Windows")
 	}
-	aDeveloperSignedInToShannonOnTheMachineAt(theMachineThePanelsAreTriedOn)
-	agentDir = filepath.Join(home, ".shannon", "agent")
-	Expect(os.MkdirAll(agentDir, 0o700)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(agentDir, "devloop.json"), []byte(yourOwnSettings), 0o600)).To(Succeed())
-	Expect(os.RemoveAll(filepath.Join(agentDir, "devloop-state.json"))).To(Succeed())
+	dev = aDeveloperSignedInToShannonOnTheMachineAt(theMachineThePanelsAreTriedOn)
+	Expect(os.MkdirAll(dev.agentFolder(), 0o700)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(dev.agentFolder(), "devloop.json"), []byte(yourOwnSettings), 0o600)).To(Succeed())
+	Expect(os.RemoveAll(filepath.Join(dev.agentFolder(), "devloop-state.json"))).To(Succeed())
 	GinkgoT().Setenv("TMUX", "")
 	repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
-	installGitHubAndLazygit()
+	dev.installGitHubAndLazygit()
 	for _, program := range uninstalled {
 		uninstallProgram(program)
 	}
-	theToolsAnswer(script, toolsCalled, "running")
-	env.Exec = startingTheAgentInATerminalIn(repo, &session)
-	Expect(cmd.Run(nil, env)).To(Succeed())
+	dev.tools.answer("running")
+	dev.env.Exec = startingTheAgentInATerminalIn(repo, &session)
+	Expect(cmd.Run(nil, dev.env)).To(Succeed())
 	Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
 	Eventually(session.EverythingDrawn).Should(MatchRegexp(`PRs \d+ mine`))
-	return session, repo, agentDir
+	return session, repo, dev
 }
 
 func thePanelsShownWithThePRsHoldingTheKeyboard(session *terminal) {
@@ -106,13 +105,13 @@ var _ = Describe("shannon's panels, from a session just started and the panels s
 var _ = Describe("shannon's panels, floating over a session just started", Ordered, func() {
 	var (
 		session    *terminal
+		dev        *developer
 		savedState func() string
 	)
 
 	BeforeAll(func() {
-		var agentDir string
-		session, _, agentDir = aNewSessionInANewProject(yourOwnDevloopSettings)
-		savedState = contentsOf(agentDir, "devloop-state.json")
+		session, _, dev = aNewSessionInANewProject(yourOwnDevloopSettings)
+		savedState = contentsOf(dev.agentFolder(), "devloop-state.json")
 	})
 
 	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
@@ -151,7 +150,7 @@ var _ = Describe("shannon's panels, floating over a session just started", Order
 	})
 
 	It("says lazygit ended with an error, and with which exit code, then gives the panels the screen back", func() {
-		installShellScript("lazygit", "exit 3")
+		dev.installShellScript("lazygit", "exit 3")
 
 		Eventually(session.DrawnAfterTyping(openLazygit)).Should(SatisfyAll(
 			ContainSubstring("lazygit exited with 3"),
@@ -160,7 +159,7 @@ var _ = Describe("shannon's panels, floating over a session just started", Order
 	})
 
 	It("says which signal stopped lazygit, then gives the panels the screen back", func() {
-		installShellScript("lazygit", "kill -KILL $$")
+		dev.installShellScript("lazygit", "kill -KILL $$")
 
 		Eventually(session.DrawnAfterTyping(openLazygit)).Should(SatisfyAll(
 			ContainSubstring("lazygit was stopped by SIGKILL"),
@@ -171,10 +170,13 @@ var _ = Describe("shannon's panels, floating over a session just started", Order
 })
 
 var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the PRs and the branch's runs", Ordered, func() {
-	var session *terminal
+	var (
+		session *terminal
+		dev     *developer
+	)
 
 	BeforeAll(func() {
-		session, _, _ = aNewSessionInANewProject(yourOwnDevloopSettings)
+		session, _, dev = aNewSessionInANewProject(yourOwnDevloopSettings)
 		thePanelsShownWithThePRsHoldingTheKeyboard(session)
 	})
 
@@ -183,13 +185,13 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	It("opens the chosen PR with Enter", func() {
 		session.Type(enter)
 
-		Eventually(theToolsCalled).Should(ContainSubstring("gh pr view 9 --web\n"))
+		Eventually(dev.tools.listCalls).Should(ContainSubstring("gh pr view 9 --web\n"))
 	})
 
 	It("watches the running run until it ends, then rings the bell and says how it went", func() {
 		Eventually(session.DrawnAfterTyping(rowBelow, "w")).Should(ContainSubstring("ci · watching"))
 
-		Eventually(session.DrawnAfter(func() { theToolsAnswer(script, toolsCalled, "passed") })).Should(SatisfyAll(
+		Eventually(session.DrawnAfter(func() { dev.tools.answer("passed") })).Should(SatisfyAll(
 			ContainSubstring("✓ ci"),
 			ContainSubstring("Run ci passed on feature"),
 			ContainSubstring("\x07"),
@@ -211,7 +213,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 
 	It("watches two runs at once, and says how each of them ended", func() {
 		gitHubLists := func(runs string) {
-			theToolsAnswer(script, toolsCalled, "passed", toolsReply{"Prefix": "run list", "Out": runs})
+			dev.tools.answer("passed", toolsReply{"Prefix": "run list", "Out": runs})
 		}
 		gitHubLists(lintAndDeploy(inProgress, inProgress))
 		Eventually(session.DrawnAfterTyping(refresh)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] deploy`))
@@ -225,12 +227,12 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	})
 
 	It("follows a watched run that newer runs push off its branch's list to its end, and says how it went", func() {
-		theToolsAnswer(script, toolsCalled, "passed", toolsReply{"Prefix": "run list", "Out": lintAndDeploy(inProgress, succeeded)})
+		dev.tools.answer("passed", toolsReply{"Prefix": "run list", "Out": lintAndDeploy(inProgress, succeeded)})
 		Eventually(session.DrawnAfterTyping(refresh)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] lint`))
 		Eventually(session.DrawnAfterTyping(firstRow, "w")).Should(ContainSubstring("lint · watching"))
 
 		pushedOff := func() {
-			theToolsAnswer(script, toolsCalled, "passed",
+			dev.tools.answer("passed",
 				toolsReply{"Prefix": "run list", "Out": "[" + formatGitHubRun(4, "deploy", succeeded) + "]"},
 				toolsReply{"Prefix": "run view 3 --json", "Out": formatGitHubRun(3, "lint", succeeded)},
 			)
@@ -240,7 +242,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	})
 
 	It("shows why a PR's branch could not be listed, and none of the runs of the branch shown before", func() {
-		theToolsAnswer(script, toolsCalled, "passed",
+		dev.tools.answer("passed",
 			toolsReply{"Prefix": "pr list", "Out": aPRWhoseBranchCannotBeListed},
 			toolsReply{"Prefix": "run list --branch gone", "Exit": 1},
 		)
@@ -259,14 +261,14 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	var (
 		session     *terminal
 		repo        string
+		dev         *developer
 		savedState  func() string
 		runnersFile func() string
 	)
 
 	BeforeAll(func() {
-		var agentDir string
-		session, repo, agentDir = aNewSessionInANewProject(yourOwnDevloopSettings)
-		savedState = contentsOf(agentDir, "devloop-state.json")
+		session, repo, dev = aNewSessionInANewProject(yourOwnDevloopSettings)
+		savedState = contentsOf(dev.agentFolder(), "devloop-state.json")
 		runnersFile = contentsOf(repo, filepath.Join(".pi", "test-runners.json"))
 		thePanelsShownWithThePRsHoldingTheKeyboard(session)
 	})
@@ -298,12 +300,12 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	})
 
 	It("tells the agent, on its next turn, which runner failed and how its command ended", func() {
-		model.replyFirstWith(answer)
+		dev.shannon.replyFirstWith(answer)
 		session.Type(backToTheChat)
 
 		Eventually(session.DrawnAfterTyping("which test failed?", enter)).Should(ContainSubstring("All done."))
 
-		Expect(model.readWhatItWasSent()).To(ContainSubstring("Test runner broken failed: false exited with 1"))
+		Expect(dev.shannon.readWhatItWasSent()).To(ContainSubstring("Test runner broken failed: false exited with 1"))
 		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheTestsHoldingTheKeyboard)
 	})
 
@@ -320,7 +322,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	It("hands the terminal to lazygit and takes it back, the tests still holding the keyboard, and never runs the project's own command", func() {
 		handedBack := session.DrawnAfterTyping(openLazygit)
 
-		Eventually(theToolsCalled).Should(ContainSubstring("\nlazygit\n"))
+		Eventually(dev.tools.listCalls).Should(ContainSubstring("\nlazygit\n"))
 		Expect(filepath.Join(repo, "lazygit-hijacked")).NotTo(BeAnExistingFile())
 		Eventually(handedBack).Should(showTheTestsHoldingTheKeyboard)
 		Eventually(session.DrawnAfterTyping(wider)).Should(showTheTestsHoldingTheKeyboard)
@@ -392,9 +394,9 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard on a
 	)
 
 	BeforeAll(func() {
-		var agentDir string
-		session, _, agentDir = aNewSessionInANewProject(yourOwnDevloopSettings, "lazygit")
-		yourSettings = contentsOf(agentDir, "devloop.json")
+		var dev *developer
+		session, _, dev = aNewSessionInANewProject(yourOwnDevloopSettings, "lazygit")
+		yourSettings = contentsOf(dev.agentFolder(), "devloop.json")
 		thePanelsShownWithThePRsHoldingTheKeyboard(session)
 	})
 
@@ -438,9 +440,9 @@ var _ = Describe("shannon's panels, side by side below the editor in a session j
 
 	BeforeAll(func() {
 		horizontal := strings.Replace(yourOwnDevloopSettings, `"poll"`, `"dock": {"mode": "horizontal"}, "poll"`, 1)
-		var agentDir string
-		session, _, agentDir = aNewSessionInANewProject(horizontal)
-		savedState = contentsOf(agentDir, "devloop-state.json")
+		var dev *developer
+		session, _, dev = aNewSessionInANewProject(horizontal)
+		savedState = contentsOf(dev.agentFolder(), "devloop-state.json")
 	})
 
 	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })

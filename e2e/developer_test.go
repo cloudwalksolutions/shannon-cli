@@ -23,17 +23,6 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd"
 )
 
-var (
-	home        string
-	agent       string
-	script      string
-	out         bytes.Buffer
-	env         cmd.Env
-	shannon     *httptest.Server
-	model       *fakeShannon
-	toolsCalled string
-)
-
 type fakeShannon struct {
 	mu          sync.Mutex
 	requests    []completion
@@ -116,7 +105,7 @@ func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) *developer {
 	Expect(err).NotTo(HaveOccurred())
 	dev := &developer{
 		home:     theirHome,
-		said:     &out,
+		said:     &bytes.Buffer{},
 		shannon:  &fakeShannon{firstReply: anInPlaceEditAfterThinking},
 		tools:    spiedTools{filepath.Join(GinkgoT().TempDir(), "script.json"), filepath.Join(GinkgoT().TempDir(), "calls")},
 		programs: GinkgoT().TempDir(),
@@ -134,7 +123,6 @@ func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) *developer {
 	server := httptest.NewServer(http.HandlerFunc(dev.shannon.serve))
 	DeferCleanup(server.Close)
 
-	dev.said.Reset()
 	dev.env = cmd.Env{
 		Home:  dev.home,
 		OS:    runtime.GOOS,
@@ -149,7 +137,6 @@ func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) *developer {
 	}
 	Expect(cmd.Run([]string{"login"}, dev.env)).To(Succeed())
 	dev.said.Reset()
-	home, env, model, script, toolsCalled, installedPrograms = dev.home, dev.env, dev.shannon, dev.tools.script, dev.tools.calls, dev.programs
 	return dev
 }
 
@@ -241,9 +228,4 @@ func stream(w http.ResponseWriter, chunks string) {
 		fmt.Fprintf(w, "data: %s\n\n", chunk)
 	}
 	fmt.Fprint(w, "data: [DONE]\n\n")
-}
-
-func theToolsCalled() string {
-	called, _ := os.ReadFile(toolsCalled)
-	return "\n" + string(called)
 }
