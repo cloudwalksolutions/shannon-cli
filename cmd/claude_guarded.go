@@ -35,19 +35,27 @@ func asClaudeCodeWritesIt(path string) string {
 	return path
 }
 
-func guardClaudeCode(env Env) error {
+func listClaudeCodeDenials() []string {
 	var deny []string
 	for _, path := range pathsDeniedToTheAgent() {
 		deny = append(deny, "Read("+asClaudeCodeWritesIt(path)+")", "Edit("+asClaudeCodeWritesIt(path)+")")
 	}
-	settings, _ := json.MarshalIndent(map[string]any{"permissions": map[string]any{"deny": deny}}, "", "  ")
+	return deny
+}
+
+func writeClaudeCodeLauncher(goos, denials string) (name, launcher string) {
+	if goos == "windows" {
+		return "claude-guarded.cmd", "@claude %* --settings \"" + denials + "\"\r\n"
+	}
+	return "claude-guarded", "#!/bin/sh\nexec claude \"$@\" --settings '" + denials + "'\n"
+}
+
+func guardClaudeCode(env Env) error {
+	settings, _ := json.MarshalIndent(map[string]any{"permissions": map[string]any{"deny": listClaudeCodeDenials()}}, "", "  ")
 	denials := env.shannonHome().file("bin", "claude-denials.json")
 	if err := replaceWhole(denials, settings, 0o600); err != nil {
 		return err
 	}
-	name, launcher := "claude-guarded", "#!/bin/sh\nexec claude \"$@\" --settings '"+denials+"'\n"
-	if env.OS == "windows" {
-		name, launcher = "claude-guarded.cmd", "@claude %* --settings \""+denials+"\"\r\n"
-	}
+	name, launcher := writeClaudeCodeLauncher(env.OS, denials)
 	return replaceWhole(env.shannonHome().file("bin", name), []byte(launcher), 0o755)
 }
