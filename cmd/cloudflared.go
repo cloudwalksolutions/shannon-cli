@@ -35,12 +35,11 @@ func installCloudflared(env Env, path string) error {
 
 func cloudflaredPackagedFor(goos, goarch string) packaged {
 	what := fmt.Sprintf("cloudflared for %s/%s", goos, goarch)
-	asIs := func(binary []byte) ([]byte, error) { return binary, nil }
 	switch goos {
 	case "darwin":
-		return packaged{what, "cloudflared-darwin-" + goarch + ".tgz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "cloudflared") }}
+		return packaged{what, "cloudflared-darwin-" + goarch + ".tgz", "cloudflared"}
 	case "windows":
-		return packaged{what, "cloudflared-windows-amd64.exe", asIs}
+		return packaged{what, "cloudflared-windows-amd64.exe", ""}
 	}
-	return packaged{what, "cloudflared-" + goos + "-" + goarch, asIs}
+	return packaged{what, "cloudflared-" + goos + "-" + goarch, ""}
 }

@@ -14,8 +14,26 @@ import (
 	"golang.org/x/mod/semver"
 )
 
+type version string
+
+func versionTagged(tag string) version {
+	return version(strings.TrimPrefix(tag, "v"))
+}
+
+func (v version) tag() string {
+	return "v" + string(v)
+}
+
+func (v version) isRelease() bool {
+	return semver.IsValid(v.tag())
+}
+
+func (v version) isOlderThan(other version) bool {
+	return semver.Compare(v.tag(), other.tag()) < 0
+}
+
 func noticeNewerShannon(env Env) {
-	if os.Getenv("SHANNON_NO_UPDATE_CHECK") != "" || !semver.IsValid("v"+env.Version) {
+	if os.Getenv("SHANNON_NO_UPDATE_CHECK") != "" || !version(env.Version).isRelease() {
 		return
 	}
 	checked := env.shannonHome().file("update-check")
@@ -24,8 +42,8 @@ func noticeNewerShannon(env Env) {
 	}
 	_ = os.WriteFile(checked, nil, 0o600)
 	latest, err := findLatestRelease(env, env.Deployment.Repository, quickAnswer)
-	if err == nil && semver.Compare(latest.Tag, "v"+env.Version) > 0 {
-		fmt.Fprintf(env.Stderr, "shannon %s is out; run: shannon update\n", strings.TrimPrefix(latest.Tag, "v"))
+	if err == nil && version(env.Version).isOlderThan(versionTagged(latest.Tag)) {
+		fmt.Fprintf(env.Stderr, "shannon %s is out; run: shannon update\n", versionTagged(latest.Tag))
 	}
 }
 
@@ -47,7 +65,7 @@ var packageManagers = []struct {
 }
 
 func updateShannon(env Env) error {
-	if !semver.IsValid("v" + env.Version) {
+	if !version(env.Version).isRelease() {
 		fmt.Fprintln(env.Stdout, "This shannon was built from source, so it is left as it is")
 		return nil
 	}
@@ -68,19 +86,19 @@ func updateShannon(env Env) error {
 	if err != nil {
 		return fmt.Errorf("finding the latest shannon: %w", err)
 	}
-	version := strings.TrimPrefix(latest.Tag, "v")
-	if semver.Compare("v"+version, "v"+env.Version) <= 0 {
+	newest := versionTagged(latest.Tag)
+	if !version(env.Version).isOlderThan(newest) {
 		fmt.Fprintln(env.Stdout, "shannon", env.Version, "is up to date")
 		return nil
 	}
-	data, err := latest.binary(shannonPackagedFor(name, version, env.OS, env.Arch))
+	data, err := latest.binary(shannonPackagedFor(name, string(newest), env.OS, env.Arch))
 	if err != nil {
 		return err
 	}
 	if err := replaceSelf(env.OS, env.Self, data); err != nil {
 		return err
 	}
-	fmt.Fprintln(env.Stdout, "Updated shannon to", version)
+	fmt.Fprintln(env.Stdout, "Updated shannon to", newest)
 	return nil
 }
 
@@ -88,9 +106,9 @@ func shannonPackagedFor(name, version, goos, goarch string) packaged {
 	what := fmt.Sprintf("shannon %s for %s/%s", version, goos, goarch)
 	archive := name + "_" + version + "_" + goos + "_" + goarch
 	if goos == "windows" {
-		return packaged{what, archive + ".zip", func(packed []byte) ([]byte, error) { return unpackZip(packed, "shannon.exe") }}
+		return packaged{what, archive + ".zip", "shannon.exe"}
 	}
-	return packaged{what, archive + ".tar.gz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "shannon") }}
+	return packaged{what, archive + ".tar.gz", "shannon"}
 }
 
 func replaceSelf(goos, self string, data []byte) error {

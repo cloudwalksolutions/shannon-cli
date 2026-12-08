@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"strings"
 	"time"
 )
 
@@ -42,9 +43,19 @@ func (r release) asset(name string) (releaseAsset, bool) {
 }
 
 type packaged struct {
-	what   string
-	asset  string
-	unpack func(packed []byte) ([]byte, error)
+	what    string
+	asset   string
+	program string
+}
+
+func (p packaged) unpack(packed []byte) ([]byte, error) {
+	switch {
+	case strings.HasSuffix(p.asset, ".zip"):
+		return unpackZip(packed, p.program)
+	case strings.HasSuffix(p.asset, ".tar.gz"), strings.HasSuffix(p.asset, ".tgz"):
+		return unpackTgz(packed, p.program)
+	}
+	return packed, nil
 }
 
 func (r release) binary(of packaged) ([]byte, error) {
