@@ -53,14 +53,32 @@ func update(env Env) error {
 	return updateTools(env)
 }
 
-var packageManagers = []struct {
+type packageManager struct {
 	installsUnder string
 	command       string
 	fetchNewest   []string
-	upgrade       []string
-}{
+	upgradeWith   []string
+}
+
+var packageManagers = []packageManager{
 	{"/Caskroom/", "brew", []string{"update"}, []string{"upgrade", "--cask"}},
 	{"/scoop/apps/", "scoop", []string{"update"}, []string{"update"}},
+}
+
+func findPackageManagerOf(program string) (packageManager, bool) {
+	for _, manager := range packageManagers {
+		if strings.Contains(filepath.ToSlash(program), manager.installsUnder) {
+			return manager, true
+		}
+	}
+	return packageManager{}, false
+}
+
+func (m packageManager) upgrade(env Env, name string) error {
+	if err := runAttached(env, nil, m.command, m.fetchNewest...); err != nil {
+		return err
+	}
+	return runAttached(env, nil, m.command, append(slices.Clone(m.upgradeWith), name)...)
 }
 
 func updateShannon(env Env) error {
@@ -72,14 +90,8 @@ func updateShannon(env Env) error {
 	if linkedTo, err := filepath.EvalSymlinks(env.Self); err == nil {
 		env.Self = linkedTo
 	}
-	installedAt := filepath.ToSlash(env.Self)
-	for _, manager := range packageManagers {
-		if strings.Contains(installedAt, manager.installsUnder) {
-			if err := runAttached(env, nil, manager.command, manager.fetchNewest...); err != nil {
-				return err
-			}
-			return runAttached(env, nil, manager.command, append(slices.Clone(manager.upgrade), name)...)
-		}
+	if manager, found := findPackageManagerOf(env.Self); found {
+		return manager.upgrade(env, name)
 	}
 	latest, err := findLatestRelease(env, env.Deployment.Repository, env.Patience.Download)
 	if err != nil {
