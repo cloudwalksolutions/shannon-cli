@@ -17,9 +17,26 @@ type Ask = {
   accessIntent?: { surface: string; askingUnits?: readonly { command: string }[] };
 };
 
-function shellCommandAskedAbout({ surface, command, accessIntent }: Ask): string | undefined {
-  if ((accessIntent?.surface ?? surface) !== SHELL) return undefined;
-  return accessIntent?.askingUnits?.map((unit) => unit.command).join("\n") ?? command;
+class CommandsInFlight {
+  private readonly wholeCommandOf = new Map<string, string>();
+
+  record(toolCallId: string, command: string): void {
+    this.wholeCommandOf.set(toolCallId, command);
+  }
+
+  finish(toolCallId: string): void {
+    this.wholeCommandOf.delete(toolCallId);
+  }
+
+  clear(): void {
+    this.wholeCommandOf.clear();
+  }
+
+  findCommandAskedAbout({ surface, command, accessIntent, toolCallId }: Ask): string | undefined {
+    if ((accessIntent?.surface ?? surface) !== SHELL) return undefined;
+    const asking = accessIntent?.askingUnits?.map((unit) => unit.command).join("\n") ?? command;
+    return this.wholeCommandOf.get(toolCallId ?? "") ?? asking;
+  }
 }
 type Permissions = { registerAuthorizer(name: string, authorize: (ask: Ask) => Promise<Verdict>): () => void };
 type PermissionsOf = (sessionId: string) => Promise<Permissions | undefined>;
@@ -31,24 +48,23 @@ async function installedPermissions(sessionId: string): Promise<Permissions | un
   return (await import(service)).getPermissionsService(sessionId);
 }
 
-function judgeFor({ model: own, modelRegistry }: Session, chosen: string | undefined): ShellJudge<Model> {
+function listModelsInPreferenceOrder({ model: own, modelRegistry }: Session, chosen: string | undefined): Model[] {
   const connected = modelRegistry.getAvailable();
   const preferred = [
     connected.find((model) => `${model.provider}/${model.id}` === chosen),
     connected.find((model) => model.provider === LOCAL),
     own,
   ];
-  const models = [...new Set(preferred)].filter((model): model is Model => model !== undefined);
-  return new ShellJudge(
-    models,
-    async (model, rules, command, giveUp) => {
-      const content = [{ type: "text" as const, text: command }];
-      const typed = { role: "user" as const, content, timestamp: Date.now() };
-      const reply = await modelRegistry.complete(model, { systemPrompt: rules, messages: [typed] }, { signal: giveUp });
-      return reply.content.map((part) => (part.type === "text" ? part.text : "")).join("");
-    },
-    PATIENCE_MS,
-  );
+  return [...new Set(preferred)].filter((model): model is Model => model !== undefined);
+}
+
+function askThrough(modelRegistry: Session["modelRegistry"]) {
+  return async (model: Model, rules: string, command: string, giveUp: AbortSignal): Promise<string> => {
+    const content = [{ type: "text" as const, text: command }];
+    const typed = { role: "user" as const, content, timestamp: Date.now() };
+    const reply = await modelRegistry.complete(model, { systemPrompt: rules, messages: [typed] }, { signal: giveUp });
+    return reply.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+  };
 }
 
 export function modelChosenIn(agentDir: string): string | undefined {
@@ -64,11 +80,12 @@ export function judgingShell(permissionsOf: PermissionsOf, chosenModel: () => st
   return (pi: ExtensionAPI) => {
     let session: Session | undefined;
     let registered: Promise<(() => void) | undefined> | undefined;
-    const wholeCommandOf = new Map<string, string>();
+    const inFlight = new CommandsInFlight();
     const authorize = async (ask: Ask): Promise<Verdict> => {
-      const asking = shellCommandAskedAbout(ask);
+      const asking = inFlight.findCommandAskedAbout(ask);
       if (asking === undefined || !session) return { kind: "defer" };
-      return judgeFor(session, chosenModel()).judge(wholeCommandOf.get(ask.toolCallId ?? "") ?? asking);
+      const models = listModelsInPreferenceOrder(session, chosenModel());
+      return new ShellJudge(models, askThrough(session.modelRegistry), PATIENCE_MS).judge(asking);
     };
     pi.on("session_start", (_event, ctx) => {
       session = ctx;
@@ -76,10 +93,10 @@ export function judgingShell(permissionsOf: PermissionsOf, chosenModel: () => st
     const shells = ShellTools.load();
     pi.on("tool_call", (event) => {
       const command = shells.commandOf(event);
-      if (command !== undefined) wholeCommandOf.set(event.toolCallId, command);
+      if (command !== undefined) inFlight.record(event.toolCallId, command);
     });
     pi.on("tool_execution_end", (event) => {
-      wholeCommandOf.delete(event.toolCallId);
+      inFlight.finish(event.toolCallId);
     });
     pi.events.on("permissions:ready", (data) => {
       const { sessionId } = data as { sessionId: string | null };
@@ -91,7 +108,7 @@ export function judgingShell(permissionsOf: PermissionsOf, chosenModel: () => st
     pi.on("session_shutdown", () => {
       void registered?.then((unregister) => unregister?.());
       registered = undefined;
-      wholeCommandOf.clear();
+      inFlight.clear();
     });
   };
 }
