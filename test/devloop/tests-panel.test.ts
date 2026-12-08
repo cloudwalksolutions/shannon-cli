@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { answering, declining, idle, press, pressAndSettle } from "./doubles.ts";
-import { fakeRunnersFile, JEST, openTests } from "./panels.ts";
+import { fakeRunnersFile, JEST, openTests, spyReports } from "./panels.ts";
 
 const jestAndGo = ["jest", "go"].map((name) => ({ name, command: [name] }));
 
@@ -64,14 +64,9 @@ describe("TestsPanel", () => {
   });
 
   it("tells the agent about a failed runner, and stops telling it when that is turned off, saying so", async () => {
-    const told: string[] = [];
-    const saved: boolean[] = [];
+    const { reports, told, remembered: saved } = spyReports();
     const runTest = async (): Promise<Result> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
-    const panel = openTests({
-      runTest,
-      tell: (message) => told.push(message),
-      rememberTelling: (on) => saved.push(on),
-    });
+    const panel = openTests({ runTest, reports });
 
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
@@ -87,7 +82,7 @@ describe("TestsPanel", () => {
   });
 
   it("tells the agent nothing about a runner it stopped, and starts none of the rest of a run-all", async () => {
-    const told: string[] = [];
+    const { reports, told } = spyReports();
     const started: string[] = [];
     const runTest = (runner: { name: string }, signal: AbortSignal) => {
       started.push(runner.name);
@@ -95,7 +90,7 @@ describe("TestsPanel", () => {
         signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
       );
     };
-    const panel = openTests({ runTest, tell: (message) => told.push(message), runners: jestAndGo });
+    const panel = openTests({ runTest, reports, runners: jestAndGo });
     press(panel, TESTS_KEYS.runAll);
 
     panel.stop();
@@ -106,14 +101,14 @@ describe("TestsPanel", () => {
 
   it("stops the chosen runner, telling the agent nothing, and goes on with the rest of a run-all", async () => {
     const started: string[] = [];
-    const told: string[] = [];
+    const { reports, told } = spyReports();
     const runTest = (runner: { name: string }, signal: AbortSignal) => {
       started.push(runner.name);
       return new Promise<Result>((resolve) =>
         signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
       );
     };
-    const panel = openTests({ runTest, tell: (message) => told.push(message), runners: jestAndGo });
+    const panel = openTests({ runTest, reports, runners: jestAndGo });
     press(panel, TESTS_KEYS.runAll);
     const waiting = panel.render(16, idle);
 

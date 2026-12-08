@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Run, RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { idle, press, run } from "./doubles.ts";
-import { openRuns, type RunsGiven, runsOnMain } from "./panels.ts";
+import { openRuns, type RunsGiven, runsOnMain, spyReports } from "./panels.ts";
 
 function spyOutput() {
   const shown: string[] = [];
@@ -385,14 +385,14 @@ describe("RunsPanel", () => {
 
   it("follows a watched run that is no longer listed by looking it up, to its end, telling the agent when it failed", async () => {
     const notes: string[] = [];
-    const told: string[] = [];
+    const { reports, told } = spyReports();
     let listed = [run("ci", "running", "u/1")];
     let lookedUp: Status = "running";
     const panel = await openRuns({
       runsOn: async () => ({ branch: "main", items: listed }),
       lookUp: async () => run("ci", lookedUp, "u/1"),
       notify: (message) => notes.push(message),
-      tell: (message) => told.push(message),
+      reports,
     });
     press(panel, RUNS_KEYS.watch);
     listed = [run("deploy", "running")];
@@ -495,16 +495,10 @@ describe("RunsPanel", () => {
   });
 
   it("tells the agent about a failed watched run, and stops telling it when that is turned off, saying so", async () => {
-    const told: string[] = [];
-    const saved: boolean[] = [];
+    const { reports, told, remembered: saved } = spyReports();
     let status: Status = "running";
     const runsOn = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status, "u/1")] });
-    const panel = await openRuns({
-      runsOn,
-      tell: (message) => told.push(message),
-      idleMs: 1000,
-      rememberTelling: (on) => saved.push(on),
-    });
+    const panel = await openRuns({ runsOn, reports, idleMs: 1000 });
     const failWatched = async () => {
       status = "running";
       await vi.advanceTimersByTimeAsync(1000);

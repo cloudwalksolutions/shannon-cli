@@ -26,17 +26,14 @@ export const runsOnMain =
   (...items: Run[]) =>
   async (): Promise<RunsView> => ({ branch: "main", items });
 
-export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> & ToldOrNot & RunsHost["pipeline"];
+export type RunsGiven = Omit<RunsHost, "pipeline"> & RunsHost["pipeline"];
 
-type ToldOrNot = { tell(message: string): void; rememberTelling(on: boolean): void };
-
-export type TestsGiven = Pick<TestsHost, "showOutput" | "ask"> &
-  ToldOrNot & {
-    file: Pick<RunnersFile, "load" | "save">;
-    runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
-    runners?: Runner[];
-    redraw(): void;
-  };
+export type TestsGiven = Pick<TestsHost, "showOutput" | "ask" | "reports"> & {
+  file: Pick<RunnersFile, "load" | "save">;
+  runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
+  runners?: Runner[];
+  redraw(): void;
+};
 
 export async function openPrs({
   list = prsOnMain(),
@@ -73,8 +70,6 @@ export async function openPrs({
 }
 
 export async function openRuns({
-  tell = () => {},
-  rememberTelling = () => {},
   runsOn = runsOnMain(),
   logsOf = async () => "",
   lookUp = async () => undefined,
@@ -85,13 +80,27 @@ export async function openRuns({
     notify: () => {},
     idleMs: 60_000,
     watchMs: 1000,
-    reports: new FailureReports(true, { send: tell, remember: rememberTelling }),
+    reports: spyReports().reports,
     showOutput: () => ({ setText: () => {} }),
     redraw: () => {},
     ...given,
   });
   await vi.advanceTimersByTimeAsync(0);
   return panel;
+}
+
+export function spyReports() {
+  const told: string[] = [];
+  const remembered: boolean[] = [];
+  const reports = new FailureReports(true, {
+    send: (failure) => {
+      told.push(failure);
+    },
+    remember: (on) => {
+      remembered.push(on);
+    },
+  });
+  return { reports, told, remembered };
 }
 
 export const JEST = { name: "jest", command: ["npx", "jest"] };
@@ -110,15 +119,13 @@ export function fakeRunnersFile(held: Runner[] | undefined) {
 
 export function openTests(given: Partial<TestsGiven> = {}) {
   const {
-    tell = () => {},
-    rememberTelling = () => {},
     runTest = async () => ({ status: "pass", output: "", ms: 0 }),
     redraw = () => {},
     showOutput = () => {},
     ask = declining,
+    reports = spyReports().reports,
   } = given;
   const file = given.file ?? fakeRunnersFile("runners" in given ? given.runners : [JEST]);
-  const reports = new FailureReports(true, { send: tell, remember: rememberTelling });
   const runners = new TestRunners(file.load().runners, { run: runTest, reports, redraw, file });
   return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
 }
