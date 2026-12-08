@@ -13,6 +13,8 @@ import { DOCK_WIDTH, isDockWidth, percentOf } from "./width.ts";
 
 const Key = Type.Unsafe<KeyId>(Type.String());
 
+export const SearchesSchema = Type.Array(Type.String(), { minItems: 1 });
+
 const A_DAY = 24 * 60 * 60;
 
 const Interval = Type.Number({ minimum: 1, maximum: A_DAY });
@@ -29,7 +31,7 @@ const ConfigSchema = closed({
   prs: closed({
     ...PrSourceSchema.properties,
     scope: Type.String(),
-    scopes: Type.Record(Type.String(), Type.Array(Type.String(), { minItems: 1 })),
+    scopes: Type.Record(Type.String(), SearchesSchema),
   }),
   runs: closed({ provider: Type.String(), tellAgent: Type.Boolean() }),
   tests: closed({ tellAgent: Type.Boolean() }),
