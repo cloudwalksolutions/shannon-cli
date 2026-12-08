@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
+import type { ProgramDefinitions } from "../../cmd/agent/extensions/devloop/programs.ts";
 import type { Pr, PrsView } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
@@ -128,6 +129,18 @@ export function fakeRunnersFile(held: Runner[] | undefined) {
     load: () => ({ runners: saved.at(-1) ?? held, problems: [] }),
     save: (list: Runner[]) => {
       saved.push(list);
+      return undefined;
+    },
+  };
+}
+
+export function fakeProgramsFile(held: ProgramDefinitions | undefined) {
+  const saved: ProgramDefinitions[] = [];
+  return {
+    saved,
+    load: () => ({ programs: saved.at(-1) ?? held, problems: [] }),
+    save: (programs: ProgramDefinitions) => {
+      saved.push(programs);
       return undefined;
     },
   };

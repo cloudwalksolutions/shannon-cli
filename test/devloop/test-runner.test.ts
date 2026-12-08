@@ -210,6 +210,18 @@ describe("TestRunner", () => {
     expect(inAShell.failureReport()?.split("\n")[0]).toBe("Test runner all failed: sh -c 'npm test' exited with 1");
   });
 
+  it("describes its failure as a job's when it runs one of the project's jobs", async () => {
+    const migrate = new TestRunner(
+      { name: "migrate", command: ["make", "migrate"] },
+      { run: async () => ({ status: "fail", output: "", ms: 10, code: 2 }) },
+      "Job",
+    );
+
+    await migrate.run();
+
+    expect(migrate.failureReport()?.split("\n")[0]).toBe("Job migrate failed: make migrate exited with 2");
+  });
+
   it("describes its failure in plain text and at most 4000 characters of what it printed, however long its last line", async () => {
     const output = `\x1b[31mFAIL\x1b[0m ${"x".repeat(70_000)}THE END`;
     const runner = runnerThat(async () => ({ status: "fail", output, ms: 10 }));

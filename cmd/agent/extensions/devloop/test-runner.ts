@@ -1,15 +1,6 @@
+import { describeEnding, reportWithItsLastOutput } from "./ending.ts";
 import type { Result, Runner } from "./runners.ts";
-import { visibleText } from "./text.ts";
 import { quoteCommand } from "./typed-command.ts";
-
-const TAIL_LINES = 40;
-
-const TAIL_CHARACTERS = 4000;
-
-function describeEnding({ code, signal }: Result): string {
-  if (signal) return ` was stopped by ${signal}`;
-  return code === undefined ? "" : ` exited with ${code}`;
-}
 
 export type RunnerStatus = Result["status"] | "idle" | "running" | "stopping";
 
@@ -31,6 +22,7 @@ export class TestRunner {
   constructor(
     private readonly definition: Runner,
     private readonly world: World,
+    private readonly called = "Test runner",
   ) {}
 
   get name(): string {
@@ -107,10 +99,8 @@ export class TestRunner {
 
   failureReport(): string | undefined {
     if (this.result?.status !== "fail") return undefined;
-    const lines = this.result.output.trimEnd().split(/\r?\n/).slice(-TAIL_LINES).map(visibleText);
-    const tail = lines.join("\n").slice(-TAIL_CHARACTERS);
-    const failed = `Test runner ${this.name} failed: ${this.quoteCommand()}${describeEnding(this.result)}`;
-    return [failed, "", tail].join("\n");
+    const failed = `${this.called} ${this.name} failed: ${this.quoteCommand()}${describeEnding(this.result)}`;
+    return reportWithItsLastOutput(failed, this.result.output);
   }
 
   queue(): void {
