@@ -18,6 +18,10 @@ export function findSettingsForbiddenToProjects(schema: TSchema, at: string[] = 
   return Object.entries(properties).flatMap(([name, inner]) => findSettingsForbiddenToProjects(inner, [...at, name]));
 }
 
+export type Validated<Held> = { held: Held } | { problems: string[] };
+
+export type Validate<Held> = (written: unknown) => Validated<Held>;
+
 export const inFile = (path: string) => (problem: string) => `${problem} (${path})`;
 
 const setting = (pointer: string) => pointer.slice(1).replaceAll("/", ".");

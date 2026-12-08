@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { parseJson } from "./json.ts";
+import { inFile, type Validate } from "./schema.ts";
 import { parseYaml, rewriteYaml } from "./yaml.ts";
 
 export type SettingsText = { path: string; text?: string; unreadable?: string };
@@ -45,6 +46,19 @@ export class SettingsFile {
     if (text === undefined) return {};
     const value = parseSettings(this.path, text);
     return value === undefined ? { problem: `The file is not valid ${this.format}` } : { value };
+  }
+
+  validate<Held>(rules: Validate<Held>): { held?: Held; problems: string[] } {
+    const { value, problem } = this.load();
+    if (value === undefined && problem === undefined) return { problems: [] };
+    const validated = problem ? { problems: [problem] } : rules(value);
+    if ("held" in validated) return { held: validated.held, problems: [] };
+    return { problems: validated.problems.map(inFile(this.path)) };
+  }
+
+  replace<Held>(rules: Validate<Held>, value: unknown): string | undefined {
+    if (this.validate(rules).problems.length > 0) return `${basename(this.path)} could not be read; fix it first`;
+    return this.write(value);
   }
 
   get format(): "YAML" | "JSON" {

@@ -1,8 +1,8 @@
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { type Checked, CheckedFile } from "./checked-file.ts";
 import { type Runner, RunnerSchema, validateRunner } from "./runners.ts";
-import { closed, problemsIn } from "./schema.ts";
+import { closed, problemsIn, type Validated } from "./schema.ts";
+import { SettingsFile } from "./settings-file.ts";
 
 const Schema = closed({ runners: Type.Array(RunnerSchema) });
 
@@ -13,25 +13,25 @@ function validateRunners(runners: Runner[]): string[] {
   });
 }
 
-function checkRunners(written: unknown): Checked<Runner[]> {
+function validateWrittenRunners(written: unknown): Validated<Runner[]> {
   if (!Value.Check(Schema, written)) return { problems: problemsIn(Schema, written) };
   const problems = validateRunners(written.runners);
   return problems.length ? { problems } : { held: written.runners };
 }
 
 export class RunnersFile {
-  private readonly file: CheckedFile<Runner[]>;
+  private readonly file: SettingsFile;
 
   constructor(path: string) {
-    this.file = new CheckedFile(path, checkRunners);
+    this.file = new SettingsFile(path);
   }
 
   load(): { runners?: Runner[]; problems: string[] } {
-    const { held, problems } = this.file.load();
+    const { held, problems } = this.file.validate(validateWrittenRunners);
     return problems.length ? { runners: [], problems } : { runners: held, problems };
   }
 
   save(runners: Runner[]): string | undefined {
-    return this.file.save({ runners });
+    return this.file.replace(validateWrittenRunners, { runners });
   }
 }
