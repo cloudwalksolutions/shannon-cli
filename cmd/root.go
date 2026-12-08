@@ -101,21 +101,14 @@ func startSession(args []string, env Env) error {
 	}
 	noticeClaudeCodeSignedOut(env)
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
-	local, running := ollama(env.Ollama).prepareModelsForTheAgent()
-	localModels := &localModelsOffer{hasModels: local != nil, ollamaRunning: running}
-	makeOffersAtStart(env, offersAtStart(localModels))
-	if localModels.downloaded {
-		local, _ = ollama(env.Ollama).prepareModelsForTheAgent()
-	}
-	leftAlone, err := keepOnlyTheseOfOurProviders(dir,
-		ourProvider{name: "shannon", offered: &shannon},
-		ourProvider{name: "local", offered: local, heldAt: ollama(env.Ollama).address()},
-	)
+	local := prepareLocalModels(ollama(env.Ollama))
+	makeOffersAtStart(env, offersAtStart(local))
+	leftAlone, err := keepOnlyTheseOfOurProviders(dir, ourProvider{name: "shannon", offered: &shannon}, local.asOurProvider())
 	if err != nil {
 		return err
 	}
-	if local != nil && !leftAlone["local"] && !choosesModel(args) && !canReach(env.Deployment.URL) {
-		fallback := local.firstModelID()
+	if local.offered != nil && !leftAlone["local"] && !choosesModel(args) && !canReach(env.Deployment.URL) {
+		fallback := local.offered.firstModelID()
 		fmt.Fprintln(env.Stderr, "Shannon is unreachable; using local model", fallback)
 		args = append([]string{"--model", "local/" + fallback}, args...)
 	}

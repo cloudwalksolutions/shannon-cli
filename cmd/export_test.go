@@ -31,7 +31,7 @@ func DeclineEveryOfferBut(home string, kept ...string) error {
 	if err := os.MkdirAll(shannons.file(), 0o700); err != nil {
 		return err
 	}
-	for _, offered := range offersAtStart(&localModelsOffer{}) {
+	for _, offered := range offersAtStart(&localModels{}) {
 		if slices.Contains(kept, offered.name()) {
 			continue
 		}

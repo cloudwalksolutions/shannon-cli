@@ -16,7 +16,7 @@ type startOffer interface {
 	take(env Env) error
 }
 
-func offersAtStart(local *localModelsOffer) []startOffer {
+func offersAtStart(local *localModels) []startOffer {
 	offers := []startOffer{claudeCodeOffer{}}
 	for _, name := range slices.Sorted(maps.Keys(knownToolServers)) {
 		offers = append(offers, toolServerOffer{name})
