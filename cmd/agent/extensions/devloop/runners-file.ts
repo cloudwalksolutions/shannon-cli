@@ -2,15 +2,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { type Runner, RunnerSchema, whatIsWrongWith } from "./runners.ts";
+import { type Runner, RunnerSchema, validateRunner } from "./runners.ts";
 import { closed, inFile, parseJson, problemsIn, saveJson } from "./schema.ts";
 
 const Schema = closed({ runners: Type.Array(RunnerSchema) });
 
-function problemsAmong(runners: Runner[]): string[] {
+function validateRunners(runners: Runner[]): string[] {
   return runners.flatMap((runner, at) => {
-    const wrong = whatIsWrongWith(runner, runners.slice(0, at));
-    return wrong ? [`runners.${at}: ${wrong}`] : [];
+    const invalid = validateRunner(runner, runners.slice(0, at));
+    return invalid ? [`runners.${at}: ${invalid}`] : [];
   });
 }
 
@@ -34,7 +34,7 @@ export class RunnersFile {
     }
     const parsed = parseJson(text);
     if (!Value.Check(Schema, parsed)) return problemsIn(Schema, parsed);
-    const problems = problemsAmong(parsed.runners);
+    const problems = validateRunners(parsed.runners);
     return problems.length ? problems : parsed;
   }
 

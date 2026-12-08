@@ -1,7 +1,9 @@
 import { type Static, Type } from "typebox";
 import { type Exec, newest } from "./command.ts";
 import { closed } from "./schema.ts";
-import { whatIsWrongWithName } from "./text.ts";
+import { NameRules } from "./text.ts";
+
+const RUNNER_NAMES = new NameRules("runner");
 
 export const RunnerSchema = closed({
   name: Type.String(),
@@ -11,10 +13,10 @@ export const RunnerSchema = closed({
 
 export type Runner = Static<typeof RunnerSchema>;
 
-export function whatIsWrongWith({ name, command }: Runner, others: Runner[]): string | undefined {
+export function validateRunner({ name, command }: Runner, others: Runner[]): string | undefined {
   const taken = (named: string) => others.some((other) => other.name === named);
-  const wrongName = whatIsWrongWithName("runner", name, taken);
-  if (wrongName) return wrongName;
+  const invalidName = RUNNER_NAMES.validate(name, taken);
+  if (invalidName) return invalidName;
   return command[0]?.trim() ? undefined : "A runner needs a command";
 }
 

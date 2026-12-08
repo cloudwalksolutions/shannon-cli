@@ -1,5 +1,5 @@
 import type { FailureReports } from "./failure-reports.ts";
-import { type Result, type Runner, whatIsWrongWith } from "./runners.ts";
+import { type Result, type Runner, validateRunner } from "./runners.ts";
 import type { RunnersFile } from "./runners-file.ts";
 import { type RunnerStatus, TestRunner } from "./test-runner.ts";
 
@@ -32,7 +32,7 @@ export class TestRunners {
 
   add(definition: Runner): string | undefined {
     this.takeInItsFile();
-    const refusal = this.whyNot(definition);
+    const refusal = this.validateAdding(definition);
     if (refusal) return refusal;
     return this.become([...this.runners, new TestRunner(definition, this.world)]);
   }
@@ -41,7 +41,7 @@ export class TestRunners {
     this.takeInItsFile();
     const runner = this.runners.find((held) => held.definition.name === name);
     if (!runner) return `${name} is no longer in the file`;
-    const refusal = this.whyNotWhileRunning(runner) ?? this.whyNot(to, runner);
+    const refusal = this.validateChange(runner, to);
     if (refusal) return refusal;
     return this.become(this.runners.map((other) => (other === runner ? new TestRunner(to, this.world) : other)));
   }
@@ -49,7 +49,7 @@ export class TestRunners {
   remove({ definition: { name } }: TestRunner): string | undefined {
     this.takeInItsFile();
     const runner = this.runners.find((held) => held.definition.name === name);
-    const refusal = runner && this.whyNotWhileRunning(runner);
+    const refusal = runner && this.validateNotRunning(runner);
     if (refusal) return refusal;
     return this.become(this.runners.filter((other) => other !== runner));
   }
@@ -123,12 +123,17 @@ export class TestRunners {
     return undefined;
   }
 
-  private whyNotWhileRunning(runner: TestRunner): string | undefined {
+  private validateNotRunning(runner: TestRunner): string | undefined {
     return runner.status === "running" ? `Stop ${runner.definition.name} first` : undefined;
   }
 
-  private whyNot(runner: Runner, replacing?: TestRunner): string | undefined {
-    const others = this.runners.filter((other) => other !== replacing).map((other) => other.definition);
-    return whatIsWrongWith(runner, others);
+  private validateAdding(definition: Runner): string | undefined {
+    const others = this.runners.map((other) => other.definition);
+    return validateRunner(definition, others);
+  }
+
+  private validateChange(runner: TestRunner, to: Runner): string | undefined {
+    const others = this.runners.filter((other) => other !== runner).map((other) => other.definition);
+    return this.validateNotRunning(runner) ?? validateRunner(to, others);
   }
 }

@@ -1,4 +1,6 @@
-import { whatIsWrongWithName } from "./text.ts";
+import { NameRules } from "./text.ts";
+
+const SCOPE_NAMES = new NameRules("scope");
 
 export type ScopesByName = Record<string, string[]>;
 
@@ -42,7 +44,7 @@ export class Scopes {
   }
 
   add(name: string, searches: string[]): string | undefined {
-    return whatIsWrongWithName("scope", name, (taken) => holds(this.all, taken)) ?? this.change(name, searches);
+    return SCOPE_NAMES.validate(name, (taken) => holds(this.all, taken)) ?? this.change(name, searches);
   }
 
   change(name: string, searches: string[]): string | undefined {
