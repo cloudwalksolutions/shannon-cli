@@ -132,6 +132,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         notify: (message) => ui.notify(message, "error"),
       },
     );
+  const toolCommands = [
+    { key: config.keys.lazygit, does: "lazygit", fromAnywhere: "Open lazygit in this project", act: lazygitIn },
+  ];
   const dockIn = (ui: Ui) =>
     (dock ??= new Dock(ui, {
       mode: preferences.mode,
@@ -140,7 +143,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       width: preferences.width,
       onWidth: (width) => preferences.rememberWidth(width),
       keys: config.keys,
-      commands: [{ keys: config.keys.lazygit, does: "lazygit", act: () => void lazygitIn(ui) }],
+      commands: toolCommands.map(({ key, does, act }) => ({ keys: key, does, act: () => void act(ui) })),
       panels: panelsIn(ui),
     }));
 
@@ -171,7 +174,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   for (const action of DOCK_ACTIONS) {
     fromAnywhere(keys[action.key], action.fromAnywhere, (ui) => action.act(dockIn(ui)));
   }
-  fromAnywhere(keys.lazygit, "Open lazygit in this project", lazygitIn);
+  for (const tool of toolCommands) fromAnywhere(tool.key, tool.fromAnywhere, tool.act);
 }
 
 const KEYS_THE_PANELS_USE = [WINDOW_KEYS, PRS_KEYS, RUNS_KEYS, TESTS_KEYS]
