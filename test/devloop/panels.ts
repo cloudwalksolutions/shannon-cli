@@ -3,6 +3,7 @@ import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-repor
 import type { Pr, PrsView } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
+import type { RunnersFile } from "../../cmd/agent/extensions/devloop/runners-file.ts";
 import type { Run, RunsView } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { type RunsHost, RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { Scopes, type ScopesByName } from "../../cmd/agent/extensions/devloop/scopes.ts";
@@ -31,7 +32,7 @@ type ToldOrNot = { tell(message: string): void; rememberTelling(on: boolean): vo
 
 export type TestsGiven = Pick<TestsHost, "showOutput" | "ask"> &
   ToldOrNot & {
-    keep(runners: Runner[]): void;
+    file: Pick<RunnersFile, "load" | "save">;
     runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
     runners?: Runner[];
     redraw(): void;
@@ -93,7 +94,19 @@ export async function openRuns({
   return panel;
 }
 
-const JEST = { name: "jest", command: ["npx", "jest"] };
+export const JEST = { name: "jest", command: ["npx", "jest"] };
+
+export function fakeRunnersFile(held: Runner[] | undefined) {
+  const saved: Runner[][] = [];
+  return {
+    saved,
+    load: () => ({ runners: saved.at(-1) ?? held, problems: [] }),
+    save: (list: Runner[]) => {
+      saved.push(list);
+      return undefined;
+    },
+  };
+}
 
 export function openTests(given: Partial<TestsGiven> = {}) {
   const {
@@ -102,20 +115,10 @@ export function openTests(given: Partial<TestsGiven> = {}) {
     runTest = async () => ({ status: "pass", output: "", ms: 0 }),
     redraw = () => {},
     showOutput = () => {},
-    keep = () => {},
     ask = declining,
   } = given;
-  const all = "runners" in given ? given.runners : [JEST];
+  const file = given.file ?? fakeRunnersFile("runners" in given ? given.runners : [JEST]);
   const reports = new FailureReports(true, { send: tell, remember: rememberTelling });
-  let held = all;
-  const file = {
-    load: () => ({ runners: held, problems: [] }),
-    save: (list: Runner[]) => {
-      held = list;
-      keep(list);
-      return undefined;
-    },
-  };
-  const runners = new TestRunners(all, { run: runTest, reports, redraw, file });
+  const runners = new TestRunners(file.load().runners, { run: runTest, reports, redraw, file });
   return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
 }
