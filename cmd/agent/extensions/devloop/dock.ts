@@ -49,7 +49,7 @@ export const DOCK_ACTIONS: DockAction[] = [
   {
     key: "toggle",
     does: "hide the panels",
-    fromAnywhere: "Show or hide devloop's PR, runs and tests panels",
+    fromAnywhere: "Show or hide devloop's PR, runs, tests and programs panels",
     act: (dock) => dock.toggle(),
   },
   {

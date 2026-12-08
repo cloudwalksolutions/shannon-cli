@@ -4,6 +4,8 @@ type Handler = (...given: never[]) => unknown;
 
 type Lifecycle = (event: unknown, ctx: unknown) => unknown;
 
+type Tool = { name: string; execute(callId: string, params: object): Promise<{ content: { text: string }[] }> };
+
 export type Reply = { stdout: string; stderr: string; code: number };
 
 export type ExecOptions = { timeout?: number; signal?: AbortSignal };
@@ -16,6 +18,7 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
   const pressed: Record<string, (ctx: unknown) => unknown> = {};
   const shortcuts: string[] = [];
   const sent: unknown[][] = [];
+  const tools: Record<string, Tool> = {};
   const api = {
     on: (name: string, handler: Handler) => (handlers[name] = handler),
     events: { on: (channel: string, listener: Handler) => (listeners[channel] = listener) },
@@ -24,6 +27,9 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
       pressed[key] = options.handler;
     },
     sendMessage: (...args: unknown[]) => sent.push(args),
+    registerTool: (tool: Tool) => {
+      tools[tool.name] = tool;
+    },
     exec,
   } as unknown as ExtensionAPI;
   const found = <Listens extends Handler>(among: Record<string, Handler>, name: string) => {
@@ -39,6 +45,12 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
     listenerOn: <Listens extends Handler>(channel: string) => found<Listens>(listeners, channel),
     startSession: (ctx: unknown) => handlerOf<Lifecycle>("session_start")({}, ctx),
     shutDownSession: () => handlerOf<Lifecycle>("session_shutdown")({}, {}),
+    listToolNames: () => Object.keys(tools),
+    useTool: async (name: string, params: object = {}) => {
+      if (!tools[name]) throw new Error(`the extension gives the agent no tool ${name}`);
+      const { content } = await tools[name].execute("call-1", params);
+      return content.map((part) => part.text).join("");
+    },
     pressShortcut: async (key: string, ctx: unknown) => {
       if (!pressed[key]) throw new Error(`the extension has no shortcut ${key}`);
       await pressed[key](ctx);

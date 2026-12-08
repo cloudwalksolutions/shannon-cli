@@ -49,7 +49,8 @@ each:
 
 | File | What `shannon init` does |
 |------|--------------------------|
-| `.pi/test-runners.json` | Lists a runner for each way of checking the project it finds, for devloop's [tests panel](#test-runners). |
+| `.shannon/test-runners.yaml` | Lists a runner for each way of checking the project it finds, for devloop's [tests panel](#test-runners). |
+| `.shannon/programs.yaml` | Lists the servers and jobs it finds, for devloop's [programs panel](#programs). |
 | `AGENTS.md` | Starts the project's notes for the agent, nearly empty: its name and what the file is for. It copies nothing out of the project. The session that `init` offers fills it in. |
 | `CLAUDE.md` | Only in a project that uses Claude (it has a `CLAUDE.md` or a `.claude` folder): what `CLAUDE.md` says moves into `AGENTS.md`, and `CLAUDE.md` is left as the one line `@AGENTS.md`, so both agents read the same file. |
 
@@ -71,18 +72,36 @@ What it looks for:
 | `Package.swift` | `swift test` |
 | A `Makefile` with a `test` target | `make test` |
 
-It only looks in the folder you run it in, and only for what a file there plainly says. Anything
-else (a monorepo's packages, a custom script) you add to `.pi/test-runners.json` yourself.
+For runners it only looks in the folder you run it in, and only for what a file there plainly says.
+Anything else (a monorepo's packages, a custom script) you add to `.shannon/test-runners.yaml`
+yourself.
 
-Then it offers to start a session that reads the project and fills in `AGENTS.md` with the fastest
-ways to see each part of it, and with what the code cannot tell. Say no, or run it where there is
-nobody to ask, and it stops after writing the files. To do that part later, type `/init` in any
-session.
+For programs it lists only what a tool names by its own convention. It looks in that folder and in
+every folder up to two levels below it, skipping hidden folders and `node_modules`, `vendor`,
+`dist`, `build` and `target`. What it finds in a folder below is named after that folder:
+
+| The folder has | Program |
+|----------------|---------|
+| A `Procfile.dev`, or else a `Procfile` | A server for each process, run with `sh -c` |
+| A `compose.yaml`, `compose.yml`, `docker-compose.yaml` or `docker-compose.yml` | One server, started with `docker compose up --detach` and stopped with `docker compose down` |
+| A `package.json` script named `dev`, or else `start` | A server, run with the package's manager |
+| A `package.json` script named `build` | A job |
+
+It does not guess from names a team chose, such as the targets of a Makefile, and it guesses no
+ports. Add each server's `port` yourself, so the panel can tell when the server is up and when it
+already runs outside Shannon.
+
+Then it offers to start a session that reads the project. That session fills in `AGENTS.md` with
+the fastest ways to see each part of it and with what the code cannot tell. It also reads what the
+project's Makefile, justfile or Taskfile targets and other scripts do, and proposes the servers and
+jobs among them for `.shannon/programs.yaml`, writing them once you agree. Say no, or run it where
+there is nobody to ask, and it stops after writing the files. To do that part later, type `/init`
+in any session.
 
 `AGENTS.md` is read at the start of every session, so keep it short: it should say where to look,
 not repeat what is there.
 
-A project on GitHub needs no `.pi/devloop.json`. One whose CI runs elsewhere chooses its
+A project on GitHub needs no `.shannon/devloop.yaml`. One whose CI runs elsewhere chooses its
 [run provider](#run-providers) there.
 
 ## Choosing a model
@@ -150,8 +169,9 @@ Any other tool server is added the long way, for example
 | `~/.shannon/AGENTS.md` | Your own rules, if you write the file. Shannon loads them after its own in every session and never changes the file. |
 | `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), its edit guard, sign-in and devloop extensions, the `shannon` subagent and the `/plan`, `/build`, `/refactor`, `/cleanup`, `/pr` and `/init` prompts and its permissions (`extensions/pi-permission-system/config.json`) are restored on every start; your settings and extra packages are kept. Put permissions of your own in `config.local.json` beside Shannon's: they are applied after Shannon's and Shannon never changes that file. A `config.json` changed by hand is replaced at the next start; what it held is kept, once, in `config.json.replaced`, which nothing applies. A permission file in a project you have trusted is applied after both, so it can allow what they deny. |
 | `~/.shannon/agent/shell-judge.json` | Yours to write. A shell command that is not on Shannon's short list of plainly safe ones is put to a model before it runs: the model allows it, refuses it, or leaves it to you. By default that is your local model when you have one, then Shannon's. `{"model": "provider/id"}` names another to ask first, by the name `/model` shows. To let a command run unjudged, allow it in `config.local.json` (see above), for example `{"permission": {"bash": {"terraform plan *": "allow"}}}`. |
-| `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your [devloop](#devloop) settings. The project's win, key by key. |
-| A project's `.pi/test-runners.json` | The runners of devloop's tests panel. |
+| `~/.shannon/agent/devloop.yaml`, then a project's `.shannon/devloop.yaml` | Your [devloop](#devloop) settings. The project's win, key by key. |
+| A project's `.shannon/test-runners.yaml` | The runners of devloop's tests panel. |
+| A project's `.shannon/programs.yaml` | The servers and jobs of devloop's programs panel. |
 | `~/.shannon/agent/devloop-state.json` | The devloop panels' width and mode, and whether failures are told to the agent, as you last left them. |
 | `~/.shannon/agent/models.json` | Providers. `shannon` and `local` are rewritten on every start; providers you add are kept. |
 | `~/.shannon/session.json` | Your Shannon session. |
@@ -160,8 +180,14 @@ Any other tool server is added the long way, for example
 
 ## Devloop
 
-Devloop docks three panels on the right of a session, or below it: the project's open PRs, the pipeline runs of
-the chosen PR's branch, and the project's test runners. It also puts `lazygit` two keys away.
+Devloop docks four panels on the right of a session, or below it: the project's open PRs, the pipeline runs of
+the chosen PR's branch, the project's test runners, and the project's servers and jobs. It also puts
+`lazygit` two keys away.
+
+Each of devloop's files can be written as YAML or as JSON: `devloop.yaml` or `devloop.json`, and the
+same for `test-runners` and `programs`. When both are there the YAML one is used and the session
+says so at start. The panels save to whichever the project has, keeping a YAML file's comments, and
+write YAML when there is none yet. The examples below show one or the other.
 
 These two keys work from anywhere in a session:
 
@@ -209,8 +235,8 @@ Moving around while the panels have the keyboard:
 The panel with the keyboard lists its keys in its bottom border, as many as fit. `?` lists them all.
 
 With the mouse: a click gives that panel the keyboard and chooses the row under it. A double-click
-acts on the row: it opens a PR, shows a run's logs, or shows a runner's last output. A runner with no
-output yet asks for a second double-click, then runs.
+acts on the row: it opens a PR, shows a run's logs, or shows a runner's or a program's output. A
+runner with no output yet asks for a second double-click, then runs.
 
 | Panel | Key | What it does |
 |-------|-----|--------------|
@@ -222,13 +248,19 @@ output yet asks for a second double-click, then runs.
 | Runs | `Enter` | Shows the chosen run's logs, read again every few seconds while the run is running. |
 | Runs | `w` | Watches the chosen run while it is running: checks it more often, then rings the bell and says how it ended. Press it again to stop watching. |
 | Tests | `Enter` | Runs the chosen runner. |
-| Tests | `o` | Shows the chosen runner's last output. |
+| Tests | `o` | Shows the chosen runner's output, following it while the runner runs. |
 | Tests | `x` | Stops the chosen runner, or takes it out of a run of all of them. |
 | Tests | `a` | Runs all the runners, one after another. |
 | Tests | `n` | Adds a runner: asks its name, its command, and the folder to run it in. |
 | Tests | `e` | Edits the chosen runner. |
 | Tests | `d` | Removes the chosen runner, once you confirm. |
-| Runs, Tests | `t` | Turns telling the agent about failures off or on. The panel's title says which. |
+| Programs | `Enter` | Starts the chosen server, or restarts it when it is up. Runs the chosen job. |
+| Programs | `o` | Shows what the chosen program has printed, following it while it runs. |
+| Programs | `x` | Stops the chosen program. |
+| Programs | `n` | Adds a program: asks whether it is a server or a job, its name, its command and its folder, and for a server its port and the command that stops it. |
+| Programs | `e` | Edits the chosen program. |
+| Programs | `d` | Removes the chosen program, once you confirm. |
+| Runs, Tests, Programs | `t` | Turns telling the agent about failures off or on. The panel's title says `tells` or `quiet`. |
 
 Logs and output open over the session: `j`/`k`, `PgUp`/`PgDn`, `Home`/`End` or the mouse wheel
 scroll, and `Esc` closes. A run's logs are never sent to the agent.
@@ -237,13 +269,13 @@ If you set a key to an `alt+` chord, a Mac terminal has to send Option as Meta f
 Terminal, Settings → Profiles → Keyboard → "Use Option as Meta key"; in iTerm2, Settings → Profiles →
 Keys → Left Option key → Esc+.
 
-A watched run or a runner that fails is told to the agent on its next turn, while telling the agent
-is on for that panel.
+A watched run or a runner that fails, a job that fails and a server that stops by itself are told
+to the agent on its next turn, while telling the agent is on for that panel.
 
 ### Settings
 
-Set only what you want to change, in `~/.shannon/agent/devloop.json` for every project or in a
-project's `.pi/devloop.json`. A file with a mistake is named when the session starts and left out.
+Set only what you want to change, in `~/.shannon/agent/devloop.yaml` for every project or in a
+project's `.shannon/devloop.yaml`. A file with a mistake is named when the session starts and left out.
 
 Commands run as you, so only your own file can set them: `prs.list`, `prs.open`, `providers` and
 `lazygit.command`. A project's file that sets one is left out, so a repository you clone cannot
@@ -262,7 +294,7 @@ make devloop run something. A project can still choose among the providers you d
 | `prs.open` | `gh pr view {id} --web` | The command that opens a PR. It can use `{id}` and `{url}`. |
 | `runs.provider` | `"github"` | Which entry of `providers` lists the runs. |
 | `providers.<name>` | `github` | Where runs come from. See [Run providers](#run-providers). |
-| `runs.tellAgent`, `tests.tellAgent` | `true` | Whether failures are told to the agent, until you press `t`. |
+| `runs.tellAgent`, `tests.tellAgent`, `programs.tellAgent` | `true` | Whether failures are told to the agent, until you press `t`. |
 | `lazygit.command` | `["lazygit"]` | The command the lazygit key runs. |
 | `lazygit.tmux` | `"split"` | In tmux, `"split"` opens it beside the session and `"popup"` over it. |
 | `keys.*` | above | The keys, such as `"ctrl+q"` or `"g"`. |
@@ -270,7 +302,7 @@ make devloop run something. A project can still choose among the providers you d
 The panels' width, their mode and the two `tellAgent` settings are starting points: what you last did in the
 panels is remembered and wins over them.
 
-The PRs panel's `n`, `e` and `d` save scopes to your own `~/.shannon/agent/devloop.json`, under
+The PRs panel's `n`, `e` and `d` save scopes to your own `~/.shannon/agent/devloop.yaml` (or `.json`), under
 `prs.scopes`, and leave the rest of that file as it was. A scope a project's file sets is the
 project's to change, and a change the panel cannot make is said under the list with the reason.
 
@@ -287,7 +319,7 @@ cloud's own CLI works the same way. A provider is these parts:
 | `status` | What each of the command's status words means: `running`, `pass`, `fail` or `skipped`. The word `""` stands for a run with no status yet. A word left out shows as unknown. |
 
 For example, to read runs from a cloud reached through `ccloud` (0.0.59 or newer), define the
-provider in your own `~/.shannon/agent/devloop.json`:
+provider in your own `~/.shannon/agent/devloop.json` (or the same as `devloop.yaml`):
 
 ```json
 {
@@ -309,26 +341,68 @@ provider in your own `~/.shannon/agent/devloop.json`:
 }
 ```
 
-A project whose CI runs there then chooses it in its `.pi/devloop.json`:
+A project whose CI runs there then chooses it in its `.shannon/devloop.yaml`:
 
-```json
-{ "runs": { "provider": "ccloud" } }
+```yaml
+runs:
+  provider: ccloud
 ```
 
 ### Test runners
 
 Add, edit and remove a project's runners from the tests panel with `n`, `e` and `d`, or list them
-in its `.pi/test-runners.json`, where the panel saves them. `cwd` is optional and relative to the
+in its `.shannon/test-runners.yaml`, where the panel saves them. `cwd` is optional and relative to the
 project. A runner that is running cannot be edited or removed until it stops.
 
-```json
-{
-  "runners": [
-    { "name": "specs", "command": ["go", "test", "./..."] },
-    { "name": "web", "command": ["npm", "test"], "cwd": "web" }
-  ]
-}
+```yaml
+runners:
+  - name: specs
+    command: [go, test, ./...]
+  - name: web
+    command: [npm, test]
+    cwd: web
 ```
+
+### Programs
+
+`.shannon/programs.yaml` says how the project runs: its servers, which stay up, and its jobs, which
+run to an end. Add, edit and remove them from the programs panel with `n`, `e` and `d`, or write
+the file yourself.
+
+```yaml
+servers:
+  - name: api
+    command: [make, watch]
+    cwd: src/api
+    port: 8100
+  - name: db
+    command: [make, db-up]
+    stop: [make, db-down]
+    cwd: src/api
+    port: 5532
+jobs:
+  - name: migrate
+    command: [make, migrate]
+    cwd: src/api
+```
+
+| Key | What it sets |
+|-----|--------------|
+| `name` | What the panel and the agent call the program. No two programs share one. |
+| `command` | What starts the server or runs the job, one word per part. It runs without a shell. |
+| `cwd` | Optional. The folder to run it in, relative to the project. |
+| `port` | Servers only, optional. The port the server listens on. The server counts as starting until it answers there. If the port already answers before Shannon starts the server, the server is running outside Shannon: the panel says `runs elsewhere`, and neither you in the panel nor the agent can start or stop it from Shannon. |
+| `stop` | Servers only, optional. For a server whose command returns once it is up, such as one that starts a container in the background: the command that stops it. Without it, stopping a server stops the process its command started, and everything that process started. |
+
+A server that ends by itself has failed, whatever its exit code. Everything Shannon started is
+stopped when the session ends, which includes `/reload` and `/new`: a server with a `stop` command by
+that command, the others by ending their processes. Programs are run with `FORCE_COLOR=1` and
+`PYTHONUNBUFFERED=1`, and with no terminal, so a command that needs one (`docker run -it`, a prompt)
+does not belong here.
+
+The agent has four tools for these programs: `list_programs`, `start_program`, `stop_program` and
+`read_program_logs`. They work on the programs as the session read them at its start or as you last
+changed them in the panel, so a change the agent makes to the file starts nothing until then.
 
 ## Environment
 

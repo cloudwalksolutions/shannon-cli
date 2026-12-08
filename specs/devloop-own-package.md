@@ -17,7 +17,7 @@ All of these are true:
 1. Create `cloudwalksolutions/pi-devloop`, keeping history (`git filter-repo --path ...`), with:
    - `cmd/agent/extensions/devloop/`, `test/devloop/` and `test/fixtures/`;
    - `package.json`, `package-lock.json`, `tsconfig.json`, `vitest.config.ts` and `biome.json`;
-   - `.pi/test-runners.json`, which the integration specs read;
+   - `.shannon/test-runners.json`, which the integration specs read;
    - the devloop spec in `e2e/agent_test.go`, rewritten against plain pi;
    - the Devloop section of the README.
 2. Give it a `package.json` `pi.extensions` entry, its own CI (lint, typecheck, vitest) and npm
@@ -29,5 +29,5 @@ All of these are true:
    - keep the Node files and the `extensions` CI job for the sign-in and edit-guard extensions;
    - remove `~/.shannon/agent/extensions/devloop/` on start, because restoring never deletes and
      the old copy would load beside the package.
-4. Keep reading `~/.shannon/agent/devloop.json` and `.pi/devloop.json` unchanged, so nobody's
+4. Keep reading `~/.shannon/agent/devloop.json` and `.shannon/devloop.json` unchanged, so nobody's
    config moves.

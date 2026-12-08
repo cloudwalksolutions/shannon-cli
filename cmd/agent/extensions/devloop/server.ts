@@ -1,0 +1,163 @@
+import { describeEnding, type Ending, reportWithItsLastOutput } from "./ending.ts";
+import type { ServerDefinition } from "./programs.ts";
+import { quoteCommand } from "./typed-command.ts";
+
+const ASK_ITS_PORT_EVERY_MS = 500;
+
+type Ours = "starting" | "running" | "stopping";
+
+export type ServerStatus = Ours | "idle" | "elsewhere" | "stopped" | "fail";
+
+export type RunToItsEnd = (
+  command: string[],
+  given: { cwd?: string; signal: AbortSignal; onOutput(soFar: string): void },
+) => Promise<Ending>;
+
+type World = {
+  run: RunToItsEnd;
+  answersOn(port: number): Promise<boolean>;
+  changed(): void;
+  crashed(report: string): void;
+};
+
+const OURS: ServerStatus[] = ["starting", "running", "stopping"];
+
+export class Server {
+  private state: Exclude<ServerStatus, "elsewhere"> = "idle";
+  private answersElsewhere = false;
+  private printed = "";
+  private watching?: (soFar: string) => void;
+  private toldToStop?: AbortController;
+  private gone: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly definition: ServerDefinition,
+    private readonly world: World,
+  ) {}
+
+  get name(): string {
+    return this.definition.name;
+  }
+
+  get port(): number | undefined {
+    return this.definition.port;
+  }
+
+  get status(): ServerStatus {
+    return !this.isOurs && this.answersElsewhere ? "elsewhere" : this.state;
+  }
+
+  get isOurs(): boolean {
+    return OURS.includes(this.state);
+  }
+
+  quoteCommand(): string {
+    return quoteCommand(this.definition.command);
+  }
+
+  toDefinition(): ServerDefinition {
+    return this.definition;
+  }
+
+  readOutput(): string {
+    return this.printed;
+  }
+
+  watchOutput(watch: (soFar: string) => void): () => void {
+    this.watching = watch;
+    return () => {
+      this.watching = undefined;
+    };
+  }
+
+  async check(): Promise<void> {
+    const { port } = this.definition;
+    if (port === undefined || this.state === "starting" || this.state === "stopping") return;
+    const answers = await this.world.answersOn(port);
+    if (this.state !== "running") this.answersElsewhere = answers;
+    else if (this.definition.stop && !answers) this.fail(`stopped by itself: it no longer answers on port ${port}`);
+    this.world.changed();
+  }
+
+  async start(): Promise<void> {
+    if (this.isOurs) return;
+    await this.check();
+    if (this.answersElsewhere) return;
+    this.printed = "";
+    this.become("starting");
+    const toldToStop = new AbortController();
+    this.toldToStop = toldToStop;
+    const ending = this.run(this.definition.command, toldToStop.signal);
+    if (this.definition.stop) await this.comeUpOnceStartedBy(ending, toldToStop.signal);
+    else this.stayUpUntil(ending, toldToStop.signal);
+  }
+
+  async stop(): Promise<void> {
+    if (!this.isOurs) return;
+    if (this.state !== "stopping") {
+      this.become("stopping");
+      this.toldToStop?.abort();
+      if (this.definition.stop) this.gone = this.stopWithItsOwnCommand(this.definition.stop);
+    }
+    await this.gone;
+  }
+
+  async restart(): Promise<void> {
+    await this.stop();
+    await this.start();
+  }
+
+  private stayUpUntil(ending: Promise<Ending>, toldToStop: AbortSignal): void {
+    this.gone = ending.then((ended) => {
+      if (toldToStop.aborted) this.become("stopped");
+      else this.fail(`stopped by itself: ${this.quoteCommand()}${describeEnding(ended)}`);
+    });
+    if (this.definition.port === undefined) this.become("running");
+    else void this.becomeRunningOnceItsPortAnswers(this.definition.port, toldToStop);
+  }
+
+  private async comeUpOnceStartedBy(starting: Promise<Ending>, toldToStop: AbortSignal): Promise<void> {
+    const started = await starting;
+    if (toldToStop.aborted) return;
+    if (started.code !== 0) return this.fail(`could not start: ${this.quoteCommand()}${describeEnding(started)}`);
+    if (this.definition.port === undefined) return this.become("running");
+    await this.becomeRunningOnceItsPortAnswers(this.definition.port, toldToStop);
+  }
+
+  private async becomeRunningOnceItsPortAnswers(port: number, toldToStop: AbortSignal): Promise<void> {
+    while (this.state === "starting" && !toldToStop.aborted) {
+      if (await this.world.answersOn(port)) {
+        if (this.state === "starting" && !toldToStop.aborted) this.become("running");
+        return;
+      }
+      await new Promise((later) => setTimeout(later, ASK_ITS_PORT_EVERY_MS));
+    }
+  }
+
+  private async stopWithItsOwnCommand(stop: string[]): Promise<void> {
+    const stopped = await this.run(stop, new AbortController().signal);
+    this.become(stopped.code === 0 ? "stopped" : "fail");
+  }
+
+  private run(command: string[], signal: AbortSignal): Promise<Ending> {
+    const before = this.printed;
+    return this.world.run(command, {
+      cwd: this.definition.cwd,
+      signal,
+      onOutput: (soFar) => {
+        this.printed = before + soFar;
+        this.watching?.(this.printed);
+      },
+    });
+  }
+
+  private fail(how: string): void {
+    this.become("fail");
+    this.world.crashed(reportWithItsLastOutput(`Server ${this.name} ${how}`, this.printed));
+  }
+
+  private become(state: Exclude<ServerStatus, "elsewhere">): void {
+    this.state = state;
+    this.world.changed();
+  }
+}

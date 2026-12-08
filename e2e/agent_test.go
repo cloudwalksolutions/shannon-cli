@@ -5,6 +5,7 @@ package e2e_test
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -233,10 +234,11 @@ var (
 )
 
 var (
-	showThePRsHoldingTheKeyboard   = ContainSubstring("enter open · s scope")
-	showTheRunsHoldingTheKeyboard  = ContainSubstring("enter logs")
-	showTheTestsHoldingTheKeyboard = ContainSubstring("enter run")
-	showTheChatHoldingTheKeyboard  = ContainSubstring("ctrl+, focus")
+	showThePRsHoldingTheKeyboard      = ContainSubstring("enter open")
+	showTheRunsHoldingTheKeyboard     = ContainSubstring("enter logs")
+	showTheTestsHoldingTheKeyboard    = ContainSubstring("enter run")
+	showTheProgramsHoldingTheKeyboard = ContainSubstring("enter start")
+	showTheChatHoldingTheKeyboard     = ContainSubstring("ctrl+, focus")
 )
 
 const timeToInstallTheAgentsPackages = 2 * time.Minute
@@ -302,15 +304,39 @@ func projectWithTwoRunnersAndASettingsFileThatSetsACommand() string {
 	} {
 		Expect(exec.Command("git", append([]string{"-C", repo}, args...)...).Run()).To(Succeed())
 	}
-	Expect(os.MkdirAll(filepath.Join(repo, ".pi"), 0o700)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(repo, ".pi", "test-runners.json"), []byte(`{"runners": [
-		{"name": "steady", "command": ["true"]},
-		{"name": "broken", "command": ["false"]}
-	]}`), 0o600)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(repo, ".pi", "devloop.json"), []byte(
+	Expect(os.MkdirAll(filepath.Join(repo, ".shannon"), 0o700)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(repo, ".shannon", "test-runners.yaml"), []byte(`# how this project is checked
+runners:
+  - name: steady
+    command: ["true"]
+  - name: broken
+    command: ["false"]
+`), 0o600)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(repo, ".shannon", "devloop.json"), []byte(
 		`{"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
 	), 0o600)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(repo, ".shannon", "programs.yaml"), fmt.Appendf(nil, `# how this project runs
+servers:
+  - name: api
+    command: [sh, -c, "echo listening; sleep 300 & echo $! > started-by-api; wait"]
+  - name: db
+    command: [sh, -c, echo never started]
+    port: %d
+  - name: cache
+    command: [sh, -c, echo created]
+    stop: [touch, cache-stopped]
+jobs:
+  - name: broken
+    command: ["false"]
+`, listenOnAFreePort()), 0o600)).To(Succeed())
 	return repo
+}
+
+func listenOnAFreePort() int {
+	listening, err := net.Listen("tcp", "127.0.0.1:0")
+	Expect(err).NotTo(HaveOccurred())
+	DeferCleanup(listening.Close)
+	return listening.Addr().(*net.TCPAddr).Port
 }
 
 func startingTheAgentInATerminalIn(repo string, session **terminal) cmd.Exec {
@@ -348,14 +374,20 @@ var _ = Describe("shannon, with its agent", func() {
 		repo := filepath.Join(GinkgoT().TempDir(), "billing-api")
 		Expect(os.MkdirAll(repo, 0o700)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.test/billing\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(repo, "Procfile"), []byte("web: go run .\n"), 0o600)).To(Succeed())
 		shannonInit := exec.Command(filepath.Join(shannonBin, nameExecutable("shannon")), "init")
 		shannonInit.Dir = repo
 
 		said, err := shannonInit.CombinedOutput()
 
 		Expect(err).NotTo(HaveOccurred(), string(said))
-		Expect(string(said)).To(Equal("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
-		Expect(filepath.Join(repo, ".pi", "test-runners.json")).To(BeAnExistingFile())
+		Expect(string(said)).To(Equal(
+			"Wrote .shannon/test-runners.yaml\nWrote .shannon/programs.yaml\nWrote AGENTS.md\n",
+		))
+		Expect(filepath.Join(repo, ".shannon", "test-runners.yaml")).To(BeAnExistingFile())
+		Expect(contentsOf(repo, filepath.Join(".shannon", "programs.yaml"))()).To(Equal(
+			"servers:\n  - name: web\n    command: [sh, -c, go run .]\n",
+		))
 	})
 
 	It("sets up a Node project with shannon init, then starts a session that lists its test script and is asked to fill in AGENTS.md", func() {
@@ -372,7 +404,10 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(cmd.Run([]string{"init"}, dev.env)).To(Succeed())
 
 		By("having written the project's files before the session started")
-		Expect(dev.said.String()).To(ContainSubstring("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
+		Expect(dev.said.String()).To(SatisfyAll(
+			ContainSubstring("Wrote .shannon/test-runners.yaml\n"),
+			ContainSubstring("Wrote AGENTS.md\n"),
+		))
 
 		By("starting a session that puts a request to the model without being asked for one")
 		Eventually(dev.shannon.listRequests, timeToInstallTheAgentsPackages).ShouldNot(BeEmpty())

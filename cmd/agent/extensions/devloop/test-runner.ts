@@ -1,20 +1,11 @@
+import { describeEnding, reportWithItsLastOutput } from "./ending.ts";
 import type { Result, Runner } from "./runners.ts";
-import { visibleText } from "./text.ts";
 import { quoteCommand } from "./typed-command.ts";
-
-const TAIL_LINES = 40;
-
-const TAIL_CHARACTERS = 4000;
-
-function describeEnding({ code, signal }: Result): string {
-  if (signal) return ` was stopped by ${signal}`;
-  return code === undefined ? "" : ` exited with ${code}`;
-}
 
 export type RunnerStatus = Result["status"] | "idle" | "running" | "stopping";
 
 type World = {
-  run(definition: Runner, signal: AbortSignal): Promise<Result>;
+  run(definition: Runner, signal: AbortSignal, onOutput: (soFar: string) => void): Promise<Result>;
 };
 
 const now = () => Math.round(performance.now());
@@ -22,6 +13,8 @@ const now = () => Math.round(performance.now());
 export class TestRunner {
   private startedAt?: number;
   private result?: Result;
+  private printing?: string;
+  private watching?: (soFar: string) => void;
   private waiting = false;
   private stillEnding = false;
   private stopping?: AbortController;
@@ -29,6 +22,7 @@ export class TestRunner {
   constructor(
     private readonly definition: Runner,
     private readonly world: World,
+    private readonly called = "Test runner",
   ) {}
 
   get name(): string {
@@ -55,7 +49,14 @@ export class TestRunner {
   }
 
   lastOutput(): string | undefined {
-    return this.result?.output;
+    return this.printing ?? this.result?.output;
+  }
+
+  watchOutput(watch: (soFar: string) => void): () => void {
+    this.watching = watch;
+    return () => {
+      this.watching = undefined;
+    };
   }
 
   lastMs(): number | undefined {
@@ -82,7 +83,12 @@ export class TestRunner {
     this.waiting = false;
     this.startedAt = now();
     const stopped = AbortSignal.any([everythingStops, stopping.signal]);
-    const result = await this.world.run(this.definition, stopped);
+    this.printing = "";
+    const result = await this.world.run(this.definition, stopped, (soFar) => {
+      this.printing = soFar;
+      this.watching?.(soFar);
+    });
+    this.printing = undefined;
     if (this.stillEnding && this.result) this.result = { ...this.result, output: result.output };
     this.stillEnding = false;
     if (stopped.aborted) return undefined;
@@ -93,10 +99,8 @@ export class TestRunner {
 
   failureReport(): string | undefined {
     if (this.result?.status !== "fail") return undefined;
-    const lines = this.result.output.trimEnd().split(/\r?\n/).slice(-TAIL_LINES).map(visibleText);
-    const tail = lines.join("\n").slice(-TAIL_CHARACTERS);
-    const failed = `Test runner ${this.name} failed: ${this.quoteCommand()}${describeEnding(this.result)}`;
-    return [failed, "", tail].join("\n");
+    const failed = `${this.called} ${this.name} failed: ${this.quoteCommand()}${describeEnding(this.result)}`;
+    return reportWithItsLastOutput(failed, this.result.output);
   }
 
   queue(): void {

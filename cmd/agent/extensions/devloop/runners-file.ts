@@ -1,9 +1,8 @@
-import { basename } from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { JsonFile, parseJson } from "./json-file.ts";
 import { type Runner, RunnerSchema, validateRunner } from "./runners.ts";
-import { closed, inFile, problemsIn } from "./schema.ts";
+import { closed, problemsIn, type Validated } from "./schema.ts";
+import { SettingsFile } from "./settings-file.ts";
 
 const Schema = closed({ runners: Type.Array(RunnerSchema) });
 
@@ -14,31 +13,25 @@ function validateRunners(runners: Runner[]): string[] {
   });
 }
 
+function validateWrittenRunners(written: unknown): Validated<Runner[]> {
+  if (!Value.Check(Schema, written)) return { problems: problemsIn(Schema, written) };
+  const problems = validateRunners(written.runners);
+  return problems.length ? { problems } : { held: written.runners };
+}
+
 export class RunnersFile {
-  private readonly file: JsonFile;
+  private readonly file: SettingsFile;
 
   constructor(path: string) {
-    this.file = new JsonFile(path);
+    this.file = new SettingsFile(path);
   }
 
   load(): { runners?: Runner[]; problems: string[] } {
-    const { text, unreadable } = this.file.read();
-    if (text === undefined && unreadable === undefined) return { problems: [] };
-    const problems = unreadable ? [`The file could not be read: ${unreadable}`] : this.problemsOr(text ?? "");
-    return Array.isArray(problems)
-      ? { runners: [], problems: problems.map(inFile(this.file.path)) }
-      : { runners: problems.runners, problems: [] };
-  }
-
-  private problemsOr(text: string): string[] | { runners: Runner[] } {
-    const parsed = parseJson(text);
-    if (!Value.Check(Schema, parsed)) return problemsIn(Schema, parsed);
-    const problems = validateRunners(parsed.runners);
-    return problems.length ? problems : parsed;
+    const { held, problems } = this.file.validate(validateWrittenRunners);
+    return problems.length ? { runners: [], problems } : { runners: held, problems };
   }
 
   save(runners: Runner[]): string | undefined {
-    if (this.load().problems.length > 0) return `${basename(this.file.path)} could not be read; fix it first`;
-    return this.file.write({ runners });
+    return this.file.replace(validateWrittenRunners, { runners });
   }
 }

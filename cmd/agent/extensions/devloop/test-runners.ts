@@ -4,7 +4,7 @@ import type { RunnersFile } from "./runners-file.ts";
 import { type RunnerStatus, TestRunner } from "./test-runner.ts";
 
 type World = {
-  run(runner: Runner, signal: AbortSignal): Promise<Result>;
+  run(runner: Runner, signal: AbortSignal, onOutput: (soFar: string) => void): Promise<Result>;
   reports: FailureReports;
   redraw(): void;
   file: Pick<RunnersFile, "load" | "save">;

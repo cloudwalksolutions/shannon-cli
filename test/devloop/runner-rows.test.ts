@@ -19,7 +19,7 @@ describe("RunnerRows", () => {
   it("says how to add runners when the project has no runners file", () => {
     const rows = new RunnerRows(stubPaint, { all: undefined });
 
-    expect(rows.render(60, idle)).toEqual(["No test runners: add .pi/test-runners.json"]);
+    expect(rows.render(60, idle)).toEqual(["No runners: add .shannon/test-runners.yaml"]);
   });
 
   it("shows no rows when the runners file names no runner", () => {

@@ -60,6 +60,19 @@ describe("runCommandOf", () => {
     expect(stopped).toEqual([true]);
   });
 
+  it("passes on what the command has printed so far, each time it prints", async () => {
+    const printed: string[] = [];
+    const exec = async (_command: string, _args: string[], options?: { onOutput?(soFar: string): void }) => {
+      options?.onOutput?.("1 of 2\n");
+      options?.onOutput?.("1 of 2\n2 of 2\n");
+      return { stdout: "", stderr: "", code: 0 };
+    };
+
+    await runCommandOf(exec, { name: "go", command: ["go", "test"] }, undefined, (soFar) => printed.push(soFar));
+
+    expect(printed).toEqual(["1 of 2\n", "1 of 2\n2 of 2\n"]);
+  });
+
   it("times the command rightly when the machine's date is set back while it runs", async () => {
     vi.useFakeTimers({ now: 5000 });
     const exec = async () => {

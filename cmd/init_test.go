@@ -92,12 +92,12 @@ var _ = Describe("shannon init", func() {
 			},
 			"AGENTS.md",
 		),
-		Entry("when a file sits where its .pi folder belongs",
+		Entry("when a file sits where its .shannon folder belongs",
 			func() {
 				has("go.mod", "module example.test/app\n")
-				has(".pi", "")
+				has(".shannon", "")
 			},
-			".pi",
+			".shannon",
 		),
 		Entry("when a folder sits where AGENTS.md belongs, and CLAUDE.md has something to move into it",
 			func() {
@@ -127,13 +127,13 @@ var _ = Describe("shannon init", func() {
 		func(folder string) {
 			project = filepath.Join(project, folder)
 			has("AGENTS.md", "# Ours\n")
-			has(".pi/test-runners.json", `{"runners": []}`)
+			has(".shannon/test-runners.json", `{"runners": []}`)
 			has("Billing.sln", "")
 
 			Expect(initProject()).To(Succeed())
 
 			Expect(read("AGENTS.md")).To(Equal("# Ours\n"))
-			Expect(read(".pi/test-runners.json")).To(MatchJSON(`{"runners": []}`))
+			Expect(read(".shannon/test-runners.json")).To(MatchJSON(`{"runners": []}`))
 		},
 		Entry("with brackets", "[draft] app"),
 		Entry("with a star", "app*"),
@@ -146,7 +146,7 @@ var _ = Describe("shannon init", func() {
 
 		Expect(initProject()).To(Succeed())
 
-		Expect(read(".pi/test-runners.json")).To(ContainSubstring("dotnet"))
+		Expect(read(".shannon/test-runners.yaml")).To(ContainSubstring("dotnet"))
 	})
 
 	It("moves what CLAUDE.md said only once, however often it is run after a move that could not finish", func() {
@@ -162,14 +162,14 @@ var _ = Describe("shannon init", func() {
 		Expect(read("CLAUDE.md")).To(Equal("@AGENTS.md\n"))
 	})
 
-	It("offers to fill in AGENTS.md, and on a yes starts a session on its init prompt", func() {
+	It("offers to fill in AGENTS.md and the project's programs, and on a yes starts a session on its init prompt", func() {
 		agent := installSpyAgent(home)
 		installSpyCloudflared(home)
 		Expect(cmd.DeclineEveryOfferBut(home)).To(Succeed())
 
 		Expect(initProjectAnswering("\n", true)).To(Succeed())
 
-		Expect(stdout.String()).To(HaveSuffix("Fill in AGENTS.md with Shannon now? [Y/n] "))
+		Expect(stdout.String()).To(HaveSuffix("Fill in AGENTS.md and the project's programs with Shannon now? [Y/n] "))
 		Expect(launched).NotTo(BeNil())
 		Expect(launched.argv0).To(Equal(agent))
 		Expect(launched.argv).To(Equal([]string{"pi", "/init"}))
@@ -197,8 +197,8 @@ var _ = Describe("shannon init", func() {
 
 			Expect(initProject()).To(Succeed())
 
-			Expect(read(".pi/test-runners.json")).To(MatchJSON(`{"runners": ` + runners + `}`))
-			Expect(stdout.String()).To(ContainSubstring("Wrote .pi/test-runners.json\n"))
+			Expect(read(".shannon/test-runners.yaml")).To(MatchYAML(`{"runners": ` + runners + `}`))
+			Expect(stdout.String()).To(ContainSubstring("Wrote .shannon/test-runners.yaml\n"))
 		},
 		Entry("a Go module",
 			map[string]string{"go.mod": "module example.test/app\n"},
@@ -341,15 +341,18 @@ var _ = Describe("shannon init", func() {
 
 	It("leaves a runners file and an AGENTS.md that are already there, and says so", func() {
 		has("go.mod", "module example.test/app\n")
-		has(".pi/test-runners.json", `{"runners": []}`)
+		has(".shannon/test-runners.json", `{"runners": []}`)
 		has("AGENTS.md", "# Ours\n")
 
 		Expect(initProject()).To(Succeed())
 
-		Expect([]string{read(".pi/test-runners.json"), read("AGENTS.md")}).To(Equal([]string{`{"runners": []}`, "# Ours\n"}))
-		Expect(stdout.String()).To(Equal(
-			"Kept .pi/test-runners.json, which was already there\nKept AGENTS.md, which was already there\n",
-		))
+		Expect([]string{read(".shannon/test-runners.json"), read("AGENTS.md")}).To(Equal([]string{`{"runners": []}`, "# Ours\n"}))
+		Expect(strings.Split(stdout.String(), "\n")).To(Equal([]string{
+			"Kept .shannon/test-runners.json, which was already there",
+			"Found no servers or jobs, so wrote no .shannon/programs.yaml",
+			"Kept AGENTS.md, which was already there",
+			"",
+		}))
 	})
 
 	It("writes no runners file when it finds no way to test the project, and says so", func() {
@@ -357,7 +360,172 @@ var _ = Describe("shannon init", func() {
 
 		Expect(initProject()).To(Succeed())
 
-		Expect(filepath.Join(project, ".pi", "test-runners.json")).NotTo(BeAnExistingFile())
-		Expect(stdout.String()).To(ContainSubstring("Found no test commands, so wrote no .pi/test-runners.json\n"))
+		Expect(filepath.Join(project, ".shannon", "test-runners.yaml")).NotTo(BeAnExistingFile())
+		Expect(stdout.String()).To(ContainSubstring("Found no test commands, so wrote no .shannon/test-runners.yaml\n"))
+	})
+
+	It("writes no programs file for a project whose only way to run is under names its team chose, and says so", func() {
+		has("Makefile", "run:\n\tgo run .\nwatch:\ndb-up:\ndb-down:\nmigrate:\nbuild:\n")
+		has("justfile", "dev:\n\tcargo run\n")
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(filepath.Join(project, ".shannon", "programs.yaml")).NotTo(BeAnExistingFile())
+		Expect(stdout.String()).To(ContainSubstring("Found no servers or jobs, so wrote no .shannon/programs.yaml\n"))
+	})
+
+	DescribeTable("leaves the programs a project already lists, and says so",
+		func(file string) {
+			has("Makefile", "run:\n\tgo run .\n")
+			has(file, "{}")
+
+			Expect(initProject()).To(Succeed())
+
+			Expect(read(file)).To(Equal("{}"))
+			Expect(stdout.String()).To(ContainSubstring("Kept " + file + ", which was already there\n"))
+		},
+		Entry("as YAML", ".shannon/programs.yaml"),
+		Entry("as JSON", ".shannon/programs.json"),
+	)
+
+	DescribeTable("lists the servers and jobs that a tool's own conventions name",
+		func(files map[string]string, programs string) {
+			for name, contents := range files {
+				has(name, contents)
+			}
+
+			Expect(initProject()).To(Succeed())
+
+			Expect(read(".shannon/programs.yaml")).To(MatchYAML(programs))
+			Expect(stdout.String()).To(ContainSubstring("Wrote .shannon/programs.yaml\n"))
+		},
+		Entry("a package: the script that serves while developing before the one that starts, and the one that builds, run with the package's manager",
+			map[string]string{
+				"package.json": `{"scripts": {"start": "vite preview", "dev": "vite", "build": "vite build", "test": "vitest"}}`,
+				"yarn.lock":    "",
+			},
+			`{
+				"servers": [{"name": "dev", "command": ["yarn", "run", "dev"]}],
+				"jobs": [{"name": "build", "command": ["yarn", "run", "build"]}]
+			}`,
+		),
+		Entry("each part of the project up to two folders down, named after its folder and run there",
+			map[string]string{
+				"api/package.json":               `{"scripts": {"start": "node ."}}`,
+				"apps/web/package.json":          `{"scripts": {"dev": "vite", "build": "vite build"}}`,
+				"apps/web/pnpm-lock.yaml":        "",
+				"apps/web/examples/package.json": `{"scripts": {"dev": "vite"}}`,
+				"apps/notes.txt":                 "",
+			},
+			`{
+				"servers": [
+					{"name": "api start", "command": ["npm", "run", "start"], "cwd": "api"},
+					{"name": "web dev", "command": ["pnpm", "run", "dev"], "cwd": "apps/web"}
+				],
+				"jobs": [{"name": "web build", "command": ["pnpm", "run", "build"], "cwd": "apps/web"}]
+			}`,
+		),
+		Entry("nothing from hidden folders or from folders that hold what was installed or built",
+			map[string]string{
+				"package.json":                       `{"scripts": {"start": "node ."}}`,
+				"node_modules/left-pad/package.json": `{"scripts": {"start": "node ."}}`,
+				"web/node_modules/vite/package.json": `{"scripts": {"dev": "vite"}}`,
+				".cache/app/package.json":            `{"scripts": {"dev": "vite"}}`,
+				"vendor/tool/package.json":           `{"scripts": {"build": "tsc"}}`,
+				"dist/package.json":                  `{"scripts": {"start": "node ."}}`,
+				"build/package.json":                 `{"scripts": {"start": "node ."}}`,
+				"target/package.json":                `{"scripts": {"start": "node ."}}`,
+			},
+			`{"servers": [{"name": "start", "command": ["npm", "run", "start"]}]}`,
+		),
+		Entry("parts whose folders share a name, each named by its whole path so no two programs share one",
+			map[string]string{
+				"apps/api/package.json":     `{"scripts": {"dev": "vite"}}`,
+				"services/api/package.json": `{"scripts": {"dev": "node ."}}`,
+				"web/package.json":          `{"scripts": {"dev": "vite"}}`,
+			},
+			`{"servers": [
+				{"name": "apps/api dev", "command": ["npm", "run", "dev"], "cwd": "apps/api"},
+				{"name": "services/api dev", "command": ["npm", "run", "dev"], "cwd": "services/api"},
+				{"name": "web dev", "command": ["npm", "run", "dev"], "cwd": "web"}
+			]}`,
+		),
+		Entry("a Procfile: a server for each process it declares, run by a shell, and nothing for its other lines",
+			map[string]string{
+				"Procfile": "# how we run\n\nweb: bundle exec rails server -p 3000\n  not a process\nworker_1:   bundle exec sidekiq\nempty:\n: nameless\n",
+			},
+			`{"servers": [
+				{"name": "web", "command": ["sh", "-c", "bundle exec rails server -p 3000"]},
+				{"name": "worker_1", "command": ["sh", "-c", "bundle exec sidekiq"]}
+			]}`,
+		),
+		Entry("a Procfile for developing beside the one for deploying: only the processes of the first",
+			map[string]string{
+				"Procfile":     "web: bundle exec puma -C config/puma.rb\n",
+				"Procfile.dev": "web: bin/rails server\ncss: bin/rails tailwindcss:watch\n",
+			},
+			`{"servers": [
+				{"name": "web", "command": ["sh", "-c", "bin/rails server"]},
+				{"name": "css", "command": ["sh", "-c", "bin/rails tailwindcss:watch"]}
+			]}`,
+		),
+		Entry("a compose file: one server that brings its services up in the background and is stopped by bringing them down",
+			map[string]string{"infra/docker-compose.yml": "services:\n  db:\n    image: postgres\n"},
+			`{"servers": [{
+				"name": "infra compose",
+				"command": ["docker", "compose", "up", "--detach"],
+				"stop": ["docker", "compose", "down"],
+				"cwd": "infra"
+			}]}`,
+		),
+		Entry("two tools in one folder that give a program the same name: only the first",
+			map[string]string{
+				"web/Procfile":     "dev: bin/dev\nbuild: bin/watch-css\n",
+				"web/package.json": `{"scripts": {"dev": "vite", "build": "vite build"}}`,
+			},
+			`{"servers": [
+				{"name": "web dev", "command": ["sh", "-c", "bin/dev"], "cwd": "web"},
+				{"name": "web build", "command": ["sh", "-c", "bin/watch-css"], "cwd": "web"}
+			]}`,
+		),
+		Entry("a package that only starts",
+			map[string]string{"package.json": `{"scripts": {"start": "next start"}}`},
+			`{"servers": [{"name": "start", "command": ["npm", "run", "start"]}]}`,
+		),
+	)
+
+	It("writes the programs as YAML, each command on one line", func() {
+		has("package.json", `{"scripts": {"dev": "vite", "build": "vite build"}}`)
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(read(".shannon/programs.yaml")).To(Equal(`servers:
+  - name: dev
+    command: [npm, run, dev]
+jobs:
+  - name: build
+    command: [npm, run, build]
+`))
+	})
+
+	It("writes the runners as YAML, each command on one line", func() {
+		has("go.mod", "module example.test/app\n")
+		has("Makefile", "test:\n\tgo test ./...\n")
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(read(".shannon/test-runners.yaml")).To(Equal(
+			"runners:\n  - name: go test\n    command: [go, test, ./...]\n  - name: make test\n    command: [make, test]\n",
+		))
+	})
+
+	It("leaves runners already written as YAML, and says so", func() {
+		has("go.mod", "module example.test/app\n")
+		has(".shannon/test-runners.yaml", "runners: []\n")
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(read(".shannon/test-runners.yaml")).To(Equal("runners: []\n"))
+		Expect(stdout.String()).To(ContainSubstring("Kept .shannon/test-runners.yaml, which was already there\n"))
 	})
 })

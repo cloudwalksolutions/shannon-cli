@@ -2,12 +2,13 @@ import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import defaults from "./defaults.json" with { type: "json" };
-import { isPlainObject, type JsonText, parseJson } from "./json-file.ts";
+import { isPlainObject } from "./json.ts";
 import { isKey, respellNamedKey } from "./key.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
 import { closed, findSettingsForbiddenToProjects, forbidToProjects, inFile, problemsIn } from "./schema.ts";
+import { nameFormat, parseSettings, type SettingsText } from "./settings-file.ts";
 import { isPlainText } from "./text.ts";
 import { DOCK_WIDTH, isDockWidth, parsePercent } from "./width.ts";
 
@@ -35,6 +36,7 @@ const ConfigSchema = closed({
   }),
   runs: closed({ provider: Type.String(), tellAgent: Type.Boolean() }),
   tests: closed({ tellAgent: Type.Boolean() }),
+  programs: closed({ tellAgent: Type.Boolean() }),
   providers: forbidToProjects(Type.Record(Type.String(), ProviderSchema)),
   lazygit: LazygitSchema,
   keys: closed({ toggle: Key, focus: Key, narrower: Key, wider: Key, lazygit: Key, mode: Key }),
@@ -44,7 +46,7 @@ export type Config = Static<typeof ConfigSchema>;
 
 export const SHIPPED_SCOPES: Config["prs"]["scopes"] = defaults.prs.scopes;
 
-type Layer = JsonText & { fromProject?: boolean };
+type Layer = SettingsText & { fromProject?: boolean };
 
 export function resolveConfig(layers: Layer[]): { config: Config; problems: string[]; leftOut: string[] } {
   const problems: string[] = [];
@@ -57,9 +59,10 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
       leftOut.push(path);
     }
     if (text === undefined) continue;
-    const parsed = parseJson(text);
+    const parsed = parseSettings(path, text);
     const refused = fromProject ? refuseForbiddenSettingsIn(parsed) : [];
-    const checked = refused.length ? refused : check(merge(config, parsed));
+    const unusable = parsed === undefined ? [`The file is not valid ${nameFormat(path)}`] : refused;
+    const checked = unusable.length ? unusable : check(merge(config, parsed));
     if (Array.isArray(checked)) {
       problems.push(...checked.map(inFile(path)));
       leftOut.push(path);

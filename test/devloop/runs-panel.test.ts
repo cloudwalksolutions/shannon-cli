@@ -139,7 +139,7 @@ describe("RunsPanel", () => {
     expect({ asked, title: panel.title(), badge: panel.badge() }).toEqual({
       asked: [undefined, "b2"],
       title: "Runs · b2",
-      badge: "tell agent on",
+      badge: "tells",
     });
   });
 
@@ -514,7 +514,7 @@ describe("RunsPanel", () => {
     expect({ told, saved, badge: panel.badge() }).toEqual({
       told: ["Pipeline run ci failed on main: u/1"],
       saved: [false],
-      badge: "1/1 · tell agent off",
+      badge: "1/1 · quiet",
     });
   });
 

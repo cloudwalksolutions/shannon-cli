@@ -1,4 +1,4 @@
-import { parseJson } from "./json-file.ts";
+import { parseJson } from "./json.ts";
 import { visibleText } from "./text.ts";
 
 type Ended = { stdout: string; stderr: string; code: number; killed?: boolean; signal?: string };
@@ -6,7 +6,7 @@ type Ended = { stdout: string; stderr: string; code: number; killed?: boolean; s
 export type Exec = (
   command: string,
   args: string[],
-  options?: { cwd?: string; signal?: AbortSignal; timeout?: number },
+  options?: { cwd?: string; signal?: AbortSignal; timeout?: number; onOutput?(soFar: string): void },
 ) => Promise<Ended>;
 
 export type Commands = (signal?: AbortSignal) => Exec;

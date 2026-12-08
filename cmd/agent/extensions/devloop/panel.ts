@@ -8,7 +8,7 @@ export type Look = { focused: boolean; spin: number; rows: number };
 export type Key = { key: KeyId | typeof CONFIRM; hint: string; act(): void };
 
 export const writeBadge = (position: string, tellAgent: Pick<FailureReports, "isOn">) =>
-  [position, `tell agent ${tellAgent.isOn() ? "on" : "off"}`].filter(Boolean).join(" · ");
+  [position, tellAgent.isOn() ? "tells" : "quiet"].filter(Boolean).join(" · ");
 
 export type Panel = {
   title(): string;

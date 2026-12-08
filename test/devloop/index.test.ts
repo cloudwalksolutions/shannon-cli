@@ -16,7 +16,7 @@ const KEYS = defaults.keys;
 
 const ENTER = "tui.select.confirm";
 
-const PANELS = ["prs", "runs", "tests"] as const;
+const PANELS = ["prs", "runs", "tests", "programs"] as const;
 
 const INSIDE_TMUX = "/tmp/tmux-501/default,1,0";
 
@@ -40,13 +40,13 @@ function startDevloop(exec?: PiExec, where?: Folders) {
 function folders(project: object = {}, own: object = {}): Folders {
   const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
   const cwd = mkdtempSync(join(tmpdir(), "repo-"));
-  mkdirSync(join(cwd, ".pi"));
-  writeFileSync(join(cwd, ".pi", "devloop.json"), JSON.stringify(project));
+  mkdirSync(join(cwd, ".shannon"));
+  writeFileSync(join(cwd, ".shannon", "devloop.json"), JSON.stringify(project));
   writeFileSync(join(agentDir, "devloop.json"), JSON.stringify(own));
   return { agentDir, cwd };
 }
 
-const runnersFileOf = (where: Folders) => join(where.cwd, ".pi", "test-runners.json");
+const runnersFileOf = (where: Folders) => join(where.cwd, ".shannon", "test-runners.json");
 
 function withRunners(where: Folders, ...runners: object[]): Folders {
   writeFileSync(runnersFileOf(where), JSON.stringify({ runners }));
@@ -204,7 +204,10 @@ describe("devloop extension", () => {
     ui.opened[0].component.handleInput(KEYS.wider);
 
     const remembered = (folder: string) => existsSync(join(folder, "devloop-state.json"));
-    expect({ agent: remembered(agentDir), project: remembered(project) || remembered(join(project, ".pi")) }).toEqual({
+    expect({
+      agent: remembered(agentDir),
+      project: remembered(project) || remembered(join(project, ".shannon")),
+    }).toEqual({
       agent: true,
       project: false,
     });
@@ -522,9 +525,70 @@ describe("devloop extension", () => {
         "Runs · main",
         "No runs for main",
         "Tests",
-        "No test runners: add .pi/test-runners.json",
+        "No runners: add .shannon/test-runners.yaml",
+        "Programs",
+        "No programs: add .shannon/programs.yaml",
       ]),
     );
+  });
+
+  it("starts a server of the project's with Enter, says it is up in the footer, and stops it when the session shuts down", async () => {
+    const where = folders();
+    const pid = join(where.cwd, "pid");
+    const stopped = join(where.cwd, "stopped");
+    const programs = [
+      "servers:",
+      "  - name: api",
+      `    command: [sh, -c, "sleep 300 & echo $! > ${pid}; wait"]`,
+      "  - name: db",
+      "    command: [sh, -c, echo created]",
+      `    stop: [touch, ${stopped}]`,
+    ];
+    writeFileSync(join(where.cwd, ".shannon", "programs.yaml"), programs.join("\n"));
+    const { pi, footer, withKeyboardOn } = devloopIn({ where });
+    const window = await withKeyboardOn("programs");
+
+    window.handleInput(ENTER);
+    window.handleInput(MOVE_KEYS.rowBelow);
+    window.handleInput(ENTER);
+    await vi.waitFor(() => expect(footer.get("devloop")).toContain("Programs 2 up"));
+    const whatItStarted = Number(readFileSync(pid, "utf8"));
+    await pi.shutDownSession();
+
+    await vi.waitFor(() => expect(() => process.kill(whatItStarted, 0)).toThrow());
+    expect(existsSync(stopped)).toBe(true);
+  });
+
+  it("gives the agent tools to list the project's programs, run one, and read what it printed", async () => {
+    const where = folders();
+    writeFileSync(join(where.cwd, ".shannon", "programs.yaml"), "jobs:\n  - name: seed\n    command: [echo, seeded]\n");
+    const { pi } = devloopIn({ where });
+
+    const listed = await pi.useTool("list_programs");
+    const ran = await pi.useTool("start_program", { name: "seed" });
+
+    expect({
+      tools: pi.listToolNames(),
+      listed,
+      ran,
+      printed: await pi.useTool("read_program_logs", { name: "seed" }),
+    }).toEqual({
+      tools: ["list_programs", "read_program_logs", "start_program", "stop_program"],
+      listed: "seed: job, idle, runs: echo seeded",
+      ran: "seed passed",
+      printed: "seeded",
+    });
+  });
+
+  it("names what is wrong with the project's programs file when the session starts", () => {
+    const where = folders();
+    const file = join(where.cwd, ".shannon", "programs.yaml");
+    writeFileSync(file, "jobs:\n  - name: seed\n    command: []\n");
+    const { notes, sessionStarts } = devloopIn({ where });
+
+    sessionStarts();
+
+    expect(notes).toEqual([[`devloop config:\njobs.0: A program needs a command (${file})`, "warning"]]);
   });
 
   it("shows a runner's last output over the session", async () => {
@@ -540,6 +604,22 @@ describe("devloop extension", () => {
     expect(ui.screen(30).slice(0, 2)).toEqual(["╭─ jest output ────── 1-1/1 ─╮", "│ expected 2 to be 3         │"]);
   });
 
+  it("shows what a runner that is still running has printed, more of it as more is printed", async () => {
+    const where = folders();
+    const told = join(where.cwd, "go");
+    const printsThenWaits = `echo 1 of 2; until [ -f ${told} ]; do sleep 0.02; done; echo 2 of 2; sleep 300`;
+    withRunners(where, { name: "jest", command: ["sh", "-c", printsThenWaits] });
+    const { ui, withKeyboardOn } = devloopIn({ where });
+    const window = await withKeyboardOn("tests");
+    window.handleInput(ENTER);
+
+    window.handleInput(TESTS_KEYS.output);
+    await vi.waitFor(() => expect(ui.screen(30)[1]).toBe("│ 1 of 2                     │"));
+    writeFileSync(told, "");
+
+    await vi.waitFor(() => expect(ui.screen(30)[2]).toBe("│ 2 of 2                     │"));
+  });
+
   it("keeps telling the agent turned off with t after the panels are closed and opened again", async () => {
     const { ui, press, withKeyboardOn } = devloopIn();
     (await withKeyboardOn("tests")).handleInput(TESTS_KEYS.tellAgent);
@@ -548,7 +628,7 @@ describe("devloop extension", () => {
     await press(KEYS.toggle);
 
     const titles = ui.screen(40).filter((line) => line.includes("╭"));
-    expect(titles.map((title) => title.includes("tell agent on"))).toEqual([false, true, false]);
+    expect(titles.map((title) => title.includes("tells"))).toEqual([false, true, false, true]);
   });
 
   it("remembers telling the agent turned off with t into the next session, over the config", async () => {
@@ -557,7 +637,7 @@ describe("devloop extension", () => {
     (await devloopIn({ where }).withKeyboardOn("tests")).handleInput(TESTS_KEYS.tellAgent);
 
     const nextSession = await devloopIn({ where }).withKeyboardOn("tests");
-    expect(nextSession.render(40).find((line) => line.includes("Tests"))).toContain("tell agent off");
+    expect(nextSession.render(40).find((line) => line.includes("Tests"))).toContain("quiet");
   });
 
   it("keeps one panel's saved choice about telling the agent when the other panel's is changed", async () => {
@@ -568,7 +648,7 @@ describe("devloop extension", () => {
 
     const nextSession = await devloopIn({ where }).withKeyboardOn("prs");
     const titles = nextSession.render(40).filter((line) => /Runs|Tests/.test(line));
-    expect(titles.map((title) => title.includes("tell agent off"))).toEqual([true, true]);
+    expect(titles.map((title) => title.includes("quiet"))).toEqual([true, true]);
   });
 
   it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
@@ -589,15 +669,15 @@ describe("devloop extension", () => {
   });
 
   it.each([
-    ["on", {}],
-    ["off", { runs: { tellAgent: false } }],
-  ])("starts with telling the agent about runs %s when the config is %j", async (onOrOff, project) => {
+    ["tells", {}],
+    ["quiet", { runs: { tellAgent: false } }],
+  ])("starts with the runs panel marked %s about telling the agent when the config is %j", async (marked, project) => {
     const { press, window } = devloopIn({ where: folders(project) });
 
     await press(KEYS.toggle);
 
     const runsTitle = drawn(window(), 60).find((line) => line.includes("Runs"));
-    expect(runsTitle).toContain(`tell agent ${onOrOff}`);
+    expect(runsTitle).toContain(marked);
   });
 
   it("says at session start which key settings are, start, or start with a key the panels already use", async () => {
@@ -670,13 +750,28 @@ describe("devloop extension", () => {
     expect(notes).toEqual([[`devloop config:\nThe file is not valid JSON (${runnersFileOf(where)})`, "warning"]]);
   });
 
+  it("takes the project's settings and runners written as YAML, and says which JSON file beside them it ignores", async () => {
+    const where = folders({ poll: { idleSeconds: 0 } });
+    const inShannon = (file: string) => join(where.cwd, ".shannon", file);
+    writeFileSync(inShannon("devloop.yaml"), "openOnStart: true\n");
+    writeFileSync(inShannon("test-runners.yaml"), "runners:\n  - name: specs\n    command: [go, test]\n");
+    const { notes, sessionStarts, ui } = devloopIn({ where });
+
+    await sessionStarts();
+
+    expect({ notes, drawn: drawn(ui.opened[0]?.component, 60).join("\n") }).toEqual({
+      notes: [[`devloop config:\n${inShannon("devloop.json")} is ignored: devloop.yaml is beside it`, "warning"]],
+      drawn: expect.stringContaining("· specs"),
+    });
+  });
+
   it("warns once at session start about every config problem, each on its own line with its file last", () => {
     const where = folders({ poll: { idleSeconds: 0, watchSeconds: 0 } });
     const { notes, sessionStarts } = devloopIn({ where });
 
     sessionStarts();
 
-    const file = join(where.cwd, ".pi", "devloop.json");
+    const file = join(where.cwd, ".shannon", "devloop.json");
     expect(notes).toEqual([
       [`devloop config:\npoll.idleSeconds must be >= 1 (${file})\npoll.watchSeconds must be >= 1 (${file})`, "warning"],
     ]);

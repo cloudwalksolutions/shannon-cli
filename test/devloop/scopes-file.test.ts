@@ -85,6 +85,26 @@ describe("ScopesFile", () => {
     expect(whereAFileIsInTheWay.set("team", ["team:web"])).toContain("devloop.json");
   });
 
+  it("keeps a scope in settings written as YAML, beside their comments", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "agent-")), "devloop.yaml");
+    writeFileSync(path, "# mine\ndock:\n  width: 40%\n");
+
+    const refused = new ScopesFile(path).set("team", ["team:web"]);
+
+    expect({ refused, left: readFileSync(path, "utf8"), scopes: new ScopesFile(path).scopes() }).toEqual({
+      refused: undefined,
+      left: "# mine\ndock:\n  width: 40%\nprs:\n  scopes:\n    team: [team:web]\n",
+      scopes: { team: ["team:web"] },
+    });
+  });
+
+  it("refuses to keep anything in settings written as YAML that are not YAML, saying so", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "agent-")), "devloop.yaml");
+    writeFileSync(path, "prs: [unclosed");
+
+    expect(new ScopesFile(path).set("team", ["team:web"])).toBe("devloop.yaml is not valid YAML; fix it first");
+  });
+
   it("refuses to keep anything, saying why, while what it holds is not JSON, and leaves it as it is", () => {
     const { file, path } = aSettingsFile('{"keys": {},}');
 

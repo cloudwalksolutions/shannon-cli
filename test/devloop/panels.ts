@@ -1,5 +1,8 @@
 import { vi } from "vitest";
 import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
+import type { ProgramDefinitions } from "../../cmd/agent/extensions/devloop/programs.ts";
+import { type ProgramsHost, ProgramsPanel } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
+import { ProjectPrograms } from "../../cmd/agent/extensions/devloop/project-programs.ts";
 import type { Pr, PrsView } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
@@ -30,7 +33,7 @@ export type RunsGiven = Omit<RunsHost, "pipeline"> & RunsHost["pipeline"];
 
 export type TestsGiven = Pick<TestsHost, "showOutput" | "ask" | "reports"> & {
   file: Pick<RunnersFile, "load" | "save">;
-  runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
+  runTest(runner: Runner, signal: AbortSignal, onOutput: (soFar: string) => void): Promise<Result>;
   runners?: Runner[];
   redraw(): void;
 };
@@ -103,6 +106,22 @@ export function spyReports() {
   return { reports, told, remembered };
 }
 
+export function spyOutput() {
+  const shown: string[][] = [];
+  const closings: (() => void)[] = [];
+  const showOutput = (title: string, text: string, onClose: () => void) => {
+    const view = [title, text];
+    shown.push(view);
+    closings.push(onClose);
+    return {
+      setText: (newer: string) => {
+        view[1] = newer;
+      },
+    };
+  };
+  return { shown, showOutput, close: () => closings.at(-1)?.() };
+}
+
 export const JEST = { name: "jest", command: ["npx", "jest"] };
 
 export function fakeRunnersFile(held: Runner[] | undefined) {
@@ -117,11 +136,57 @@ export function fakeRunnersFile(held: Runner[] | undefined) {
   };
 }
 
+export function fakeProgramsFile(held: ProgramDefinitions | undefined) {
+  const saved: ProgramDefinitions[] = [];
+  return {
+    saved,
+    load: () => ({ programs: saved.at(-1) ?? held, problems: [] }),
+    save: (programs: ProgramDefinitions) => {
+      saved.push(programs);
+      return undefined;
+    },
+  };
+}
+
+type StartedCommand = {
+  command: string[];
+  signal?: AbortSignal;
+  print(soFar: string): void;
+  end(code: number): void;
+};
+
+export type ProgramsGiven = Pick<ProgramsHost, "ask"> & { programs?: ProgramDefinitions };
+
+export function openPrograms(given: Partial<ProgramsGiven> = {}) {
+  const started: StartedCommand[] = [];
+  const answering = new Set<number>();
+  const { reports, told, remembered } = spyReports();
+  const { shown, showOutput, close } = spyOutput();
+  const file = fakeProgramsFile("programs" in given ? given.programs : { servers: [], jobs: [] });
+  const programs = new ProjectPrograms(file.load().programs, {
+    exec: (command, args, { signal, onOutput = () => {} } = {}) =>
+      new Promise((ended) =>
+        started.push({
+          command: [command, ...args],
+          signal,
+          print: onOutput,
+          end: (code) => ended({ stdout: "", stderr: "", code }),
+        }),
+      ),
+    answersOn: async (port) => answering.has(port),
+    reports,
+    redraw: () => {},
+    file,
+  });
+  const panel = new ProgramsPanel(stubPaint, { programs, reports, showOutput, ask: given.ask ?? declining });
+  return { panel, programs, started, answering, told, remembered, shown, closeOutput: close, file };
+}
+
 export function openTests(given: Partial<TestsGiven> = {}) {
   const {
     runTest = async () => ({ status: "pass", output: "", ms: 0 }),
     redraw = () => {},
-    showOutput = () => {},
+    showOutput = spyOutput().showOutput,
     ask = declining,
     reports = spyReports().reports,
   } = given;

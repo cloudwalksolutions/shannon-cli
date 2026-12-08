@@ -59,6 +59,47 @@ describe("TestRunner", () => {
     expect([whileItEnds, runner.status]).toEqual([{ status: "stopping", commandStopped: true }, "stopped"]);
   });
 
+  it("holds what its command has printed so far while it runs, and not the run before's", async () => {
+    const printing: ((soFar: string) => void)[] = [];
+    const runner = new TestRunner(jest, {
+      run: (_definition, _signal, onOutput) => {
+        printing.push(onOutput);
+        return resultIn(1000, { ...passed, output: "9 of 9 specs\n" });
+      },
+    });
+    void runner.run();
+    await vi.advanceTimersByTimeAsync(1000);
+    void runner.run();
+    const asItStartsAgain = runner.lastOutput();
+
+    printing[1]("3 of 9 specs\n");
+
+    expect({ asItStartsAgain, whileItRuns: runner.lastOutput() }).toEqual({
+      asItStartsAgain: "",
+      whileItRuns: "3 of 9 specs\n",
+    });
+  });
+
+  it("tells whoever watches its output each time more is printed, until they stop watching", async () => {
+    const printing: ((soFar: string) => void)[] = [];
+    const runner = new TestRunner(jest, {
+      run: (_definition, _signal, onOutput) => {
+        printing.push(onOutput);
+        return resultIn(1000, passed);
+      },
+    });
+    const seen: string[] = [];
+    void runner.run();
+
+    const stopWatching = runner.watchOutput((soFar) => seen.push(soFar));
+    printing[0]("1 of 9\n");
+    printing[0]("1 of 9\n2 of 9\n");
+    stopWatching();
+    printing[0]("1 of 9\n2 of 9\n3 of 9\n");
+
+    expect(seen).toEqual(["1 of 9\n", "1 of 9\n2 of 9\n"]);
+  });
+
   it("keeps what its command had printed when it was stopped, and how long it ran", async () => {
     const runner = runnerThat(
       (signal) =>
@@ -167,6 +208,18 @@ describe("TestRunner", () => {
     await inAShell.run();
 
     expect(inAShell.failureReport()?.split("\n")[0]).toBe("Test runner all failed: sh -c 'npm test' exited with 1");
+  });
+
+  it("describes its failure as a job's when it runs one of the project's jobs", async () => {
+    const migrate = new TestRunner(
+      { name: "migrate", command: ["make", "migrate"] },
+      { run: async () => ({ status: "fail", output: "", ms: 10, code: 2 }) },
+      "Job",
+    );
+
+    await migrate.run();
+
+    expect(migrate.failureReport()?.split("\n")[0]).toBe("Job migrate failed: make migrate exited with 2");
   });
 
   it("describes its failure in plain text and at most 4000 characters of what it printed, however long its last line", async () => {

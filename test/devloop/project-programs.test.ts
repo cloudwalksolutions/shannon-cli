@@ -1,0 +1,199 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ProgramDefinitions } from "../../cmd/agent/extensions/devloop/programs.ts";
+import { ProjectPrograms } from "../../cmd/agent/extensions/devloop/project-programs.ts";
+import { fakeProgramsFile, spyReports } from "./panels.ts";
+
+type Running = {
+  command: string[];
+  signal?: AbortSignal;
+  end(ended: { code: number; stdout?: string }): void;
+};
+
+const api = { name: "api", command: ["make", "watch"] };
+const db = { name: "db", command: ["make", "db-up"], stop: ["make", "db-down"] };
+const migrate = { name: "migrate", command: ["make", "migrate"] };
+
+function programsOf(...given: [(ProgramDefinitions | undefined)?]) {
+  const definitions = given.length ? given[0] : { servers: [api, db], jobs: [migrate] };
+  const started: Running[] = [];
+  const { reports, told } = spyReports();
+  const answering = new Set<number>();
+  const file = fakeProgramsFile(definitions);
+  const changes = { count: 0 };
+  const programs = new ProjectPrograms(definitions, {
+    exec: (command, args, { signal } = {}) =>
+      new Promise((ended) =>
+        started.push({
+          command: [command, ...args],
+          signal,
+          end: ({ code, stdout = "" }) => ended({ stdout, stderr: "", code }),
+        }),
+      ),
+    answersOn: async (port) => answering.has(port),
+    reports,
+    redraw: () => changes.count++,
+    file,
+  });
+  const the = (name: string) => {
+    const program = programs.find(name);
+    if (!program) throw new Error(`no program called ${name}`);
+    return program;
+  };
+  const statuses = () => Object.fromEntries((programs.all ?? []).map((program) => [program.name, program.status]));
+  return { programs, the, statuses, started, told, answering, file, changes };
+}
+
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+describe("a project's programs", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("are not listed at all while the project has no file saying how it runs", () => {
+    expect(programsOf(undefined).programs.all).toBeUndefined();
+  });
+
+  it("tell the agent when a server stops by itself and when a job fails, and not when a job passes", async () => {
+    const { programs, the, started, told } = programsOf();
+    void programs.start(the("api"));
+    await settle();
+    void programs.start(the("migrate"));
+    await settle();
+
+    started[0].end({ code: 1 });
+    started[1].end({ code: 2, stdout: "relation exists\n" });
+    await settle();
+    void programs.start(the("migrate"));
+    await settle();
+    started[2].end({ code: 0 });
+    await settle();
+
+    expect(told).toEqual([
+      "Server api stopped by itself: make watch exited with 1\n\n",
+      "Job migrate failed: make migrate exited with 2\n\nrelation exists",
+    ]);
+  });
+
+  it("restart a server that is already up when it is started again", async () => {
+    const { programs, the, started, statuses } = programsOf();
+    void programs.start(the("api"));
+    await settle();
+
+    void programs.start(the("api"));
+    await settle();
+    const told = started[0].signal?.aborted;
+    started[0].end({ code: 143 });
+    await settle();
+
+    expect({ told, started: started.length, api: statuses().api }).toEqual({ told: true, started: 2, api: "running" });
+  });
+
+  it("stop one program, and say whether any is still running", async () => {
+    const { programs, the, started } = programsOf();
+    void programs.start(the("api"));
+    await settle();
+    void programs.start(the("migrate"));
+    await settle();
+    const withBothUp = programs.anyRunning();
+
+    void programs.stop(the("api"));
+    void programs.stop(the("migrate"));
+    started[0].end({ code: 143 });
+    started[1].end({ code: 143 });
+    await settle();
+
+    expect({ withBothUp, afterBothStopped: programs.anyRunning() }).toEqual({
+      withBothUp: true,
+      afterBothStopped: false,
+    });
+  });
+
+  it("are all stopped when everything is, each server that has one by its own command, and none is said to have failed", async () => {
+    const { programs, the, started, told, statuses } = programsOf();
+    void programs.start(the("api"));
+    void programs.start(the("db"));
+    await settle();
+    started[1].end({ code: 0 });
+    void programs.start(the("migrate"));
+    await settle();
+
+    const stopped = programs.stopAll();
+    await settle();
+    const ranToStop = started.at(-1)?.command;
+    for (const running of started) running.end({ code: 0 });
+    await stopped;
+
+    expect({ ranToStop, statuses: statuses(), told }).toEqual({
+      ranToStop: ["make", "db-down"],
+      statuses: { api: "stopped", db: "stopped", migrate: "stopped" },
+      told: [],
+    });
+  });
+
+  it("find which servers already run elsewhere when they are checked", async () => {
+    const { programs, statuses, answering } = programsOf({ servers: [{ ...api, port: 8100 }, db], jobs: [] });
+    answering.add(8100);
+
+    await programs.check();
+
+    expect(statuses()).toEqual({ api: "elsewhere", db: "idle" });
+  });
+
+  it.each([
+    ["a server named as a job is", "server" as const, { ...migrate }, "There is already a program called migrate"],
+    ["a job with nothing to run", "job" as const, { name: "seed", command: [] }, "A program needs a command"],
+  ])("refuse %s, saving nothing", (_what, kind, definition, refusal) => {
+    const { programs, file } = programsOf();
+
+    expect({ refused: programs.add(kind, definition), saved: file.saved }).toEqual({ refused: refusal, saved: [] });
+  });
+
+  it("take in a new server and a new job, saving each to the file, the ones already up staying up", async () => {
+    const { programs, the, file, statuses } = programsOf();
+    void programs.start(the("api"));
+    await settle();
+    const web = { name: "web", command: ["yarn", "dev"], port: 5273 };
+    const seed = { name: "seed", command: ["make", "seed"] };
+
+    programs.add("server", web);
+    programs.add("job", seed);
+
+    expect({ saved: file.saved.at(-1), statuses: statuses() }).toEqual({
+      saved: { servers: [api, db, web], jobs: [migrate, seed] },
+      statuses: { api: "running", db: "idle", web: "idle", migrate: "idle", seed: "idle" },
+    });
+  });
+
+  it("take in what another session saved to the file since, when one is added", () => {
+    const { programs, file } = programsOf();
+    file.saved.push({ servers: [api], jobs: [migrate, { name: "seed", command: ["make", "seed"] }] });
+
+    programs.add("server", { name: "web", command: ["yarn", "dev"] });
+
+    expect(file.saved.at(-1)).toEqual({
+      servers: [api, { name: "web", command: ["yarn", "dev"] }],
+      jobs: [migrate, { name: "seed", command: ["make", "seed"] }],
+    });
+  });
+
+  it("refuse to change or remove a program that is running, and do both once it is not", async () => {
+    const { programs, the, started, file } = programsOf();
+    void programs.start(the("api"));
+    await settle();
+    const quicker = { name: "api", command: ["make", "run"] };
+
+    const whileUp = [programs.change(the("api"), quicker), programs.remove(the("api"))];
+    void programs.stop(the("api"));
+    started[0].end({ code: 143 });
+    await settle();
+    const changed = programs.change(the("api"), quicker);
+    const removed = programs.remove(the("db"));
+
+    expect({ whileUp, changed, removed, saved: file.saved.at(-1) }).toEqual({
+      whileUp: ["Stop api first", "Stop api first"],
+      changed: undefined,
+      removed: undefined,
+      saved: { servers: [quicker], jobs: [migrate] },
+    });
+  });
+});

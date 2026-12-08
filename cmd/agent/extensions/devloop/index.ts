@@ -7,14 +7,18 @@ import { resolveConfig, SHIPPED_SCOPES } from "./config.ts";
 import { DOCK_ACTIONS, Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
-import { JsonFile } from "./json-file.ts";
 import { findClash, typesNothingInTheChat } from "./key.ts";
 import { warnOfKeysThatCannotArrive } from "./key-support.ts";
 import { showOutput } from "./output.ts";
 import { runInItsOwnGroup } from "./own-process.ts";
 import { CONFIRM, type Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
+import { answersOn } from "./port.ts";
 import { Preferences, type ToldPanel } from "./preferences.ts";
+import { buildProgramTools } from "./program-tools.ts";
+import { ProgramsFile } from "./programs-file.ts";
+import { PROGRAMS_KEYS, ProgramsPanel } from "./programs-panel.ts";
+import { ProjectPrograms } from "./project-programs.ts";
 import { PRS_KEYS, PrsPanel } from "./prs-panel.ts";
 import { PullRequests } from "./pull-requests.ts";
 import { runCommandOf } from "./runners.ts";
@@ -22,12 +26,17 @@ import { RunnersFile } from "./runners-file.ts";
 import { RUNS_KEYS, RunsPanel } from "./runs-panel.ts";
 import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
+import { SettingsFile } from "./settings-file.ts";
 import { holdTheTerminalWith, openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TESTS_KEYS, TestsPanel } from "./tests-panel.ts";
 import { WINDOW_KEYS } from "./window.ts";
 
 const QUICK_COMMAND_MS = 30_000;
+
+const SEEN_THROUGH_A_PIPE = { FORCE_COLOR: "1", PYTHONUNBUFFERED: "1" };
+
+type OwnGroupOptions = NonNullable<Parameters<typeof runInItsOwnGroup>[2]>;
 
 type Folders = { agentDir: string; cwd: string };
 
@@ -39,8 +48,15 @@ type Ui = Pick<
 >;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
-  const yourSettings = new JsonFile(join(folders.agentDir, "devloop.json")).read();
-  const projectsSettings = new JsonFile(join(folders.cwd, ".pi", "devloop.json")).read();
+  const projectsOwn = join(folders.cwd, ".shannon");
+  const files = {
+    yours: SettingsFile.find(folders.agentDir, "devloop"),
+    projects: SettingsFile.find(projectsOwn, "devloop"),
+    runners: SettingsFile.find(projectsOwn, "test-runners"),
+    programs: SettingsFile.find(projectsOwn, "programs"),
+  };
+  const yourSettings = files.yours.read();
+  const projectsSettings = files.projects.read();
   const {
     config,
     problems: configProblems,
@@ -51,13 +67,21 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     yours: new ScopesFile(yourSettings.path),
     projects: leftOut.includes(projectsSettings.path) ? {} : new ScopesFile(projectsSettings.path).scopes(),
   });
-  const runnersFile = new RunnersFile(join(folders.cwd, ".pi", "test-runners.json"));
+  const runnersFile = new RunnersFile(files.runners.path);
   const { runners, problems: runnerProblems } = runnersFile.load();
-  const problems = [...configProblems, ...runnerProblems, ...findClashesWithPanelKeys(config.keys)];
+  const programsFile = new ProgramsFile(files.programs.path);
+  const { programs: programsWritten, problems: programProblems } = programsFile.load();
+  const problems = [
+    ...Object.values(files).flatMap((file) => file.describeIgnoredTwin() ?? []),
+    ...configProblems,
+    ...runnerProblems,
+    ...programProblems,
+    ...findClashesWithPanelKeys(config.keys),
+  ];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
-  const inAGroupOfItsOwn: Exec = (command, args, { cwd = ".", signal } = {}) =>
-    runInItsOwnGroup(command, args, { cwd: resolve(folders.cwd, cwd), signal });
+  const runInTheProject = (command: string, args: string[], given: OwnGroupOptions = {}) =>
+    runInItsOwnGroup(command, args, { ...given, cwd: resolve(folders.cwd, given.cwd ?? ".") });
   const quickly = (signal?: AbortSignal): Exec => {
     return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
   };
@@ -70,8 +94,16 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     const remember = (on: boolean) => preferences.rememberTelling(panel, on);
     return new FailureReports(preferences.tellsAgentAbout(panel), { send: tell, remember });
   };
-  const reports = { tests: reportsOf("tests"), runs: reportsOf("runs") };
+  const reports = { tests: reportsOf("tests"), runs: reportsOf("runs"), programs: reportsOf("programs") };
   let dock: Dock | undefined;
+  let redrawPanels = () => {};
+  const programs = new ProjectPrograms(programsWritten, {
+    exec: (command, args, options) => runInTheProject(command, args, { ...options, env: SEEN_THROUGH_A_PIPE }),
+    answersOn,
+    reports: reports.programs,
+    redraw: () => redrawPanels(),
+    file: programsFile,
+  });
   let sessionsPanels: Panel[] | undefined;
   const panelsIn = (ui: Ui) => (sessionsPanels ??= panelsShownThrough(ui));
   const panelsShownThrough = (ui: Ui): Panel[] => {
@@ -81,6 +113,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       ui.setStatus(OVERVIEW, panels.flatMap((panel) => panel.summary() ?? []).join(" · "));
       dock?.redraw();
     };
+    redrawPanels = redraw;
     panels.push(...panelsDrawnWith(ui, theme, redraw));
     redraw();
     return panels;
@@ -108,16 +141,23 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     });
     const testsPanel = new TestsPanel(theme, {
       runners: new TestRunners(runners, {
-        run: (runner, signal) => runCommandOf(inAGroupOfItsOwn, runner, signal),
+        run: (runner, signal, onOutput) => runCommandOf(runInTheProject, runner, signal, onOutput),
         reports: reports.tests,
         redraw,
         file: runnersFile,
       }),
       reports: reports.tests,
-      showOutput: (title, text) => showOutput(ui, title, text),
+      showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
       ask: askThrough(ui),
     });
-    return [prsPanel, runsPanel, testsPanel];
+    const programsPanel = new ProgramsPanel(theme, {
+      programs,
+      reports: reports.programs,
+      showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
+      ask: askThrough(ui),
+    });
+    programsPanel.reload();
+    return [prsPanel, runsPanel, testsPanel, programsPanel];
   };
   const lazygitIn = (ui: Ui) =>
     openInTerminal(
@@ -147,6 +187,17 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       panels: panelsIn(ui),
     }));
 
+  for (const { name, does, parameters, answer } of buildProgramTools(programs)) {
+    pi.registerTool({
+      name,
+      label: name,
+      description: does,
+      promptSnippet: does,
+      parameters,
+      execute: async (_callId, params) => ({ content: [{ type: "text", text: await answer(params) }], details: {} }),
+    });
+  }
+
   pi.on("session_start", async (_event, ctx) => {
     if (problems.length) ctx.ui.notify(["devloop config:", ...problems].join("\n"), "warning");
     if (ctx.mode !== "tui") return;
@@ -155,9 +206,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     await warnOfKeysThatCannotArrive(ctx.ui, config.keys, process.env.TMUX ? quickly() : undefined);
   });
 
-  pi.on("session_shutdown", () => {
+  pi.on("session_shutdown", async () => {
     dock?.close();
     for (const panel of sessionsPanels ?? []) panel.stop();
+    await programs.stopAll();
   });
 
   const fromAnywhere = (key: KeyId, description: string, act: (ui: Ui) => unknown) => {
@@ -177,7 +229,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   for (const tool of toolCommands) fromAnywhere(tool.key, tool.fromAnywhere, tool.act);
 }
 
-const KEYS_THE_PANELS_USE = [WINDOW_KEYS, PRS_KEYS, RUNS_KEYS, TESTS_KEYS]
+const KEYS_THE_PANELS_USE = [WINDOW_KEYS, PRS_KEYS, RUNS_KEYS, TESTS_KEYS, PROGRAMS_KEYS]
   .flatMap((keys) => Object.values(keys))
   .filter((key) => key !== CONFIRM);
 

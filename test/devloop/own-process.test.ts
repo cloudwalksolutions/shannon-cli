@@ -83,6 +83,27 @@ describe.skipIf(process.platform === "win32")("a command run in a process group 
     });
   });
 
+  it("hands over what a command has printed so far while it still runs, on both of its outputs", async () => {
+    const printed: string[] = [];
+    const stopping = new AbortController();
+    const running = runInItsOwnGroup("sh", ["-c", "echo started; echo warned >&2; sleep 300"], {
+      signal: stopping.signal,
+      onOutput: (soFar) => printed.push(soFar),
+    });
+
+    await vi.waitFor(() => expect(printed.at(-1)?.split("\n").sort()).toEqual(["", "started", "warned"]));
+    stopping.abort();
+    await running;
+  });
+
+  it("gives a command the variables it is run with, beside the session's own", async () => {
+    const { stdout } = await runInItsOwnGroup("sh", ["-c", 'echo "$FORCE_COLOR ${PATH:+has a path}"'], {
+      env: { FORCE_COLOR: "1" },
+    });
+
+    expect(stdout).toBe("1 has a path\n");
+  });
+
   it("ends as a failure saying why when the command cannot be started", async () => {
     const ended = await runInItsOwnGroup("no-such-command-anywhere", []);
 

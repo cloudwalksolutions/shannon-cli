@@ -7,10 +7,11 @@ import (
 )
 
 var reports = map[outcome]string{
-	wrote:           "Wrote %s",
-	kept:            "Kept %s, which was already there",
-	foundNothingFor: "Found no test commands, so wrote no %s",
-	moved:           "Moved what %s said into AGENTS.md, and linked it there",
+	wrote:              "Wrote %s",
+	kept:               "Kept %s, which was already there",
+	foundNothingFor:    "Found no test commands, so wrote no %s",
+	foundNoProgramsFor: "Found no servers or jobs, so wrote no %s",
+	moved:              "Moved what %s said into AGENTS.md, and linked it there",
 }
 
 func (taken step) report() string {
@@ -24,7 +25,7 @@ func initProject(env Env) error {
 	for _, step := range steps {
 		fmt.Fprintln(env.Stdout, step.report())
 	}
-	if err != nil || !env.Interactive || !agreesTo(env, "Fill in AGENTS.md with Shannon now?") {
+	if err != nil || !env.Interactive || !agreesTo(env, "Fill in AGENTS.md and the project's programs with Shannon now?") {
 		return err
 	}
 	return startSession([]string{initPrompt}, env)
