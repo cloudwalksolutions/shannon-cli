@@ -10,7 +10,7 @@ import { DOCK_ACTIONS, Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { findClash, needsExtendedKeys, typesNothingInTheChat } from "./key.ts";
-import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
+import { adviseOnUnsentKeys, sendsExtendedKeys, terminalIn } from "./key-support.ts";
 import { showOutput } from "./output.ts";
 import { runInItsOwnGroup } from "./own-process.ts";
 import { CONFIRM, type Panel } from "./panel.ts";
@@ -149,7 +149,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     const unsent = Object.entries(config.keys).filter(([, key]) => needsExtendedKeys(key));
     const tmux = process.env.TMUX ? quickly() : undefined;
     if (!unsent.length || (await sendsExtendedKeys(await terminalIn(ui), tmux))) return;
-    ui.notify(whatToDoAbout(unsent, config.keys.toggle, tmux !== undefined), "warning");
+    ui.notify(adviseOnUnsentKeys(unsent, config.keys.toggle, tmux !== undefined), "warning");
   };
 
   pi.on("session_start", async (_event, ctx) => {

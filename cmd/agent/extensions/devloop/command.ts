@@ -36,11 +36,11 @@ export async function runList(exec: Exec, argv: string[], vars: Record<string, s
 export async function runFilled(exec: Exec, argv: string[], vars: Record<string, string>): Promise<string> {
   const [command, ...args] = fill(argv, vars);
   const result = await exec(command, args);
-  if (result.code !== 0) throw new Error(whyItFailed(command, result));
+  if (result.code !== 0) throw new Error(describeFailure(command, result));
   return result.stdout;
 }
 
-export function whyItFailed(command: string, { stderr, code, killed }: Ended): string {
+export function describeFailure(command: string, { stderr, code, killed }: Ended): string {
   if (killed) return `${command} took too long and was stopped`;
   return visibleText(stderr).trim() || `${command} exited with ${code}`;
 }

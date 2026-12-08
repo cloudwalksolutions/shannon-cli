@@ -1,5 +1,5 @@
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
-import { type Exec, whyItFailed } from "./command.ts";
+import { describeFailure, type Exec } from "./command.ts";
 
 export type Tool = { name: string; command: string[]; tmux: "split" | "popup" };
 
@@ -30,7 +30,7 @@ const TMUX = {
 async function inTmux(tool: Tool, terminal: Terminal): Promise<string | undefined> {
   if (!(await terminal.has(tool.command[0]))) return couldNotStart(tool, "it is not installed");
   const result = await terminal.exec("tmux", [...TMUX[tool.tmux](terminal.cwd), ...tool.command]);
-  return result.code === 0 ? undefined : couldNotStart(tool, whyItFailed("tmux", result));
+  return result.code === 0 ? undefined : couldNotStart(tool, describeFailure("tmux", result));
 }
 
 async function pausing(tool: Tool, terminal: Terminal): Promise<string | undefined> {

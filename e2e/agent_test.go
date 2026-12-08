@@ -269,7 +269,7 @@ func formatGitHubRun(id int, name, state string) string {
 	return fmt.Sprintf(`{"databaseId": %d, "name": %q, %s, "url": ""}`, id, name, state)
 }
 
-func whatTheModelWasSent() string {
+func readWhatTheModelWasSent() string {
 	mu.Lock()
 	defer mu.Unlock()
 	var sent []map[string]any
@@ -476,7 +476,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(session.DrawnAfterTyping("ask Claude Code whether the build is fine")).Should(ContainSubstring("fine"))
 		session.Type(enter)
 
-		whatTheModelWasTold := func() string {
+		readWhatTheModelWasTold := func() string {
 			mu.Lock()
 			defer mu.Unlock()
 			var told []any
@@ -486,7 +486,7 @@ var _ = Describe("shannon, with its agent", func() {
 			messages, _ := json.Marshal(told)
 			return string(messages)
 		}
-		Eventually(whatTheModelWasTold, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
+		Eventually(readWhatTheModelWasTold, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
 		Expect(howClaudeCodeWasStarted()).To(ContainSubstring(
 			" --settings " + filepath.Join(home, ".shannon", "bin", "claude-denials.json") + "\n",
 		))

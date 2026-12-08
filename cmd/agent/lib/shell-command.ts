@@ -53,13 +53,13 @@ function scriptGivenTo({ name, given }: Command): string | undefined {
   return script < 0 ? undefined : given[script + 1];
 }
 
-function whatItRuns(command: Command): Command[] {
+function findCommandsRunInside(command: Command): Command[] {
   const script = scriptGivenTo(command);
   if (script !== undefined) return new Reading(script).read();
   const words = RUNS_WHAT_IT_IS_GIVEN[command.name]?.(command.given) ?? [];
   if (words.length === 0) return [];
   const inner = named(words);
-  return [inner, ...whatItRuns(inner)];
+  return [inner, ...findCommandsRunInside(inner)];
 }
 
 function named(words: string[]): Command {
@@ -117,7 +117,7 @@ class Reading {
     }
     this.commands = outer;
     const command = { ...named(words), ...redirected };
-    if (command.name || command.writesTo.length > 0) this.commands.push(command, ...whatItRuns(command));
+    if (command.name || command.writesTo.length > 0) this.commands.push(command, ...findCommandsRunInside(command));
     this.commands.push(...substituted);
   }
 

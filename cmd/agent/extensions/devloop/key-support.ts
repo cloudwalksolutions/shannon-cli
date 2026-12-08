@@ -15,7 +15,11 @@ export function terminalIn(ui: Pick<ExtensionUIContext, "setWidget">): Promise<K
   });
 }
 
-export function whatToDoAbout(unsent: [action: string, key: string][], toggleKey: string, inTmux: boolean): string {
+export function adviseOnUnsentKeys(
+  unsent: [action: string, key: string][],
+  toggleKey: string,
+  inTmux: boolean,
+): string {
   const named = unsent.map(([action, key]) => `${key} (keys.${action})`).join(", ");
   const fix = inTmux
     ? "Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux"

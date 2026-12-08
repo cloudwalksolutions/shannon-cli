@@ -5,7 +5,7 @@ const TAIL_LINES = 40;
 
 const TAIL_CHARACTERS = 4000;
 
-function howItEnded({ code, signal }: Result): string {
+function describeEnding({ code, signal }: Result): string {
   if (signal) return ` was stopped by ${signal}`;
   return code === undefined ? "" : ` exited with ${code}`;
 }
@@ -72,7 +72,7 @@ export class TestRunner {
     const { name, command } = this.definition;
     const lines = this.result.output.trimEnd().split(/\r?\n/).slice(-TAIL_LINES).map(visibleText);
     const tail = lines.join("\n").slice(-TAIL_CHARACTERS);
-    return [`Test runner ${name} failed: ${command.join(" ")}${howItEnded(this.result)}`, "", tail].join("\n");
+    return [`Test runner ${name} failed: ${command.join(" ")}${describeEnding(this.result)}`, "", tail].join("\n");
   }
 
   queue(): void {

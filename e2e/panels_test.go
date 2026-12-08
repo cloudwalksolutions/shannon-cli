@@ -49,7 +49,7 @@ func theProjectHasARunnerThatWaitsToBeReleased(repo string) {
 	Expect(os.WriteFile(filepath.Join(repo, "gated.sh"), []byte(waits), 0o600)).To(Succeed())
 }
 
-func whatTheGatedRunnerStarted(repo string) *os.Process {
+func findProcessStartedByTheGatedRunner(repo string) *os.Process {
 	GinkgoHelper()
 	var pid int
 	Eventually(func() error {
@@ -303,7 +303,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 
 		Eventually(session.DrawnAfterTyping("which test failed?", enter)).Should(ContainSubstring("All done."))
 
-		Expect(whatTheModelWasSent()).To(ContainSubstring("Test runner broken failed: false exited with 1"))
+		Expect(readWhatTheModelWasSent()).To(ContainSubstring("Test runner broken failed: false exited with 1"))
 		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheTestsHoldingTheKeyboard)
 	})
 
@@ -352,7 +352,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		Eventually(session.DrawnAfterTyping("sh gated.sh", enter)).Should(ContainSubstring("Folder to run it in"))
 		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· gated"))
 		Eventually(session.DrawnAfterTyping(lastRow, enter)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] gated`))
-		started := whatTheGatedRunnerStarted(repo)
+		started := findProcessStartedByTheGatedRunner(repo)
 
 		Eventually(session.DrawnAfterTyping("x")).Should(ContainSubstring("■ gated"))
 		Eventually(isStillRunning(started)).Should(BeFalse())
@@ -376,7 +376,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		thePanelsShownWithThePRsHoldingTheKeyboard(session)
 		Eventually(session.DrawnAfterTyping(nextPanel, nextPanel)).Should(showTheTestsHoldingTheKeyboard)
 		Eventually(session.DrawnAfterTyping(lastRow, enter)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] gated`))
-		started := whatTheGatedRunnerStarted(repo)
+		started := findProcessStartedByTheGatedRunner(repo)
 		Expect(isStillRunning(started)()).To(BeTrue())
 
 		session.Type(ctrlQ, ctrlD)

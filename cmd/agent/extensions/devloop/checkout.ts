@@ -1,4 +1,4 @@
-import { type Exec, whyItFailed } from "./command.ts";
+import { describeFailure, type Exec } from "./command.ts";
 import type { Listing } from "./row-list.ts";
 
 export type Branch = { name: string } | { error: string };
@@ -15,7 +15,7 @@ export class Checkout {
     try {
       const git = await this.exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
       if (git.code === 0) return branchNamed(git.stdout.trim());
-      return { error: /not a git repository/i.test(git.stderr) ? "Not a git repository" : whyItFailed("git", git) };
+      return { error: /not a git repository/i.test(git.stderr) ? "Not a git repository" : describeFailure("git", git) };
     } catch (error) {
       return { error: (error as Error).message };
     }
