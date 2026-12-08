@@ -53,12 +53,9 @@ func (our ourProvider) isHeldIn(held map[string]any) bool {
 func (folder agentFolder) keepOnlyTheseOfOurProviders(ours ...ourProvider) (leftAlone map[string]bool, err error) {
 	leftAlone = map[string]bool{}
 	err = changeJSONFile(folder.file("models.json"), func(file map[string]any) error {
-		providers, err := takePart[map[string]any](file, "providers")
+		providers, err := openSection(file, "providers")
 		if err != nil {
 			return err
-		}
-		if providers == nil {
-			providers = map[string]any{}
 		}
 		for _, our := range ours {
 			held, _ := providers[our.name].(map[string]any)
@@ -71,7 +68,6 @@ func (folder agentFolder) keepOnlyTheseOfOurProviders(ours ...ourProvider) (left
 				providers[our.name] = our.offered
 			}
 		}
-		file["providers"] = providers
 		return nil
 	})
 	return leftAlone, err
