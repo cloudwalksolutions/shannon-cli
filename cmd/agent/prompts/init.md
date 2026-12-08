@@ -5,19 +5,22 @@ Fill in this project's `AGENTS.md`, then list the programs the project runs. $@
 
 ## AGENTS.md
 
-`AGENTS.md` is read at the start of every session, so every line in it costs context on every turn, and every detail copied into it is followed even after the code has moved on. It is not a description of the project. It holds two things only.
-
-**What the code cannot tell you.** Facts nobody could learn by reading or running the project: a service that must be running first, a folder that is generated or still live but not to be copied, an account or permission that is needed, what must change together, a decision whose reason is not in the code.
+`AGENTS.md` is read at the start of every session, so every line in it costs context on every turn, and every detail copied into it is followed even after the code has moved on. It is not a description of the project, and this is a first setup: a short starting point that grows as the work shows what is missing, not an attempt to foresee it. It holds three things only.
 
 **Where to look.** For each thing an agent will need to find fast, the command to run or the path to open, with a few words on what is there. Point at the source; never copy what it says.
+
+**Its neighbours.** The project, what it needs directly in order to run, and what depends directly on it. Nothing further out.
+
+**What is off limits.** What an agent must never touch here.
 
 Do it like this:
 
 1. Read `AGENTS.md` as it is. Keep what is there, including anything moved in from `CLAUDE.md`.
-2. Ask me first. Those facts are in my head, not in the repository, so before reading the code ask what an agent keeps getting wrong here, what must be set up or running, what is off limits, and which decisions were made outside the code. Ask in one go, and go on with what I answer.
-3. Then look at the project just enough to add pointers: its manifests, entry points, CI and tests. Try each command and open each path before writing it down.
-4. Add a heading only when you have something to put under it. Write each line as one plain sentence: the fact or pointer, and why it matters when that is not obvious.
-5. Propose to remove any line, old or new, that restates what the codebase answers: lists of commands, dependencies, folder trees, summaries of what files do. Show me those lines and remove them only after I agree.
+2. Read the project before asking me anything: its manifests, entry points, CI and tests. Try each command and open each path before writing it down.
+3. Find its neighbours yourself. What it needs: the services its compose file starts, the clients its code builds, the names of the settings it reads. What depends on it: the API, package or image it publishes, the repositories its CI triggers, the folders next to it that import or call it. Give each one line: what it is and where in this project the link is. Stop one step out. A service run by someone else (a payment provider, a cloud API) gets a line only when the project cannot be run or tested without something set up for it.
+4. Then ask me, in one go, only what reading could not settle. Always ask what is off limits, offering what you found that looks like it (generated folders, production configuration, commands that deploy or delete). Ask about a neighbour only where what you found contradicts itself or something needed to run is missing, and offer what you found as the answers to pick from. Ask nothing else: not what agents get wrong, not what might go wrong later, not for anything you could have read.
+5. Add a heading only when you have something to put under it. Write each line as one plain sentence: the fact or pointer, and why it matters when that is not obvious.
+6. Propose to remove any line, old or new, that restates what the codebase answers: lists of commands, dependencies, folder trees, summaries of what files do. Show me those lines and remove them only after I agree.
 
 Leave out working rules; how to work is already loaded for every session.
 
