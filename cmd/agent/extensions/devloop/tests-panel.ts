@@ -2,6 +2,7 @@ import type { Ask } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
+import type { Output } from "./output.ts";
 import { CONFIRM, type Key, type Look, type Panel, writeBadge } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
 import { buildRunner, type Runner } from "./runners.ts";
@@ -26,7 +27,7 @@ export type TestsHost = {
     "all" | "count" | "run" | "runAll" | "add" | "change" | "remove" | "anyRunning" | "stopAll"
   >;
   reports: FailureReports;
-  showOutput(title: string, text: string): void;
+  showOutput(title: string, text: string, onClose: () => void): Output;
   ask: Ask;
 };
 
@@ -151,7 +152,9 @@ export class TestsPanel implements Panel {
   private showChosenOutput(): void {
     const runner = this.rows.chosen();
     const output = runner?.lastOutput();
-    if (runner && output !== undefined) this.host.showOutput(`${runner.name} output`, output);
+    if (!runner || output === undefined) return;
+    const shown = this.host.showOutput(`${runner.name} output`, output, () => stopWatching());
+    const stopWatching = runner.watchOutput((soFar) => shown.setText(soFar));
   }
 
   private runChosen(): void {

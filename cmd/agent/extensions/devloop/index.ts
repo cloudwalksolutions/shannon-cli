@@ -67,8 +67,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   ];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
-  const inAGroupOfItsOwn: Exec = (command, args, { cwd = ".", signal } = {}) =>
-    runInItsOwnGroup(command, args, { cwd: resolve(folders.cwd, cwd), signal });
+  const inAGroupOfItsOwn: Exec = (command, args, { cwd = ".", signal, onOutput } = {}) =>
+    runInItsOwnGroup(command, args, { cwd: resolve(folders.cwd, cwd), signal, onOutput });
   const quickly = (signal?: AbortSignal): Exec => {
     return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
   };
@@ -119,13 +119,13 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     });
     const testsPanel = new TestsPanel(theme, {
       runners: new TestRunners(runners, {
-        run: (runner, signal) => runCommandOf(inAGroupOfItsOwn, runner, signal),
+        run: (runner, signal, onOutput) => runCommandOf(inAGroupOfItsOwn, runner, signal, onOutput),
         reports: reports.tests,
         redraw,
         file: runnersFile,
       }),
       reports: reports.tests,
-      showOutput: (title, text) => showOutput(ui, title, text),
+      showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
       ask: askThrough(ui),
     });
     return [prsPanel, runsPanel, testsPanel];

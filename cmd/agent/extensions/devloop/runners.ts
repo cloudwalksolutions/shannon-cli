@@ -36,12 +36,17 @@ export function buildRunner(name: string, typedCommand: string, folder: string):
   return { name: name.trim(), command, ...(cwd && { cwd }) };
 }
 
-export async function runCommandOf(exec: Exec, runner: Runner, signal?: AbortSignal): Promise<Result> {
+export async function runCommandOf(
+  exec: Exec,
+  runner: Runner,
+  signal?: AbortSignal,
+  onOutput?: (soFar: string) => void,
+): Promise<Result> {
   const [command, ...args] = runner.command;
   const started = performance.now();
   const ms = () => Math.round(performance.now() - started);
   try {
-    const result = await exec(command, args, { cwd: runner.cwd, signal });
+    const result = await exec(command, args, { cwd: runner.cwd, signal, onOutput });
     const output = newest(result.stdout + result.stderr);
     const { code, signal: endedBy } = result;
     return { status: code === 0 ? "pass" : "fail", output, ms: ms(), code, signal: endedBy };

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { answering, declining, idle, press, pressAndSettle } from "./doubles.ts";
-import { fakeRunnersFile, JEST, openTests, spyReports } from "./panels.ts";
+import { fakeRunnersFile, JEST, openTests, spyOutput, spyReports } from "./panels.ts";
 
 const jestAndGo = ["jest", "go"].map((name) => ({ name, command: [name] }));
 
@@ -41,14 +41,14 @@ describe("TestsPanel", () => {
   });
 
   it("shows the chosen runner's last output, passed or failed, and runs it again", async () => {
-    const shown: string[][] = [];
+    const { shown, showOutput } = spyOutput();
     let runs = 0;
     const runTest = async (): Promise<Result> => ({
       status: ++runs === 1 ? "fail" : "pass",
       output: `run ${runs}\n`,
       ms: 10,
     });
-    const panel = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
+    const panel = openTests({ runTest, showOutput });
 
     press(panel, TESTS_KEYS.output);
     for (let again = 0; again < 2; again++) {
@@ -123,13 +123,38 @@ describe("TestsPanel", () => {
     });
   });
 
+  it("shows what a running runner has printed so far, and keeps that up to date until the output is closed", () => {
+    const printing: ((soFar: string) => void)[] = [];
+    const runTest = (_runner: unknown, _signal: AbortSignal, onOutput: (soFar: string) => void) => {
+      printing.push(onOutput);
+      return new Promise<Result>(() => {});
+    };
+    const { shown, showOutput, close } = spyOutput();
+    const panel = openTests({ runTest, showOutput });
+    press(panel, TESTS_KEYS.run);
+    printing[0]("1 of 9\n");
+
+    press(panel, TESTS_KEYS.output);
+    const atFirst = [...shown[0]];
+    printing[0]("1 of 9\n2 of 9\n");
+    const onceMoreIsPrinted = shown[0][1];
+    close();
+    printing[0]("1 of 9\n2 of 9\n3 of 9\n");
+
+    expect({ atFirst, onceMoreIsPrinted, onceClosed: shown[0][1] }).toEqual({
+      atFirst: ["jest output", "1 of 9\n"],
+      onceMoreIsPrinted: "1 of 9\n2 of 9\n",
+      onceClosed: "1 of 9\n2 of 9\n",
+    });
+  });
+
   it("shows what a runner had printed when it was stopped", async () => {
-    const shown: string[][] = [];
+    const { shown, showOutput } = spyOutput();
     const runTest = (_runner: unknown, signal: AbortSignal) =>
       new Promise<Result>((resolve) =>
         signal.addEventListener("abort", () => resolve({ status: "fail", output: "3 of 9 specs\n", ms: 5 })),
       );
-    const panel = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
+    const panel = openTests({ runTest, showOutput });
     press(panel, TESTS_KEYS.run);
 
     press(panel, TESTS_KEYS.stop);
@@ -160,9 +185,9 @@ describe("TestsPanel", () => {
   });
 
   it("shows the chosen runner's last output when it is double-clicked", async () => {
-    const shown: string[][] = [];
+    const { shown, showOutput } = spyOutput();
     const runTest = async (): Promise<Result> => ({ status: "pass", output: "2 passed\n", ms: 10 });
-    const panel = openTests({ runTest, showOutput: (title, text) => shown.push([title, text]) });
+    const panel = openTests({ runTest, showOutput });
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
 

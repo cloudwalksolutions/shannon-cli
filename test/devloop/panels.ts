@@ -30,7 +30,7 @@ export type RunsGiven = Omit<RunsHost, "pipeline"> & RunsHost["pipeline"];
 
 export type TestsGiven = Pick<TestsHost, "showOutput" | "ask" | "reports"> & {
   file: Pick<RunnersFile, "load" | "save">;
-  runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
+  runTest(runner: Runner, signal: AbortSignal, onOutput: (soFar: string) => void): Promise<Result>;
   runners?: Runner[];
   redraw(): void;
 };
@@ -103,6 +103,22 @@ export function spyReports() {
   return { reports, told, remembered };
 }
 
+export function spyOutput() {
+  const shown: string[][] = [];
+  const closings: (() => void)[] = [];
+  const showOutput = (title: string, text: string, onClose: () => void) => {
+    const view = [title, text];
+    shown.push(view);
+    closings.push(onClose);
+    return {
+      setText: (newer: string) => {
+        view[1] = newer;
+      },
+    };
+  };
+  return { shown, showOutput, close: () => closings.at(-1)?.() };
+}
+
 export const JEST = { name: "jest", command: ["npx", "jest"] };
 
 export function fakeRunnersFile(held: Runner[] | undefined) {
@@ -121,7 +137,7 @@ export function openTests(given: Partial<TestsGiven> = {}) {
   const {
     runTest = async () => ({ status: "pass", output: "", ms: 0 }),
     redraw = () => {},
-    showOutput = () => {},
+    showOutput = spyOutput().showOutput,
     ask = declining,
     reports = spyReports().reports,
   } = given;

@@ -543,6 +543,22 @@ describe("devloop extension", () => {
     expect(ui.screen(30).slice(0, 2)).toEqual(["╭─ jest output ────── 1-1/1 ─╮", "│ expected 2 to be 3         │"]);
   });
 
+  it("shows what a runner that is still running has printed, more of it as more is printed", async () => {
+    const where = folders();
+    const told = join(where.cwd, "go");
+    const printsThenWaits = `echo 1 of 2; until [ -f ${told} ]; do sleep 0.02; done; echo 2 of 2; sleep 300`;
+    withRunners(where, { name: "jest", command: ["sh", "-c", printsThenWaits] });
+    const { ui, withKeyboardOn } = devloopIn({ where });
+    const window = await withKeyboardOn("tests");
+    window.handleInput(ENTER);
+
+    window.handleInput(TESTS_KEYS.output);
+    await vi.waitFor(() => expect(ui.screen(30)[1]).toBe("│ 1 of 2                     │"));
+    writeFileSync(told, "");
+
+    await vi.waitFor(() => expect(ui.screen(30)[2]).toBe("│ 2 of 2                     │"));
+  });
+
   it("keeps telling the agent turned off with t after the panels are closed and opened again", async () => {
     const { ui, press, withKeyboardOn } = devloopIn();
     (await withKeyboardOn("tests")).handleInput(TESTS_KEYS.tellAgent);

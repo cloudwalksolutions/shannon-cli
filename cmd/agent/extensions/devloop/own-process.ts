@@ -5,7 +5,13 @@ import { newest } from "./command.ts";
 const FORCE_AFTER_MS = 5000;
 const SIGNALLED = 128;
 
-type Options = { cwd?: string; signal?: AbortSignal; forceAfterMs?: number };
+type Options = {
+  cwd?: string;
+  env?: Record<string, string>;
+  signal?: AbortSignal;
+  forceAfterMs?: number;
+  onOutput?(soFar: string): void;
+};
 
 type Ended = { stdout: string; stderr: string; code: number; signal?: string };
 
@@ -28,10 +34,11 @@ export function stopEverythingStillRunning(): void {
 process.on("exit", stopEverythingStillRunning);
 
 export function runInItsOwnGroup(command: string, args: string[], options: Options = {}): Promise<Ended> {
-  const { cwd, signal, forceAfterMs = FORCE_AFTER_MS } = options;
+  const { cwd, env, signal, forceAfterMs = FORCE_AFTER_MS, onOutput } = options;
   return new Promise((ended) => {
     const child = spawn(command, args, {
       cwd,
+      env: { ...process.env, ...env },
       detached: process.platform !== "win32",
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -39,6 +46,7 @@ export function runInItsOwnGroup(command: string, args: string[], options: Optio
     let forcing: ReturnType<typeof setTimeout> | undefined;
     const keepItsEnd = (chunk: Buffer) => {
       printed = newest(printed + chunk.toString());
+      onOutput?.(printed);
     };
     const stop = () => {
       signalItsGroup(child, "SIGTERM");
