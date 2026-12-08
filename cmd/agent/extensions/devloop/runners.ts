@@ -1,5 +1,6 @@
 import { type Static, Type } from "typebox";
-import { type Exec, isPlainText, newest } from "./command.ts";
+import { type Exec, newest } from "./command.ts";
+import { isPlainText } from "./text.ts";
 import { closed } from "./schema.ts";
 
 export const RunnerSchema = closed({

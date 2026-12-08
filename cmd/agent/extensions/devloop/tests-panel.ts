@@ -1,5 +1,5 @@
 import type { Ask } from "./ask.ts";
-import { visibleText } from "./command.ts";
+import { visibleText } from "./text.ts";
 import { listWithNote, type Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";

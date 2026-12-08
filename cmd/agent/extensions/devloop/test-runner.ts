@@ -1,4 +1,4 @@
-import { visibleText } from "./command.ts";
+import { visibleText } from "./text.ts";
 import type { Result, Runner } from "./runners.ts";
 
 const TAIL_LINES = 40;

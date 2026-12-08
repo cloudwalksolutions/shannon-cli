@@ -1,7 +1,7 @@
 import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
-import { isPlainText } from "./command.ts";
+import { isPlainText } from "./text.ts";
 import defaults from "./defaults.json" with { type: "json" };
 import { isKey, respellNamedKey } from "./key.ts";
 import { LazygitSchema } from "./lazygit.ts";

@@ -1,4 +1,4 @@
-import { isPlainText } from "./command.ts";
+import { isPlainText } from "./text.ts";
 
 export type ScopesByName = Record<string, string[]>;
 

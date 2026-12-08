@@ -1,6 +1,6 @@
 import type { ExtensionUIContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, type TuiMouseEvent, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { visibleText } from "./command.ts";
+import { visibleText } from "./text.ts";
 import { frame, innerWidth, note, type Paint } from "./frame.ts";
 import { bound, MOVE_KEYS, Shortcuts, typing } from "./key.ts";
 
