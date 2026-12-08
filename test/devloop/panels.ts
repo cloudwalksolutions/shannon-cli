@@ -141,5 +141,5 @@ export function openTests(given: Partial<TestsGiven> = {}) {
     },
   };
   const runners = new TestRunners(all, { run: runTest, reports, redraw, file });
-  return new TestsPanel(stubPaint, { runners, showOutput, ask });
+  return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
 }

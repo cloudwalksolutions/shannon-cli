@@ -22,10 +22,6 @@ export class TestRunners {
     this.list = definitions?.map((definition) => new TestRunner(definition, world));
   }
 
-  get reports(): FailureReports {
-    return this.world.reports;
-  }
-
   get all(): TestRunner[] | undefined {
     return this.list;
   }
@@ -37,18 +33,18 @@ export class TestRunners {
     return this.become([...this.runners, new TestRunner(definition, this.world)]);
   }
 
-  change({ definition: { name } }: TestRunner, to: Runner): string | undefined {
+  change({ name }: TestRunner, to: Runner): string | undefined {
     this.takeInItsFile();
-    const runner = this.runners.find((held) => held.definition.name === name);
+    const runner = this.runners.find((held) => held.isNamed(name));
     if (!runner) return `${name} is no longer in the file`;
     const refusal = this.validateChange(runner, to);
     if (refusal) return refusal;
     return this.become(this.runners.map((other) => (other === runner ? new TestRunner(to, this.world) : other)));
   }
 
-  remove({ definition: { name } }: TestRunner): string | undefined {
+  remove({ name }: TestRunner): string | undefined {
     this.takeInItsFile();
-    const runner = this.runners.find((held) => held.definition.name === name);
+    const runner = this.runners.find((held) => held.isNamed(name));
     const refusal = runner && this.validateNotRunning(runner);
     if (refusal) return refusal;
     return this.become(this.runners.filter((other) => other !== runner));
@@ -59,8 +55,7 @@ export class TestRunners {
     if (!written || problems.length > 0) return;
     const held = this.runners;
     const asWritten = (definition: Runner) =>
-      held.find((runner) => JSON.stringify(runner.definition) === JSON.stringify(definition)) ??
-      new TestRunner(definition, this.world);
+      held.find((runner) => runner.runsAsWritten(definition)) ?? new TestRunner(definition, this.world);
     const taken = written.map(asWritten);
     this.list = [...taken, ...held.filter((runner) => runner.status === "running" && !taken.includes(runner))];
   }
@@ -103,10 +98,6 @@ export class TestRunners {
     return this.runners.find((runner) => runner.isQueued);
   }
 
-  stop(runner: TestRunner): void {
-    runner.stop();
-  }
-
   stopAll(): void {
     this.stoppingAll.abort();
   }
@@ -116,7 +107,7 @@ export class TestRunners {
   }
 
   private become(list: TestRunner[]): string | undefined {
-    const refused = this.world.file.save(list.map((runner) => runner.definition));
+    const refused = this.world.file.save(list.map((runner) => runner.toDefinition()));
     if (refused) return refused;
     this.list = list;
     this.world.redraw();
@@ -124,16 +115,16 @@ export class TestRunners {
   }
 
   private validateNotRunning(runner: TestRunner): string | undefined {
-    return runner.status === "running" ? `Stop ${runner.definition.name} first` : undefined;
+    return runner.status === "running" ? `Stop ${runner.name} first` : undefined;
   }
 
   private validateAdding(definition: Runner): string | undefined {
-    const others = this.runners.map((other) => other.definition);
+    const others = this.runners.map((other) => other.toDefinition());
     return validateRunner(definition, others);
   }
 
   private validateChange(runner: TestRunner, to: Runner): string | undefined {
-    const others = this.runners.filter((other) => other !== runner).map((other) => other.definition);
+    const others = this.runners.filter((other) => other !== runner).map((other) => other.toDefinition());
     return this.validateNotRunning(runner) ?? validateRunner(to, others);
   }
 }

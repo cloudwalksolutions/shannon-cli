@@ -7,7 +7,7 @@ const WORDS = { loading: "No test runners: add .pi/test-runners.json" };
 
 const seconds = (ms: number, digits: number) => `${(ms / 1000).toFixed(digits)}s`;
 
-type Shown = Pick<TestRunner, "name" | "status" | "elapsed" | "isQueued" | "last">;
+type Shown = Pick<TestRunner, "name" | "status" | "elapsed" | "isQueued" | "lastMs">;
 
 export class RunnerRows<Runner extends Shown = TestRunner> extends RowList<Runner> {
   constructor(
@@ -31,6 +31,7 @@ export class RunnerRows<Runner extends Shown = TestRunner> extends RowList<Runne
     const elapsed = runner.elapsed();
     if (elapsed !== undefined) return seconds(elapsed, 0);
     if (runner.isQueued) return this.theme.fg("muted", "queued");
-    return runner.last ? seconds(runner.last.ms, 1) : "";
+    const lastMs = runner.lastMs();
+    return lastMs === undefined ? "" : seconds(lastMs, 1);
   }
 }

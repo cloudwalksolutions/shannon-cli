@@ -1,4 +1,5 @@
 import type { Ask } from "./ask.ts";
+import type { FailureReports } from "./failure-reports.ts";
 import { listWithNote, type Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
@@ -20,7 +21,11 @@ export const TESTS_KEYS = {
 } as const;
 
 export type TestsHost = {
-  runners: TestRunners;
+  runners: Pick<
+    TestRunners,
+    "all" | "count" | "run" | "runAll" | "add" | "change" | "remove" | "anyRunning" | "stopAll"
+  >;
+  reports: FailureReports;
   showOutput(title: string, text: string): void;
   ask: Ask;
 };
@@ -42,7 +47,7 @@ export class TestsPanel implements Panel {
   }
 
   badge(): string {
-    return badgeOf(this.rows.position(), this.host.runners.reports);
+    return badgeOf(this.rows.position(), this.host.reports);
   }
 
   summary(): string | undefined {
@@ -59,7 +64,7 @@ export class TestsPanel implements Panel {
   render(width: number, look: Look): string[] {
     const chosen = this.rows.chosen();
     const asking = this.askedToRun !== undefined && this.askedToRun === chosen?.name;
-    const wouldRun = look.focused && chosen ? visibleText(quoteCommand(chosen.definition.command)).trim() : undefined;
+    const wouldRun = look.focused && chosen ? visibleText(chosen.quoteCommand()).trim() : undefined;
     const said = asking ? "Double click again to run" : (this.refusal ?? wouldRun);
     return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
       this.rows.render(width, { ...look, rows }),
@@ -88,7 +93,7 @@ export class TestsPanel implements Panel {
     if (!runner) return;
     const asked = this.askedToRun === runner.name;
     this.askedToRun = undefined;
-    if (runner.last) this.showChosenOutput();
+    if (runner.lastOutput() !== undefined) this.showChosenOutput();
     else if (asked) void this.host.runners.run(runner);
     else this.askedToRun = runner.name;
   }
@@ -98,7 +103,7 @@ export class TestsPanel implements Panel {
       { key: TESTS_KEYS.run, hint: "run", act: () => this.runChosen() },
       { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: TESTS_KEYS.stop, hint: "stop", act: () => this.stopChosen() },
-      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => this.host.runners.reports.flip() },
+      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => this.host.reports.flip() },
       { key: TESTS_KEYS.runAll, hint: "run all", act: () => void this.host.runners.runAll() },
       { key: TESTS_KEYS.add, hint: "new", act: () => void this.addRunner() },
       { key: TESTS_KEYS.edit, hint: "edit", act: () => void this.editChosen() },
@@ -119,7 +124,7 @@ export class TestsPanel implements Panel {
 
   private async editChosen(): Promise<void> {
     const runner = this.rows.chosen();
-    const typed = runner && (await this.askForARunner(runner.definition));
+    const typed = runner && (await this.askForARunner(runner.toDefinition()));
     if (typed) this.refusal = this.host.runners.change(runner, typed);
   }
 
@@ -146,7 +151,8 @@ export class TestsPanel implements Panel {
 
   private showChosenOutput(): void {
     const runner = this.rows.chosen();
-    if (runner?.last) this.host.showOutput(`${runner.name} output`, runner.last.output);
+    const output = runner?.lastOutput();
+    if (runner && output !== undefined) this.host.showOutput(`${runner.name} output`, output);
   }
 
   private runChosen(): void {
@@ -156,6 +162,6 @@ export class TestsPanel implements Panel {
 
   private stopChosen(): void {
     const runner = this.rows.chosen();
-    if (runner) this.host.runners.stop(runner);
+    runner?.stop();
   }
 }

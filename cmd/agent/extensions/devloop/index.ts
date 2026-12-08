@@ -114,6 +114,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         redraw,
         file: runnersFile,
       }),
+      reports: reports.tests,
       showOutput: (title, text) => showOutput(ui, title, text),
       ask: askThrough(ui),
     });

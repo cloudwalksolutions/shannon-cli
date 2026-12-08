@@ -18,7 +18,7 @@ describe("TestRunner", () => {
 
   it("is idle until it runs, then running with its time so far, then as its run went", async () => {
     const runner = runnerThat(() => resultIn(1000, passed));
-    const seen = () => ({ status: runner.status, elapsed: runner.elapsed(), last: runner.last });
+    const seen = () => ({ status: runner.status, elapsed: runner.elapsed(), lastMs: runner.lastMs() });
     const before = seen();
 
     void runner.run();
@@ -27,9 +27,9 @@ describe("TestRunner", () => {
     await vi.advanceTimersByTimeAsync(600);
 
     expect([before, whileRunning, seen()]).toEqual([
-      { status: "idle", elapsed: undefined, last: undefined },
-      { status: "running", elapsed: 400, last: undefined },
-      { status: "pass", elapsed: undefined, last: passed },
+      { status: "idle", elapsed: undefined, lastMs: undefined },
+      { status: "running", elapsed: 400, lastMs: undefined },
+      { status: "pass", elapsed: undefined, lastMs: passed.ms },
     ]);
   });
 
@@ -72,7 +72,11 @@ describe("TestRunner", () => {
     runner.stop();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(runner.last).toEqual({ status: "stopped", output: "3 of 9 specs\n", ms: 300 });
+    expect({ status: runner.status, output: runner.lastOutput(), ms: runner.lastMs() }).toEqual({
+      status: "stopped",
+      output: "3 of 9 specs\n",
+      ms: 300,
+    });
   });
 
   it("does not start again while its stopped command is still ending, and does once that has ended", async () => {
@@ -137,10 +141,10 @@ describe("TestRunner", () => {
     everything.abort();
     await vi.advanceTimersByTimeAsync(100);
 
-    expect({ commandStopped: signals[0].aborted, ran: await running, last: runner.last }).toEqual({
+    expect({ commandStopped: signals[0].aborted, ran: await running, kept: runner.lastOutput() }).toEqual({
       commandStopped: true,
       ran: undefined,
-      last: undefined,
+      kept: undefined,
     });
   });
 
@@ -151,7 +155,18 @@ describe("TestRunner", () => {
 
     void runner.run();
 
-    expect({ status: runner.status, last: runner.last }).toEqual({ status: "running", last: passed });
+    expect({ status: runner.status, lastMs: runner.lastMs() }).toEqual({ status: "running", lastMs: passed.ms });
+  });
+
+  it("quotes a part of its command that holds spaces when it describes its failure, as the panel shows it", async () => {
+    const inAShell = new TestRunner(
+      { name: "all", command: ["sh", "-c", "npm test"] },
+      { run: async () => ({ status: "fail", output: "", ms: 10, code: 1 }) },
+    );
+
+    await inAShell.run();
+
+    expect(inAShell.failureReport()?.split("\n")[0]).toBe("Test runner all failed: sh -c 'npm test' exited with 1");
   });
 
   it("describes its failure in plain text and at most 4000 characters of what it printed, however long its last line", async () => {

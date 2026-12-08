@@ -1,5 +1,6 @@
 import type { Result, Runner } from "./runners.ts";
 import { visibleText } from "./text.ts";
+import { quoteCommand } from "./typed-command.ts";
 
 const TAIL_LINES = 40;
 
@@ -26,12 +27,39 @@ export class TestRunner {
   private stopping?: AbortController;
 
   constructor(
-    readonly definition: Runner,
+    private readonly definition: Runner,
     private readonly world: World,
   ) {}
 
   get name(): string {
     return this.definition.name;
+  }
+
+  isNamed(name: string): boolean {
+    return this.definition.name === name;
+  }
+
+  runsAsWritten({ name, command, cwd }: Runner): boolean {
+    const mine = this.definition;
+    const sameCommand =
+      mine.command.length === command.length && mine.command.every((part, at) => part === command[at]);
+    return mine.name === name && sameCommand && mine.cwd === cwd;
+  }
+
+  quoteCommand(): string {
+    return quoteCommand(this.definition.command);
+  }
+
+  toDefinition(): Runner {
+    return this.definition;
+  }
+
+  lastOutput(): string | undefined {
+    return this.result?.output;
+  }
+
+  lastMs(): number | undefined {
+    return this.result?.ms;
   }
 
   get status(): RunnerStatus {
@@ -41,10 +69,6 @@ export class TestRunner {
 
   get isBusy(): boolean {
     return this.startedAt !== undefined || this.stillEnding;
-  }
-
-  get last(): Result | undefined {
-    return this.result;
   }
 
   elapsed(): number | undefined {
@@ -69,10 +93,10 @@ export class TestRunner {
 
   failureReport(): string | undefined {
     if (this.result?.status !== "fail") return undefined;
-    const { name, command } = this.definition;
     const lines = this.result.output.trimEnd().split(/\r?\n/).slice(-TAIL_LINES).map(visibleText);
     const tail = lines.join("\n").slice(-TAIL_CHARACTERS);
-    return [`Test runner ${name} failed: ${command.join(" ")}${describeEnding(this.result)}`, "", tail].join("\n");
+    const failed = `Test runner ${this.name} failed: ${this.quoteCommand()}${describeEnding(this.result)}`;
+    return [failed, "", tail].join("\n");
   }
 
   queue(): void {
