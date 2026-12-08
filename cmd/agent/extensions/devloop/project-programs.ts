@@ -139,6 +139,11 @@ export class ProjectPrograms {
     return copy;
   }
 
+  findUnusedInstance(program: Program): number {
+    const used = this.copies.filter((copy) => copy.toDefinition() === program.toDefinition());
+    for (let instance = 1; ; instance++) if (!used.some((copy) => copy.instance === instance)) return instance;
+  }
+
   private forgetCopy(copy: Program): undefined {
     this.copies = this.copies.filter((other) => other !== copy);
     this.world.redraw();

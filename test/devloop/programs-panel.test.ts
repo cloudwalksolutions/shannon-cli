@@ -158,6 +158,68 @@ describe("the programs panel", () => {
     expect({ said: panel.render(50, idle).at(-1), saved: file.saved }).toEqual({ said, saved: [] });
   });
 
+  it.each([
+    ["a server that names no port", 1, "1", "db names no port, so a copy would be the same program"],
+    ["a number that is no number", 0, "two", "The instance number must be a whole number from 1 up"],
+  ])("says why it starts no copy of %s", async (_what, row, typed, said) => {
+    const { panel, started } = openPrograms({ programs: all, ask: answering(typed) });
+    panel.move(row);
+
+    await pressAndSettle(panel, PROGRAMS_KEYS.copy);
+
+    expect({ said: panel.render(60, idle).at(-1), started }).toEqual({ said, started: [] });
+  });
+
+  it("starts another copy of the chosen server on the number typed, offering the lowest one not yet used", async () => {
+    const offered: (string | undefined)[] = [];
+    const takingTheOffer = {
+      for: async (_question: string, filledIn?: string) => {
+        offered.push(filledIn);
+        return filledIn;
+      },
+      whether: async () => true,
+    };
+    const { panel, started } = openPrograms({ programs: all, ask: takingTheOffer });
+
+    await pressAndSettle(panel, PROGRAMS_KEYS.copy);
+    await pressAndSettle(panel, PROGRAMS_KEYS.copy);
+
+    expect({ offered, rows: panel.render(24, idle).slice(0, 3), started: started.length }).toEqual({
+      offered: ["1", "2"],
+      rows: ["· api       server :8100", "⠋ api #1    server :8101", "⠋ api #2    server :8102"],
+      started: 2,
+    });
+  });
+
+  it("sends an edit of a copy to its server without asking anything, and takes a stopped copy off the list when it is removed", async () => {
+    const asked: string[] = [];
+    const ask = {
+      for: async (question: string, filledIn?: string) => {
+        asked.push(question);
+        return filledIn;
+      },
+      whether: async () => true,
+    };
+    const { panel, started, file } = openPrograms({ programs: all, ask });
+    await pressAndSettle(panel, PROGRAMS_KEYS.copy);
+    panel.render(24, idle);
+    panel.move(1);
+
+    await pressAndSettle(panel, PROGRAMS_KEYS.edit);
+    const saidOnEdit = panel.render(24, idle).at(-1);
+    await pressAndSettle(panel, PROGRAMS_KEYS.stop);
+    started[0].end(143);
+    await settle();
+    await pressAndSettle(panel, PROGRAMS_KEYS.remove);
+
+    expect({ saidOnEdit, asked, rows: panel.render(24, idle).slice(0, 2), saved: file.saved }).toEqual({
+      saidOnEdit: "Edit api instead",
+      asked: ["Instance number for another api"],
+      rows: ["· api       server :8100", "· db              server"],
+      saved: [],
+    });
+  });
+
   it("adds a server from its name, command, folder, port and the command that stops it, its logs command only when it has one to stop it, and a job from the first three", async () => {
     const stoppedByACommand = ["server", "cache", "make up", "src/api", "6479", "make down", "make logs"];
     const stoppedWithItsProcess = ["server", "web", "yarn dev", "", "5273", ""];
