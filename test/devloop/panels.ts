@@ -1,6 +1,8 @@
 import { vi } from "vitest";
 import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
 import type { ProgramDefinitions } from "../../cmd/agent/extensions/devloop/programs.ts";
+import { type ProgramsHost, ProgramsPanel } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
+import { ProjectPrograms } from "../../cmd/agent/extensions/devloop/project-programs.ts";
 import type { Pr, PrsView } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
@@ -144,6 +146,40 @@ export function fakeProgramsFile(held: ProgramDefinitions | undefined) {
       return undefined;
     },
   };
+}
+
+type StartedCommand = {
+  command: string[];
+  signal?: AbortSignal;
+  print(soFar: string): void;
+  end(code: number): void;
+};
+
+export type ProgramsGiven = Pick<ProgramsHost, "ask"> & { programs?: ProgramDefinitions };
+
+export function openPrograms(given: Partial<ProgramsGiven> = {}) {
+  const started: StartedCommand[] = [];
+  const answering = new Set<number>();
+  const { reports, told, remembered } = spyReports();
+  const { shown, showOutput, close } = spyOutput();
+  const file = fakeProgramsFile("programs" in given ? given.programs : { servers: [], jobs: [] });
+  const programs = new ProjectPrograms(file.load().programs, {
+    exec: (command, args, { signal, onOutput = () => {} } = {}) =>
+      new Promise((ended) =>
+        started.push({
+          command: [command, ...args],
+          signal,
+          print: onOutput,
+          end: (code) => ended({ stdout: "", stderr: "", code }),
+        }),
+      ),
+    answersOn: async (port) => answering.has(port),
+    reports,
+    redraw: () => {},
+    file,
+  });
+  const panel = new ProgramsPanel(stubPaint, { programs, reports, showOutput, ask: given.ask ?? declining });
+  return { panel, started, answering, told, remembered, shown, closeOutput: close, file };
 }
 
 export function openTests(given: Partial<TestsGiven> = {}) {

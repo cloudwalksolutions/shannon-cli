@@ -36,6 +36,7 @@ const ConfigSchema = closed({
   }),
   runs: closed({ provider: Type.String(), tellAgent: Type.Boolean() }),
   tests: closed({ tellAgent: Type.Boolean() }),
+  programs: closed({ tellAgent: Type.Boolean() }),
   providers: forbidToProjects(Type.Record(Type.String(), ProviderSchema)),
   lazygit: LazygitSchema,
   keys: closed({ toggle: Key, focus: Key, narrower: Key, wider: Key, lazygit: Key, mode: Key }),

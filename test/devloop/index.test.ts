@@ -16,7 +16,7 @@ const KEYS = defaults.keys;
 
 const ENTER = "tui.select.confirm";
 
-const PANELS = ["prs", "runs", "tests"] as const;
+const PANELS = ["prs", "runs", "tests", "programs"] as const;
 
 const INSIDE_TMUX = "/tmp/tmux-501/default,1,0";
 
@@ -526,8 +526,48 @@ describe("devloop extension", () => {
         "No runs for main",
         "Tests",
         "No runners: add .shannon/test-runners.yaml",
+        "Programs",
+        "No programs: add .shannon/programs.yaml",
       ]),
     );
+  });
+
+  it("starts a server of the project's with Enter, says it is up in the footer, and stops it when the session shuts down", async () => {
+    const where = folders();
+    const pid = join(where.cwd, "pid");
+    const stopped = join(where.cwd, "stopped");
+    const programs = [
+      "servers:",
+      "  - name: api",
+      `    command: [sh, -c, "sleep 300 & echo $! > ${pid}; wait"]`,
+      "  - name: db",
+      "    command: [sh, -c, echo created]",
+      `    stop: [touch, ${stopped}]`,
+    ];
+    writeFileSync(join(where.cwd, ".shannon", "programs.yaml"), programs.join("\n"));
+    const { pi, footer, withKeyboardOn } = devloopIn({ where });
+    const window = await withKeyboardOn("programs");
+
+    window.handleInput(ENTER);
+    window.handleInput(MOVE_KEYS.rowBelow);
+    window.handleInput(ENTER);
+    await vi.waitFor(() => expect(footer.get("devloop")).toContain("Programs 2 up"));
+    const whatItStarted = Number(readFileSync(pid, "utf8"));
+    await pi.shutDownSession();
+
+    await vi.waitFor(() => expect(() => process.kill(whatItStarted, 0)).toThrow());
+    expect(existsSync(stopped)).toBe(true);
+  });
+
+  it("names what is wrong with the project's programs file when the session starts", () => {
+    const where = folders();
+    const file = join(where.cwd, ".shannon", "programs.yaml");
+    writeFileSync(file, "jobs:\n  - name: seed\n    command: []\n");
+    const { notes, sessionStarts } = devloopIn({ where });
+
+    sessionStarts();
+
+    expect(notes).toEqual([[`devloop config:\njobs.0: A program needs a command (${file})`, "warning"]]);
   });
 
   it("shows a runner's last output over the session", async () => {
@@ -567,7 +607,7 @@ describe("devloop extension", () => {
     await press(KEYS.toggle);
 
     const titles = ui.screen(40).filter((line) => line.includes("╭"));
-    expect(titles.map((title) => title.includes("tell agent on"))).toEqual([false, true, false]);
+    expect(titles.map((title) => title.includes("tell agent on"))).toEqual([false, true, false, true]);
   });
 
   it("remembers telling the agent turned off with t into the next session, over the config", async () => {

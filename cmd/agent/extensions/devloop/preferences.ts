@@ -5,7 +5,11 @@ import { isPlainObject } from "./json.ts";
 import { SettingsFile } from "./settings-file.ts";
 import { parsePercent } from "./width.ts";
 
-const ToldSchema = Type.Object({ tests: Type.Optional(Type.Boolean()), runs: Type.Optional(Type.Boolean()) });
+const ToldSchema = Type.Object({
+  tests: Type.Optional(Type.Boolean()),
+  runs: Type.Optional(Type.Boolean()),
+  programs: Type.Optional(Type.Boolean()),
+});
 
 const RememberedSchema = Type.Object({
   width: Type.Optional(Type.Number()),
@@ -17,7 +21,7 @@ type Remembered = Static<typeof RememberedSchema>;
 
 type Mode = Config["dock"]["mode"];
 
-export type ToldPanel = "tests" | "runs";
+export type ToldPanel = "tests" | "runs" | "programs";
 
 export class Preferences {
   private remembered: Remembered;

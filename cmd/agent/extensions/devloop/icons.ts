@@ -5,7 +5,7 @@ import type { RunnerStatus } from "./test-runner.ts";
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-type Shown = Status | RunnerStatus;
+type Shown = Status | RunnerStatus | "up" | "elsewhere";
 
 const ICONS: Record<Exclude<Shown, "running">, [token: ThemeColor, glyph: string]> = {
   pass: ["success", "✓"],
@@ -15,6 +15,8 @@ const ICONS: Record<Exclude<Shown, "running">, [token: ThemeColor, glyph: string
   skipped: ["muted", "⊘"],
   unknown: ["warning", "?"],
   idle: ["muted", "·"],
+  up: ["success", "●"],
+  elsewhere: ["muted", "◌"],
 };
 
 export function statusIcon(theme: Paint, status: Shown, spin: number): string {
