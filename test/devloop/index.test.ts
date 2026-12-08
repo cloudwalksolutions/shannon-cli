@@ -525,7 +525,7 @@ describe("devloop extension", () => {
         "Runs · main",
         "No runs for main",
         "Tests",
-        "No runners: add .shannon/test-runners.json",
+        "No runners: add .shannon/test-runners.yaml",
       ]),
     );
   });
@@ -671,6 +671,21 @@ describe("devloop extension", () => {
     sessionStarts();
 
     expect(notes).toEqual([[`devloop config:\nThe file is not valid JSON (${runnersFileOf(where)})`, "warning"]]);
+  });
+
+  it("takes the project's settings and runners written as YAML, and says which JSON file beside them it ignores", async () => {
+    const where = folders({ poll: { idleSeconds: 0 } });
+    const inShannon = (file: string) => join(where.cwd, ".shannon", file);
+    writeFileSync(inShannon("devloop.yaml"), "openOnStart: true\n");
+    writeFileSync(inShannon("test-runners.yaml"), "runners:\n  - name: specs\n    command: [go, test]\n");
+    const { notes, sessionStarts, ui } = devloopIn({ where });
+
+    await sessionStarts();
+
+    expect({ notes, drawn: drawn(ui.opened[0]?.component, 60).join("\n") }).toEqual({
+      notes: [[`devloop config:\n${inShannon("devloop.json")} is ignored: devloop.yaml is beside it`, "warning"]],
+      drawn: expect.stringContaining("· specs"),
+    });
   });
 
   it("warns once at session start about every config problem, each on its own line with its file last", () => {

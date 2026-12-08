@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -6,8 +6,8 @@ import { RunnersFile } from "../../cmd/agent/extensions/devloop/runners-file.ts"
 
 const specs = { name: "specs", command: ["go", "test", "./..."] };
 
-function aProject(written?: string) {
-  const path = join(mkdtempSync(join(tmpdir(), "repo-")), ".shannon", "test-runners.json");
+function aProject(written?: string, named = "test-runners.json") {
+  const path = join(mkdtempSync(join(tmpdir(), "repo-")), ".shannon", named);
   if (written !== undefined) {
     mkdirSync(join(path, ".."));
     writeFileSync(path, written);
@@ -30,6 +30,29 @@ describe("RunnersFile", () => {
     const { file, path } = aProject("{ runners: ");
 
     expect(file.load()).toEqual({ runners: [], problems: [`The file is not valid JSON (${path})`] });
+  });
+
+  it("names itself when it is written as YAML and is not YAML, listing no runners", () => {
+    const { file, path } = aProject("runners: [unclosed", "test-runners.yaml");
+
+    expect(file.load()).toEqual({ runners: [], problems: [`The file is not valid YAML (${path})`] });
+  });
+
+  it("lists the runners it holds as YAML, and saves to it as YAML", () => {
+    const { file, path } = aProject(
+      "# ours\nrunners:\n  - name: specs\n    command: [go, test, ./...]\n",
+      "test-runners.yaml",
+    );
+    const lint = { name: "lint", command: ["npm", "run", "lint"] };
+
+    const loaded = file.load();
+    file.save([specs, lint]);
+
+    expect({ loaded, saved: readFileSync(path, "utf8") }).toEqual({
+      loaded: { runners: [specs], problems: [] },
+      saved:
+        "# ours\nrunners:\n  - name: specs\n    command: [go, test, ./...]\n  - name: lint\n    command: [npm, run, lint]\n",
+    });
   });
 
   it("names the field that is wrong, listing no runners", () => {

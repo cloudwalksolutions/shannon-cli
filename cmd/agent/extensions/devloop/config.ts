@@ -2,13 +2,13 @@ import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import defaults from "./defaults.json" with { type: "json" };
-import { isPlainObject, parseJson } from "./json.ts";
+import { isPlainObject } from "./json.ts";
 import { isKey, respellNamedKey } from "./key.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
 import { closed, findSettingsForbiddenToProjects, forbidToProjects, inFile, problemsIn } from "./schema.ts";
-import type { SettingsText } from "./settings-file.ts";
+import { formatOf, parseSettings, type SettingsText } from "./settings-file.ts";
 import { isPlainText } from "./text.ts";
 import { DOCK_WIDTH, isDockWidth, parsePercent } from "./width.ts";
 
@@ -58,9 +58,10 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
       leftOut.push(path);
     }
     if (text === undefined) continue;
-    const parsed = parseJson(text);
+    const parsed = parseSettings(path, text);
     const refused = fromProject ? refuseForbiddenSettingsIn(parsed) : [];
-    const checked = refused.length ? refused : check(merge(config, parsed));
+    const unusable = parsed === undefined ? [`The file is not valid ${formatOf(path)}`] : refused;
+    const checked = unusable.length ? unusable : check(merge(config, parsed));
     if (Array.isArray(checked)) {
       problems.push(...checked.map(inFile(path)));
       leftOut.push(path);

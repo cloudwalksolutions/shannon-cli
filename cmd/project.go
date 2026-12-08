@@ -23,6 +23,13 @@ func (p project) has(pattern string) bool {
 	return false
 }
 
+func (p project) settingsFile(named string) (file string, written bool) {
+	if !p.has(named+".yaml") && p.has(named+".json") {
+		return named + ".json", true
+	}
+	return named + ".yaml", p.has(named + ".yaml")
+}
+
 func (p project) holdsAsOneFile(one, other string) bool {
 	first, err := os.Stat(p.path(one))
 	if err != nil {

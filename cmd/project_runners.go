@@ -6,8 +6,8 @@ import (
 )
 
 type runner struct {
-	Name    string   `json:"name"`
-	Command []string `json:"command"`
+	Name    string   `yaml:"name"`
+	Command []string `yaml:"command,flow"`
 }
 
 func (p project) runners() []runner {

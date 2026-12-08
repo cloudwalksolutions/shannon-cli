@@ -39,8 +39,14 @@ type Ui = Pick<
 >;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
-  const yourSettings = new SettingsFile(join(folders.agentDir, "devloop.json")).read();
-  const projectsSettings = new SettingsFile(join(folders.cwd, ".shannon", "devloop.json")).read();
+  const projectsOwn = join(folders.cwd, ".shannon");
+  const files = {
+    yours: SettingsFile.in(folders.agentDir, "devloop"),
+    projects: SettingsFile.in(projectsOwn, "devloop"),
+    runners: SettingsFile.in(projectsOwn, "test-runners"),
+  };
+  const yourSettings = files.yours.read();
+  const projectsSettings = files.projects.read();
   const {
     config,
     problems: configProblems,
@@ -51,9 +57,14 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     yours: new ScopesFile(yourSettings.path),
     projects: leftOut.includes(projectsSettings.path) ? {} : new ScopesFile(projectsSettings.path).scopes(),
   });
-  const runnersFile = new RunnersFile(join(folders.cwd, ".shannon", "test-runners.json"));
+  const runnersFile = new RunnersFile(files.runners.path);
   const { runners, problems: runnerProblems } = runnersFile.load();
-  const problems = [...configProblems, ...runnerProblems, ...findClashesWithPanelKeys(config.keys)];
+  const problems = [
+    ...Object.values(files).flatMap((file) => file.problemWithItsTwin() ?? []),
+    ...configProblems,
+    ...runnerProblems,
+    ...findClashesWithPanelKeys(config.keys),
+  ];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
   const inAGroupOfItsOwn: Exec = (command, args, { cwd = ".", signal } = {}) =>

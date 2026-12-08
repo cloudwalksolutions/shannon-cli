@@ -146,7 +146,7 @@ var _ = Describe("shannon init", func() {
 
 		Expect(initProject()).To(Succeed())
 
-		Expect(read(".shannon/test-runners.json")).To(ContainSubstring("dotnet"))
+		Expect(read(".shannon/test-runners.yaml")).To(ContainSubstring("dotnet"))
 	})
 
 	It("moves what CLAUDE.md said only once, however often it is run after a move that could not finish", func() {
@@ -197,8 +197,8 @@ var _ = Describe("shannon init", func() {
 
 			Expect(initProject()).To(Succeed())
 
-			Expect(read(".shannon/test-runners.json")).To(MatchJSON(`{"runners": ` + runners + `}`))
-			Expect(stdout.String()).To(ContainSubstring("Wrote .shannon/test-runners.json\n"))
+			Expect(read(".shannon/test-runners.yaml")).To(MatchYAML(`{"runners": ` + runners + `}`))
+			Expect(stdout.String()).To(ContainSubstring("Wrote .shannon/test-runners.yaml\n"))
 		},
 		Entry("a Go module",
 			map[string]string{"go.mod": "module example.test/app\n"},
@@ -357,7 +357,28 @@ var _ = Describe("shannon init", func() {
 
 		Expect(initProject()).To(Succeed())
 
-		Expect(filepath.Join(project, ".shannon", "test-runners.json")).NotTo(BeAnExistingFile())
-		Expect(stdout.String()).To(ContainSubstring("Found no test commands, so wrote no .shannon/test-runners.json\n"))
+		Expect(filepath.Join(project, ".shannon", "test-runners.yaml")).NotTo(BeAnExistingFile())
+		Expect(stdout.String()).To(ContainSubstring("Found no test commands, so wrote no .shannon/test-runners.yaml\n"))
+	})
+
+	It("writes the runners as YAML, each command on one line", func() {
+		has("go.mod", "module example.test/app\n")
+		has("Makefile", "test:\n\tgo test ./...\n")
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(read(".shannon/test-runners.yaml")).To(Equal(
+			"runners:\n  - name: go test\n    command: [go, test, ./...]\n  - name: make test\n    command: [make, test]\n",
+		))
+	})
+
+	It("leaves runners already written as YAML, and says so", func() {
+		has("go.mod", "module example.test/app\n")
+		has(".shannon/test-runners.yaml", "runners: []\n")
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(read(".shannon/test-runners.yaml")).To(Equal("runners: []\n"))
+		Expect(stdout.String()).To(ContainSubstring("Kept .shannon/test-runners.yaml, which was already there\n"))
 	})
 })

@@ -1,13 +1,22 @@
 package cmd
 
 import (
-	"encoding/json"
+	"bytes"
 	"fmt"
+
+	"gopkg.in/yaml.v3"
 )
 
 func runnersDocument(runners []runner) []byte {
-	written, _ := json.MarshalIndent(map[string]any{"runners": runners}, "", "  ")
-	return append(written, '\n')
+	return settingsDocument(map[string]any{"runners": runners})
+}
+
+func settingsDocument(settings any) []byte {
+	var written bytes.Buffer
+	encoder := yaml.NewEncoder(&written)
+	encoder.SetIndent(2)
+	_ = encoder.Encode(settings)
+	return written.Bytes()
 }
 
 const factsOpening = `# %s

@@ -17,7 +17,7 @@ type step struct {
 }
 
 const (
-	runnersFile  = ".shannon/test-runners.json"
+	runnersFile  = ".shannon/test-runners"
 	factsFile    = "AGENTS.md"
 	claudeFile   = "CLAUDE.md"
 	claudeFolder = ".claude"
@@ -37,14 +37,15 @@ func (p project) setUp() ([]step, error) {
 }
 
 func (p project) setUpRunners() ([]step, error) {
-	if p.has(runnersFile) {
-		return []step{{runnersFile, kept}}, nil
+	file, written := p.settingsFile(runnersFile)
+	if written {
+		return []step{{file, kept}}, nil
 	}
 	runners := p.runners()
 	if len(runners) == 0 {
-		return []step{{runnersFile, foundNothingFor}}, nil
+		return []step{{file, foundNothingFor}}, nil
 	}
-	return reportOnceDone(step{runnersFile, wrote}, p.write(runnersFile, runnersDocument(runners)))
+	return reportOnceDone(step{file, wrote}, p.write(file, runnersDocument(runners)))
 }
 
 func reportOnceDone(taken step, err error) ([]step, error) {

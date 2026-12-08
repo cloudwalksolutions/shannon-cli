@@ -1,7 +1,6 @@
 import { basename } from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { parseJson } from "./json.ts";
 import { type Runner, RunnerSchema, validateRunner } from "./runners.ts";
 import { closed, inFile, problemsIn } from "./schema.ts";
 import { SettingsFile } from "./settings-file.ts";
@@ -23,16 +22,15 @@ export class RunnersFile {
   }
 
   load(): { runners?: Runner[]; problems: string[] } {
-    const { text, unreadable } = this.file.read();
-    if (text === undefined && unreadable === undefined) return { problems: [] };
-    const problems = unreadable ? [`The file could not be read: ${unreadable}`] : this.problemsOr(text ?? "");
+    const { value, problem } = this.file.load();
+    if (value === undefined && problem === undefined) return { problems: [] };
+    const problems = problem ? [problem] : this.problemsOr(value);
     return Array.isArray(problems)
       ? { runners: [], problems: problems.map(inFile(this.file.path)) }
       : { runners: problems.runners, problems: [] };
   }
 
-  private problemsOr(text: string): string[] | { runners: Runner[] } {
-    const parsed = parseJson(text);
+  private problemsOr(parsed: unknown): string[] | { runners: Runner[] } {
     if (!Value.Check(Schema, parsed)) return problemsIn(Schema, parsed);
     const problems = validateRunners(parsed.runners);
     return problems.length ? problems : parsed;

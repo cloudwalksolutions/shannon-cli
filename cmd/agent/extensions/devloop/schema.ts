@@ -23,7 +23,6 @@ export const inFile = (path: string) => (problem: string) => `${problem} (${path
 const setting = (pointer: string) => pointer.slice(1).replaceAll("/", ".");
 
 export function problemsIn(schema: TSchema, parsed: unknown): string[] {
-  if (parsed === undefined) return ["The file is not valid JSON"];
   const errors = [...Value.Errors(schema, parsed)];
   const choicesAt = (path: string) =>
     errors.flatMap(({ instancePath, params }) =>

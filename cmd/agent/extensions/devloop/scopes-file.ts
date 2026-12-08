@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { Value } from "typebox/value";
 import { SearchesSchema } from "./config.ts";
-import { isPlainObject, parseJson } from "./json.ts";
+import { isPlainObject } from "./json.ts";
 import type { ScopesByName } from "./scopes.ts";
 import { SettingsFile } from "./settings-file.ts";
 
@@ -38,14 +38,13 @@ export class ScopesFile {
 
   private changePrs(change: (prs: Record<string, unknown>) => Record<string, unknown>): string | undefined {
     const settings = this.settings();
-    if (!settings) return `${basename(this.file.path)} is not valid JSON; fix it first`;
+    if (!settings) return `${basename(this.file.path)} is not valid ${this.file.format}; fix it first`;
     return this.file.write({ ...settings, prs: change(asWritten(settings.prs)) });
   }
 
   private settings(): Record<string, unknown> | undefined {
-    const { text, unreadable } = this.file.read();
-    if (text === undefined) return unreadable === undefined ? {} : undefined;
-    const parsed = parseJson(text);
-    return isPlainObject(parsed) ? parsed : undefined;
+    const { value, problem } = this.file.load();
+    if (value === undefined) return problem === undefined ? {} : undefined;
+    return isPlainObject(value) ? value : undefined;
   }
 }

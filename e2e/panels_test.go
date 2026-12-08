@@ -269,7 +269,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	BeforeAll(func() {
 		session, repo, dev = aNewSessionInANewProject(yourOwnDevloopSettings)
 		savedState = contentsOf(dev.agentFolder(), "devloop-state.json")
-		runnersFile = contentsOf(repo, filepath.Join(".shannon", "test-runners.json"))
+		runnersFile = contentsOf(repo, filepath.Join(".shannon", "test-runners.yaml"))
 		thePanelsShownWithThePRsHoldingTheKeyboard(session)
 	})
 
@@ -315,7 +315,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		Eventually(session.DrawnAfterTyping(`sh -c "true && true"`, enter)).Should(ContainSubstring("Folder to run it in"))
 		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· quick"))
 
-		Expect(runnersFile()).To(ContainSubstring(`"quick"`))
+		Expect(runnersFile()).To(SatisfyAll(HavePrefix("# how this project is checked\n"), ContainSubstring("name: quick\n")))
 		Eventually(session.DrawnAfterTyping("a")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
 	})
 
@@ -337,7 +337,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("Folder to run it in"))
 		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· quicker"))
 
-		Expect(runnersFile()).To(ContainSubstring(`"quicker"`))
+		Expect(runnersFile()).To(ContainSubstring("name: quicker\n"))
 	})
 
 	It("removes the chosen runner with d, once that is confirmed", func() {

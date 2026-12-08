@@ -144,6 +144,19 @@ describe("resolveConfig", () => {
     expect(config).toEqual(defaults);
   });
 
+  it("names a file written as YAML that is not YAML, and keeps the defaults", () => {
+    const { config, problems } = resolveConfig([{ path: ".shannon/devloop.yaml", text: "poll: [unclosed" }]);
+
+    expect(problems).toEqual(["The file is not valid YAML (.shannon/devloop.yaml)"]);
+    expect(config).toEqual(defaults);
+  });
+
+  it("takes the settings of a file written as YAML", () => {
+    const { config, problems } = resolveConfig([{ path: ".shannon/devloop.yaml", text: "poll:\n  idleSeconds: 30\n" }]);
+
+    expect({ problems, idleSeconds: config.poll.idleSeconds }).toEqual({ problems: [], idleSeconds: 30 });
+  });
+
   it("names a chosen provider that no file defines, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([
       { path: ".shannon/devloop.json", text: JSON.stringify({ runs: { provider: "ccloud" } }) },
