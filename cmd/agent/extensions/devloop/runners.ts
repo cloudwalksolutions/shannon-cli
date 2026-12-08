@@ -1,7 +1,7 @@
 import { type Static, Type } from "typebox";
 import { type Exec, newest } from "./command.ts";
 import { closed } from "./schema.ts";
-import { isPlainText } from "./text.ts";
+import { whatIsWrongWithName } from "./text.ts";
 
 export const RunnerSchema = closed({
   name: Type.String(),
@@ -12,11 +12,10 @@ export const RunnerSchema = closed({
 export type Runner = Static<typeof RunnerSchema>;
 
 export function whatIsWrongWith({ name, command }: Runner, others: Runner[]): string | undefined {
-  if (!name.trim()) return "A runner needs a name";
-  if (!isPlainText(name)) return "A runner's name must be plain text on one line";
-  if (!command[0]?.trim()) return "A runner needs a command";
-  if (others.some((other) => other.name === name)) return `There is already a runner called ${name}`;
-  return undefined;
+  const taken = (named: string) => others.some((other) => other.name === named);
+  const wrongName = whatIsWrongWithName("runner", name, taken);
+  if (wrongName) return wrongName;
+  return command[0]?.trim() ? undefined : "A runner needs a command";
 }
 
 export type Result = {

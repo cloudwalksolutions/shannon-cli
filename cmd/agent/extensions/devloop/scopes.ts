@@ -1,4 +1,4 @@
-import { isPlainText } from "./text.ts";
+import { whatIsWrongWithName } from "./text.ts";
 
 export type ScopesByName = Record<string, string[]>;
 
@@ -42,10 +42,7 @@ export class Scopes {
   }
 
   add(name: string, searches: string[]): string | undefined {
-    if (!name) return "A scope needs a name";
-    if (!isPlainText(name)) return "A scope's name must be plain text on one line";
-    if (holds(this.all, name)) return `There is already a scope called ${name}`;
-    return this.change(name, searches);
+    return whatIsWrongWithName("scope", name, (taken) => holds(this.all, taken)) ?? this.change(name, searches);
   }
 
   change(name: string, searches: string[]): string | undefined {
