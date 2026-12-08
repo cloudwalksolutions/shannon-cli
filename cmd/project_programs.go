@@ -14,6 +14,7 @@ type program struct {
 	Command []string `yaml:"command,flow"`
 	Cwd     string   `yaml:"cwd,omitempty"`
 	Stop    []string `yaml:"stop,flow,omitempty"`
+	Logs    []string `yaml:"logs,flow,omitempty"`
 }
 
 type programs struct {
@@ -126,6 +127,7 @@ func (r runnablePart) listWhatItsComposeFileRuns() programs {
 	}
 	services := r.buildProgram("compose", "docker", "compose", "up", "--detach")
 	services.Stop = []string{"docker", "compose", "down"}
+	services.Logs = []string{"docker", "compose", "logs", "--follow", "--tail", "100"}
 	return programs{Servers: []program{services}}
 }
 

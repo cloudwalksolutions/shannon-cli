@@ -325,6 +325,7 @@ servers:
   - name: cache
     command: [sh, -c, echo created]
     stop: [touch, cache-stopped]
+    logs: [sh, -c, echo cache is ready]
 jobs:
   - name: broken
     command: ["false"]

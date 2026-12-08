@@ -177,6 +177,9 @@ export class ProgramsPanel implements Panel {
       "Command that stops it (empty to stop its process)",
       now && quoteCommand(now.stop ?? []),
     );
-    return stop === undefined ? undefined : { ...typed, port, stop };
+    if (stop === undefined) return undefined;
+    if (!stop.trim()) return { ...typed, port, stop };
+    const logs = await ask.for("Command that shows its logs (empty for none)", now && quoteCommand(now.logs ?? []));
+    return logs === undefined ? undefined : { ...typed, port, stop, logs };
   }
 }
