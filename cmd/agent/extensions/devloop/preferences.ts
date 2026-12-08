@@ -16,7 +16,7 @@ type Remembered = Static<typeof RememberedSchema>;
 
 type Mode = Config["dock"]["mode"];
 
-type ToldPanel = "tests" | "runs";
+export type ToldPanel = "tests" | "runs";
 
 export class Preferences {
   private remembered: Remembered;
@@ -24,7 +24,7 @@ export class Preferences {
 
   constructor(
     path: string,
-    private readonly config: Config,
+    private readonly config: Pick<Config, "dock" | ToldPanel>,
   ) {
     this.file = new JsonFile(path);
     this.remembered = this.read();
@@ -60,18 +60,19 @@ export class Preferences {
   }
 
   private read(): Remembered {
-    const written = asWritten(this.file.readValue());
-    const told = keepWhatFits(ToldSchema, asWritten(written.tellAgent));
-    const { tellAgent: _checkedPartByPart, ...rest } = keepWhatFits(RememberedSchema, written);
-    return { ...rest, ...(Object.keys(told).length > 0 && { tellAgent: told }) };
+    const written = this.file.readValue();
+    return isPlainObject(written) ? (keepWhatFits(RememberedSchema, written) as Remembered) : {};
   }
 }
 
-const asWritten = (value: unknown): Record<string, unknown> => (isPlainObject(value) ? value : {});
-
-function keepWhatFits<Schema extends TObject>(schema: Schema, written: Record<string, unknown>): Static<Schema> {
-  const fitting = Object.entries(schema.properties).filter(
-    ([name, expected]) => written[name] !== undefined && Value.Check(expected, written[name]),
-  );
-  return Object.fromEntries(fitting.map(([name]) => [name, written[name]])) as Static<Schema>;
+function keepWhatFits(schema: TObject, written: Record<string, unknown>): Record<string, unknown> {
+  const kept = Object.entries(schema.properties).flatMap(([name, expected]) => {
+    const value = written[name];
+    if (isPlainObject(value) && "properties" in expected) {
+      const inner = keepWhatFits(expected as TObject, value);
+      return Object.keys(inner).length > 0 ? [[name, inner]] : [];
+    }
+    return value !== undefined && Value.Check(expected, value) ? [[name, value]] : [];
+  });
+  return Object.fromEntries(kept);
 }

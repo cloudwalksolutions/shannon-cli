@@ -15,7 +15,7 @@ import { showOutput } from "./output.ts";
 import { runInItsOwnGroup } from "./own-process.ts";
 import { CONFIRM, type Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
-import { Preferences } from "./preferences.ts";
+import { Preferences, type ToldPanel } from "./preferences.ts";
 import { PRS_KEYS, PrsPanel } from "./prs-panel.ts";
 import { PullRequests } from "./pull-requests.ts";
 import { runCommandOf } from "./runners.ts";
@@ -67,7 +67,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const idleMs = config.poll.idleSeconds * 1000;
   const tell = (content: string) =>
     pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
-  const reportsOf = (panel: "tests" | "runs") => {
+  const reportsOf = (panel: ToldPanel) => {
     const remember = (on: boolean) => preferences.rememberTelling(panel, on);
     return new FailureReports(preferences.tellsAgentAbout(panel), { send: tell, remember });
   };
