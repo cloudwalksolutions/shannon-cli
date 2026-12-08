@@ -35,5 +35,5 @@ func (claudeCodeOffer) question(env Env) (string, error) {
 func (claudeCodeOffer) installs() string { return "Claude Code" }
 
 func (claudeCodeOffer) take(env Env) error {
-	return runInstaller(env, env.ClaudeInstaller, "Claude Code's")
+	return installer{env.ClaudeInstaller, "Claude Code's"}.run(env)
 }

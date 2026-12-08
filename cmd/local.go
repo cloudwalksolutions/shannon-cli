@@ -176,7 +176,7 @@ func (local *localModels) asOurProvider() ourProvider {
 }
 
 func installOllama(env Env, server ollama) error {
-	if err := runInstaller(env, env.OllamaInstaller, "Ollama's"); err != nil {
+	if err := (installer{env.OllamaInstaller, "Ollama's"}).run(env); err != nil {
 		return err
 	}
 	deadline := time.Now().Add(env.OllamaStartup)

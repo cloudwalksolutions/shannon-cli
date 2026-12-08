@@ -139,7 +139,7 @@ func updateTools(env Env) error {
 		return err
 	}
 	if _, err := exec.LookPath("ollama"); env.UpdateOllama && err == nil {
-		return runInstaller(env, env.OllamaInstaller, "Ollama's")
+		return installer{env.OllamaInstaller, "Ollama's"}.run(env)
 	}
 	return nil
 }

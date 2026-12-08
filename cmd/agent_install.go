@@ -29,11 +29,8 @@ func ensureAgent(env Env) (string, error) {
 	if !env.Interactive {
 		return "", errors.New("run shannon in a terminal once to finish setting up")
 	}
-	intoShannonsFolder := func(installer *exec.Cmd) error {
-		installer.Env = append(installer.Env, env.shannonHome().agentFolder().variable())
-		return runCutOffFromTheTerminal(env, installer)
-	}
-	if err := withInstaller(env, env.AgentInstaller, "the agent's", intoShannonsFolder); err != nil {
+	agentsInstaller := installer{env.AgentInstaller, "the agent's"}
+	if err := agentsInstaller.runCutOffFromTheTerminal(env, env.shannonHome().agentFolder().variable()); err != nil {
 		return "", err
 	}
 	launcher, installed := locateAgent(env)
@@ -43,25 +40,42 @@ func ensureAgent(env Env) (string, error) {
 	return launcher, nil
 }
 
-func runInstaller(env Env, url, whose string) error {
-	return withInstaller(env, url, whose, (*exec.Cmd).Run)
-}
+type installer struct{ url, whose string }
 
-func withInstaller(env Env, url, whose string, run func(installer *exec.Cmd) error) error {
-	script, err := fetch(url, env.Patience.Download)
+func (i installer) run(env Env) error {
+	command, remove, err := i.download(env)
+	defer remove()
 	if err != nil {
-		return fmt.Errorf("fetching %s installer: %w", whose, err)
-	}
-	saved := env.shannonHome().file("installer" + path.Ext(url))
-	_ = os.MkdirAll(filepath.Dir(saved), 0o700)
-	if err := os.WriteFile(saved, script, 0o600); err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(saved) }()
-	installer := exec.Command(env.Shell[0], append(slices.Clone(env.Shell[1:]), saved)...)
-	installer.Stdin, installer.Stdout, installer.Stderr = env.Stdin, env.Stderr, env.Stderr
-	installer.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool {
+	return command.Run()
+}
+
+func (i installer) runCutOffFromTheTerminal(env Env, extra string) error {
+	command, remove, err := i.download(env)
+	defer remove()
+	if err != nil {
+		return err
+	}
+	command.Env = append(command.Env, extra)
+	return runCutOffFromTheTerminal(env, command)
+}
+
+func (i installer) download(env Env) (command *exec.Cmd, remove func(), err error) {
+	saved := env.shannonHome().file("installer" + path.Ext(i.url))
+	remove = func() { _ = os.Remove(saved) }
+	script, err := fetch(i.url, env.Patience.Download)
+	if err != nil {
+		return nil, remove, fmt.Errorf("fetching %s installer: %w", i.whose, err)
+	}
+	_ = os.MkdirAll(filepath.Dir(saved), 0o700)
+	if err := os.WriteFile(saved, script, 0o600); err != nil {
+		return nil, remove, err
+	}
+	command = exec.Command(env.Shell[0], append(slices.Clone(env.Shell[1:]), saved)...)
+	command.Stdin, command.Stdout, command.Stderr = env.Stdin, env.Stderr, env.Stderr
+	command.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool {
 		return strings.HasPrefix(variable, "PI_CODING_AGENT_DIR=")
 	})
-	return run(installer)
+	return command, remove, nil
 }
