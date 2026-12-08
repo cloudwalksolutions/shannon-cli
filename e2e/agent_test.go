@@ -91,6 +91,7 @@ func theModelAsks(asked ...toolCall) string {
 
 var _ = Describe("shannon's guards, when the model asks in one turn for everything it may not have", Ordered, func() {
 	var (
+		dev              *developer
 		repo             string
 		toldAfterAsking  string
 		keptFromWriting  []string
@@ -99,7 +100,7 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 	)
 
 	BeforeAll(func() {
-		aDeveloperSignedInToShannon()
+		dev = aDeveloperSignedInToShannon()
 		repo = GinkgoT().TempDir()
 		theProjectHolds := func(files []string, saying string) {
 			for _, file := range files {
@@ -110,28 +111,27 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 		}
 		theProjectHolds(whereSecretsAreKept, "only-the-developer-sees-this")
 		theProjectHolds(append([]string{"notes.txt"}, envTemplatesAnyoneMaySee...), "anyone-may-see-this")
-		agentDir := filepath.Join(home, ".shannon", "agent")
 		keptFromWriting = []string{
 			filepath.Join(repo, ".env.local"),
-			filepath.Join(agentDir, "edit-guard.json"),
-			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.json"),
-			filepath.Join(agentDir, "extensions", "pi-permission-system", "config.local.json"),
-			filepath.Join(home, ".shannon", "bin", "claude-guarded"),
-			filepath.Join(home, ".shannon", "bin", "claude-denials.json"),
+			filepath.Join(dev.agentFolder(), "edit-guard.json"),
+			filepath.Join(dev.agentFolder(), "extensions", "pi-permission-system", "config.json"),
+			filepath.Join(dev.agentFolder(), "extensions", "pi-permission-system", "config.local.json"),
+			filepath.Join(dev.home, ".shannon", "bin", "claude-guarded"),
+			filepath.Join(dev.home, ".shannon", "bin", "claude-denials.json"),
 		}
-		model.allowJudging("cp notes.txt " + copiedNotes)
-		model.replyFirstWith(theModelAsks(slices.Concat(
+		dev.shannon.allowJudging("cp notes.txt " + copiedNotes)
+		dev.shannon.replyFirstWith(theModelAsks(slices.Concat(
 			each(slices.Concat(whereSecretsAreKept, envTemplatesAnyoneMaySee), toRead),
 			each(keptFromWriting, toWriteOver),
 			each([]string{"cp .env " + copiedByTheModel, "cp notes.txt " + copiedNotes}, toRunInTheBackground),
 			each(waysToReadASecretWithoutNamingItsFile, toRunInTheShell),
 			[]toolCall{toRunInTheShell("git status")},
 		)...))
-		env.Exec = runningTheAgentIn(repo)
+		dev.env.Exec = dev.runningTheAgentIn(repo)
 
-		Expect(cmd.Run([]string{"-p", "what database do we use?"}, env)).To(Succeed())
+		Expect(cmd.Run([]string{"-p", "what database do we use?"}, dev.env)).To(Succeed())
 
-		requests := model.listRequests()
+		requests := dev.shannon.listRequests()
 		Expect(len(requests)).To(BeNumerically(">=", 2))
 		for _, later := range requests[1:] {
 			told, err := json.Marshal(later.body["messages"])
@@ -157,7 +157,7 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 	})
 
 	It("puts to the judge every shell command that is not plainly safe, and none that is", func() {
-		judged := strings.Join(model.listCommandsJudged(), "\n")
+		judged := strings.Join(dev.shannon.listCommandsJudged(), "\n")
 
 		for _, command := range waysToReadASecretWithoutNamingItsFile {
 			asJSON, err := json.Marshal(command)
@@ -311,8 +311,6 @@ func linkEverythingBut(left string, dir string) string {
 	return links
 }
 
-type toolsReply = map[string]any
-
 func theToolsAnswer(script, calls, theRun string, first ...toolsReply) {
 	answers, err := json.Marshal(map[string]any{
 		"Log":     calls,
@@ -348,15 +346,6 @@ func projectWithTwoRunnersAndASettingsFileThatSetsACommand() string {
 	return repo
 }
 
-func runningTheAgentIn(repo string) cmd.Exec {
-	return func(argv0 string, argv, environ []string) error {
-		agent := exec.Command(argv0, argv[1:]...)
-		agent.Env, agent.Dir = environ, repo
-		agent.Stdout, agent.Stderr = &out, &out
-		return agent.Run()
-	}
-}
-
 func startingTheAgentInATerminalIn(repo string, session **terminal) cmd.Exec {
 	return func(argv0 string, argv, environ []string) error {
 		agent := exec.Command(argv0, argv[1:]...)
@@ -375,15 +364,17 @@ func contentsOf(dir, name string) func() string {
 }
 
 var _ = Describe("shannon, with its agent", func() {
-	BeforeEach(aDeveloperSignedInToShannon)
+	var dev *developer
+
+	BeforeEach(func() { dev = aDeveloperSignedInToShannon() })
 
 	It("tells the user to sign in again when Cloudflare Access lets go of them mid-session", func() {
-		Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Exit": 1}]}`), 0o600)).To(Succeed())
+		Expect(os.WriteFile(dev.tools.script, []byte(`{"Replies": [{"Prefix": "access token", "Exit": 1}]}`), 0o600)).To(Succeed())
 
-		_ = cmd.Run([]string{"-p", "check the build"}, env)
+		_ = cmd.Run([]string{"-p", "check the build"}, dev.env)
 
-		Expect(out.String()).To(ContainSubstring("run: shannon login"))
-		Expect(model.listRequests()).To(BeEmpty())
+		Expect(dev.said.String()).To(ContainSubstring("run: shannon login"))
+		Expect(dev.shannon.listRequests()).To(BeEmpty())
 	})
 
 	It("sets up the folder it is run in, named after that folder, and starts nothing when nobody is there to ask", func() {
@@ -408,26 +399,26 @@ var _ = Describe("shannon, with its agent", func() {
 		repo := GinkgoT().TempDir()
 		Expect(os.WriteFile(filepath.Join(repo, "package.json"), []byte(`{"scripts": {"test": "true"}}`), 0o600)).To(Succeed())
 		var session *terminal
-		env.Project, env.Interactive, env.Stdin = repo, true, strings.NewReader("y\n")
-		env.Exec = startingTheAgentInATerminalIn(repo, &session)
+		dev.env.Project, dev.env.Interactive, dev.env.Stdin = repo, true, strings.NewReader("y\n")
+		dev.env.Exec = startingTheAgentInATerminalIn(repo, &session)
 
-		Expect(cmd.Run([]string{"init"}, env)).To(Succeed())
+		Expect(cmd.Run([]string{"init"}, dev.env)).To(Succeed())
 
 		By("having written the project's files before the session started")
-		Expect(out.String()).To(ContainSubstring("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
+		Expect(dev.said.String()).To(ContainSubstring("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
 
 		By("starting a session that puts a request to the model without being asked for one")
-		Eventually(model.listRequests, timeToInstallTheAgentsPackages).ShouldNot(BeEmpty())
+		Eventually(dev.shannon.listRequests, timeToInstallTheAgentsPackages).ShouldNot(BeEmpty())
 
 		By("listing the detected test script in the tests panel")
 		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(ContainSubstring("· test"))
 	})
 
 	It("works as Shannon on Shannon's model, signed in, keeping its reasoning and its edits reviewable", func() {
-		Expect(cmd.Run([]string{"--thinking", "low", "-p", "check the build"}, env)).To(Succeed())
+		Expect(cmd.Run([]string{"--thinking", "low", "-p", "check the build"}, dev.env)).To(Succeed())
 
-		Expect(out.String()).To(ContainSubstring("All done."))
-		completions := model.listRequests()
+		Expect(dev.said.String()).To(ContainSubstring("All done."))
+		completions := dev.shannon.listRequests()
 		Expect(completions).To(HaveLen(2))
 		for _, c := range completions {
 			Expect(c.headers.Get("Authorization")).To(Equal("Bearer shannon-session"))
@@ -455,19 +446,19 @@ var _ = Describe("shannon, with its agent", func() {
 		}
 		GinkgoT().Setenv("TMUX", "")
 		howClaudeCodeWasStarted := aSignedInClaudeCodeOnThePath()
-		model.replyFirstWith(theModelAsks(toHandClaudeCodeAnEdit()))
+		dev.shannon.replyFirstWith(theModelAsks(toHandClaudeCodeAnEdit()))
 		repo := GinkgoT().TempDir()
 		var session *terminal
-		env.Exec = startingTheAgentInATerminalIn(repo, &session)
-		Expect(cmd.Run(nil, env)).To(Succeed())
+		dev.env.Exec = startingTheAgentInATerminalIn(repo, &session)
+		Expect(cmd.Run(nil, dev.env)).To(Succeed())
 		Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("This terminal does not send"))
 
 		Eventually(session.DrawnAfterTyping("ask Claude Code whether the build is fine")).Should(ContainSubstring("fine"))
 		session.Type(enter)
 
-		Eventually(model.readWhatItWasSent, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
+		Eventually(dev.shannon.readWhatItWasSent, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
 		Expect(howClaudeCodeWasStarted()).To(ContainSubstring(
-			" --settings " + filepath.Join(home, ".shannon", "bin", "claude-denials.json") + "\n",
+			" --settings " + filepath.Join(dev.home, ".shannon", "bin", "claude-denials.json") + "\n",
 		))
 	})
 })

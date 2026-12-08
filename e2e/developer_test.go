@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -97,46 +98,110 @@ func (s *fakeShannon) readWhatItWasSent() string {
 	return string(text)
 }
 
-func aDeveloperSignedInToShannon() {
-	aDeveloperSignedInToShannonOnTheMachineAt(GinkgoT().TempDir())
+type developer struct {
+	home     string
+	env      cmd.Env
+	said     *bytes.Buffer
+	shannon  *fakeShannon
+	tools    spiedTools
+	programs string
 }
 
-func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) {
+func aDeveloperSignedInToShannon() *developer {
+	return aDeveloperSignedInToShannonOnTheMachineAt(GinkgoT().TempDir())
+}
+
+func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) *developer {
 	realHome, err := os.UserHomeDir()
 	Expect(err).NotTo(HaveOccurred())
-	agent = filepath.Join(realHome, ".pi", "agent")
-	home = theirHome
-	model = &fakeShannon{firstReply: anInPlaceEditAfterThinking}
+	dev := &developer{
+		home:     theirHome,
+		said:     &out,
+		shannon:  &fakeShannon{firstReply: anInPlaceEditAfterThinking},
+		tools:    spiedTools{filepath.Join(GinkgoT().TempDir(), "script.json"), filepath.Join(GinkgoT().TempDir(), "calls")},
+		programs: GinkgoT().TempDir(),
+	}
 
-	cloudflared := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
+	cloudflared := filepath.Join(dev.home, ".shannon", "bin", nameExecutable("cloudflared"))
 	Expect(os.MkdirAll(filepath.Dir(cloudflared), 0o700)).To(Succeed())
 	Expect(os.WriteFile(cloudflared, scriptedSpy, 0o755)).To(Succeed())
-	script = filepath.Join(GinkgoT().TempDir(), "script.json")
-	toolsCalled = filepath.Join(GinkgoT().TempDir(), "calls")
-	Expect(os.WriteFile(script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
-	GinkgoT().Setenv("SPY_SCRIPT", script)
-	GinkgoT().Setenv("PATH", shannonBin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	GinkgoT().Setenv("HOME", home)
-	GinkgoT().Setenv("USERPROFILE", home)
+	Expect(os.WriteFile(dev.tools.script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
+	GinkgoT().Setenv("SPY_SCRIPT", dev.tools.script)
+	GinkgoT().Setenv("PATH", strings.Join([]string{dev.programs, shannonBin, os.Getenv("PATH")}, string(os.PathListSeparator)))
+	GinkgoT().Setenv("HOME", dev.home)
+	GinkgoT().Setenv("USERPROFILE", dev.home)
 
-	shannon = httptest.NewServer(http.HandlerFunc(model.serve))
-	DeferCleanup(shannon.Close)
+	server := httptest.NewServer(http.HandlerFunc(dev.shannon.serve))
+	DeferCleanup(server.Close)
 
-	out.Reset()
-	env = cmd.Env{
-		Home:  home,
+	dev.said.Reset()
+	dev.env = cmd.Env{
+		Home:  dev.home,
 		OS:    runtime.GOOS,
-		Agent: agent,
+		Agent: filepath.Join(realHome, ".pi", "agent"),
 		Deployment: cmd.Deployment{
-			URL:   shannon.URL,
+			URL:   server.URL,
 			Model: cmd.Model{ID: "acme-coder-1", ContextWindow: 131072, ThinkingFormat: "qwen-chat-template"},
 		},
-		Stdout: &out,
+		Stdout: dev.said,
 		Stderr: GinkgoWriter,
-		Exec:   runningTheAgentIn(""),
+		Exec:   dev.runningTheAgentIn(""),
 	}
-	Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
-	out.Reset()
+	Expect(cmd.Run([]string{"login"}, dev.env)).To(Succeed())
+	dev.said.Reset()
+	home, env, model, script, toolsCalled, installedPrograms = dev.home, dev.env, dev.shannon, dev.tools.script, dev.tools.calls, dev.programs
+	return dev
+}
+
+func (d *developer) agentFolder() string {
+	return filepath.Join(d.home, ".shannon", "agent")
+}
+
+func (d *developer) runningTheAgentIn(repo string) cmd.Exec {
+	return func(argv0 string, argv, environ []string) error {
+		agent := exec.Command(argv0, argv[1:]...)
+		agent.Env, agent.Dir = environ, repo
+		agent.Stdout, agent.Stderr = d.said, d.said
+		return agent.Run()
+	}
+}
+
+func (d *developer) installGitHubAndLazygit() {
+	d.installProgram("gh", scriptedSpy)
+	d.installProgram("lazygit", scriptedSpy)
+}
+
+func (d *developer) installProgram(name string, program []byte) {
+	Expect(os.WriteFile(filepath.Join(d.programs, nameExecutable(name)), program, 0o755)).To(Succeed())
+}
+
+func (d *developer) installShellScript(name, script string) {
+	d.installProgram(name, []byte("#!/bin/sh\n"+script+"\n"))
+}
+
+type spiedTools struct{ script, calls string }
+
+type toolsReply = map[string]any
+
+func (t spiedTools) answer(theRun string, first ...toolsReply) {
+	answers, err := json.Marshal(map[string]any{
+		"Log":     t.calls,
+		"LogName": true,
+		"Replies": append(first,
+			toolsReply{"Prefix": "access token", "Out": "cf-token"},
+			toolsReply{"Prefix": "pr list", "Out": thePRsGitHubLists},
+			toolsReply{"Prefix": "run list", "Out": theRunAsGitHubListsIt[theRun]},
+			toolsReply{"Prefix": "run view 1 --log", "Out": "build\tcompiled in 4s"},
+		),
+	})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(os.WriteFile(t.script+".new", answers, 0o600)).To(Succeed())
+	Expect(os.Rename(t.script+".new", t.script)).To(Succeed())
+}
+
+func (t spiedTools) listCalls() string {
+	called, _ := os.ReadFile(t.calls)
+	return "\n" + string(called)
 }
 
 func (s *fakeShannon) serve(w http.ResponseWriter, r *http.Request) {
