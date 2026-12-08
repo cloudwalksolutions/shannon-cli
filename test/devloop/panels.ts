@@ -10,7 +10,7 @@ import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts"
 import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { declining, fakeScopesFile, stubPaint } from "./doubles.ts";
 
-export type PrsView = { currentBranch: string; prs?: Pr[]; error?: string };
+export type PrsView = { branch: string; prs?: Pr[]; error?: string };
 
 export type RunsView = { branch: string; runs?: Run[]; error?: string };
 
@@ -24,7 +24,7 @@ export type PrsGiven = Omit<PrsHost, "pullRequests"> & {
 
 export const prsOnMain =
   (...prs: Pr[]) =>
-  async (): Promise<PrsView> => ({ currentBranch: "main", prs });
+  async (): Promise<PrsView> => ({ branch: "main", prs });
 
 export const runsOnMain =
   (...runs: Run[]) =>

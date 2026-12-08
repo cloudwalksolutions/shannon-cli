@@ -117,7 +117,7 @@ describe("PrsPanel", () => {
     const asked: string[] = [];
     const loadPrs = async (scope: string) => {
       asked.push(scope);
-      return { currentBranch: "main", prs: [] };
+      return { branch: "main", prs: [] };
     };
     const panel = await openPrs({ loadPrs });
 
@@ -134,7 +134,7 @@ describe("PrsPanel", () => {
 
   it("loads the PRs again at once when told to reload", async () => {
     let loads = 0;
-    const panel = await openPrs({ loadPrs: async () => ({ currentBranch: `b${++loads}`, prs: [] }) });
+    const panel = await openPrs({ loadPrs: async () => ({ branch: `b${++loads}`, prs: [] }) });
 
     panel.reload();
     await vi.advanceTimersByTimeAsync(0);
@@ -149,7 +149,7 @@ describe("PrsPanel", () => {
     const panel = await openPrs({
       loadPrs: async (scope) => {
         loaded.push(scope);
-        return { currentBranch: "main", prs: [] };
+        return { branch: "main", prs: [] };
       },
       ask: { for: async () => asked.shift(), whether: async () => true },
     });
@@ -169,7 +169,7 @@ describe("PrsPanel", () => {
     const panel = await openPrs({
       loadPrs: async (scope) => {
         loaded.push(scope);
-        return { currentBranch: "main", prs: [] };
+        return { branch: "main", prs: [] };
       },
       ask: answering("team", "team:web\nlabel:urgent\n"),
       keepScopes: (yours) => kept.push(yours),
@@ -209,7 +209,7 @@ describe("PrsPanel", () => {
     const panel = await openPrs({
       loadPrs: async () => {
         loads++;
-        return { currentBranch: "main", prs: [] };
+        return { branch: "main", prs: [] };
       },
       ask: {
         for: async (_question, now) => {
@@ -303,7 +303,7 @@ describe("PrsPanel", () => {
   });
 
   it("sums itself up as failed when its list could not be loaded", async () => {
-    const panel = await openPrs({ loadPrs: async () => ({ currentBranch: "main", error: "gh: not signed in" }) });
+    const panel = await openPrs({ loadPrs: async () => ({ branch: "main", error: "gh: not signed in" }) });
 
     expect(panel.summary()).toBe("PRs !");
   });
@@ -312,7 +312,7 @@ describe("PrsPanel", () => {
     const { chosen, showRunsOf } = branchesChosen();
     let failing = false;
     const loadPrs = async () =>
-      failing ? { currentBranch: "main", error: "gh: timed out" } : { currentBranch: "main", prs: [pr("1"), pr("2")] };
+      failing ? { branch: "main", error: "gh: timed out" } : { branch: "main", prs: [pr("1"), pr("2")] };
     const panel = await openPrs({ loadPrs, showRunsOf, idleMs: 1000 });
     panel.move(1);
 
@@ -327,7 +327,7 @@ describe("PrsPanel", () => {
 
   it("shows only what failed, not the PRs of the scope it showed before, when the scope it switches to cannot be loaded", async () => {
     const loadPrs = async (scope: string) =>
-      scope === "mine" ? { currentBranch: "main", prs: [pr("1")] } : { currentBranch: "main", error: "gh: timed out" };
+      scope === "mine" ? { branch: "main", prs: [pr("1")] } : { branch: "main", error: "gh: timed out" };
     const panel = await openPrs({ loadPrs });
 
     await pressAndSettle(panel, PRS_KEYS.nextScope);
@@ -340,7 +340,7 @@ describe("PrsPanel", () => {
 
   it("stops loading once it is stopped", async () => {
     let loads = 0;
-    const loadPrs = async () => ({ currentBranch: `b${++loads}`, prs: [] });
+    const loadPrs = async () => ({ branch: `b${++loads}`, prs: [] });
     const panel = await openPrs({ loadPrs, idleMs: 1000 });
 
     panel.stop();

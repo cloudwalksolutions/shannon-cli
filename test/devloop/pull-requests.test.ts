@@ -31,7 +31,7 @@ describe("PullRequests", () => {
     const listed = await pullRequests.list("mine");
 
     expect({ listed, asked: calls.filter(([command]) => command === "prs") }).toEqual({
-      listed: { currentBranch: "feature", items: [{ id: "9", title: "Sign in", branch: "feature", url: "u" }] },
+      listed: { branch: "feature", items: [{ id: "9", title: "Sign in", branch: "feature", url: "u" }] },
       asked: [["prs", "author:@me"]],
     });
   });
@@ -49,8 +49,8 @@ describe("PullRequests", () => {
       await listedWith({ git: { stderr: "fatal: not a git repository\n", code: 128 } }),
       await listedWith({ git: { stdout: "feat/login\n" }, prs: { stderr: "gh: not logged in\n", code: 4 } }),
     ]).toEqual([
-      { currentBranch: "", error: "Not a git repository" },
-      { currentBranch: "feat/login", error: "gh: not logged in" },
+      { branch: "", error: "Not a git repository" },
+      { branch: "feat/login", error: "gh: not logged in" },
     ]);
   });
 
