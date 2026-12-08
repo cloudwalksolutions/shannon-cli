@@ -15,6 +15,7 @@ export const ServerSchema = closed({
   ...runsACommand,
   port: Type.Optional(Type.Integer({ minimum: 1, maximum: HIGHEST_PORT })),
   stop: Type.Optional(Type.Array(Type.String())),
+  logs: Type.Optional(Type.Array(Type.String())),
 });
 
 export type JobDefinition = Static<typeof JobSchema>;
@@ -30,17 +31,27 @@ export function validateProgram(program: ServerDefinition, others: { name: strin
   const invalidName = PROGRAM_NAMES.validate(program.name, isTaken);
   if (invalidName) return invalidName;
   if (!runsSomething(program.command)) return "A program needs a command";
-  return program.stop && !runsSomething(program.stop) ? "Its stop needs a command" : undefined;
+  if (program.stop && !runsSomething(program.stop)) return "Its stop needs a command";
+  if (program.logs && !program.stop) return "A logs command is only for a server with a stop command";
+  return program.logs && !runsSomething(program.logs) ? "Its logs needs a command" : undefined;
 }
 
-export type TypedProgram = { name: string; command: string; folder: string; port?: string; stop?: string };
+export type TypedProgram = {
+  name: string;
+  command: string;
+  folder: string;
+  port?: string;
+  stop?: string;
+  logs?: string;
+};
 
 const isAPort = (port: number) => Number.isInteger(port) && port >= 1 && port <= HIGHEST_PORT;
 
 export function buildProgram(typed: TypedProgram): ServerDefinition | string {
   const command = splitTypedCommand(typed.command);
   const stop = splitTypedCommand(typed.stop ?? "");
-  if (!command || !stop) return "The command has a quote that is never closed";
+  const logs = splitTypedCommand(typed.logs ?? "");
+  if (!command || !stop || !logs) return "The command has a quote that is never closed";
   const port = typed.port?.trim() ? Number(typed.port) : undefined;
   if (port !== undefined && !isAPort(port)) return `The port must be a number from 1 to ${HIGHEST_PORT}`;
   const cwd = typed.folder.trim();
@@ -50,6 +61,7 @@ export function buildProgram(typed: TypedProgram): ServerDefinition | string {
     ...(cwd && { cwd }),
     ...(port !== undefined && { port }),
     ...(stop.length > 0 && { stop }),
+    ...(logs.length > 0 && { logs }),
   };
 }
 

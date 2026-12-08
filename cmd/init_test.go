@@ -469,12 +469,13 @@ var _ = Describe("shannon init", func() {
 				{"name": "css", "command": ["sh", "-c", "bin/rails tailwindcss:watch"]}
 			]}`,
 		),
-		Entry("a compose file: one server that brings its services up in the background and is stopped by bringing them down",
+		Entry("a compose file: one server that brings its services up in the background, is stopped by bringing them down, and whose logs are the services'",
 			map[string]string{"infra/docker-compose.yml": "services:\n  db:\n    image: postgres\n"},
 			`{"servers": [{
 				"name": "infra compose",
 				"command": ["docker", "compose", "up", "--detach"],
 				"stop": ["docker", "compose", "down"],
+				"logs": ["docker", "compose", "logs", "--follow", "--tail", "100"],
 				"cwd": "infra"
 			}]}`,
 		),

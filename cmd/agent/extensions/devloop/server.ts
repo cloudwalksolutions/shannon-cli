@@ -29,6 +29,7 @@ export class Server {
   private watching?: (soFar: string) => void;
   private toldToStop?: AbortController;
   private gone: Promise<void> = Promise.resolve();
+  private stopFollowingItsLogs: () => Promise<void> = async () => {};
 
   constructor(
     private readonly definition: ServerDefinition,
@@ -120,8 +121,18 @@ export class Server {
     const started = await starting;
     if (toldToStop.aborted) return;
     if (started.code !== 0) return this.fail(`could not start: ${this.quoteCommand()}${describeEnding(started)}`);
-    if (this.definition.port === undefined) return this.become("running");
-    await this.becomeRunningOnceItsPortAnswers(this.definition.port, toldToStop);
+    if (this.definition.port === undefined) this.become("running");
+    else await this.becomeRunningOnceItsPortAnswers(this.definition.port, toldToStop);
+    if (this.state === "running" && this.definition.logs) this.followItsLogs(this.definition.logs);
+  }
+
+  private followItsLogs(logs: string[]): void {
+    const toldToStop = new AbortController();
+    const ended = this.run(logs, toldToStop.signal);
+    this.stopFollowingItsLogs = async () => {
+      toldToStop.abort();
+      await ended;
+    };
   }
 
   private async becomeRunningOnceItsPortAnswers(port: number, toldToStop: AbortSignal): Promise<void> {
@@ -135,6 +146,7 @@ export class Server {
   }
 
   private async stopWithItsOwnCommand(stop: string[]): Promise<void> {
+    await this.stopFollowingItsLogs();
     const stopped = await this.run(stop, new AbortController().signal);
     this.become(stopped.code === 0 ? "stopped" : "fail");
   }
@@ -152,6 +164,7 @@ export class Server {
   }
 
   private fail(how: string): void {
+    void this.stopFollowingItsLogs();
     this.become("fail");
     this.world.crashed(reportWithItsLastOutput(`Server ${this.name} ${how}`, this.printed));
   }

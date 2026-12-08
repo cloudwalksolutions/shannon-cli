@@ -181,8 +181,10 @@ describe("a server whose command returns once it is up, and which has a command 
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  async function aDetachedServerUp() {
-    const given = aServer(db);
+  const dbWithLogs = { ...db, logs: ["make", "db-logs"] };
+
+  async function aDetachedServerUp(definition: ServerDefinition = db) {
+    const given = aServer(definition);
     void given.server.start();
     await settle();
     given.started[0].print("Postgres created on :5532\n");
@@ -222,6 +224,41 @@ describe("a server whose command returns once it is up, and which has a command 
     expect([whileItsCommandRuns, beforeItAnswers, server.status]).toEqual(["starting", "starting", "running"]);
   });
 
+  it("runs its logs command once it is up, what that prints following what starting it printed, and stays up when that command ends", async () => {
+    const { server, started, crashes } = await aDetachedServerUp(dbWithLogs);
+
+    started[1].print("LOG: database system is ready\n");
+    started[1].end({ code: 1 });
+    await settle();
+
+    expect({ ran: started[1].command, output: server.readOutput(), status: server.status, crashes }).toEqual({
+      ran: ["make", "db-logs"],
+      output: "Postgres created on :5532\nLOG: database system is ready\n",
+      status: "running",
+      crashes: [],
+    });
+  });
+
+  it("has its logs command told to stop, and ended, before the command that stops it runs", async () => {
+    const { server, started } = await aDetachedServerUp(dbWithLogs);
+    started[1].print("LOG: ready\n");
+
+    void server.stop();
+    await settle();
+    const whileItsLogsEnd = { told: started[1].signal.aborted, ran: started.length };
+    started[1].end({ code: 143, signal: "SIGTERM" });
+    await settle();
+    started[2]?.print("Postgres removed\n");
+    started[2]?.end({ code: 0 });
+    await settle();
+
+    expect({ whileItsLogsEnd, ranToStop: started[2]?.command, output: server.readOutput() }).toEqual({
+      whileItsLogsEnd: { told: true, ran: 2 },
+      ranToStop: ["make", "db-down"],
+      output: "Postgres created on :5532\nLOG: ready\nPostgres removed\n",
+    });
+  });
+
   it("is stopped by its own command, what that prints following what starting it printed", async () => {
     const { server, started } = await aDetachedServerUp();
 
@@ -249,6 +286,21 @@ describe("a server whose command returns once it is up, and which has a command 
     await settle();
 
     expect(server.status).toBe("fail");
+  });
+
+  it("says what its logs printed last, and tells its logs command to stop, when it is found no longer answering", async () => {
+    const { server, started, crashes, port } = await aDetachedServerUp(dbWithLogs);
+    started[1].print("FATAL: out of disk\n");
+
+    port.answers = false;
+    await server.check();
+
+    expect({ crashes, logsToldToStop: started[1].signal.aborted }).toEqual({
+      crashes: [
+        "Server db stopped by itself: it no longer answers on port 5532\n\nPostgres created on :5532\nFATAL: out of disk",
+      ],
+      logsToldToStop: true,
+    });
   });
 
   it("has failed, and says so, when it is found no longer answering on its port", async () => {

@@ -448,11 +448,20 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		Expect(dev.shannon.readWhatItWasSent()).To(ContainSubstring("Job broken failed: false exited with 1"))
 	})
 
+	It("shows, with o, what the logs command of a server that returns once it is up prints", func() {
+		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheProgramsHoldingTheKeyboard)
+		Eventually(session.DrawnAfterTyping(firstRow, rowBelow, rowBelow, enter)).Should(ContainSubstring("● cache"))
+
+		Eventually(session.DrawnAfterTyping("o")).Should(SatisfyAll(
+			ContainSubstring("cache output"),
+			ContainSubstring("cache is ready"),
+		))
+		Eventually(session.DrawnAfterTyping(escape)).Should(showTheProgramsHoldingTheKeyboard)
+	})
+
 	It("stops every server it had started once shannon is quit with Ctrl+D, the one with a command to stop it by that command", func() {
 		Expect(os.Remove(filepath.Join(repo, "started-by-api"))).To(Succeed())
-		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheProgramsHoldingTheKeyboard)
 		Eventually(session.DrawnAfterTyping(firstRow, enter)).Should(ContainSubstring("● api"))
-		Eventually(session.DrawnAfterTyping(rowBelow, rowBelow, enter)).Should(ContainSubstring("● cache"))
 		started := findProcessStartedBy("api", repo)
 
 		session.Type(ctrlQ, ctrlD)

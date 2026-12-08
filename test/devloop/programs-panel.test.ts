@@ -158,18 +158,28 @@ describe("the programs panel", () => {
     expect({ said: panel.render(50, idle).at(-1), saved: file.saved }).toEqual({ said, saved: [] });
   });
 
-  it("adds a server from its name, its command, its folder, its port and the command that stops it, and a job from the first three", async () => {
-    const aServer = ["server", "cache", "make cache-up", "src/api", "6479", "make cache-down"];
+  it("adds a server from its name, command, folder, port and the command that stops it, its logs command only when it has one to stop it, and a job from the first three", async () => {
+    const stoppedByACommand = ["server", "cache", "make up", "src/api", "6479", "make down", "make logs"];
+    const stoppedWithItsProcess = ["server", "web", "yarn dev", "", "5273", ""];
     const aJob = ["job", "seed", "make seed", ""];
-    const ask = answering(...aServer, ...aJob);
+    const ask = answering(...stoppedByACommand, ...stoppedWithItsProcess, ...aJob);
     const { panel, file } = openPrograms({ programs: { servers: [], jobs: [] }, ask });
 
+    await pressAndSettle(panel, PROGRAMS_KEYS.add);
     await pressAndSettle(panel, PROGRAMS_KEYS.add);
     await pressAndSettle(panel, PROGRAMS_KEYS.add);
 
     expect(file.saved.at(-1)).toEqual({
       servers: [
-        { name: "cache", command: ["make", "cache-up"], cwd: "src/api", port: 6479, stop: ["make", "cache-down"] },
+        {
+          name: "cache",
+          command: ["make", "up"],
+          cwd: "src/api",
+          port: 6479,
+          stop: ["make", "down"],
+          logs: ["make", "logs"],
+        },
+        { name: "web", command: ["yarn", "dev"], port: 5273 },
       ],
       jobs: [{ name: "seed", command: ["make", "seed"] }],
     });

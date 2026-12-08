@@ -83,7 +83,7 @@ every folder up to two levels below it, skipping hidden folders and `node_module
 | The folder has | Program |
 |----------------|---------|
 | A `Procfile.dev`, or else a `Procfile` | A server for each process, run with `sh -c` |
-| A `compose.yaml`, `compose.yml`, `docker-compose.yaml` or `docker-compose.yml` | One server, started with `docker compose up --detach` and stopped with `docker compose down` |
+| A `compose.yaml`, `compose.yml`, `docker-compose.yaml` or `docker-compose.yml` | One server, started with `docker compose up --detach`, stopped with `docker compose down`, its logs read with `docker compose logs --follow --tail 100` |
 | A `package.json` script named `dev`, or else `start` | A server, run with the package's manager |
 | A `package.json` script named `build` | A job |
 
@@ -257,7 +257,7 @@ runner with no output yet asks for a second double-click, then runs.
 | Programs | `Enter` | Starts the chosen server, or restarts it when it is up. Runs the chosen job. |
 | Programs | `o` | Shows what the chosen program has printed, following it while it runs. |
 | Programs | `x` | Stops the chosen program. |
-| Programs | `n` | Adds a program: asks whether it is a server or a job, its name, its command and its folder, and for a server its port and the command that stops it. |
+| Programs | `n` | Adds a program: asks whether it is a server or a job, its name, its command and its folder, and for a server its port, the command that stops it and, when it has one, the command that shows its logs. |
 | Programs | `e` | Edits the chosen program. |
 | Programs | `d` | Removes the chosen program, once you confirm. |
 | Runs, Tests, Programs | `t` | Turns telling the agent about failures off or on. The panel's title says `tells` or `quiet`. |
@@ -378,6 +378,7 @@ servers:
   - name: db
     command: [make, db-up]
     stop: [make, db-down]
+    logs: [make, db-logs]
     cwd: src/api
     port: 5532
 jobs:
@@ -393,6 +394,7 @@ jobs:
 | `cwd` | Optional. The folder to run it in, relative to the project. |
 | `port` | Servers only, optional. The port the server listens on. The server counts as starting until it answers there. If the port already answers before Shannon starts the server, the server is running outside Shannon: the panel says `runs elsewhere`, and neither you in the panel nor the agent can start or stop it from Shannon. |
 | `stop` | Servers only, optional. For a server whose command returns once it is up, such as one that starts a container in the background: the command that stops it. Without it, stopping a server stops the process its command started, and everything that process started. |
+| `logs` | Only for a server with `stop`, optional. A command that keeps printing what the server logs, such as `docker compose logs --follow`. Shannon runs it once the server it started is up and stops it before stopping the server; what it prints is the server's output in the panel and for the agent. It is never run for a server that runs elsewhere. |
 
 A server that ends by itself has failed, whatever its exit code. Everything Shannon started is
 stopped when the session ends, which includes `/reload` and `/new`: a server with a `stop` command by

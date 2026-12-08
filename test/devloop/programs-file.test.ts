@@ -46,6 +46,16 @@ describe("the file that says how a project runs", () => {
       { servers: [{ ...db, stop: [] }] },
       "servers.0: Its stop needs a command",
     ],
+    [
+      "gives a logs command to a server that has no stop",
+      { servers: [{ ...api, logs: ["make", "logs"] }] },
+      "servers.0: A logs command is only for a server with a stop command",
+    ],
+    [
+      "has a server whose logs has nothing to run",
+      { servers: [{ ...db, logs: [] }] },
+      "servers.0: Its logs needs a command",
+    ],
     ["gives a job a port", { jobs: [{ ...migrate, port: 80 }] }, "jobs.0.port is not a setting devloop knows"],
     [
       "gives a server a port that is no port",
