@@ -15,7 +15,7 @@ const SETTLE_MS = 250;
 export const RUNS_KEYS = { logs: CONFIRM, watch: "w", tellAgent: "t" } as const;
 
 export type RunsHost = {
-  pipeline: Pick<Pipeline, "runsOn" | "logsOf" | "hasLogs" | "lookUp" | "canLookUpRuns">;
+  pipeline: Pick<Pipeline, "runsOn" | "logsOf" | "lookUp">;
   notify(message: string, level: "info" | "error"): void;
   idleMs: number;
   watchMs: number;
@@ -30,7 +30,6 @@ export class RunsPanel implements Panel {
   private running = new Set<string>();
   private readonly following = new BranchFollow(SETTLE_MS, () => this.restartPoll());
   private readonly watches = new Watches();
-  private notice?: string;
   private readonly polling: Polling;
   private logs?: LogView;
 
@@ -55,14 +54,13 @@ export class RunsPanel implements Panel {
   }
 
   render(width: number, look: Look): string[] {
-    const said = this.notice ?? this.rows.failure();
+    const said = this.rows.failure();
     return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
       this.rows.render(width, { ...look, rows, isWatched: (run) => this.watches.includes(run, this.branch) }),
     );
   }
 
   move(delta: number): boolean {
-    this.notice = undefined;
     return this.rows.move(delta);
   }
 
@@ -112,10 +110,6 @@ export class RunsPanel implements Panel {
     const { host } = this;
     const run = this.rows.chosen();
     if (!run) return;
-    if (!host.pipeline.hasLogs) {
-      this.notice = "This provider has no logs command";
-      return;
-    }
     this.logs?.stop();
     this.logs = new LogView(run, {
       logsOf: (ofRun, signal) => host.pipeline.logsOf(ofRun, signal),
@@ -153,7 +147,6 @@ export class RunsPanel implements Panel {
 
   private async lookUpWatchedRunsMissingFrom(views: RunsView[], signal: AbortSignal): Promise<LookedUp> {
     const { pipeline } = this.host;
-    if (!pipeline.canLookUpRuns) return new Map();
     const missing = views.flatMap(({ branch, items }) => (items ? this.watches.missingFrom(branch, items) : []));
     const lookUp = (run: Run) => pipeline.lookUp(run, signal).catch((error: Error) => error);
     return new Map(await Promise.all(missing.map(async (run) => [run.id, await lookUp(run)] as const)));

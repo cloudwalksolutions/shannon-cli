@@ -96,9 +96,6 @@ export async function openRuns({
   ...given
 }: Partial<RunsGiven> = {}) {
   const noLogs = async () => "";
-  const noLookUp = async (): Promise<Run> => {
-    throw new Error("this provider cannot look up a run");
-  };
   const panel = new RunsPanel(stubPaint, {
     pipeline: {
       runsOn: async (branch, signal) => {
@@ -106,9 +103,7 @@ export async function openRuns({
         return { ...view, items: runs };
       },
       logsOf: loadLogs ?? noLogs,
-      hasLogs: loadLogs !== undefined,
-      lookUp: (run, signal) => (lookUpRun ?? noLookUp)(run, signal as AbortSignal),
-      canLookUpRuns: lookUpRun !== undefined,
+      lookUp: async (run, signal) => lookUpRun?.(run, signal as AbortSignal),
     },
     notify: () => {},
     idleMs: 60_000,

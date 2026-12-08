@@ -13,7 +13,7 @@ const ENDED: Record<Status, string> = {
   unknown: "ended",
 };
 
-export type LookedUp = Map<string, Run | Error>;
+export type LookedUp = Map<string, Run | Error | undefined>;
 
 export type Outcome = { said: string; level: "info" | "error"; failure?: string };
 

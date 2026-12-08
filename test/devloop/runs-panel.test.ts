@@ -125,20 +125,6 @@ describe("RunsPanel", () => {
     expect(shown).toEqual(["ci logs: Loading logs…", "build failed"]);
   });
 
-  it("says the provider has no logs command when asked for logs, within its rows, until the next move", async () => {
-    const loadRuns = async (): Promise<RunsView> => ({ branch: "main", runs: [run("ci"), run("lint"), run("docs")] });
-    const panel = await openRuns({ loadRuns });
-
-    press(panel, RUNS_KEYS.logs);
-    const said = panel.render(40, { ...idle, rows: 3 });
-    panel.move(1);
-
-    expect([said, panel.render(40, { ...idle, rows: 3 })]).toEqual([
-      ["✓ ci", "✓ lint", "This provider has no logs command"],
-      ["✓ ci", "✓ lint", "✓ docs"],
-    ]);
-  });
-
   it("loads the current branch's runs, then those of the branch it is told to follow, naming it", async () => {
     const asked: (string | undefined)[] = [];
     const loadRuns = async (branch?: string) => {

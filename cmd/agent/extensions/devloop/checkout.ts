@@ -20,6 +20,10 @@ export class Checkout {
       return { error: (error as Error).message };
     }
   }
+
+  async listOnCurrentBranch<T>(list: (name: string) => Promise<T[]>): Promise<{ branch: string } & Listing<T>> {
+    return listOn(await this.currentBranch(), list);
+  }
 }
 
 export async function listOn<T>(

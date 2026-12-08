@@ -1,4 +1,4 @@
-import { Checkout, listOn } from "./checkout.ts";
+import { Checkout } from "./checkout.ts";
 import type { Commands } from "./command.ts";
 import { listPrs, openPr, type Pr, type PrSource, type PrsView } from "./prs.ts";
 import type { Scopes } from "./scopes.ts";
@@ -14,8 +14,9 @@ export class PullRequests {
   async list(scope: string, signal?: AbortSignal): Promise<PrsView> {
     const exec = this.commands(signal);
     const searches = this.searches.searchesOf(scope);
-    const checkedOut = await new Checkout(exec).currentBranch();
-    const { branch, ...listing } = await listOn(checkedOut, () => listPrs(exec, this.source, searches));
+    const { branch, ...listing } = await new Checkout(exec).listOnCurrentBranch(() =>
+      listPrs(exec, this.source, searches),
+    );
     return { currentBranch: branch, ...listing };
   }
 
