@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync } from "node:fs";
+import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -229,6 +229,17 @@ describe("the edit guard extension", () => {
     expect(await onToolCall({ toolName: "bash", input: { command: "go test ./..." } }, withoutRules)).toEqual({
       block: true,
       reason: expect.stringContaining(join(withoutRules, "edit-guard.json")),
+    });
+  });
+
+  it("blocks every shell call, naming the sign, when its rules hold a sign of no kind it knows", async () => {
+    const withAnUnknownSign = mkdtempSync(join(tmpdir(), "guard-"));
+    const rules = { ...shipped, rules: [{ reason: "x", commands: ["sed"], signs: [{ flg: "i" }] }] };
+    writeFileSync(join(withAnUnknownSign, "edit-guard.json"), JSON.stringify(rules));
+
+    expect(await onToolCall({ toolName: "bash", input: { command: "go test ./..." } }, withAnUnknownSign)).toEqual({
+      block: true,
+      reason: expect.stringContaining('{"flg":"i"}'),
     });
   });
 

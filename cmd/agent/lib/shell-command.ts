@@ -1,4 +1,46 @@
-export type Command = { name: string; given: string[]; writesTo: string[]; fed?: string };
+const isAnOption = (word: string) => word.startsWith("-");
+
+export class Command {
+  constructor(
+    readonly name: string,
+    readonly given: string[],
+    readonly writesTo: string[] = [],
+    readonly fed?: string,
+  ) {}
+
+  isA(program: string): boolean {
+    return this.name.startsWith(program) && /^[\d.]*$/.test(this.name.slice(program.length));
+  }
+
+  hasShortFlag(flag: string, valueAfter = ""): boolean {
+    return this.given.some((word) => {
+      if (!isAnOption(word) || word.startsWith("--")) return false;
+      const letters = [...word.slice(1)];
+      const until = letters.findIndex((letter) => letter === flag || valueAfter.includes(letter));
+      return until >= 0 && letters[until] === flag;
+    });
+  }
+
+  valuesOf(options: string[]): string[] {
+    return this.given.flatMap((word, at) => {
+      const option = options.find((each) => word === each || word.startsWith(`${each}=`));
+      if (option === undefined) return [];
+      return [word === option ? (this.given[at + 1] ?? "") : word.slice(option.length + 1)];
+    });
+  }
+
+  hasWords(sequence: string[]): boolean {
+    return this.given.some((_, at) => sequence.every((word, next) => this.given[at + next] === word));
+  }
+
+  paths(): string[] {
+    return this.given.filter((word) => !isAnOption(word));
+  }
+
+  codeHandedOver(after: string[] = []): string[] {
+    return [this.fed ?? "", ...this.given.filter((_, at) => after.includes(this.given[at - 1]))];
+  }
+}
 
 export type Shell = { commands: Command[]; unreadable?: string };
 
@@ -12,8 +54,6 @@ function afterItsSettings(words: string[]): string[] {
   const program = words.findIndex((word) => !SETS_A_VARIABLE.test(word));
   return program < 0 ? [] : words.slice(program);
 }
-
-const isAnOption = (word: string) => word.startsWith("-");
 
 function afterOptions(optionsWithAValue: string[] = []) {
   return (given: string[]): string[] => {
@@ -62,12 +102,12 @@ function findCommandsRunInside(command: Command): Command[] {
   return [inner, ...findCommandsRunInside(inner)];
 }
 
-function named(words: string[]): Command {
+function named(words: string[], { writesTo, fed }: Redirected = { writesTo: [] }): Command {
   const [program = "", ...given] = afterItsSettings(words);
-  return { name: program.slice(program.lastIndexOf("/") + 1), given, writesTo: [] };
+  return new Command(program.slice(program.lastIndexOf("/") + 1), given, writesTo, fed);
 }
 
-type Redirected = Pick<Command, "writesTo" | "fed">;
+type Redirected = { writesTo: string[]; fed?: string };
 
 const CONTINUES_THE_LINE = /\\\n/g;
 
@@ -116,7 +156,7 @@ class Reading {
       else words.push(this.word(closing));
     }
     this.commands = outer;
-    const command = { ...named(words), ...redirected };
+    const command = named(words, redirected);
     if (command.name || command.writesTo.length > 0) this.commands.push(command, ...findCommandsRunInside(command));
     this.commands.push(...substituted);
   }
