@@ -27,14 +27,12 @@ describe("Dock", () => {
   it("resizes between 20% and 80% of the terminal, reporting each width", () => {
     const widths: number[] = [];
     const { ui, dock } = openDock("toggle", { width: 75, onWidth: (width) => widths.push(width) });
-    const overlayWidth = () => ui.opened.at(-1)?.shownWith.width;
-
     dock.wider();
     dock.wider();
-    const widest = overlayWidth();
+    const widest = ui.overlayWidth();
     dock.setWidth(5);
 
-    expect({ widest, narrowest: overlayWidth(), widths }).toEqual({
+    expect({ widest, narrowest: ui.overlayWidth(), widths }).toEqual({
       widest: "80%",
       narrowest: "20%",
       widths: [80, 80, 20],
@@ -163,24 +161,22 @@ describe("Dock", () => {
   it("in horizontal mode shows its panels side by side below the editor, taking the keyboard and handing it back", () => {
     const ui = fakeUi();
     const editor = { name: "the editor" };
-    ui.keyboard.owner = editor;
+    ui.giveKeyboardTo(editor);
     const dock = newDock(ui, { mode: "horizontal" });
 
     dock.focus();
-    const shown = ui.widgets.get("devloop");
-    const whileFocused = ui.keyboard.owner === shown?.component;
-    shown?.component.handleInput(" ");
-    const afterSpace = ui.keyboard.owner;
+    const shown = ui.belowTheEditor();
+    const whileFocused = ui.keyboardOwner() === shown;
+    shown?.handleInput(" ");
+    const afterSpace = ui.keyboardOwner();
     dock.toggle();
 
     expect({
-      placement: shown?.options?.placement,
-      top: stripVTControlCharacters(shown?.component.render(40)[0] ?? ""),
+      top: stripVTControlCharacters(shown?.render(40)[0] ?? ""),
       whileFocused,
       afterSpace,
-      stillShown: ui.widgets.has("devloop"),
+      stillShown: ui.belowTheEditor() !== undefined,
     }).toEqual({
-      placement: "belowEditor",
       top: "╭─ PRs ────────────╮╭─ Runs ───────────╮",
       whileFocused: true,
       afterSpace: editor,
@@ -197,12 +193,11 @@ describe("Dock", () => {
       press(alt("m"));
       await waitForTheOverlaysHandle();
       const floating = ui.opened.find((entry) => !entry.closed);
-      const below = ui.widgets.get("devloop");
       return {
         rows: window.render(40).length,
         floating: floating?.component === window,
-        belowTheEditor: below?.component === window,
-        hasKeyboard: floating?.focused ?? ui.keyboard.owner === window,
+        belowTheEditor: ui.belowTheEditor() === window,
+        hasKeyboard: floating?.focused ?? ui.keyboardOwner() === window,
       };
     };
 
@@ -241,13 +236,13 @@ describe("Dock", () => {
   it("hands the keyboard back when it is closed in horizontal mode while holding it", () => {
     const ui = fakeUi();
     const editor = { name: "the editor" };
-    ui.keyboard.owner = editor;
+    ui.giveKeyboardTo(editor);
     const dock = newDock(ui, { mode: "horizontal" });
     dock.focus();
 
     dock.toggle();
 
-    expect({ editorHasTheKeyboard: ui.keyboard.owner === editor }).toEqual({ editorHasTheKeyboard: true });
+    expect({ editorHasTheKeyboard: ui.keyboardOwner() === editor }).toEqual({ editorHasTheKeyboard: true });
   });
 
   it("leaves its width alone in horizontal mode, where the panels span the terminal", () => {

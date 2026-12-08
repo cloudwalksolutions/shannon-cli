@@ -9,7 +9,7 @@ import { MOVE_KEYS, REFRESH_KEY } from "../../cmd/agent/extensions/devloop/key.t
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
-import { type Component, fakeUi, stubPaint } from "./doubles.ts";
+import { type Component, fakeUi, stubPaint, type Terminal } from "./doubles.ts";
 
 const KEYS = defaults.keys;
 
@@ -30,8 +30,6 @@ type ExecOptions = { timeout?: number; signal?: AbortSignal };
 type PiExec = (command: string, args: string[], options?: ExecOptions) => Promise<Reply>;
 
 type Folders = { agentDir: string; cwd: string };
-
-type Terminal = { kittyProtocolActive: boolean; modifyOtherKeysActive?: boolean };
 
 const printing = (stdout = ""): Reply => ({ stdout, stderr: "", code: 0 });
 
@@ -87,7 +85,7 @@ const aRunnerThatFails = { name: "jest", command: ["sh", "-c", "echo expected 2 
 const kept = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 
 function spySession(terminal: Terminal = { kittyProtocolActive: true }) {
-  const ui = fakeUi(undefined, undefined, terminal);
+  const ui = fakeUi({ terminal });
   const notes: [string, string][] = [];
   const notify = (text: string, level: string) => notes.push([text, level]);
   const answers: string[] = [];
@@ -167,7 +165,7 @@ describe("devloop extension", () => {
     await press("alt+m");
     await press("alt+m");
 
-    expect(ui.widgets.has("devloop")).toBe(true);
+    expect(ui.belowTheEditor()).toBeDefined();
   });
 
   it("opens the dock already holding the keyboard on the configured focus key", async () => {
@@ -208,12 +206,12 @@ describe("devloop extension", () => {
     window.handleInput(KEYS.mode);
     window.handleInput(KEYS.mode);
     await first.press(KEYS.toggle);
-    const closedBelowTheEditor = !first.ui.widgets.has("devloop");
+    const closedBelowTheEditor = first.ui.belowTheEditor() === undefined;
 
     const next = devloopIn({ where });
     await next.press(KEYS.toggle);
 
-    expect({ closedBelowTheEditor, opensBelowTheEditor: next.ui.widgets.has("devloop") }).toEqual({
+    expect({ closedBelowTheEditor, opensBelowTheEditor: next.ui.belowTheEditor() !== undefined }).toEqual({
       closedBelowTheEditor: true,
       opensBelowTheEditor: true,
     });
@@ -488,7 +486,7 @@ describe("devloop extension", () => {
 
     window.handleInput(ENTER);
 
-    const output = () => drawn(ui.opened.at(-1)?.component, 40)[1];
+    const output = () => ui.screen(40)[1];
     await vi.waitFor(() => expect(output()).not.toContain("Loading logs"));
     expect(output()).toBe(shown);
   });
@@ -565,10 +563,7 @@ describe("devloop extension", () => {
 
     window.handleInput(TESTS_KEYS.output);
 
-    expect(drawn(ui.opened.at(-1)?.component, 30).slice(0, 2)).toEqual([
-      "╭─ jest output ────── 1-1/1 ─╮",
-      "│ expected 2 to be 3         │",
-    ]);
+    expect(ui.screen(30).slice(0, 2)).toEqual(["╭─ jest output ────── 1-1/1 ─╮", "│ expected 2 to be 3         │"]);
   });
 
   it("keeps telling the agent turned off with t after the panels are closed and opened again", async () => {
@@ -578,7 +573,7 @@ describe("devloop extension", () => {
     await press(KEYS.toggle);
     await press(KEYS.toggle);
 
-    const titles = drawn(ui.opened.at(-1)?.component, 40).filter((line) => line.includes("╭"));
+    const titles = ui.screen(40).filter((line) => line.includes("╭"));
     expect(titles.map((title) => title.includes("tell agent on"))).toEqual([false, true, false]);
   });
 
