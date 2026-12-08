@@ -1,4 +1,4 @@
-import { parseJson } from "./json-file.ts";
+import { parseJson } from "./json.ts";
 import { visibleText } from "./text.ts";
 
 type Ended = { stdout: string; stderr: string; code: number; killed?: boolean; signal?: string };

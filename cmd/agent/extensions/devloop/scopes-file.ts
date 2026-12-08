@@ -1,18 +1,19 @@
 import { basename } from "node:path";
 import { Value } from "typebox/value";
 import { SearchesSchema } from "./config.ts";
-import { isPlainObject, JsonFile, parseJson } from "./json-file.ts";
+import { isPlainObject, parseJson } from "./json.ts";
 import type { ScopesByName } from "./scopes.ts";
+import { SettingsFile } from "./settings-file.ts";
 
 const asWritten = (value: unknown): Record<string, unknown> => (isPlainObject(value) ? value : {});
 
 const isSearches = (value: unknown): value is string[] => Value.Check(SearchesSchema, value);
 
 export class ScopesFile {
-  private readonly file: JsonFile;
+  private readonly file: SettingsFile;
 
   constructor(path: string) {
-    this.file = new JsonFile(path);
+    this.file = new SettingsFile(path);
   }
 
   scopes(): ScopesByName {

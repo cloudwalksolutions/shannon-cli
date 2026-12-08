@@ -9,7 +9,7 @@ import {
   runFilled,
   runList,
 } from "./command.ts";
-import { isPlainObject, parseJson } from "./json-file.ts";
+import { isPlainObject, parseJson } from "./json.ts";
 import type { Provider, Run, RunsView } from "./runs.ts";
 
 export class Pipeline {

@@ -1,23 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
+import { parseJson } from "./json.ts";
 
-export type JsonText = { path: string; text?: string; unreadable?: string };
+export type SettingsText = { path: string; text?: string; unreadable?: string };
 
-export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-export function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-export class JsonFile {
+export class SettingsFile {
   constructor(readonly path: string) {}
 
-  read(): JsonText {
+  read(): SettingsText {
     const { path } = this;
     if (!existsSync(path)) return { path };
     try {

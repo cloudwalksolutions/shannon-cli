@@ -7,7 +7,6 @@ import { resolveConfig, SHIPPED_SCOPES } from "./config.ts";
 import { DOCK_ACTIONS, Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
-import { JsonFile } from "./json-file.ts";
 import { findClash, typesNothingInTheChat } from "./key.ts";
 import { warnOfKeysThatCannotArrive } from "./key-support.ts";
 import { showOutput } from "./output.ts";
@@ -22,6 +21,7 @@ import { RunnersFile } from "./runners-file.ts";
 import { RUNS_KEYS, RunsPanel } from "./runs-panel.ts";
 import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
+import { SettingsFile } from "./settings-file.ts";
 import { holdTheTerminalWith, openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TESTS_KEYS, TestsPanel } from "./tests-panel.ts";
@@ -39,8 +39,8 @@ type Ui = Pick<
 >;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
-  const yourSettings = new JsonFile(join(folders.agentDir, "devloop.json")).read();
-  const projectsSettings = new JsonFile(join(folders.cwd, ".shannon", "devloop.json")).read();
+  const yourSettings = new SettingsFile(join(folders.agentDir, "devloop.json")).read();
+  const projectsSettings = new SettingsFile(join(folders.cwd, ".shannon", "devloop.json")).read();
   const {
     config,
     problems: configProblems,

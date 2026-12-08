@@ -1,9 +1,10 @@
 import { basename } from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { JsonFile, parseJson } from "./json-file.ts";
+import { parseJson } from "./json.ts";
 import { type Runner, RunnerSchema, validateRunner } from "./runners.ts";
 import { closed, inFile, problemsIn } from "./schema.ts";
+import { SettingsFile } from "./settings-file.ts";
 
 const Schema = closed({ runners: Type.Array(RunnerSchema) });
 
@@ -15,10 +16,10 @@ function validateRunners(runners: Runner[]): string[] {
 }
 
 export class RunnersFile {
-  private readonly file: JsonFile;
+  private readonly file: SettingsFile;
 
   constructor(path: string) {
-    this.file = new JsonFile(path);
+    this.file = new SettingsFile(path);
   }
 
   load(): { runners?: Runner[]; problems: string[] } {
