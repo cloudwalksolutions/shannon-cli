@@ -13,6 +13,7 @@ type Running = {
 const api = { name: "api", command: ["make", "watch"] };
 const db = { name: "db", command: ["make", "db-up"], stop: ["make", "db-down"] };
 const migrate = { name: "migrate", command: ["make", "migrate"] };
+const web = { name: "web", command: ["yarn", "dev"], port: 5273 };
 
 function programsOf(...given: [(ProgramDefinitions | undefined)?]) {
   const definitions = given.length ? given[0] : { servers: [api, db], jobs: [migrate] };
@@ -74,6 +75,107 @@ describe("a project's programs", () => {
       "Server api stopped by itself: make watch exited with 1\n\n",
       "Job migrate failed: make migrate exited with 2\n\nrelation exists",
     ]);
+  });
+
+  it.each([
+    ["a server that names no port", "api", 1, "api names no port, so a copy would be the same program"],
+    ["a job", "migrate", 1, "migrate names no port, so a copy would be the same program"],
+    ["a server numbered 0", "web", 0, "The instance number must be a whole number from 1 up"],
+    ["a server numbered with a fraction", "web", 1.5, "The instance number must be a whole number from 1 up"],
+    ["a server past the last port", "web", 60263, "Instance 60263 of web would be past the highest port, 65535"],
+  ])("refuse a copy of %s, listing none", (_what, name, instance, refusal) => {
+    const { programs, the } = programsOf({ servers: [api, web], jobs: [migrate] });
+
+    expect({ refused: programs.addCopy(the(name), instance), listed: programs.all?.length }).toEqual({
+      refused: refusal,
+      listed: 3,
+    });
+  });
+
+  it("list a copy of a server right after it, one port up for each number, the same copy when its number is asked for again", async () => {
+    const { programs, the, started, statuses } = programsOf({ servers: [web, api], jobs: [migrate] });
+
+    const second = programs.addCopy(the("web"), 2);
+    const first = programs.addCopy(the("web"), 1);
+    const again = programs.addCopy(the("web #1"), 2);
+    void programs.start(the("web #2"));
+    await settle();
+
+    expect({ same: again === second, first: typeof first, env: started[0].env, statuses: statuses() }).toEqual({
+      same: true,
+      first: "object",
+      env: { PORT: "5275" },
+      statuses: { web: "idle", "web #1": "idle", "web #2": "starting", api: "idle", migrate: "idle" },
+    });
+  });
+
+  it("refuse to change or remove a server while a copy of it is up, and drop its copies with it once none is", async () => {
+    const { programs, the, started, statuses } = programsOf({ servers: [web], jobs: [] });
+    programs.addCopy(the("web"), 1);
+    void programs.start(the("web #1"));
+    await settle();
+
+    const whileUp = [programs.change(the("web"), { ...web, port: 3000 }), programs.remove(the("web"))];
+    void programs.stop(the("web #1"));
+    started[0].end({ code: 143 });
+    await settle();
+    const changed = programs.change(the("web"), { ...web, port: 3000 });
+
+    expect({ whileUp, changed, statuses: statuses() }).toEqual({
+      whileUp: ["Stop web #1 first", "Stop web #1 first"],
+      changed: undefined,
+      statuses: { web: "idle" },
+    });
+  });
+
+  it("keep a server and its copy that is up when another session has taken the server out of the file since", async () => {
+    const { programs, the, file, statuses } = programsOf({ servers: [web], jobs: [] });
+    programs.addCopy(the("web"), 1);
+    void programs.start(the("web #1"));
+    await settle();
+    file.saved.push({ servers: [], jobs: [] });
+
+    programs.add("job", migrate);
+
+    expect(statuses()).toEqual({ web: "idle", "web #1": "starting", migrate: "idle" });
+  });
+
+  it("stop the copies too when everything is stopped, and find which of them already run elsewhere", async () => {
+    const { programs, the, started, statuses, answering } = programsOf({ servers: [web], jobs: [] });
+    programs.addCopy(the("web"), 1);
+    programs.addCopy(the("web"), 2);
+    answering.add(5275);
+    await programs.check();
+    void programs.start(the("web #1"));
+    await settle();
+    const before = statuses();
+
+    const stopped = programs.stopAll();
+    started[0].end({ code: 143 });
+    await stopped;
+
+    expect([before, statuses()]).toEqual([
+      { web: "idle", "web #1": "starting", "web #2": "elsewhere" },
+      { web: "idle", "web #1": "stopped", "web #2": "elsewhere" },
+    ]);
+  });
+
+  it("refuse to change a copy or to remove one that is up, and take one that is not out of the list, saving nothing", async () => {
+    const { programs, the, file, statuses } = programsOf({ servers: [web], jobs: [] });
+    programs.addCopy(the("web"), 1);
+    programs.addCopy(the("web"), 2);
+    void programs.start(the("web #2"));
+    await settle();
+
+    const refused = [programs.change(the("web #1"), { ...web, port: 3000 }), programs.remove(the("web #2"))];
+    const removed = programs.remove(the("web #1"));
+
+    expect({ refused, removed, statuses: statuses(), saved: file.saved }).toEqual({
+      refused: ["Edit web instead", "Stop web #2 first"],
+      removed: undefined,
+      statuses: { web: "idle", "web #2": "starting" },
+      saved: [],
+    });
   });
 
   it("start a server that names a port with that port in PORT", async () => {
@@ -163,7 +265,6 @@ describe("a project's programs", () => {
     const { programs, the, file, statuses } = programsOf();
     void programs.start(the("api"));
     await settle();
-    const web = { name: "web", command: ["yarn", "dev"], port: 5273 };
     const seed = { name: "seed", command: ["make", "seed"] };
 
     programs.add("server", web);
