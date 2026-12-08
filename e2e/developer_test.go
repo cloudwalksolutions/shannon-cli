@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -29,15 +30,73 @@ var (
 	out         bytes.Buffer
 	env         cmd.Env
 	shannon     *httptest.Server
-	mu          sync.Mutex
-	completions []completion
-
-	theModelsFirstReply string
-	toolsCalled         string
-
-	theJudgeAllows []string
-	commandsJudged []string
+	model       *fakeShannon
+	toolsCalled string
 )
+
+type fakeShannon struct {
+	mu          sync.Mutex
+	requests    []completion
+	judged      []string
+	judgeAllows []string
+	firstReply  string
+}
+
+func (s *fakeShannon) replyFirstWith(chunks string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.firstReply = chunks
+}
+
+func (s *fakeShannon) allowJudging(commands ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.judgeAllows = commands
+}
+
+func (s *fakeShannon) listRequests() []completion {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.requests)
+}
+
+func (s *fakeShannon) listCommandsJudged() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.judged)
+}
+
+func (s *fakeShannon) recordRequest(request completion) (reply string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.requests = append(s.requests, request)
+	if len(s.requests) == 1 {
+		return s.firstReply
+	}
+	return answer
+}
+
+func (s *fakeShannon) recordJudged(command string) (verdict string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.judged = append(s.judged, command)
+	for _, allowed := range s.judgeAllows {
+		if strings.Contains(command, allowed) {
+			return "ALLOW"
+		}
+	}
+	return "DENY: the stand-in judge allows only what a scenario names"
+}
+
+func (s *fakeShannon) readWhatItWasSent() string {
+	var sent []map[string]any
+	for _, request := range s.listRequests() {
+		sent = append(sent, request.body)
+	}
+	text, err := json.Marshal(sent)
+	Expect(err).NotTo(HaveOccurred())
+	return string(text)
+}
 
 func aDeveloperSignedInToShannon() {
 	aDeveloperSignedInToShannonOnTheMachineAt(GinkgoT().TempDir())
@@ -48,8 +107,7 @@ func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) {
 	Expect(err).NotTo(HaveOccurred())
 	agent = filepath.Join(realHome, ".pi", "agent")
 	home = theirHome
-	completions, commandsJudged, theJudgeAllows = nil, nil, nil
-	theModelsFirstReply = anInPlaceEditAfterThinking
+	model = &fakeShannon{firstReply: anInPlaceEditAfterThinking}
 
 	cloudflared := filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared"))
 	Expect(os.MkdirAll(filepath.Dir(cloudflared), 0o700)).To(Succeed())
@@ -62,7 +120,7 @@ func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) {
 	GinkgoT().Setenv("HOME", home)
 	GinkgoT().Setenv("USERPROFILE", home)
 
-	shannon = httptest.NewServer(http.HandlerFunc(shannonsModel))
+	shannon = httptest.NewServer(http.HandlerFunc(model.serve))
 	DeferCleanup(shannon.Close)
 
 	out.Reset()
@@ -87,7 +145,7 @@ func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) {
 	out.Reset()
 }
 
-func shannonsModel(w http.ResponseWriter, r *http.Request) {
+func (s *fakeShannon) serve(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api/v1/auths/signin":
 		fmt.Fprint(w, `{"token":"shannon-session","expires_at":4102444800,"email":"dev@example.com"}`)
@@ -97,38 +155,22 @@ func shannonsModel(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		Expect(json.Unmarshal(data, &body)).To(Succeed())
 		if _, offersTools := body["tools"]; !offersTools {
-			stream(w, theJudgesVerdictOn(body))
+			stream(w, s.judge(body))
 			return
 		}
-		mu.Lock()
-		completions = append(completions, completion{r.Header.Clone(), body})
-		first := len(completions) == 1
-		mu.Unlock()
-		if first {
-			stream(w, theModelsFirstReply)
-		} else {
-			stream(w, answer)
-		}
+		stream(w, s.recordRequest(completion{r.Header.Clone(), body}))
 	default:
 		http.NotFound(w, r)
 	}
 }
 
-func theJudgesVerdictOn(asked map[string]any) string {
+func (s *fakeShannon) judge(asked map[string]any) string {
 	messages, _ := asked["messages"].([]any)
 	typed, _ := json.Marshal(messages[len(messages)-1])
 	var command struct{ Content any }
 	Expect(json.Unmarshal(typed, &command)).To(Succeed())
 	judged, _ := json.Marshal(command.Content)
-	mu.Lock()
-	commandsJudged = append(commandsJudged, string(judged))
-	mu.Unlock()
-	verdict := "DENY: the stand-in judge allows only what a scenario names"
-	for _, allowed := range theJudgeAllows {
-		if strings.Contains(string(judged), allowed) {
-			verdict = "ALLOW"
-		}
-	}
+	verdict := s.recordJudged(string(judged))
 	said, _ := json.Marshal(map[string]any{"choices": []map[string]any{{"index": 0, "delta": map[string]string{"role": "assistant", "content": verdict}}}})
 	return string(said) + `
 {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`

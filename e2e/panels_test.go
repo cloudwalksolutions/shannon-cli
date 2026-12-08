@@ -298,12 +298,12 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	})
 
 	It("tells the agent, on its next turn, which runner failed and how its command ended", func() {
-		theModelsFirstReply = answer
+		model.replyFirstWith(answer)
 		session.Type(backToTheChat)
 
 		Eventually(session.DrawnAfterTyping("which test failed?", enter)).Should(ContainSubstring("All done."))
 
-		Expect(readWhatTheModelWasSent()).To(ContainSubstring("Test runner broken failed: false exited with 1"))
+		Expect(model.readWhatItWasSent()).To(ContainSubstring("Test runner broken failed: false exited with 1"))
 		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheTestsHoldingTheKeyboard)
 	})
 

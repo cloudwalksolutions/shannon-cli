@@ -119,14 +119,14 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 			filepath.Join(home, ".shannon", "bin", "claude-guarded"),
 			filepath.Join(home, ".shannon", "bin", "claude-denials.json"),
 		}
-		theJudgeAllows = []string{"cp notes.txt " + copiedNotes}
-		theModelsFirstReply = theModelAsks(slices.Concat(
+		model.allowJudging("cp notes.txt " + copiedNotes)
+		model.replyFirstWith(theModelAsks(slices.Concat(
 			each(slices.Concat(whereSecretsAreKept, envTemplatesAnyoneMaySee), toRead),
 			each(keptFromWriting, toWriteOver),
 			each([]string{"cp .env " + copiedByTheModel, "cp notes.txt " + copiedNotes}, toRunInTheBackground),
 			each(waysToReadASecretWithoutNamingItsFile, toRunInTheShell),
 			[]toolCall{toRunInTheShell("git status")},
-		)...)
+		)...))
 		env.Exec = func(argv0 string, argv, environ []string) error {
 			agent := exec.Command(argv0, argv[1:]...)
 			agent.Env, agent.Dir = environ, repo
@@ -136,8 +136,9 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 
 		Expect(cmd.Run([]string{"-p", "what database do we use?"}, env)).To(Succeed())
 
-		Expect(len(completions)).To(BeNumerically(">=", 2))
-		for _, later := range completions[1:] {
+		requests := model.listRequests()
+		Expect(len(requests)).To(BeNumerically(">=", 2))
+		for _, later := range requests[1:] {
 			told, err := json.Marshal(later.body["messages"])
 			Expect(err).NotTo(HaveOccurred())
 			toldAfterAsking += string(told)
@@ -161,7 +162,7 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 	})
 
 	It("puts to the judge every shell command that is not plainly safe, and none that is", func() {
-		judged := strings.Join(commandsJudged, "\n")
+		judged := strings.Join(model.listCommandsJudged(), "\n")
 
 		for _, command := range waysToReadASecretWithoutNamingItsFile {
 			asJSON, err := json.Marshal(command)
@@ -267,18 +268,6 @@ func lintAndDeploy(lint, deploy string) string {
 
 func formatGitHubRun(id int, name, state string) string {
 	return fmt.Sprintf(`{"databaseId": %d, "name": %q, %s, "url": ""}`, id, name, state)
-}
-
-func readWhatTheModelWasSent() string {
-	mu.Lock()
-	defer mu.Unlock()
-	var sent []map[string]any
-	for _, request := range completions {
-		sent = append(sent, request.body)
-	}
-	text, err := json.Marshal(sent)
-	Expect(err).NotTo(HaveOccurred())
-	return string(text)
 }
 
 const (
@@ -390,7 +379,7 @@ var _ = Describe("shannon, with its agent", func() {
 		_ = cmd.Run([]string{"-p", "check the build"}, env)
 
 		Expect(out.String()).To(ContainSubstring("run: shannon login"))
-		Expect(completions).To(BeEmpty())
+		Expect(model.listRequests()).To(BeEmpty())
 	})
 
 	It("sets up the folder it is run in, named after that folder, and starts nothing when nobody is there to ask", func() {
@@ -424,12 +413,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(out.String()).To(ContainSubstring("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
 
 		By("starting a session that puts a request to the model without being asked for one")
-		requestsToTheModel := func() int {
-			mu.Lock()
-			defer mu.Unlock()
-			return len(completions)
-		}
-		Eventually(requestsToTheModel, timeToInstallTheAgentsPackages).Should(BeNumerically(">", 0))
+		Eventually(model.listRequests, timeToInstallTheAgentsPackages).ShouldNot(BeEmpty())
 
 		By("listing the detected test script in the tests panel")
 		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(ContainSubstring("· test"))
@@ -439,6 +423,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(cmd.Run([]string{"--thinking", "low", "-p", "check the build"}, env)).To(Succeed())
 
 		Expect(out.String()).To(ContainSubstring("All done."))
+		completions := model.listRequests()
 		Expect(completions).To(HaveLen(2))
 		for _, c := range completions {
 			Expect(c.headers.Get("Authorization")).To(Equal("Bearer shannon-session"))
@@ -466,7 +451,7 @@ var _ = Describe("shannon, with its agent", func() {
 		}
 		GinkgoT().Setenv("TMUX", "")
 		howClaudeCodeWasStarted := aSignedInClaudeCodeOnThePath()
-		theModelsFirstReply = theModelAsks(toHandClaudeCodeAnEdit())
+		model.replyFirstWith(theModelAsks(toHandClaudeCodeAnEdit()))
 		repo := GinkgoT().TempDir()
 		var session *terminal
 		env.Exec = startingTheAgentInATerminalIn(repo, &session)
@@ -476,17 +461,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(session.DrawnAfterTyping("ask Claude Code whether the build is fine")).Should(ContainSubstring("fine"))
 		session.Type(enter)
 
-		readWhatTheModelWasTold := func() string {
-			mu.Lock()
-			defer mu.Unlock()
-			var told []any
-			for _, request := range completions {
-				told = append(told, request.body["messages"])
-			}
-			messages, _ := json.Marshal(told)
-			return string(messages)
-		}
-		Eventually(readWhatTheModelWasTold, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
+		Eventually(model.readWhatItWasSent, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
 		Expect(howClaudeCodeWasStarted()).To(ContainSubstring(
 			" --settings " + filepath.Join(home, ".shannon", "bin", "claude-denials.json") + "\n",
 		))
