@@ -38,21 +38,23 @@ func buildShannonProvider(deployment Deployment, cloudflared string) provider {
 	}
 }
 
+func (p provider) firstModelID() string {
+	return p.Models[0].ID
+}
+
 type ourProvider struct {
-	name      string
-	offered   *provider
-	isOurs    func(held map[string]any) bool
-	leftAlone bool
+	name    string
+	offered *provider
+	heldAt  string
 }
 
-func anyHeldUnderOurName(map[string]any) bool { return true }
-
-func heldAt(address string) func(held map[string]any) bool {
-	return func(held map[string]any) bool { return held["baseUrl"] == address }
+func (our ourProvider) isHeldIn(held map[string]any) bool {
+	return our.heldAt == "" || held["baseUrl"] == our.heldAt
 }
 
-func keepOnlyTheseOfOurProviders(dir string, ours []*ourProvider) error {
-	return changeJSONFile(filepath.Join(dir, "models.json"), func(file map[string]any) error {
+func keepOnlyTheseOfOurProviders(dir string, ours ...ourProvider) (leftAlone map[string]bool, err error) {
+	leftAlone = map[string]bool{}
+	err = changeJSONFile(filepath.Join(dir, "models.json"), func(file map[string]any) error {
 		providers, err := takePart[map[string]any](file, "providers")
 		if err != nil {
 			return err
@@ -63,8 +65,8 @@ func keepOnlyTheseOfOurProviders(dir string, ours []*ourProvider) error {
 		for _, our := range ours {
 			held, _ := providers[our.name].(map[string]any)
 			switch {
-			case held != nil && !our.isOurs(held):
-				our.leftAlone = true
+			case held != nil && !our.isHeldIn(held):
+				leftAlone[our.name] = true
 			case our.offered == nil:
 				delete(providers, our.name)
 			default:
@@ -74,4 +76,5 @@ func keepOnlyTheseOfOurProviders(dir string, ours []*ourProvider) error {
 		file["providers"] = providers
 		return nil
 	})
+	return leftAlone, err
 }

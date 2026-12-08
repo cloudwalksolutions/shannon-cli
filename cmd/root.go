@@ -107,13 +107,15 @@ func startSession(args []string, env Env) error {
 	if localModels.downloaded {
 		local, _ = ollama(env.Ollama).prepareModelsForTheAgent()
 	}
-	ourLocal := &ourProvider{name: "local", offered: local, isOurs: heldAt(ollama(env.Ollama).address())}
-	ourShannon := &ourProvider{name: "shannon", offered: &shannon, isOurs: anyHeldUnderOurName}
-	if err := keepOnlyTheseOfOurProviders(dir, []*ourProvider{ourShannon, ourLocal}); err != nil {
+	leftAlone, err := keepOnlyTheseOfOurProviders(dir,
+		ourProvider{name: "shannon", offered: &shannon},
+		ourProvider{name: "local", offered: local, heldAt: ollama(env.Ollama).address()},
+	)
+	if err != nil {
 		return err
 	}
-	if local != nil && !ourLocal.leftAlone && !choosesModel(args) && !canReach(env.Deployment.URL) {
-		fallback := local.Models[0].ID
+	if local != nil && !leftAlone["local"] && !choosesModel(args) && !canReach(env.Deployment.URL) {
+		fallback := local.firstModelID()
 		fmt.Fprintln(env.Stderr, "Shannon is unreachable; using local model", fallback)
 		args = append([]string{"--model", "local/" + fallback}, args...)
 	}
