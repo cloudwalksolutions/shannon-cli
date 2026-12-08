@@ -1,11 +1,12 @@
 import type { Ask } from "./ask.ts";
-import { visibleText } from "./text.ts";
 import { listWithNote, type Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
-import { commandAsTyped, type Runner, runnerTyped, splitTypedCommand } from "./runners.ts";
+import { type Runner, runnerTyped } from "./runners.ts";
 import type { TestRunners } from "./test-runners.ts";
+import { visibleText } from "./text.ts";
+import { quoteCommand, splitTypedCommand } from "./typed-command.ts";
 
 export const TESTS_KEYS = {
   run: CONFIRM,
@@ -58,7 +59,7 @@ export class TestsPanel implements Panel {
   render(width: number, look: Look): string[] {
     const chosen = this.rows.chosen();
     const asking = this.askedToRun !== undefined && this.askedToRun === chosen?.name;
-    const wouldRun = look.focused && chosen ? visibleText(commandAsTyped(chosen.definition)).trim() : undefined;
+    const wouldRun = look.focused && chosen ? visibleText(quoteCommand(chosen.definition.command)).trim() : undefined;
     const said = asking ? "Double click again to run" : (this.refusal ?? wouldRun);
     return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
       this.rows.render(width, { ...look, rows }),
@@ -126,7 +127,7 @@ export class TestsPanel implements Panel {
     const { ask } = this.host;
     const name = await ask.for("Runner's name", now?.name);
     if (name === undefined) return undefined;
-    const command = await ask.for(`Command that ${name} runs`, now && commandAsTyped(now));
+    const command = await ask.for(`Command that ${name} runs`, now && quoteCommand(now.command));
     if (command === undefined) return undefined;
     const folder = await ask.for("Folder to run it in (empty for the project's)", now?.cwd);
     if (folder === undefined) return undefined;

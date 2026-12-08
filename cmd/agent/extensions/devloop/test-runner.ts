@@ -1,5 +1,5 @@
-import { visibleText } from "./text.ts";
 import type { Result, Runner } from "./runners.ts";
+import { visibleText } from "./text.ts";
 
 const TAIL_LINES = 40;
 

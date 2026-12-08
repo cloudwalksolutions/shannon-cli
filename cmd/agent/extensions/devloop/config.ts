@@ -1,7 +1,6 @@
 import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
-import { isPlainText } from "./text.ts";
 import defaults from "./defaults.json" with { type: "json" };
 import { isKey, respellNamedKey } from "./key.ts";
 import { LazygitSchema } from "./lazygit.ts";
@@ -16,6 +15,7 @@ import {
   parseJson,
   problemsIn,
 } from "./schema.ts";
+import { isPlainText } from "./text.ts";
 import { DOCK_WIDTH, isDockWidth, percentOf } from "./width.ts";
 
 const Key = Type.Unsafe<KeyId>(Type.String());
