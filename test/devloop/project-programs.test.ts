@@ -5,6 +5,7 @@ import { fakeProgramsFile, spyReports } from "./panels.ts";
 
 type Running = {
   command: string[];
+  env?: Record<string, string>;
   signal?: AbortSignal;
   end(ended: { code: number; stdout?: string }): void;
 };
@@ -21,10 +22,11 @@ function programsOf(...given: [(ProgramDefinitions | undefined)?]) {
   const file = fakeProgramsFile(definitions);
   const changes = { count: 0 };
   const programs = new ProjectPrograms(definitions, {
-    exec: (command, args, { signal } = {}) =>
+    exec: (command, args, { signal, env } = {}) =>
       new Promise((ended) =>
         started.push({
           command: [command, ...args],
+          env,
           signal,
           end: ({ code, stdout = "" }) => ended({ stdout, stderr: "", code }),
         }),
@@ -72,6 +74,15 @@ describe("a project's programs", () => {
       "Server api stopped by itself: make watch exited with 1\n\n",
       "Job migrate failed: make migrate exited with 2\n\nrelation exists",
     ]);
+  });
+
+  it("start a server that names a port with that port in PORT", async () => {
+    const { programs, the, started } = programsOf({ servers: [{ ...api, port: 8100 }], jobs: [] });
+
+    void programs.start(the("api"));
+    await settle();
+
+    expect(started[0].env).toEqual({ PORT: "8100" });
   });
 
   it("restart a server that is already up when it is started again", async () => {

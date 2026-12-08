@@ -98,7 +98,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   let dock: Dock | undefined;
   let redrawPanels = () => {};
   const programs = new ProjectPrograms(programsWritten, {
-    exec: (command, args, options) => runInTheProject(command, args, { ...options, env: SEEN_THROUGH_A_PIPE }),
+    exec: (command, args, options) =>
+      runInTheProject(command, args, { ...options, env: { ...SEEN_THROUGH_A_PIPE, ...options?.env } }),
     answersOn,
     reports: reports.programs,
     redraw: () => redrawPanels(),

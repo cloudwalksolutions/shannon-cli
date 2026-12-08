@@ -5,6 +5,7 @@ import { Server } from "../../cmd/agent/extensions/devloop/server.ts";
 type Running = {
   command: string[];
   cwd?: string;
+  env?: Record<string, string>;
   signal: AbortSignal;
   print(soFar: string): void;
   end(ended: { code: number; signal?: string }): void;
@@ -14,17 +15,25 @@ const api = { name: "api", command: ["make", "watch"], cwd: "src/api", port: 810
 const worker = { name: "worker", command: ["make", "work"] };
 const db = { name: "db", command: ["make", "db-up"], stop: ["make", "db-down"], port: 5532 };
 
-function aServer(definition: ServerDefinition, port = { answers: false }) {
+function aServer(definition: ServerDefinition, port = { answers: false }, instance = 0) {
   const started: Running[] = [];
   const crashes: string[] = [];
-  const server = new Server(definition, {
-    run: (command, { cwd, signal, onOutput }) =>
-      new Promise((end) => started.push({ command, cwd, signal, print: onOutput, end })),
-    answersOn: async () => port.answers,
-    changed: () => {},
-    crashed: (report) => crashes.push(report),
-  });
-  return { server, started, crashes, port };
+  const asked: number[] = [];
+  const server = new Server(
+    definition,
+    {
+      run: (command, { cwd, env, signal, onOutput }) =>
+        new Promise((end) => started.push({ command, cwd, env, signal, print: onOutput, end })),
+      answersOn: async (asksOn) => {
+        asked.push(asksOn);
+        return port.answers;
+      },
+      changed: () => {},
+      crashed: (report) => crashes.push(report),
+    },
+    instance,
+  );
+  return { server, started, crashes, port, asked };
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -99,6 +108,31 @@ describe("a server", () => {
       onceItAnswers: "running",
       ran: [["make", "watch"], "src/api"],
     });
+  });
+
+  it("is started with its port in PORT, and with no PORT when it names no port", async () => {
+    const [withAPort, withNone] = [aServer(api), aServer(worker)];
+
+    void withAPort.server.start();
+    void withNone.server.start();
+    await settle();
+
+    expect([withAPort.started[0].env, withNone.started[0].env]).toEqual([{ PORT: "8100" }, undefined]);
+  });
+
+  it("is, as copy 1, named after its number and on the port one above the written one, the definition staying as written", async () => {
+    const { server: copy, started, asked } = aServer(api, { answers: false }, 1);
+
+    void copy.start();
+    await settle();
+
+    expect({ name: copy.name, port: copy.port, env: started[0].env, asked: asked[0] }).toEqual({
+      name: "api #1",
+      port: 8101,
+      env: { PORT: "8101" },
+      asked: 8101,
+    });
+    expect(copy.toDefinition()).toBe(api);
   });
 
   it("is running as soon as it is started when it names no port", async () => {
