@@ -42,7 +42,7 @@ jobs:
 1. Read the file as it is, and keep every entry in it.
 2. Read what each candidate does, not only its name. A server keeps running until it is stopped. One that starts something in the background and returns is a server with a `stop` command, and with a `logs` command too when the project has one that keeps printing what it logs. A job runs to an end: a migration, a seed, an install, a build.
 3. Leave out tests, linters and type checks, which belong to the tests panel. Leave out anything that deploys, publishes, or deletes data.
-4. Give a server a `port` only where the project plainly says which one it listens on. `cwd` is the folder to run in, from the project's folder, and is left out for the project's folder itself. Every name is used once.
+4. Give a server a `port` only where the project plainly says which one it listens on. Shannon starts it with that port in `PORT`, so say so when a server ignores `PORT`: copies of it would all land on one port. `cwd` is the folder to run in, from the project's folder, and is left out for the project's folder itself. Every name is used once.
 5. Do not run a program to learn what it does.
 6. Show me the servers and jobs you would add, and write them only after I agree. They appear in the panel from the next session.
 

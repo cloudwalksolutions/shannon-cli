@@ -16,6 +16,19 @@ const Logs = Type.Object({
   ),
 });
 
+const Started = Type.Object({
+  ...Named.properties,
+  instance: Type.Optional(
+    Type.Integer({
+      minimum: 1,
+      description:
+        "Start another copy of a server instead: copy n listens n ports above the server's own port, which it is given in PORT. Leave out for the server itself.",
+    }),
+  ),
+});
+
+type Asked = Static<typeof Logs> & Static<typeof Started>;
+
 export type ProgramTool<Params extends TObject = TObject> = {
   name: string;
   does: string;
@@ -23,7 +36,7 @@ export type ProgramTool<Params extends TObject = TObject> = {
   answer(params: Static<Params>): Promise<string>;
 };
 
-type Programs = Pick<ProjectPrograms, "all" | "find" | "start" | "stop" | "check">;
+type Programs = Pick<ProjectPrograms, "all" | "find" | "start" | "stop" | "check" | "addCopy">;
 
 const describeStatus = (program: Program) => (program.status === "elsewhere" ? "runs elsewhere" : program.status);
 
@@ -50,10 +63,8 @@ async function waitUntilStarted(server: Server): Promise<void> {
 }
 
 export function buildProgramTools(programs: Programs): ProgramTool[] {
-  const answerAboutNamedProgram = (
-    act: (program: Program, params: Static<typeof Logs>) => Promise<string> | string,
-  ) => {
-    return async (params: Static<typeof Logs>) => {
+  const answerAboutNamedProgram = (act: (program: Program, params: Asked) => Promise<string> | string) => {
+    return async (params: Asked) => {
       await programs.check();
       const program = programs.find(params.name);
       if (program) return act(program, params);
@@ -61,10 +72,12 @@ export function buildProgramTools(programs: Programs): ProgramTool[] {
       return `There is no program called ${params.name}. The programs are: ${names}`;
     };
   };
-  const start = async (program: Program) => {
-    if (program.status === "elsewhere") return explainLeavingAlone(program as Server);
+  const start = async (named: Program, { instance }: Asked) => {
+    const program = instance === undefined ? named : programs.addCopy(named, instance);
+    if (typeof program === "string") return program;
     await programs.start(program);
     if (!isServer(program)) return `${program.name} ${program.status === "pass" ? "passed" : describeFailure(program)}`;
+    if (program.status === "elsewhere") return explainLeavingAlone(program);
     await waitUntilStarted(program);
     return program.status === "running" ? `${program.name} is running` : describeFailure(program);
   };
@@ -96,8 +109,8 @@ export function buildProgramTools(programs: Programs): ProgramTool[] {
     },
     {
       name: "start_program",
-      does: "Start one of the project's servers, or restart it if Shannon already runs it, or run one of its jobs to its end. Answers once the server is up or the job has ended.",
-      parameters: Named,
+      does: "Start one of the project's servers, or restart it if Shannon already runs it, or run one of its jobs to its end. Answers once the server is up or the job has ended. With an instance number, starts another copy of a server on its own port.",
+      parameters: Started,
       answer: answerAboutNamedProgram(start),
     },
     {

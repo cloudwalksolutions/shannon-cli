@@ -54,6 +54,48 @@ describe("the tools the agent has for a project's programs", () => {
     });
   });
 
+  it("say why there is no such copy when it is asked to start an instance of a program that cannot have one", async () => {
+    const { ask, started } = toolsOver();
+
+    const answer = await ask("start_program", { name: "worker", instance: 1 });
+
+    expect({ answer, started }).toEqual({
+      answer: "worker names no port, so a copy would be the same program",
+      started: [],
+    });
+  });
+
+  it("leave alone a copy whose port already answers, and say whose it is", async () => {
+    const { ask, answering, started } = toolsOver();
+    answering.add(8101);
+
+    const answer = await ask("start_program", { name: "api", instance: 1 });
+
+    expect({ answer, started }).toEqual({
+      answer: "api #1 already runs outside Shannon: its port 8101 answers. It is the user's, so it was left alone.",
+      started: [],
+    });
+  });
+
+  it("start a copy of a server on the instance asked for, list it, and stop it by the name it is listed under", async () => {
+    const { ask, answering, started } = toolsOver({ servers: [api], jobs: [] });
+
+    const starting = ask("start_program", { name: "api", instance: 2 });
+    await settle();
+    answering.add(8102);
+    await vi.advanceTimersByTimeAsync(1000);
+    const [up, listed] = [await starting, await ask("list_programs")];
+    const stopping = ask("stop_program", { name: "api #2" });
+    await settle();
+    started[0].end(143);
+
+    expect([up, listed, await stopping]).toEqual([
+      "api #2 is running",
+      "api: server, idle, port 8100, runs: make watch\napi #2: server, running, port 8102, runs: make watch",
+      "api #2 is stopped",
+    ]);
+  });
+
   it("say a program is not running when it is asked to stop one that is not", async () => {
     expect(await toolsOver().ask("stop_program", { name: "worker" })).toBe("worker is not running");
   });
