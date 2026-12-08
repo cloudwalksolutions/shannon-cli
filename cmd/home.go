@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 )
@@ -23,15 +24,31 @@ func (p platform) nameProgram(name, onWindows string) string {
 }
 
 func (p platform) replaceProgram(path string, data []byte) error {
-	mayRun := os.FileMode(0o755)
-	if installed, err := os.Stat(path); err == nil {
-		mayRun = installed.Mode().Perm()
+	installed, err := os.Stat(path)
+	if err != nil {
+		return replaceWhole(path, data, 0o755)
 	}
-	takeItsPlace := func() error { return replaceWhole(path, data, mayRun) }
+	takeItsPlace := func() error { return replaceWhole(path, data, installed.Mode().Perm()) }
 	if p.isWindows() {
-		return withSelfSetAside(path, takeItsPlace)
+		return withProgramSetAside(path, takeItsPlace)
 	}
 	return takeItsPlace()
+}
+
+func withProgramSetAside(path string, install func() error) error {
+	aside, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".old.*")
+	if err != nil {
+		return err
+	}
+	_ = aside.Close()
+	if err := os.Rename(path, aside.Name()); err != nil {
+		_ = os.Remove(aside.Name())
+		return err
+	}
+	if err := install(); err != nil {
+		return errors.Join(err, os.Rename(aside.Name(), path))
+	}
+	return nil
 }
 
 func (p platform) String() string {

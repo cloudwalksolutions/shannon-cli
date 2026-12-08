@@ -41,56 +41,65 @@ func packArchive(goos string, files map[string]string) []byte {
 	return packed.Bytes()
 }
 
-var _ = Describe("a shannon that cannot be replaced while it runs, as on Windows", func() {
-	var self string
+var _ = Describe("a program that cannot be replaced while it runs, as on Windows", func() {
+	var program string
 
 	replace := func(data string) error {
-		return platform{os: "windows"}.replaceProgram(self, []byte(data))
+		return platform{os: "windows"}.replaceProgram(program, []byte(data))
 	}
 
-	besideSelf := func() []string {
-		beside, err := filepath.Glob(self + ".*")
+	besideProgram := func() []string {
+		beside, err := filepath.Glob(program + ".*")
 		Expect(err).NotTo(HaveOccurred())
 		return beside
 	}
 
 	BeforeEach(func() {
-		self = filepath.Join(GinkgoT().TempDir(), "shannon.exe")
-		Expect(os.WriteFile(self, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
+		program = filepath.Join(GinkgoT().TempDir(), "shannon.exe")
+		Expect(os.WriteFile(program, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
 	})
 
 	It("is set aside under a name of its own, and the new one takes its place", func() {
 		Expect(replace("shannon 1.2.4")).To(Succeed())
 		Expect(replace("shannon 1.2.5")).To(Succeed())
 
-		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.5")))
-		Expect(besideSelf()).To(HaveLen(2))
+		Expect(os.ReadFile(program)).To(Equal([]byte("shannon 1.2.5")))
+		Expect(besideProgram()).To(HaveLen(2))
+	})
+
+	It("is simply put in place when there is none yet, with nothing set aside", func() {
+		Expect(os.Remove(program)).To(Succeed())
+
+		Expect(replace("shannon 1.2.4")).To(Succeed())
+
+		Expect(os.ReadFile(program)).To(Equal([]byte("shannon 1.2.4")))
+		Expect(besideProgram()).To(BeEmpty())
 	})
 
 	It("is put back when the new one cannot take its place", func() {
-		err := withSelfSetAside(self, func() error { return errors.New("the disk is full") })
+		err := withProgramSetAside(program, func() error { return errors.New("the disk is full") })
 
 		Expect(err).To(MatchError(ContainSubstring("the disk is full")))
-		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
-		Expect(besideSelf()).To(BeEmpty())
+		Expect(os.ReadFile(program)).To(Equal([]byte("shannon 1.2.3")))
+		Expect(besideProgram()).To(BeEmpty())
 	})
 
-	It("leaves nothing behind when the shannon it was told to set aside is not there", func() {
-		Expect(os.Remove(self)).To(Succeed())
+	It("leaves nothing behind when the program it was told to set aside is not there", func() {
+		Expect(os.Remove(program)).To(Succeed())
 
-		Expect(replace("shannon 1.2.4")).To(MatchError(ContainSubstring(self)))
+		Expect(withProgramSetAside(program, func() error { return nil })).To(MatchError(ContainSubstring(program)))
 
-		Expect(besideSelf()).To(BeEmpty())
-		Expect(self).NotTo(BeAnExistingFile())
+		Expect(besideProgram()).To(BeEmpty())
+		Expect(program).NotTo(BeAnExistingFile())
 	})
 
 	It("says why when it cannot be set aside, and stays where it is", func() {
-		Expect(os.Chmod(filepath.Dir(self), 0o500)).To(Succeed())
-		DeferCleanup(os.Chmod, filepath.Dir(self), os.FileMode(0o700))
+		Expect(os.Chmod(filepath.Dir(program), 0o500)).To(Succeed())
+		DeferCleanup(os.Chmod, filepath.Dir(program), os.FileMode(0o700))
 
 		Expect(replace("shannon 1.2.4")).To(MatchError(ContainSubstring("permission denied")))
 
-		Expect(os.ReadFile(self)).To(Equal([]byte("shannon 1.2.3")))
+		Expect(os.ReadFile(program)).To(Equal([]byte("shannon 1.2.3")))
 	})
 })
 

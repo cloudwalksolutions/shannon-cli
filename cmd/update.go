@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -91,11 +90,7 @@ func updateShannon(env Env) error {
 		fmt.Fprintln(env.Stdout, "shannon", env.Version, "is up to date")
 		return nil
 	}
-	data, err := latest.binary(shannonPackagedFor(name, string(newest), env.platform()))
-	if err != nil {
-		return err
-	}
-	if err := env.platform().replaceProgram(env.Self, data); err != nil {
+	if err := latest.install(shannonPackagedFor(name, string(newest), env.platform()), env.Self, env.platform()); err != nil {
 		return err
 	}
 	fmt.Fprintln(env.Stdout, "Updated shannon to", newest)
@@ -109,22 +104,6 @@ func shannonPackagedFor(name, version string, on platform) packaged {
 		return packaged{what, archive + ".zip", "shannon.exe"}
 	}
 	return packaged{what, archive + ".tar.gz", "shannon"}
-}
-
-func withSelfSetAside(self string, install func() error) error {
-	aside, err := os.CreateTemp(filepath.Dir(self), filepath.Base(self)+".old.*")
-	if err != nil {
-		return err
-	}
-	_ = aside.Close()
-	if err := os.Rename(self, aside.Name()); err != nil {
-		_ = os.Remove(aside.Name())
-		return err
-	}
-	if err := install(); err != nil {
-		return errors.Join(err, os.Rename(aside.Name(), self))
-	}
-	return nil
 }
 
 func updateTools(env Env) error {

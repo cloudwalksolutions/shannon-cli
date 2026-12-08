@@ -59,6 +59,14 @@ func (p packaged) unpack(packed []byte) ([]byte, error) {
 	return packed, nil
 }
 
+func (r release) install(of packaged, to string, on platform) error {
+	data, err := r.binary(of)
+	if err != nil {
+		return err
+	}
+	return on.replaceProgram(to, data)
+}
+
 func (r release) binary(of packaged) ([]byte, error) {
 	asset, found := r.asset(of.asset)
 	if !found {

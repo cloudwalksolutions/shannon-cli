@@ -58,11 +58,7 @@ func installCloudflared(env Env, path cloudflared) error {
 	if err != nil {
 		return fmt.Errorf("finding the latest cloudflared: %w", err)
 	}
-	data, err := latest.binary(cloudflaredPackagedFor(env.platform()))
-	if err != nil {
-		return err
-	}
-	return replaceWhole(string(path), data, 0o755)
+	return latest.install(cloudflaredPackagedFor(env.platform()), string(path), env.platform())
 }
 
 func cloudflaredPackagedFor(on platform) packaged {
