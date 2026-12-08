@@ -76,24 +76,27 @@ For runners it only looks in the folder you run it in, and only for what a file 
 Anything else (a monorepo's packages, a custom script) you add to `.shannon/test-runners.yaml`
 yourself.
 
-For programs it looks in that folder and in each folder under `src`, naming what it finds in a
-folder under `src` after that folder:
+For programs it lists only what a tool names by its own convention. It looks in that folder and in
+every folder up to two levels below it, skipping hidden folders and `node_modules`, `vendor`,
+`dist`, `build` and `target`. What it finds in a folder below is named after that folder:
 
 | The folder has | Program |
 |----------------|---------|
-| A `Makefile` target named `watch`, `run`, `dev` or `start` | One server: the first of those it has |
-| A pair of `Makefile` targets `x-up` and `x-down`, or `up` and `down` | A server started by the first and stopped by the second |
-| `Makefile` targets named `migrate`, `seed`, `install`, `build` or `image` | A job each |
-| A `package.json` script named `dev` or `start`, when no `Makefile` target serves | A server, run with the package's manager |
-| A `package.json` script named `build`, when the `Makefile` has no `build` | A job |
+| A `Procfile.dev`, or else a `Procfile` | A server for each process, run with `sh -c` |
+| A `compose.yaml`, `compose.yml`, `docker-compose.yaml` or `docker-compose.yml` | One server, started with `docker compose up --detach` and stopped with `docker compose down` |
+| A `package.json` script named `dev`, or else `start` | A server, run with the package's manager |
+| A `package.json` script named `build` | A job |
 
-It guesses no ports. Add each server's `port` yourself, so the panel can tell when the server is
-up and when it already runs outside Shannon.
+It does not guess from names a team chose, such as the targets of a Makefile, and it guesses no
+ports. Add each server's `port` yourself, so the panel can tell when the server is up and when it
+already runs outside Shannon.
 
-Then it offers to start a session that reads the project and fills in `AGENTS.md` with the fastest
-ways to see each part of it, and with what the code cannot tell. Say no, or run it where there is
-nobody to ask, and it stops after writing the files. To do that part later, type `/init` in any
-session.
+Then it offers to start a session that reads the project. That session fills in `AGENTS.md` with
+the fastest ways to see each part of it and with what the code cannot tell. It also reads what the
+project's Makefile, justfile or Taskfile targets and other scripts do, and proposes the servers and
+jobs among them for `.shannon/programs.yaml`, writing them once you agree. Say no, or run it where
+there is nobody to ask, and it stops after writing the files. To do that part later, type `/init`
+in any session.
 
 `AGENTS.md` is read at the start of every session, so keep it short: it should say where to look,
 not repeat what is there.

@@ -162,14 +162,14 @@ var _ = Describe("shannon init", func() {
 		Expect(read("CLAUDE.md")).To(Equal("@AGENTS.md\n"))
 	})
 
-	It("offers to fill in AGENTS.md, and on a yes starts a session on its init prompt", func() {
+	It("offers to fill in AGENTS.md and the project's programs, and on a yes starts a session on its init prompt", func() {
 		agent := installSpyAgent(home)
 		installSpyCloudflared(home)
 		Expect(cmd.DeclineEveryOfferBut(home)).To(Succeed())
 
 		Expect(initProjectAnswering("\n", true)).To(Succeed())
 
-		Expect(stdout.String()).To(HaveSuffix("Fill in AGENTS.md with Shannon now? [Y/n] "))
+		Expect(stdout.String()).To(HaveSuffix("Fill in AGENTS.md and the project's programs with Shannon now? [Y/n] "))
 		Expect(launched).NotTo(BeNil())
 		Expect(launched.argv0).To(Equal(agent))
 		Expect(launched.argv).To(Equal([]string{"pi", "/init"}))
@@ -364,8 +364,9 @@ var _ = Describe("shannon init", func() {
 		Expect(stdout.String()).To(ContainSubstring("Found no test commands, so wrote no .shannon/test-runners.yaml\n"))
 	})
 
-	It("writes no programs file when it finds no way to run the project, and says so", func() {
-		has("Makefile", "test:\n\tgo test ./...\nRUN := fast\nrunner:\n\ttrue\n")
+	It("writes no programs file for a project whose only way to run is under names its team chose, and says so", func() {
+		has("Makefile", "run:\n\tgo run .\nwatch:\ndb-up:\ndb-down:\nmigrate:\nbuild:\n")
+		has("justfile", "dev:\n\tcargo run\n")
 
 		Expect(initProject()).To(Succeed())
 
@@ -387,7 +388,7 @@ var _ = Describe("shannon init", func() {
 		Entry("as JSON", ".shannon/programs.json"),
 	)
 
-	DescribeTable("lists the servers and jobs it finds in the project's Makefiles and packages",
+	DescribeTable("lists the servers and jobs that a tool's own conventions name",
 		func(files map[string]string, programs string) {
 			for name, contents := range files {
 				has(name, contents)
@@ -398,68 +399,112 @@ var _ = Describe("shannon init", func() {
 			Expect(read(".shannon/programs.yaml")).To(MatchYAML(programs))
 			Expect(stdout.String()).To(ContainSubstring("Wrote .shannon/programs.yaml\n"))
 		},
-		Entry("a Makefile: the target that watches before the one that runs, each pair that brings something up and down, and the targets that run to an end",
-			map[string]string{"Makefile": "run:\nwatch:\ndb-up: network\ndb-down:\ncache-up:\nup: db-up\ndown:\nseed:\nmigrate:\ntest:\nsetup:\n"},
+		Entry("a package: the script that serves while developing before the one that starts, and the one that builds, run with the package's manager",
+			map[string]string{
+				"package.json": `{"scripts": {"start": "vite preview", "dev": "vite", "build": "vite build", "test": "vitest"}}`,
+				"yarn.lock":    "",
+			},
 			`{
-				"servers": [
-					{"name": "watch", "command": ["make", "watch"]},
-					{"name": "db", "command": ["make", "db-up"], "stop": ["make", "db-down"]},
-					{"name": "up", "command": ["make", "up"], "stop": ["make", "down"]}
-				],
-				"jobs": [
-					{"name": "migrate", "command": ["make", "migrate"]},
-					{"name": "seed", "command": ["make", "seed"]}
-				]
+				"servers": [{"name": "dev", "command": ["yarn", "run", "dev"]}],
+				"jobs": [{"name": "build", "command": ["yarn", "run", "build"]}]
 			}`,
 		),
-		Entry("each part of the app under src, named by its folder and run there, a package's scripts where no Makefile target serves or builds",
+		Entry("each part of the project up to two folders down, named after its folder and run there",
 			map[string]string{
-				"src/api/Makefile":     ".PHONY: run\nrun:\n\tuvicorn app\nmigrate: makemigrations\nimage:\n",
-				"src/web/package.json": `{"scripts": {"start": "vite preview", "dev": "vite", "build": "vite build", "test": "vitest"}}`,
-				"src/web/yarn.lock":    "",
-				"src/notes.txt":        "",
+				"api/package.json":               `{"scripts": {"start": "node ."}}`,
+				"apps/web/package.json":          `{"scripts": {"dev": "vite", "build": "vite build"}}`,
+				"apps/web/pnpm-lock.yaml":        "",
+				"apps/web/examples/package.json": `{"scripts": {"dev": "vite"}}`,
+				"apps/notes.txt":                 "",
 			},
 			`{
 				"servers": [
-					{"name": "api", "command": ["make", "run"], "cwd": "src/api"},
-					{"name": "web", "command": ["yarn", "run", "dev"], "cwd": "src/web"}
+					{"name": "api start", "command": ["npm", "run", "start"], "cwd": "api"},
+					{"name": "web dev", "command": ["pnpm", "run", "dev"], "cwd": "apps/web"}
 				],
-				"jobs": [
-					{"name": "api migrate", "command": ["make", "migrate"], "cwd": "src/api"},
-					{"name": "api image", "command": ["make", "image"], "cwd": "src/api"},
-					{"name": "web build", "command": ["yarn", "run", "build"], "cwd": "src/web"}
-				]
+				"jobs": [{"name": "web build", "command": ["pnpm", "run", "build"], "cwd": "apps/web"}]
 			}`,
 		),
-		Entry("a package beside a Makefile: the Makefile's targets, and the package's scripts only for what it has none for",
+		Entry("nothing from hidden folders or from folders that hold what was installed or built",
 			map[string]string{
-				"Makefile":     "build:\n\tyarn build\n",
-				"package.json": `{"scripts": {"start": "next start", "build": "next build"}}`,
+				"package.json":                       `{"scripts": {"start": "node ."}}`,
+				"node_modules/left-pad/package.json": `{"scripts": {"start": "node ."}}`,
+				"web/node_modules/vite/package.json": `{"scripts": {"dev": "vite"}}`,
+				".cache/app/package.json":            `{"scripts": {"dev": "vite"}}`,
+				"vendor/tool/package.json":           `{"scripts": {"build": "tsc"}}`,
+				"dist/package.json":                  `{"scripts": {"start": "node ."}}`,
+				"build/package.json":                 `{"scripts": {"start": "node ."}}`,
+				"target/package.json":                `{"scripts": {"start": "node ."}}`,
 			},
-			`{
-				"servers": [{"name": "start", "command": ["npm", "run", "start"]}],
-				"jobs": [{"name": "build", "command": ["make", "build"]}]
-			}`,
+			`{"servers": [{"name": "start", "command": ["npm", "run", "start"]}]}`,
+		),
+		Entry("parts whose folders share a name, each named by its whole path so no two programs share one",
+			map[string]string{
+				"apps/api/package.json":     `{"scripts": {"dev": "vite"}}`,
+				"services/api/package.json": `{"scripts": {"dev": "node ."}}`,
+				"web/package.json":          `{"scripts": {"dev": "vite"}}`,
+			},
+			`{"servers": [
+				{"name": "apps/api dev", "command": ["npm", "run", "dev"], "cwd": "apps/api"},
+				{"name": "services/api dev", "command": ["npm", "run", "dev"], "cwd": "services/api"},
+				{"name": "web dev", "command": ["npm", "run", "dev"], "cwd": "web"}
+			]}`,
+		),
+		Entry("a Procfile: a server for each process it declares, run by a shell, and nothing for its other lines",
+			map[string]string{
+				"Procfile": "# how we run\n\nweb: bundle exec rails server -p 3000\n  not a process\nworker_1:   bundle exec sidekiq\nempty:\n: nameless\n",
+			},
+			`{"servers": [
+				{"name": "web", "command": ["sh", "-c", "bundle exec rails server -p 3000"]},
+				{"name": "worker_1", "command": ["sh", "-c", "bundle exec sidekiq"]}
+			]}`,
+		),
+		Entry("a Procfile for developing beside the one for deploying: only the processes of the first",
+			map[string]string{
+				"Procfile":     "web: bundle exec puma -C config/puma.rb\n",
+				"Procfile.dev": "web: bin/rails server\ncss: bin/rails tailwindcss:watch\n",
+			},
+			`{"servers": [
+				{"name": "web", "command": ["sh", "-c", "bin/rails server"]},
+				{"name": "css", "command": ["sh", "-c", "bin/rails tailwindcss:watch"]}
+			]}`,
+		),
+		Entry("a compose file: one server that brings its services up in the background and is stopped by bringing them down",
+			map[string]string{"infra/docker-compose.yml": "services:\n  db:\n    image: postgres\n"},
+			`{"servers": [{
+				"name": "infra compose",
+				"command": ["docker", "compose", "up", "--detach"],
+				"stop": ["docker", "compose", "down"],
+				"cwd": "infra"
+			}]}`,
+		),
+		Entry("two tools in one folder that give a program the same name: only the first",
+			map[string]string{
+				"web/Procfile":     "dev: bin/dev\nbuild: bin/watch-css\n",
+				"web/package.json": `{"scripts": {"dev": "vite", "build": "vite build"}}`,
+			},
+			`{"servers": [
+				{"name": "web dev", "command": ["sh", "-c", "bin/dev"], "cwd": "web"},
+				{"name": "web build", "command": ["sh", "-c", "bin/watch-css"], "cwd": "web"}
+			]}`,
+		),
+		Entry("a package that only starts",
+			map[string]string{"package.json": `{"scripts": {"start": "next start"}}`},
+			`{"servers": [{"name": "start", "command": ["npm", "run", "start"]}]}`,
 		),
 	)
 
 	It("writes the programs as YAML, each command on one line", func() {
-		has("src/api/Makefile", "run:\ndb-up:\ndb-down:\nmigrate:\n")
+		has("package.json", `{"scripts": {"dev": "vite", "build": "vite build"}}`)
 
 		Expect(initProject()).To(Succeed())
 
 		Expect(read(".shannon/programs.yaml")).To(Equal(`servers:
-  - name: api
-    command: [make, run]
-    cwd: src/api
-  - name: api db
-    command: [make, db-up]
-    cwd: src/api
-    stop: [make, db-down]
+  - name: dev
+    command: [npm, run, dev]
 jobs:
-  - name: api migrate
-    command: [make, migrate]
-    cwd: src/api
+  - name: build
+    command: [npm, run, build]
 `))
 	})
 

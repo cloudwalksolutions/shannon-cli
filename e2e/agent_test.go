@@ -374,7 +374,7 @@ var _ = Describe("shannon, with its agent", func() {
 		repo := filepath.Join(GinkgoT().TempDir(), "billing-api")
 		Expect(os.MkdirAll(repo, 0o700)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.test/billing\n"), 0o600)).To(Succeed())
-		Expect(os.WriteFile(filepath.Join(repo, "Makefile"), []byte("run:\n\tgo run .\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(repo, "Procfile"), []byte("web: go run .\n"), 0o600)).To(Succeed())
 		shannonInit := exec.Command(filepath.Join(shannonBin, nameExecutable("shannon")), "init")
 		shannonInit.Dir = repo
 
@@ -386,7 +386,7 @@ var _ = Describe("shannon, with its agent", func() {
 		))
 		Expect(filepath.Join(repo, ".shannon", "test-runners.yaml")).To(BeAnExistingFile())
 		Expect(contentsOf(repo, filepath.Join(".shannon", "programs.yaml"))()).To(Equal(
-			"servers:\n  - name: run\n    command: [make, run]\n",
+			"servers:\n  - name: web\n    command: [sh, -c, go run .]\n",
 		))
 	})
 

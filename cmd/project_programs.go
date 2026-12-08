@@ -3,7 +3,7 @@ package cmd
 import (
 	"cmp"
 	"os"
-	"path/filepath"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,81 +21,124 @@ type programs struct {
 	Jobs    []program `yaml:"jobs,omitempty"`
 }
 
+var toolsThatSayWhatRuns = []func(runnablePart) programs{
+	runnablePart.listWhatItsProcfileRuns,
+	runnablePart.listWhatItsComposeFileRuns,
+	runnablePart.listWhatItsPackageRuns,
+}
+
 var (
-	makeTarget       = regexp.MustCompile(`(?m)^([A-Za-z0-9][\w.-]*):(?:[^=]|$)`)
-	targetsThatServe = []string{"watch", "run", "dev", "start"}
-	targetsThatEnd   = []string{"migrate", "seed", "install", "build", "image"}
-	scriptsThatServe = []string{"dev", "start"}
+	scriptsThatServe                 = []string{"dev", "start"}
+	foldersOfWhatWasInstalledOrBuilt = []string{"node_modules", "vendor", "dist", "build", "target"}
 )
 
 const (
-	theProjectItself = "."
-	bringsUp         = "up"
-	bringsDown       = "down"
-	builds           = "build"
+	theProjectItself   = "."
+	foldersDownItLooks = 2
+	builds             = "build"
 )
 
 func (p project) programs() programs {
 	var found programs
 	for _, folder := range p.foldersThatRun() {
-		part := runnablePart{p, folder}
-		found.Servers = append(found.Servers, part.servers()...)
-		found.Jobs = append(found.Jobs, part.jobs()...)
+		its := runnablePart{project(p.path(folder)), folder}.programsItsToolsName()
+		found.Servers = append(found.Servers, its.Servers...)
+		found.Jobs = append(found.Jobs, its.Jobs...)
 	}
+	found.nameByPathWhereNamesClash()
 	return found
 }
 
+func (found programs) nameByPathWhereNamesClash() {
+	timesUsed := map[string]int{}
+	for _, each := range slices.Concat(found.Servers, found.Jobs) {
+		timesUsed[each.Name]++
+	}
+	for _, listed := range [][]program{found.Servers, found.Jobs} {
+		for at, each := range listed {
+			if timesUsed[each.Name] > 1 {
+				listed[at].Name = each.Cwd + strings.TrimPrefix(each.Name, path.Base(each.Cwd))
+			}
+		}
+	}
+}
+
 func (p project) foldersThatRun() []string {
-	folders := []string{theProjectItself}
-	parts, _ := os.ReadDir(p.path("src"))
-	for _, part := range parts {
-		if part.IsDir() {
-			folders = append(folders, "src/"+part.Name())
+	return append([]string{theProjectItself}, p.foldersUnder(theProjectItself, foldersDownItLooks)...)
+}
+
+func (p project) foldersUnder(folder string, levels int) []string {
+	if levels == 0 {
+		return nil
+	}
+	var folders []string
+	held, _ := os.ReadDir(p.path(folder))
+	for _, each := range held {
+		if each.IsDir() && !isNotTheProjectsOwn(each.Name()) {
+			inside := path.Join(folder, each.Name())
+			folders = append(append(folders, inside), p.foldersUnder(inside, levels-1)...)
 		}
 	}
 	return folders
 }
 
+func isNotTheProjectsOwn(folder string) bool {
+	return strings.HasPrefix(folder, ".") || slices.Contains(foldersOfWhatWasInstalledOrBuilt, folder)
+}
+
 type runnablePart struct {
-	of     project
+	project
 	folder string
 }
 
-func (r runnablePart) servers() []program {
-	targets, node := r.targets(), r.node()
-	var found []program
-	if serving := pickFirst(targetsThatServe, targets); serving != "" {
-		found = append(found, r.program(r.nameOfItsServer(serving), "make", serving))
-	} else if script := pickFirst(scriptsThatServe, node.scripts()); script != "" {
-		found = append(found, r.program(r.nameOfItsServer(script), node.manager(), "run", script))
+func (r runnablePart) programsItsToolsName() programs {
+	var its programs
+	named := map[string]bool{}
+	isNamedAlready := func(each program) bool {
+		was := named[each.Name]
+		named[each.Name] = true
+		return was
 	}
-	for _, target := range targets {
-		brought, isOne := strings.CutSuffix(target, bringsUp)
-		if isOne && endsOnAWord(brought) && slices.Contains(targets, brought+bringsDown) {
-			server := r.program(r.nameOf(cmp.Or(strings.TrimSuffix(brought, "-"), bringsUp)), "make", target)
-			server.Stop = []string{"make", brought + bringsDown}
-			found = append(found, server)
-		}
+	for _, listWhatItRuns := range toolsThatSayWhatRuns {
+		said := listWhatItRuns(r)
+		its.Servers = append(its.Servers, slices.DeleteFunc(said.Servers, isNamedAlready)...)
+		its.Jobs = append(its.Jobs, slices.DeleteFunc(said.Jobs, isNamedAlready)...)
 	}
-	return found
+	return its
 }
 
-func (r runnablePart) jobs() []program {
-	targets, node := r.targets(), r.node()
-	var found []program
-	for _, target := range targetsThatEnd {
-		if slices.Contains(targets, target) {
-			found = append(found, r.program(r.nameOf(target), "make", target))
-		}
+var processInAProcfile = regexp.MustCompile(`(?m)^([A-Za-z0-9_-]+):[ \t]*(\S.*)$`)
+
+func (r runnablePart) listWhatItsProcfileRuns() programs {
+	var said programs
+	procfile := cmp.Or(r.readWhatItCan("Procfile.dev"), r.readWhatItCan("Procfile"))
+	for _, declared := range processInAProcfile.FindAllStringSubmatch(procfile, -1) {
+		said.Servers = append(said.Servers, r.program(declared[1], "sh", "-c", strings.TrimSpace(declared[2])))
 	}
-	if !slices.Contains(targets, builds) && slices.Contains(node.scripts(), builds) {
-		found = append(found, r.program(r.nameOf(builds), node.manager(), "run", builds))
-	}
-	return found
+	return said
 }
 
-func endsOnAWord(beforeUp string) bool {
-	return beforeUp == "" || strings.HasSuffix(beforeUp, "-")
+var composeFiles = []string{"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"}
+
+func (r runnablePart) listWhatItsComposeFileRuns() programs {
+	if !slices.ContainsFunc(composeFiles, r.has) {
+		return programs{}
+	}
+	services := r.program("compose", "docker", "compose", "up", "--detach")
+	services.Stop = []string{"docker", "compose", "down"}
+	return programs{Servers: []program{services}}
+}
+
+func (r runnablePart) listWhatItsPackageRuns() programs {
+	node := nodePackage{r.project}
+	var said programs
+	if script := pickFirst(scriptsThatServe, node.scripts()); script != "" {
+		said.Servers = []program{r.program(script, node.manager(), "run", script)}
+	}
+	if slices.Contains(node.scripts(), builds) {
+		said.Jobs = []program{r.program(builds, node.manager(), "run", builds)}
+	}
+	return said
 }
 
 func pickFirst(wanted, there []string) string {
@@ -107,35 +150,9 @@ func pickFirst(wanted, there []string) string {
 	return ""
 }
 
-func (r runnablePart) targets() []string {
-	var targets []string
-	for _, declared := range makeTarget.FindAllStringSubmatch(r.of.readWhatItCan(filepath.Join(r.folder, "Makefile")), -1) {
-		targets = append(targets, declared[1])
-	}
-	return targets
-}
-
-func (r runnablePart) node() nodePackage {
-	return nodePackage{project(r.of.path(r.folder))}
-}
-
-func (r runnablePart) nameOfItsServer(startedBy string) string {
+func (r runnablePart) program(what string, command ...string) program {
 	if r.folder == theProjectItself {
-		return startedBy
+		return program{Name: what, Command: command}
 	}
-	return filepath.Base(r.folder)
-}
-
-func (r runnablePart) nameOf(what string) string {
-	if r.folder == theProjectItself {
-		return what
-	}
-	return filepath.Base(r.folder) + " " + what
-}
-
-func (r runnablePart) program(name string, command ...string) program {
-	if r.folder == theProjectItself {
-		return program{Name: name, Command: command}
-	}
-	return program{Name: name, Command: command, Cwd: r.folder}
+	return program{Name: path.Base(r.folder) + " " + what, Command: command, Cwd: r.folder}
 }
