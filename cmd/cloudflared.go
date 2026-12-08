@@ -38,14 +38,14 @@ func (c cloudflared) signIn(app string, out io.Writer) error {
 	return nil
 }
 
-func (c cloudflared) fetchToken(app string) (string, error) {
-	waiting, giveUp := context.WithTimeout(context.Background(), downloadMayStopArrivingFor)
+func (c cloudflared) fetchToken(app string, within time.Duration) (string, error) {
+	waiting, giveUp := context.WithTimeout(context.Background(), within)
 	defer giveUp()
 	asked := exec.CommandContext(waiting, string(c), "access", "token", "-app="+app)
 	asked.WaitDelay = 200 * time.Millisecond
 	token, err := asked.Output()
 	if waiting.Err() != nil {
-		return "", fmt.Errorf("cloudflared did not answer within %s", downloadMayStopArrivingFor)
+		return "", fmt.Errorf("cloudflared did not answer within %s", within)
 	}
 	if err != nil {
 		return "", errSignedOut
@@ -58,7 +58,7 @@ func (c cloudflared) writeTokenCommand(app string) string {
 }
 
 func installCloudflared(env Env, path cloudflared) error {
-	latest, err := findLatestRelease(env, "cloudflare/cloudflared", downloadMayStopArrivingFor)
+	latest, err := findLatestRelease(env, "cloudflare/cloudflared", env.Patience.Download)
 	if err != nil {
 		return fmt.Errorf("finding the latest cloudflared: %w", err)
 	}

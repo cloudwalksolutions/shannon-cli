@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,14 +12,25 @@ import (
 	"time"
 )
 
-var quickAnswer = 3 * time.Second
+type Patience struct {
+	Quick     time.Duration
+	Download  time.Duration
+	Installer time.Duration
+}
 
-var downloadMayStopArrivingFor = 30 * time.Second
+var defaultPatience = Patience{Quick: 3 * time.Second, Download: 30 * time.Second, Installer: 10 * time.Minute}
+
+func (p Patience) fillInDefaults() Patience {
+	return Patience{
+		Quick:     cmp.Or(p.Quick, defaultPatience.Quick),
+		Download:  cmp.Or(p.Download, defaultPatience.Download),
+		Installer: cmp.Or(p.Installer, defaultPatience.Installer),
+	}
+}
 
 const asLongAsItTakes time.Duration = 0
 
-func fetch(url string) ([]byte, error) {
-	patience := downloadMayStopArrivingFor
+func fetch(url string, patience time.Duration) ([]byte, error) {
 	arriving, giveUp := context.WithCancel(context.Background())
 	defer giveUp()
 	stopped := time.AfterFunc(patience, giveUp)

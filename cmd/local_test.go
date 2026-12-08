@@ -109,10 +109,12 @@ var _ = Describe("shannon, with local models", func() {
 		interactive bool
 		memory      uint64
 		answer      string
+		patience    cmd.Patience
 	)
 
 	run := func(args ...string) error {
 		return cmd.Run(args, cmd.Env{
+			Patience:        patience,
 			Home:            home,
 			OS:              runtime.GOOS,
 			Agent:           locateAgentDir(home),
@@ -146,7 +148,7 @@ var _ = Describe("shannon, with local models", func() {
 	}
 
 	BeforeEach(func() {
-		home = GinkgoT().TempDir()
+		home, patience = GinkgoT().TempDir(), cmd.Patience{}
 		installSpyAgent(home)
 		installSpyCloudflared(home)
 		Expect(cmd.DeclineEveryOfferBut(home, "local")).To(Succeed())
@@ -335,7 +337,7 @@ var _ = Describe("shannon, with local models", func() {
 
 	It("starts without local models when Ollama takes too long to say what it has", func() {
 		ollama.wedged = true
-		DeferCleanup(cmd.WaitForQuickAnswersOnly(50 * time.Millisecond))
+		patience.Quick = 50 * time.Millisecond
 		started := time.Now()
 
 		Expect(run()).To(Succeed())
@@ -348,8 +350,7 @@ var _ = Describe("shannon, with local models", func() {
 		func(stuckOn string) {
 			ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
 			ollama.neverAnswers = stuckOn
-			DeferCleanup(cmd.WaitForQuickAnswersOnly(50 * time.Millisecond))
-			DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(100 * time.Millisecond))
+			patience = cmd.Patience{Quick: 50 * time.Millisecond, Download: 100 * time.Millisecond}
 			started := time.Now()
 
 			Expect(run()).To(Succeed())

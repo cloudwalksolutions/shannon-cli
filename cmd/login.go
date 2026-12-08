@@ -72,18 +72,18 @@ func (file sessionFile) save(signedIn session) error {
 }
 
 func signInAndRemember(env Env) (session, error) {
-	accessToken, err := locateCloudflared(env).fetchToken(env.Deployment.URL)
+	accessToken, err := locateCloudflared(env).fetchToken(env.Deployment.URL, env.Patience.Download)
 	if err != nil {
 		return session{}, err
 	}
-	signedIn, err := signIn(env.Deployment, accessToken)
+	signedIn, err := signIn(env.Deployment, accessToken, env.Patience.Download)
 	if err != nil {
 		return signedIn, err
 	}
 	return signedIn, env.sessionFile().save(signedIn)
 }
 
-func signIn(deployment Deployment, accessToken string) (session, error) {
+func signIn(deployment Deployment, accessToken string, within time.Duration) (session, error) {
 	var signedIn session
 	request, err := http.NewRequest(http.MethodPost, deployment.URL+"/api/v1/auths/signin", strings.NewReader(`{"email":"","password":""}`))
 	if err != nil {
@@ -91,7 +91,7 @@ func signIn(deployment Deployment, accessToken string) (session, error) {
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("cf-access-token", accessToken)
-	response, err := (&http.Client{Timeout: downloadMayStopArrivingFor}).Do(request)
+	response, err := (&http.Client{Timeout: within}).Do(request)
 	if err != nil {
 		return signedIn, err
 	}

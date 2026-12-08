@@ -24,10 +24,12 @@ var _ = Describe("shannon login", func() {
 		url      string
 		stdout   *bytes.Buffer
 		launched bool
+		patience cmd.Patience
 	)
 
 	run := func(args ...string) error {
 		return cmd.Run(args, cmd.Env{
+			Patience:   patience,
 			Home:       home,
 			OS:         runtime.GOOS,
 			Deployment: deployTo(url),
@@ -41,7 +43,7 @@ var _ = Describe("shannon login", func() {
 	}
 
 	BeforeEach(func() {
-		home = GinkgoT().TempDir()
+		home, patience = GinkgoT().TempDir(), cmd.Patience{}
 		launched = false
 		url = "http://shannon.invalid"
 		stdout = &bytes.Buffer{}
@@ -182,7 +184,7 @@ var _ = Describe("shannon login", func() {
 		DescribeTable("gives up, hands out no token and says who did not answer, when",
 			func(arrange func(), whoDidNotAnswer string) {
 				arrange()
-				DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(400 * time.Millisecond))
+				patience.Download = 400 * time.Millisecond
 				started := time.Now()
 
 				Expect(run("token")).To(MatchError(ContainSubstring(whoDidNotAnswer)))

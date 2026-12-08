@@ -35,6 +35,11 @@ type Env struct {
 	Stderr          io.Writer
 	Exec            Exec
 	Notify          func(heard chan<- os.Signal, of ...os.Signal)
+	Patience        Patience
+}
+
+func (env Env) ollama() ollama {
+	return ollama{at: env.Ollama, patience: env.Patience}
 }
 
 type command func(args []string, env Env) error
@@ -61,6 +66,7 @@ func commandNamed(name string) (command, bool) {
 }
 
 func Run(args []string, env Env) error {
+	env.Patience = env.Patience.fillInDefaults()
 	if len(args) > 0 {
 		if run, named := commandNamed(args[0]); named {
 			return run(args, env)
@@ -101,7 +107,7 @@ func startSession(args []string, env Env) error {
 	}
 	noticeClaudeCodeSignedOut(env)
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
-	local := prepareLocalModels(ollama(env.Ollama))
+	local := prepareLocalModels(env.ollama())
 	makeOffersAtStart(env, offersAtStart(local))
 	leftAlone, err := folder.keepOnlyTheseOfOurProviders(ourProvider{name: "shannon", offered: &shannon}, local.asOurProvider())
 	if err != nil {
@@ -114,7 +120,7 @@ func startSession(args []string, env Env) error {
 }
 
 func fallBackToLocalWhenShannonIsUnreachable(env Env, local *localModels, args []string) []string {
-	if local.offered == nil || choosesModel(args) || canReach(env.Deployment.URL) {
+	if local.offered == nil || choosesModel(args) || canReach(env.Deployment.URL, env.Patience.Quick) {
 		return args
 	}
 	fallback := local.offered.firstModelID()

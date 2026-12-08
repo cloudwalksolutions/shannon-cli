@@ -17,8 +17,9 @@ import (
 )
 
 type release struct {
-	Tag    string `json:"tag_name"`
-	Assets []releaseAsset
+	Tag      string `json:"tag_name"`
+	Assets   []releaseAsset
+	patience time.Duration
 }
 
 type releaseAsset struct {
@@ -28,7 +29,7 @@ type releaseAsset struct {
 }
 
 func findLatestRelease(env Env, repository string, within time.Duration) (release, error) {
-	var latest release
+	latest := release{patience: env.Patience.Download}
 	err := call(within, env.Releases, "/repos/"+repository+"/releases/latest", nil, &latest)
 	return latest, err
 }
@@ -63,15 +64,15 @@ func (r release) binary(of packaged) ([]byte, error) {
 	if !found {
 		return nil, fmt.Errorf("no %s", of.what)
 	}
-	packed, err := asset.download()
+	packed, err := asset.download(r.patience)
 	if err != nil {
 		return nil, err
 	}
 	return of.unpack(packed)
 }
 
-func (asset releaseAsset) download() ([]byte, error) {
-	data, err := fetch(asset.URL)
+func (asset releaseAsset) download(patience time.Duration) ([]byte, error) {
+	data, err := fetch(asset.URL, patience)
 	if err != nil {
 		return nil, err
 	}

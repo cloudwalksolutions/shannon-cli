@@ -97,10 +97,12 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 		bin      string
 		shannon  *httptest.Server
 		releases *httptest.Server
+		patience cmd.Patience
 	)
 
 	run := func(goos, goarch string, args ...string) error {
 		return cmd.Run(args, cmd.Env{
+			Patience:   patience,
 			Home:       home,
 			OS:         goos,
 			Agent:      locateAgentDir(home),
@@ -122,7 +124,7 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 	}
 
 	BeforeEach(func() {
-		home = GinkgoT().TempDir()
+		home, patience = GinkgoT().TempDir(), cmd.Patience{}
 		bin = GinkgoT().TempDir()
 		installSpyAgent(home)
 		scriptSpyTools(bin, reply{Prefix: "access token", Out: "cf-token"})
@@ -177,7 +179,7 @@ var _ = Describe("shannon, before cloudflared is installed", func() {
 
 	It("gives up on a GitHub that accepts the call and never answers, instead of waiting on it", func() {
 		releases = serveReleases(map[string]stubRelease{neverAnswering: {}})
-		DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(100 * time.Millisecond))
+		patience.Download = 100 * time.Millisecond
 		installSpyAgentFor(home, "darwin")
 		started := time.Now()
 

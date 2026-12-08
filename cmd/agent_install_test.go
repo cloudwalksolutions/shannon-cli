@@ -43,6 +43,7 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		installerTakes            time.Duration
 		installerLeavesRunningFor time.Duration
 		theUserInterrupts         func(interrupted chan<- os.Signal)
+		patience                  cmd.Patience
 	)
 
 	launcherIn := func(folder string) string {
@@ -56,6 +57,7 @@ var _ = Describe("shannon, before its agent is installed", func() {
 
 	run := func() error {
 		return cmd.Run(nil, cmd.Env{
+			Patience:       patience,
 			Home:           home,
 			OS:             runtime.GOOS,
 			Agent:          agent,
@@ -108,7 +110,7 @@ var _ = Describe("shannon, before its agent is installed", func() {
 	}
 
 	BeforeEach(func() {
-		home = GinkgoT().TempDir()
+		home, patience = GinkgoT().TempDir(), cmd.Patience{}
 		agent = filepath.Join(home, ".pi", "agent")
 		shell = filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
 		Expect(os.WriteFile(shell, scriptedSpy, 0o755)).To(Succeed())
@@ -214,7 +216,7 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		}
 		installerTakes, installerLeavesRunningFor = 5*time.Second, 5*time.Second
 		answerInstall(launcher(), 0)
-		DeferCleanup(cmd.WaitForTheAgentsInstallerOnly(300 * time.Millisecond))
+		patience.Installer = 300 * time.Millisecond
 		started := time.Now()
 
 		Expect(run()).To(MatchError(ContainSubstring("the agent's installer was stopped after 300ms")))
@@ -291,11 +293,11 @@ var _ = Describe("shannon, before its agent is installed", func() {
 		}, ContainSubstring("EOF")),
 		Entry("when its installer's download never starts arriving", func() {
 			neverAnswers = true
-			DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(100 * time.Millisecond))
+			patience.Download = 100 * time.Millisecond
 		}, ContainSubstring("stopped arriving")),
 		Entry("when its installer's download stops arriving part-way", func() {
 			stopsPartWay = true
-			DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(100 * time.Millisecond))
+			patience.Download = 100 * time.Millisecond
 		}, ContainSubstring("stopped arriving")),
 		Entry("when a directory sits where its installer is saved", func() {
 			Expect(os.MkdirAll(filepath.Join(home, ".shannon", "installer"), 0o700)).To(Succeed())

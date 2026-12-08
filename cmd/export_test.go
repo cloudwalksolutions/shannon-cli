@@ -3,28 +3,9 @@ package cmd
 import (
 	"os"
 	"slices"
-	"time"
 )
 
 const PlaywrightOffer = "playwright"
-
-func WaitForQuickAnswersOnly(patience time.Duration) (restore func()) {
-	before := quickAnswer
-	quickAnswer = patience
-	return func() { quickAnswer = before }
-}
-
-func GiveUpOnADownloadThatStopsArrivingFor(patience time.Duration) (restore func()) {
-	before := downloadMayStopArrivingFor
-	downloadMayStopArrivingFor = patience
-	return func() { downloadMayStopArrivingFor = before }
-}
-
-func WaitForTheAgentsInstallerOnly(patience time.Duration) (restore func()) {
-	before := agentInstallerPatience
-	agentInstallerPatience = patience
-	return func() { agentInstallerPatience = before }
-}
 
 func DeclineEveryOfferBut(home string, kept ...string) error {
 	shannons := Env{Home: home}.shannonHome()

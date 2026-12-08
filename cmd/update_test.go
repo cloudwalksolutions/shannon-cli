@@ -27,6 +27,7 @@ var _ = Describe("shannon, when a newer shannon is out", func() {
 		checks  int
 
 		githubIsWedged bool
+		patience       cmd.Patience
 	)
 
 	start := func() error {
@@ -42,6 +43,7 @@ var _ = Describe("shannon, when a newer shannon is out", func() {
 		}))
 		DeferCleanup(releases.Close)
 		return cmd.Run(nil, cmd.Env{
+			Patience:   patience,
 			Version:    version,
 			Home:       home,
 			OS:         runtime.GOOS,
@@ -58,12 +60,12 @@ var _ = Describe("shannon, when a newer shannon is out", func() {
 		installSpyAgent(home)
 		installSpyCloudflared(home)
 		stderr = &bytes.Buffer{}
-		version, checks, githubIsWedged = "1.2.3", 0, false
+		version, checks, githubIsWedged, patience = "1.2.3", 0, false, cmd.Patience{}
 	})
 
 	It("starts without the news when GitHub takes too long to say", func() {
 		githubIsWedged = true
-		DeferCleanup(cmd.WaitForQuickAnswersOnly(50 * time.Millisecond))
+		patience.Quick = 50 * time.Millisecond
 		started := time.Now()
 
 		Expect(start()).To(Succeed())
@@ -146,11 +148,13 @@ var _ = Describe("shannon update", func() {
 		version  string
 		stdout   *bytes.Buffer
 		releases map[string]stubRelease
+		patience cmd.Patience
 	)
 
 	run := func(args ...string) error {
 		server := serveReleases(releases)
 		return cmd.Run(args, cmd.Env{
+			Patience:   patience,
 			Version:    version,
 			Self:       self,
 			Home:       home,
@@ -171,7 +175,7 @@ var _ = Describe("shannon update", func() {
 	}
 
 	BeforeEach(func() {
-		home = GinkgoT().TempDir()
+		home, patience = GinkgoT().TempDir(), cmd.Patience{}
 		self = filepath.Join(GinkgoT().TempDir(), nameExecutable("shannon"))
 		Expect(os.WriteFile(self, []byte("shannon 1.2.3"), 0o755)).To(Succeed())
 		installSpyAgent(home)
@@ -346,7 +350,7 @@ var _ = Describe("shannon update", func() {
 
 	It("gives up on a GitHub that accepts the call and never answers, instead of waiting on it", func() {
 		releases[neverAnswering] = stubRelease{}
-		DeferCleanup(cmd.GiveUpOnADownloadThatStopsArrivingFor(100 * time.Millisecond))
+		patience.Download = 100 * time.Millisecond
 		started := time.Now()
 
 		Expect(run("update")).To(MatchError(ContainSubstring("finding the latest shannon")))

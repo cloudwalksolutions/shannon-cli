@@ -15,10 +15,13 @@ const (
 	variantPrefix = "shannon-"
 )
 
-type ollama string
+type ollama struct {
+	at       string
+	patience Patience
+}
 
 func (server ollama) address() string {
-	return string(server) + "/v1"
+	return server.at + "/v1"
 }
 
 func (server ollama) isRunning() bool {
@@ -27,12 +30,12 @@ func (server ollama) isRunning() bool {
 }
 
 func (server ollama) pull(name string) error {
-	return call(asLongAsItTakes, string(server), "/api/pull", map[string]any{"model": name, "stream": false}, nil)
+	return call(asLongAsItTakes, server.at, "/api/pull", map[string]any{"model": name, "stream": false}, nil)
 }
 
 func (server ollama) installed() ([]string, error) {
 	var tags struct{ Models []struct{ Name string } }
-	err := call(quickAnswer, string(server), "/api/tags", nil, &tags)
+	err := call(server.patience.Quick, server.at, "/api/tags", nil, &tags)
 	names := make([]string, len(tags.Models))
 	for i, tag := range tags.Models {
 		names[i] = tag.Name
@@ -42,12 +45,12 @@ func (server ollama) installed() ([]string, error) {
 
 func (server ollama) capabilitiesOf(name string) []string {
 	var shown struct{ Capabilities []string }
-	_ = call(quickAnswer, string(server), "/api/show", map[string]any{"model": name}, &shown)
+	_ = call(server.patience.Quick, server.at, "/api/show", map[string]any{"model": name}, &shown)
 	return shown.Capabilities
 }
 
 func (server ollama) createWithRoomForAnAgent(variant, from string) error {
-	return call(downloadMayStopArrivingFor, string(server), "/api/create", map[string]any{
+	return call(server.patience.Download, server.at, "/api/create", map[string]any{
 		"model": variant, "from": from, "stream": false,
 		"parameters": map[string]any{"num_ctx": localContext},
 	}, nil)
@@ -186,9 +189,9 @@ func installOllama(env Env, server ollama) error {
 	return nil
 }
 
-func canReach(shannon string) bool {
+func canReach(shannon string, within time.Duration) bool {
 	client := http.Client{
-		Timeout:       quickAnswer,
+		Timeout:       within,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	response, err := client.Get(shannon)

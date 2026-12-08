@@ -9,10 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 )
-
-var agentInstallerPatience = 10 * time.Minute
 
 func locateAgent(env Env) (string, bool) {
 	name := "pi"
@@ -54,7 +51,7 @@ func runInstaller(env Env, url, whose string) error {
 }
 
 func withInstaller(env Env, url, whose string, run func(installer *exec.Cmd) error) error {
-	script, err := fetch(url)
+	script, err := fetch(url, env.Patience.Download)
 	if err != nil {
 		return fmt.Errorf("fetching %s installer: %w", whose, err)
 	}

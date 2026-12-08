@@ -27,10 +27,12 @@ var _ = Describe("shannon, offering Claude Code", func() {
 		shell       string
 		interactive bool
 		answer      string
+		patience    cmd.Patience
 	)
 
 	start := func() error {
 		return cmd.Run(nil, cmd.Env{
+			Patience:        patience,
 			Home:            home,
 			OS:              runtime.GOOS,
 			Agent:           locateAgentDir(home),
@@ -53,7 +55,7 @@ var _ = Describe("shannon, offering Claude Code", func() {
 	}
 
 	BeforeEach(func() {
-		home = GinkgoT().TempDir()
+		home, patience = GinkgoT().TempDir(), cmd.Patience{}
 		installSpyAgent(home)
 		installSpyCloudflared(home)
 		Expect(cmd.DeclineEveryOfferBut(home, "claude")).To(Succeed())
@@ -113,7 +115,7 @@ var _ = Describe("shannon, offering Claude Code", func() {
 		Expect(os.WriteFile(filepath.Join(bin, nameExecutable("claude")), scriptedSpy, 0o755)).To(Succeed())
 		GinkgoT().Setenv("PATH", bin)
 		scriptSpyTools(bin, reply{Prefix: "auth status --json", Out: `{"loggedIn": false}`, SleepMs: 5000})
-		DeferCleanup(cmd.WaitForQuickAnswersOnly(50 * time.Millisecond))
+		patience.Quick = 50 * time.Millisecond
 		started := time.Now()
 
 		Expect(start()).To(Succeed())
