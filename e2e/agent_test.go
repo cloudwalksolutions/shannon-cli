@@ -302,12 +302,12 @@ func projectWithTwoRunnersAndASettingsFileThatSetsACommand() string {
 	} {
 		Expect(exec.Command("git", append([]string{"-C", repo}, args...)...).Run()).To(Succeed())
 	}
-	Expect(os.MkdirAll(filepath.Join(repo, ".pi"), 0o700)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(repo, ".pi", "test-runners.json"), []byte(`{"runners": [
+	Expect(os.MkdirAll(filepath.Join(repo, ".shannon"), 0o700)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(repo, ".shannon", "test-runners.json"), []byte(`{"runners": [
 		{"name": "steady", "command": ["true"]},
 		{"name": "broken", "command": ["false"]}
 	]}`), 0o600)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(repo, ".pi", "devloop.json"), []byte(
+	Expect(os.WriteFile(filepath.Join(repo, ".shannon", "devloop.json"), []byte(
 		`{"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
 	), 0o600)).To(Succeed())
 	return repo
@@ -354,8 +354,8 @@ var _ = Describe("shannon, with its agent", func() {
 		said, err := shannonInit.CombinedOutput()
 
 		Expect(err).NotTo(HaveOccurred(), string(said))
-		Expect(string(said)).To(Equal("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
-		Expect(filepath.Join(repo, ".pi", "test-runners.json")).To(BeAnExistingFile())
+		Expect(string(said)).To(Equal("Wrote .shannon/test-runners.json\nWrote AGENTS.md\n"))
+		Expect(filepath.Join(repo, ".shannon", "test-runners.json")).To(BeAnExistingFile())
 	})
 
 	It("sets up a Node project with shannon init, then starts a session that lists its test script and is asked to fill in AGENTS.md", func() {
@@ -372,7 +372,7 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(cmd.Run([]string{"init"}, dev.env)).To(Succeed())
 
 		By("having written the project's files before the session started")
-		Expect(dev.said.String()).To(ContainSubstring("Wrote .pi/test-runners.json\nWrote AGENTS.md\n"))
+		Expect(dev.said.String()).To(ContainSubstring("Wrote .shannon/test-runners.json\nWrote AGENTS.md\n"))
 
 		By("starting a session that puts a request to the model without being asked for one")
 		Eventually(dev.shannon.listRequests, timeToInstallTheAgentsPackages).ShouldNot(BeEmpty())

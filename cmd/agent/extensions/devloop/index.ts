@@ -40,7 +40,7 @@ type Ui = Pick<
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
   const yourSettings = new JsonFile(join(folders.agentDir, "devloop.json")).read();
-  const projectsSettings = new JsonFile(join(folders.cwd, ".pi", "devloop.json")).read();
+  const projectsSettings = new JsonFile(join(folders.cwd, ".shannon", "devloop.json")).read();
   const {
     config,
     problems: configProblems,
@@ -51,7 +51,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     yours: new ScopesFile(yourSettings.path),
     projects: leftOut.includes(projectsSettings.path) ? {} : new ScopesFile(projectsSettings.path).scopes(),
   });
-  const runnersFile = new RunnersFile(join(folders.cwd, ".pi", "test-runners.json"));
+  const runnersFile = new RunnersFile(join(folders.cwd, ".shannon", "test-runners.json"));
   const { runners, problems: runnerProblems } = runnersFile.load();
   const problems = [...configProblems, ...runnerProblems, ...findClashesWithPanelKeys(config.keys)];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>

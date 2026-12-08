@@ -49,7 +49,7 @@ each:
 
 | File | What `shannon init` does |
 |------|--------------------------|
-| `.pi/test-runners.json` | Lists a runner for each way of checking the project it finds, for devloop's [tests panel](#test-runners). |
+| `.shannon/test-runners.json` | Lists a runner for each way of checking the project it finds, for devloop's [tests panel](#test-runners). |
 | `AGENTS.md` | Starts the project's notes for the agent, nearly empty: its name and what the file is for. It copies nothing out of the project. The session that `init` offers fills it in. |
 | `CLAUDE.md` | Only in a project that uses Claude (it has a `CLAUDE.md` or a `.claude` folder): what `CLAUDE.md` says moves into `AGENTS.md`, and `CLAUDE.md` is left as the one line `@AGENTS.md`, so both agents read the same file. |
 
@@ -72,7 +72,7 @@ What it looks for:
 | A `Makefile` with a `test` target | `make test` |
 
 It only looks in the folder you run it in, and only for what a file there plainly says. Anything
-else (a monorepo's packages, a custom script) you add to `.pi/test-runners.json` yourself.
+else (a monorepo's packages, a custom script) you add to `.shannon/test-runners.json` yourself.
 
 Then it offers to start a session that reads the project and fills in `AGENTS.md` with the fastest
 ways to see each part of it, and with what the code cannot tell. Say no, or run it where there is
@@ -82,7 +82,7 @@ session.
 `AGENTS.md` is read at the start of every session, so keep it short: it should say where to look,
 not repeat what is there.
 
-A project on GitHub needs no `.pi/devloop.json`. One whose CI runs elsewhere chooses its
+A project on GitHub needs no `.shannon/devloop.json`. One whose CI runs elsewhere chooses its
 [run provider](#run-providers) there.
 
 ## Choosing a model
@@ -150,8 +150,8 @@ Any other tool server is added the long way, for example
 | `~/.shannon/AGENTS.md` | Your own rules, if you write the file. Shannon loads them after its own in every session and never changes the file. |
 | `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), its edit guard, sign-in and devloop extensions, the `shannon` subagent and the `/plan`, `/build`, `/refactor`, `/cleanup`, `/pr` and `/init` prompts and its permissions (`extensions/pi-permission-system/config.json`) are restored on every start; your settings and extra packages are kept. Put permissions of your own in `config.local.json` beside Shannon's: they are applied after Shannon's and Shannon never changes that file. A `config.json` changed by hand is replaced at the next start; what it held is kept, once, in `config.json.replaced`, which nothing applies. A permission file in a project you have trusted is applied after both, so it can allow what they deny. |
 | `~/.shannon/agent/shell-judge.json` | Yours to write. A shell command that is not on Shannon's short list of plainly safe ones is put to a model before it runs: the model allows it, refuses it, or leaves it to you. By default that is your local model when you have one, then Shannon's. `{"model": "provider/id"}` names another to ask first, by the name `/model` shows. To let a command run unjudged, allow it in `config.local.json` (see above), for example `{"permission": {"bash": {"terraform plan *": "allow"}}}`. |
-| `~/.shannon/agent/devloop.json`, then a project's `.pi/devloop.json` | Your [devloop](#devloop) settings. The project's win, key by key. |
-| A project's `.pi/test-runners.json` | The runners of devloop's tests panel. |
+| `~/.shannon/agent/devloop.json`, then a project's `.shannon/devloop.json` | Your [devloop](#devloop) settings. The project's win, key by key. |
+| A project's `.shannon/test-runners.json` | The runners of devloop's tests panel. |
 | `~/.shannon/agent/devloop-state.json` | The devloop panels' width and mode, and whether failures are told to the agent, as you last left them. |
 | `~/.shannon/agent/models.json` | Providers. `shannon` and `local` are rewritten on every start; providers you add are kept. |
 | `~/.shannon/session.json` | Your Shannon session. |
@@ -243,7 +243,7 @@ is on for that panel.
 ### Settings
 
 Set only what you want to change, in `~/.shannon/agent/devloop.json` for every project or in a
-project's `.pi/devloop.json`. A file with a mistake is named when the session starts and left out.
+project's `.shannon/devloop.json`. A file with a mistake is named when the session starts and left out.
 
 Commands run as you, so only your own file can set them: `prs.list`, `prs.open`, `providers` and
 `lazygit.command`. A project's file that sets one is left out, so a repository you clone cannot
@@ -309,7 +309,7 @@ provider in your own `~/.shannon/agent/devloop.json`:
 }
 ```
 
-A project whose CI runs there then chooses it in its `.pi/devloop.json`:
+A project whose CI runs there then chooses it in its `.shannon/devloop.json`:
 
 ```json
 { "runs": { "provider": "ccloud" } }
@@ -318,7 +318,7 @@ A project whose CI runs there then chooses it in its `.pi/devloop.json`:
 ### Test runners
 
 Add, edit and remove a project's runners from the tests panel with `n`, `e` and `d`, or list them
-in its `.pi/test-runners.json`, where the panel saves them. `cwd` is optional and relative to the
+in its `.shannon/test-runners.json`, where the panel saves them. `cwd` is optional and relative to the
 project. A runner that is running cannot be edited or removed until it stops.
 
 ```json

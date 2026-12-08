@@ -17,7 +17,7 @@ type step struct {
 }
 
 const (
-	runnersFile  = ".pi/test-runners.json"
+	runnersFile  = ".shannon/test-runners.json"
 	factsFile    = "AGENTS.md"
 	claudeFile   = "CLAUDE.md"
 	claudeFolder = ".claude"

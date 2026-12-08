@@ -18,7 +18,7 @@ const exec: Exec = (command, args, { cwd = "." } = {}) =>
     child.on("close", (code) => done({ stdout, stderr, code: code ?? 1 }));
   });
 
-const thisReposRunners = new RunnersFile(resolve(repo, ".pi/test-runners.json"));
+const thisReposRunners = new RunnersFile(resolve(repo, ".shannon/test-runners.json"));
 const fixtures = (thisReposRunners.load().runners ?? []).filter((runner) => runner.cwd?.startsWith("test/fixtures"));
 
 describe("this repo's fixture runners", () => {

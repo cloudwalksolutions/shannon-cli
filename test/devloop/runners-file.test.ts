@@ -7,7 +7,7 @@ import { RunnersFile } from "../../cmd/agent/extensions/devloop/runners-file.ts"
 const specs = { name: "specs", command: ["go", "test", "./..."] };
 
 function aProject(written?: string) {
-  const path = join(mkdtempSync(join(tmpdir(), "repo-")), ".pi", "test-runners.json");
+  const path = join(mkdtempSync(join(tmpdir(), "repo-")), ".shannon", "test-runners.json");
   if (written !== undefined) {
     mkdirSync(join(path, ".."));
     writeFileSync(path, written);

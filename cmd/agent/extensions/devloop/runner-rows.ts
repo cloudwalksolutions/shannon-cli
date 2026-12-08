@@ -3,7 +3,7 @@ import { statusIcon } from "./icons.ts";
 import { RowList } from "./row-list.ts";
 import type { TestRunner } from "./test-runner.ts";
 
-const WORDS = { loading: "No test runners: add .pi/test-runners.json" };
+const WORDS = { loading: "No runners: add .shannon/test-runners.json" };
 
 const formatSeconds = (ms: number, digits: number) => `${(ms / 1000).toFixed(digits)}s`;
 

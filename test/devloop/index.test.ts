@@ -40,13 +40,13 @@ function startDevloop(exec?: PiExec, where?: Folders) {
 function folders(project: object = {}, own: object = {}): Folders {
   const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
   const cwd = mkdtempSync(join(tmpdir(), "repo-"));
-  mkdirSync(join(cwd, ".pi"));
-  writeFileSync(join(cwd, ".pi", "devloop.json"), JSON.stringify(project));
+  mkdirSync(join(cwd, ".shannon"));
+  writeFileSync(join(cwd, ".shannon", "devloop.json"), JSON.stringify(project));
   writeFileSync(join(agentDir, "devloop.json"), JSON.stringify(own));
   return { agentDir, cwd };
 }
 
-const runnersFileOf = (where: Folders) => join(where.cwd, ".pi", "test-runners.json");
+const runnersFileOf = (where: Folders) => join(where.cwd, ".shannon", "test-runners.json");
 
 function withRunners(where: Folders, ...runners: object[]): Folders {
   writeFileSync(runnersFileOf(where), JSON.stringify({ runners }));
@@ -204,7 +204,10 @@ describe("devloop extension", () => {
     ui.opened[0].component.handleInput(KEYS.wider);
 
     const remembered = (folder: string) => existsSync(join(folder, "devloop-state.json"));
-    expect({ agent: remembered(agentDir), project: remembered(project) || remembered(join(project, ".pi")) }).toEqual({
+    expect({
+      agent: remembered(agentDir),
+      project: remembered(project) || remembered(join(project, ".shannon")),
+    }).toEqual({
       agent: true,
       project: false,
     });
@@ -522,7 +525,7 @@ describe("devloop extension", () => {
         "Runs · main",
         "No runs for main",
         "Tests",
-        "No test runners: add .pi/test-runners.json",
+        "No runners: add .shannon/test-runners.json",
       ]),
     );
   });
@@ -676,7 +679,7 @@ describe("devloop extension", () => {
 
     sessionStarts();
 
-    const file = join(where.cwd, ".pi", "devloop.json");
+    const file = join(where.cwd, ".shannon", "devloop.json");
     expect(notes).toEqual([
       [`devloop config:\npoll.idleSeconds must be >= 1 (${file})\npoll.watchSeconds must be >= 1 (${file})`, "warning"],
     ]);

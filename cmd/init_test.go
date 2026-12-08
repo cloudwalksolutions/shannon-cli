@@ -92,12 +92,12 @@ var _ = Describe("shannon init", func() {
 			},
 			"AGENTS.md",
 		),
-		Entry("when a file sits where its .pi folder belongs",
+		Entry("when a file sits where its .shannon folder belongs",
 			func() {
 				has("go.mod", "module example.test/app\n")
-				has(".pi", "")
+				has(".shannon", "")
 			},
-			".pi",
+			".shannon",
 		),
 		Entry("when a folder sits where AGENTS.md belongs, and CLAUDE.md has something to move into it",
 			func() {
@@ -127,13 +127,13 @@ var _ = Describe("shannon init", func() {
 		func(folder string) {
 			project = filepath.Join(project, folder)
 			has("AGENTS.md", "# Ours\n")
-			has(".pi/test-runners.json", `{"runners": []}`)
+			has(".shannon/test-runners.json", `{"runners": []}`)
 			has("Billing.sln", "")
 
 			Expect(initProject()).To(Succeed())
 
 			Expect(read("AGENTS.md")).To(Equal("# Ours\n"))
-			Expect(read(".pi/test-runners.json")).To(MatchJSON(`{"runners": []}`))
+			Expect(read(".shannon/test-runners.json")).To(MatchJSON(`{"runners": []}`))
 		},
 		Entry("with brackets", "[draft] app"),
 		Entry("with a star", "app*"),
@@ -146,7 +146,7 @@ var _ = Describe("shannon init", func() {
 
 		Expect(initProject()).To(Succeed())
 
-		Expect(read(".pi/test-runners.json")).To(ContainSubstring("dotnet"))
+		Expect(read(".shannon/test-runners.json")).To(ContainSubstring("dotnet"))
 	})
 
 	It("moves what CLAUDE.md said only once, however often it is run after a move that could not finish", func() {
@@ -197,8 +197,8 @@ var _ = Describe("shannon init", func() {
 
 			Expect(initProject()).To(Succeed())
 
-			Expect(read(".pi/test-runners.json")).To(MatchJSON(`{"runners": ` + runners + `}`))
-			Expect(stdout.String()).To(ContainSubstring("Wrote .pi/test-runners.json\n"))
+			Expect(read(".shannon/test-runners.json")).To(MatchJSON(`{"runners": ` + runners + `}`))
+			Expect(stdout.String()).To(ContainSubstring("Wrote .shannon/test-runners.json\n"))
 		},
 		Entry("a Go module",
 			map[string]string{"go.mod": "module example.test/app\n"},
@@ -341,14 +341,14 @@ var _ = Describe("shannon init", func() {
 
 	It("leaves a runners file and an AGENTS.md that are already there, and says so", func() {
 		has("go.mod", "module example.test/app\n")
-		has(".pi/test-runners.json", `{"runners": []}`)
+		has(".shannon/test-runners.json", `{"runners": []}`)
 		has("AGENTS.md", "# Ours\n")
 
 		Expect(initProject()).To(Succeed())
 
-		Expect([]string{read(".pi/test-runners.json"), read("AGENTS.md")}).To(Equal([]string{`{"runners": []}`, "# Ours\n"}))
+		Expect([]string{read(".shannon/test-runners.json"), read("AGENTS.md")}).To(Equal([]string{`{"runners": []}`, "# Ours\n"}))
 		Expect(stdout.String()).To(Equal(
-			"Kept .pi/test-runners.json, which was already there\nKept AGENTS.md, which was already there\n",
+			"Kept .shannon/test-runners.json, which was already there\nKept AGENTS.md, which was already there\n",
 		))
 	})
 
@@ -357,7 +357,7 @@ var _ = Describe("shannon init", func() {
 
 		Expect(initProject()).To(Succeed())
 
-		Expect(filepath.Join(project, ".pi", "test-runners.json")).NotTo(BeAnExistingFile())
-		Expect(stdout.String()).To(ContainSubstring("Found no test commands, so wrote no .pi/test-runners.json\n"))
+		Expect(filepath.Join(project, ".shannon", "test-runners.json")).NotTo(BeAnExistingFile())
+		Expect(stdout.String()).To(ContainSubstring("Found no test commands, so wrote no .shannon/test-runners.json\n"))
 	})
 })

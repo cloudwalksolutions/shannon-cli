@@ -269,7 +269,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	BeforeAll(func() {
 		session, repo, dev = aNewSessionInANewProject(yourOwnDevloopSettings)
 		savedState = contentsOf(dev.agentFolder(), "devloop-state.json")
-		runnersFile = contentsOf(repo, filepath.Join(".pi", "test-runners.json"))
+		runnersFile = contentsOf(repo, filepath.Join(".shannon", "test-runners.json"))
 		thePanelsShownWithThePRsHoldingTheKeyboard(session)
 	})
 
