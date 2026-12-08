@@ -8,8 +8,8 @@ import { DOCK_ACTIONS, Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { JsonFile } from "./json-file.ts";
-import { findClash, needsExtendedKeys, typesNothingInTheChat } from "./key.ts";
-import { adviseOnUnsentKeys, sendsExtendedKeys, terminalIn } from "./key-support.ts";
+import { findClash, typesNothingInTheChat } from "./key.ts";
+import { warnOfKeysThatCannotArrive } from "./key-support.ts";
 import { showOutput } from "./output.ts";
 import { runInItsOwnGroup } from "./own-process.ts";
 import { CONFIRM, type Panel } from "./panel.ts";
@@ -144,18 +144,12 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       panels: panelsIn(ui),
     }));
 
-  const warnOfKeysThatCannotArrive = async (ui: Ui) => {
-    const unsent = Object.entries(config.keys).filter(([, key]) => needsExtendedKeys(key));
-    const tmux = process.env.TMUX ? quickly() : undefined;
-    if (!unsent.length || (await sendsExtendedKeys(await terminalIn(ui), tmux))) return;
-    ui.notify(adviseOnUnsentKeys(unsent, config.keys.toggle, tmux !== undefined), "warning");
-  };
-
   pi.on("session_start", async (_event, ctx) => {
     if (problems.length) ctx.ui.notify(["devloop config:", ...problems].join("\n"), "warning");
-    if (ctx.mode === "tui") panelsIn(ctx.ui);
-    if (config.openOnStart && ctx.mode === "tui") dockIn(ctx.ui).toggle();
-    if (ctx.mode === "tui") await warnOfKeysThatCannotArrive(ctx.ui);
+    if (ctx.mode !== "tui") return;
+    panelsIn(ctx.ui);
+    if (config.openOnStart) dockIn(ctx.ui).toggle();
+    await warnOfKeysThatCannotArrive(ctx.ui, config.keys, process.env.TMUX ? quickly() : undefined);
   });
 
   pi.on("session_shutdown", () => {

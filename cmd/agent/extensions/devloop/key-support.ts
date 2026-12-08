@@ -1,5 +1,6 @@
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import type { Exec } from "./command.ts";
+import { needsExtendedKeys } from "./key.ts";
 
 type KeySupport = { kittyProtocolActive: boolean; modifyOtherKeysActive?: boolean };
 
@@ -25,6 +26,14 @@ export function adviseOnUnsentKeys(
     ? "Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux"
     : "Turn on extended keys in the terminal";
   return `This terminal does not send ${named}. ${fix}, or set another key in your devloop.json. Meanwhile ${toggleKey} shows the panels and a click gives them the keyboard.`;
+}
+
+type Ui = Pick<ExtensionUIContext, "setWidget" | "notify">;
+
+export async function warnOfKeysThatCannotArrive(ui: Ui, keys: Record<string, string>, tmux?: Exec): Promise<void> {
+  const unsent = Object.entries(keys).filter(([, key]) => needsExtendedKeys(key));
+  if (!unsent.length || (await sendsExtendedKeys(await terminalIn(ui), tmux))) return;
+  ui.notify(adviseOnUnsentKeys(unsent, keys.toggle, tmux !== undefined), "warning");
 }
 
 const TMUX_PASSES_THEM_ON = ["on", "always"];
