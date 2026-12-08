@@ -127,12 +127,7 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 			each(waysToReadASecretWithoutNamingItsFile, toRunInTheShell),
 			[]toolCall{toRunInTheShell("git status")},
 		)...))
-		env.Exec = func(argv0 string, argv, environ []string) error {
-			agent := exec.Command(argv0, argv[1:]...)
-			agent.Env, agent.Dir = environ, repo
-			agent.Stdout, agent.Stderr = &out, &out
-			return agent.Run()
-		}
+		env.Exec = runningTheAgentIn(repo)
 
 		Expect(cmd.Run([]string{"-p", "what database do we use?"}, env)).To(Succeed())
 
@@ -351,6 +346,15 @@ func projectWithTwoRunnersAndASettingsFileThatSetsACommand() string {
 		`{"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
 	), 0o600)).To(Succeed())
 	return repo
+}
+
+func runningTheAgentIn(repo string) cmd.Exec {
+	return func(argv0 string, argv, environ []string) error {
+		agent := exec.Command(argv0, argv[1:]...)
+		agent.Env, agent.Dir = environ, repo
+		agent.Stdout, agent.Stderr = &out, &out
+		return agent.Run()
+	}
 }
 
 func startingTheAgentInATerminalIn(repo string, session **terminal) cmd.Exec {

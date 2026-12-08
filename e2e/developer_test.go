@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -134,12 +133,7 @@ func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) {
 		},
 		Stdout: &out,
 		Stderr: GinkgoWriter,
-		Exec: func(argv0 string, argv, environ []string) error {
-			agent := exec.Command(argv0, argv[1:]...)
-			agent.Env = environ
-			agent.Stdout, agent.Stderr = &out, &out
-			return agent.Run()
-		},
+		Exec:   runningTheAgentIn(""),
 	}
 	Expect(cmd.Run([]string{"login"}, env)).To(Succeed())
 	out.Reset()
