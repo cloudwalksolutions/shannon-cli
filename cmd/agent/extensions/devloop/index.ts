@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
@@ -23,7 +22,7 @@ import { RunnersFile } from "./runners-file.ts";
 import { RUNS_KEYS, RunsPanel } from "./runs-panel.ts";
 import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
-import { type Ended, openInTerminal, pauseScreen } from "./terminal.ts";
+import { holdTheTerminalWith, openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TESTS_KEYS, TestsPanel } from "./tests-panel.ts";
 import { WINDOW_KEYS } from "./window.ts";
@@ -189,13 +188,5 @@ function findClashesWithPanelKeys(settings: Record<string, string>): string[] {
   return Object.entries(settings).flatMap(([action, key]) => {
     const clash = findClash(key, KEYS_THE_PANELS_USE);
     return clash ? [`keys.${action} (${key}) clashes with ${clash}, which the panels use`] : [];
-  });
-}
-
-function holdTheTerminalWith(command: string, args: string[], cwd: string): Promise<Ended> {
-  return new Promise((ended) => {
-    const tool = spawn(command, args, { cwd, stdio: "inherit" });
-    tool.on("error", (error) => ended({ error }));
-    tool.on("close", (code, signal) => ended({ code, signal }));
   });
 }

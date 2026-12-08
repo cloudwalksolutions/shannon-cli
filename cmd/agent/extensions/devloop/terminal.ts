@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { describeFailure, type Exec } from "./command.ts";
 
@@ -39,6 +40,14 @@ async function pausing(tool: Tool, terminal: Terminal): Promise<string | undefin
   if (error) return couldNotStart(tool, error.message);
   if (signal) return `${tool.name} was stopped by ${signal}`;
   return code ? `${tool.name} exited with ${code}` : undefined;
+}
+
+export function holdTheTerminalWith(command: string, args: string[], cwd: string): Promise<Ended> {
+  return new Promise((ended) => {
+    const tool = spawn(command, args, { cwd, stdio: "inherit" });
+    tool.on("error", (error) => ended({ error }));
+    tool.on("close", (code, signal) => ended({ code, signal }));
+  });
 }
 
 export function pauseScreen(ui: Pick<ExtensionUIContext, "custom">): Terminal["pause"] {
