@@ -44,7 +44,7 @@ func (p project) setUpRunners() ([]step, error) {
 }
 
 func (p project) setUpPrograms() ([]step, error) {
-	found := p.programs()
+	found := p.findPrograms()
 	return p.setUpSettings(programsFile, found, len(found.Servers)+len(found.Jobs) == 0, foundNoProgramsFor)
 }
 

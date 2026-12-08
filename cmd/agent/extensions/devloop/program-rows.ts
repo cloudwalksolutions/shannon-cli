@@ -23,12 +23,12 @@ export class ProgramRows extends RowList<Program> {
   }
 
   private row(program: Program, width: number, spin: number): string {
-    const icon = statusIcon(this.theme, isServer(program) ? shownAs(program) : program.status, spin);
+    const icon = statusIcon(this.theme, isServer(program) ? pickIconStatus(program) : program.status, spin);
     return spread(`${icon} ${program.name}`, describe(program), width);
   }
 }
 
-function shownAs({ status }: Server) {
+function pickIconStatus({ status }: Server) {
   if (status === "starting") return "running";
   return status === "running" ? "up" : status;
 }

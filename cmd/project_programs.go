@@ -38,10 +38,10 @@ const (
 	builds             = "build"
 )
 
-func (p project) programs() programs {
+func (p project) findPrograms() programs {
 	var found programs
-	for _, folder := range p.foldersThatRun() {
-		its := runnablePart{project(p.path(folder)), folder}.programsItsToolsName()
+	for _, folder := range p.listFoldersToLookIn() {
+		its := runnablePart{project(p.path(folder)), folder}.listProgramsItsToolsName()
 		found.Servers = append(found.Servers, its.Servers...)
 		found.Jobs = append(found.Jobs, its.Jobs...)
 	}
@@ -63,11 +63,11 @@ func (found programs) nameByPathWhereNamesClash() {
 	}
 }
 
-func (p project) foldersThatRun() []string {
-	return append([]string{theProjectItself}, p.foldersUnder(theProjectItself, foldersDownItLooks)...)
+func (p project) listFoldersToLookIn() []string {
+	return append([]string{theProjectItself}, p.listFoldersUnder(theProjectItself, foldersDownItLooks)...)
 }
 
-func (p project) foldersUnder(folder string, levels int) []string {
+func (p project) listFoldersUnder(folder string, levels int) []string {
 	if levels == 0 {
 		return nil
 	}
@@ -76,7 +76,7 @@ func (p project) foldersUnder(folder string, levels int) []string {
 	for _, each := range held {
 		if each.IsDir() && !isNotTheProjectsOwn(each.Name()) {
 			inside := path.Join(folder, each.Name())
-			folders = append(append(folders, inside), p.foldersUnder(inside, levels-1)...)
+			folders = append(append(folders, inside), p.listFoldersUnder(inside, levels-1)...)
 		}
 	}
 	return folders
@@ -91,7 +91,7 @@ type runnablePart struct {
 	folder string
 }
 
-func (r runnablePart) programsItsToolsName() programs {
+func (r runnablePart) listProgramsItsToolsName() programs {
 	var its programs
 	named := map[string]bool{}
 	isNamedAlready := func(each program) bool {
@@ -113,7 +113,7 @@ func (r runnablePart) listWhatItsProcfileRuns() programs {
 	var said programs
 	procfile := cmp.Or(r.readWhatItCan("Procfile.dev"), r.readWhatItCan("Procfile"))
 	for _, declared := range processInAProcfile.FindAllStringSubmatch(procfile, -1) {
-		said.Servers = append(said.Servers, r.program(declared[1], "sh", "-c", strings.TrimSpace(declared[2])))
+		said.Servers = append(said.Servers, r.buildProgram(declared[1], "sh", "-c", strings.TrimSpace(declared[2])))
 	}
 	return said
 }
@@ -124,7 +124,7 @@ func (r runnablePart) listWhatItsComposeFileRuns() programs {
 	if !slices.ContainsFunc(composeFiles, r.has) {
 		return programs{}
 	}
-	services := r.program("compose", "docker", "compose", "up", "--detach")
+	services := r.buildProgram("compose", "docker", "compose", "up", "--detach")
 	services.Stop = []string{"docker", "compose", "down"}
 	return programs{Servers: []program{services}}
 }
@@ -133,10 +133,10 @@ func (r runnablePart) listWhatItsPackageRuns() programs {
 	node := nodePackage{r.project}
 	var said programs
 	if script := pickFirst(scriptsThatServe, node.scripts()); script != "" {
-		said.Servers = []program{r.program(script, node.manager(), "run", script)}
+		said.Servers = []program{r.buildProgram(script, node.manager(), "run", script)}
 	}
 	if slices.Contains(node.scripts(), builds) {
-		said.Jobs = []program{r.program(builds, node.manager(), "run", builds)}
+		said.Jobs = []program{r.buildProgram(builds, node.manager(), "run", builds)}
 	}
 	return said
 }
@@ -150,7 +150,7 @@ func pickFirst(wanted, there []string) string {
 	return ""
 }
 
-func (r runnablePart) program(what string, command ...string) program {
+func (r runnablePart) buildProgram(what string, command ...string) program {
 	if r.folder == theProjectItself {
 		return program{Name: what, Command: command}
 	}

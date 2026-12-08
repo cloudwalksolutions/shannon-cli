@@ -15,7 +15,7 @@ import { CONFIRM, type Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
 import { answersOn } from "./port.ts";
 import { Preferences, type ToldPanel } from "./preferences.ts";
-import { programTools } from "./program-tools.ts";
+import { buildProgramTools } from "./program-tools.ts";
 import { ProgramsFile } from "./programs-file.ts";
 import { PROGRAMS_KEYS, ProgramsPanel } from "./programs-panel.ts";
 import { ProjectPrograms } from "./project-programs.ts";
@@ -50,10 +50,10 @@ type Ui = Pick<
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
   const projectsOwn = join(folders.cwd, ".shannon");
   const files = {
-    yours: SettingsFile.in(folders.agentDir, "devloop"),
-    projects: SettingsFile.in(projectsOwn, "devloop"),
-    runners: SettingsFile.in(projectsOwn, "test-runners"),
-    programs: SettingsFile.in(projectsOwn, "programs"),
+    yours: SettingsFile.find(folders.agentDir, "devloop"),
+    projects: SettingsFile.find(projectsOwn, "devloop"),
+    runners: SettingsFile.find(projectsOwn, "test-runners"),
+    programs: SettingsFile.find(projectsOwn, "programs"),
   };
   const yourSettings = files.yours.read();
   const projectsSettings = files.projects.read();
@@ -72,7 +72,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const programsFile = new ProgramsFile(files.programs.path);
   const { programs: programsWritten, problems: programProblems } = programsFile.load();
   const problems = [
-    ...Object.values(files).flatMap((file) => file.problemWithItsTwin() ?? []),
+    ...Object.values(files).flatMap((file) => file.describeIgnoredTwin() ?? []),
     ...configProblems,
     ...runnerProblems,
     ...programProblems,
@@ -80,7 +80,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   ];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
-  const inAGroupOfItsOwn = (command: string, args: string[], given: OwnGroupOptions = {}) =>
+  const runInTheProject = (command: string, args: string[], given: OwnGroupOptions = {}) =>
     runInItsOwnGroup(command, args, { ...given, cwd: resolve(folders.cwd, given.cwd ?? ".") });
   const quickly = (signal?: AbortSignal): Exec => {
     return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
@@ -98,7 +98,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   let dock: Dock | undefined;
   let redrawPanels = () => {};
   const programs = new ProjectPrograms(programsWritten, {
-    exec: (command, args, options) => inAGroupOfItsOwn(command, args, { ...options, env: SEEN_THROUGH_A_PIPE }),
+    exec: (command, args, options) => runInTheProject(command, args, { ...options, env: SEEN_THROUGH_A_PIPE }),
     answersOn,
     reports: reports.programs,
     redraw: () => redrawPanels(),
@@ -141,7 +141,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     });
     const testsPanel = new TestsPanel(theme, {
       runners: new TestRunners(runners, {
-        run: (runner, signal, onOutput) => runCommandOf(inAGroupOfItsOwn, runner, signal, onOutput),
+        run: (runner, signal, onOutput) => runCommandOf(runInTheProject, runner, signal, onOutput),
         reports: reports.tests,
         redraw,
         file: runnersFile,
@@ -187,7 +187,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       panels: panelsIn(ui),
     }));
 
-  for (const { name, does, parameters, answer } of programTools(programs)) {
+  for (const { name, does, parameters, answer } of buildProgramTools(programs)) {
     pi.registerTool({
       name,
       label: name,

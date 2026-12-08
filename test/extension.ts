@@ -45,7 +45,7 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
     listenerOn: <Listens extends Handler>(channel: string) => found<Listens>(listeners, channel),
     startSession: (ctx: unknown) => handlerOf<Lifecycle>("session_start")({}, ctx),
     shutDownSession: () => handlerOf<Lifecycle>("session_shutdown")({}, {}),
-    toolNames: () => Object.keys(tools),
+    listToolNames: () => Object.keys(tools),
     useTool: async (name: string, params: object = {}) => {
       if (!tools[name]) throw new Error(`the extension gives the agent no tool ${name}`);
       const { content } = await tools[name].execute("call-1", params);

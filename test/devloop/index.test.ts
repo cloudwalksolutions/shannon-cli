@@ -568,7 +568,7 @@ describe("devloop extension", () => {
     const ran = await pi.useTool("start_program", { name: "seed" });
 
     expect({
-      tools: pi.toolNames(),
+      tools: pi.listToolNames(),
       listed,
       ran,
       printed: await pi.useTool("read_program_logs", { name: "seed" }),

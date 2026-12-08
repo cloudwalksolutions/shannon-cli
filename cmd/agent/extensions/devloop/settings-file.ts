@@ -8,7 +8,7 @@ export type SettingsText = { path: string; text?: string; unreadable?: string };
 
 const isYaml = (path: string) => extname(path) === ".yaml";
 
-export const formatOf = (path: string) => (isYaml(path) ? "YAML" : "JSON");
+export const nameFormat = (path: string) => (isYaml(path) ? "YAML" : "JSON");
 
 export function parseSettings(path: string, text: string): unknown {
   return isYaml(path) ? parseYaml(text) : parseJson(text);
@@ -20,11 +20,11 @@ export class SettingsFile {
     readonly ignored?: string,
   ) {}
 
-  problemWithItsTwin(): string | undefined {
+  describeIgnoredTwin(): string | undefined {
     return this.ignored && `${this.ignored} is ignored: ${basename(this.path)} is beside it`;
   }
 
-  static in(folder: string, name: string): SettingsFile {
+  static find(folder: string, name: string): SettingsFile {
     const [asYaml, asJson] = [join(folder, `${name}.yaml`), join(folder, `${name}.json`)];
     if (!existsSync(asJson)) return new SettingsFile(asYaml);
     return existsSync(asYaml) ? new SettingsFile(asYaml, asJson) : new SettingsFile(asJson);
@@ -62,7 +62,7 @@ export class SettingsFile {
   }
 
   get format(): "YAML" | "JSON" {
-    return formatOf(this.path);
+    return nameFormat(this.path);
   }
 
   readValue(): unknown {
@@ -73,14 +73,14 @@ export class SettingsFile {
   write(value: unknown): string | undefined {
     try {
       mkdirSync(dirname(this.path), { recursive: true });
-      writeFileSync(this.path, this.textHolding(value));
+      writeFileSync(this.path, this.serialize(value));
       return undefined;
     } catch (error) {
       return `Couldn't save ${basename(this.path)}: ${(error as Error).message}`;
     }
   }
 
-  private textHolding(value: unknown): string {
+  private serialize(value: unknown): string {
     if (!isYaml(this.path)) return `${JSON.stringify(value, null, 2)}\n`;
     return rewriteYaml(this.read().text ?? "", value);
   }

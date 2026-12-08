@@ -23,7 +23,7 @@ export type ProgramTool<Params extends TObject = TObject> = {
   answer(params: Static<Params>): Promise<string>;
 };
 
-type Programs = Pick<ProjectPrograms, "all" | "named" | "start" | "stop" | "check">;
+type Programs = Pick<ProjectPrograms, "all" | "find" | "start" | "stop" | "check">;
 
 const describeStatus = (program: Program) => (program.status === "elsewhere" ? "runs elsewhere" : program.status);
 
@@ -37,37 +37,39 @@ function describeProgram(program: Program): string {
   return `${program.name}: ${facts.filter(Boolean).join(", ")}`;
 }
 
-const outputOf = (program: Program) => (isServer(program) ? program.output() : (program.lastOutput() ?? ""));
+const readOutput = (program: Program) => (isServer(program) ? program.readOutput() : (program.lastOutput() ?? ""));
 
-const lastLines = (output: string, count: number) =>
+const takeLastLines = (output: string, count: number) =>
   output.trimEnd().split(/\r?\n/).slice(-count).map(visibleText).join("\n");
 
-const leftToTheUser = (server: Server) =>
+const explainLeavingAlone = (server: Server) =>
   `${server.name} already runs outside Shannon: its port ${server.port} answers. It is the user's, so it was left alone.`;
 
-async function untilItHasStarted(server: Server): Promise<void> {
+async function waitUntilStarted(server: Server): Promise<void> {
   while (server.status === "starting") await new Promise((later) => setTimeout(later, ASK_AGAIN_EVERY_MS));
 }
 
-export function programTools(programs: Programs): ProgramTool[] {
-  const onTheOneNamed = (act: (program: Program, params: Static<typeof Logs>) => Promise<string> | string) => {
+export function buildProgramTools(programs: Programs): ProgramTool[] {
+  const answerAboutNamedProgram = (
+    act: (program: Program, params: Static<typeof Logs>) => Promise<string> | string,
+  ) => {
     return async (params: Static<typeof Logs>) => {
       await programs.check();
-      const program = programs.named(params.name);
+      const program = programs.find(params.name);
       if (program) return act(program, params);
       const names = (programs.all ?? []).map((each) => each.name).join(", ");
       return `There is no program called ${params.name}. The programs are: ${names}`;
     };
   };
   const start = async (program: Program) => {
-    if (program.status === "elsewhere") return leftToTheUser(program as Server);
+    if (program.status === "elsewhere") return explainLeavingAlone(program as Server);
     await programs.start(program);
     if (!isServer(program)) return `${program.name} ${program.status === "pass" ? "passed" : describeFailure(program)}`;
-    await untilItHasStarted(program);
+    await waitUntilStarted(program);
     return program.status === "running" ? `${program.name} is running` : describeFailure(program);
   };
   const stop = async (program: Program) => {
-    if (program.status === "elsewhere") return leftToTheUser(program as Server);
+    if (program.status === "elsewhere") return explainLeavingAlone(program as Server);
     const up = isServer(program) ? program.isOurs : program.isBusy;
     if (!up) return `${program.name} is not running`;
     await programs.stop(program);
@@ -88,27 +90,27 @@ export function programTools(programs: Programs): ProgramTool[] {
       name: "read_program_logs",
       does: "Read the last lines one of the project's programs has printed since Shannon started it.",
       parameters: Logs,
-      answer: onTheOneNamed((program, { lines = LINES_READ }) => {
-        return lastLines(outputOf(program), lines) || `${program.name} has printed nothing`;
+      answer: answerAboutNamedProgram((program, { lines = LINES_READ }) => {
+        return takeLastLines(readOutput(program), lines) || `${program.name} has printed nothing`;
       }),
     },
     {
       name: "start_program",
       does: "Start one of the project's servers, or restart it if Shannon already runs it, or run one of its jobs to its end. Answers once the server is up or the job has ended.",
       parameters: Named,
-      answer: onTheOneNamed(start),
+      answer: answerAboutNamedProgram(start),
     },
     {
       name: "stop_program",
       does: "Stop one of the project's programs that Shannon started.",
       parameters: Named,
-      answer: onTheOneNamed(stop),
+      answer: answerAboutNamedProgram(stop),
     },
   ];
   return tools;
 }
 
 function describeFailure(program: Program): string {
-  const printed = lastLines(outputOf(program), LINES_READ);
+  const printed = takeLastLines(readOutput(program), LINES_READ);
   return `${program.name} has failed. What it printed last:\n${printed}`;
 }

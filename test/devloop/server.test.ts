@@ -159,7 +159,7 @@ describe("a server", () => {
     stopWatching();
     started[0].print("listening on 8100\nGET /health 200\n");
 
-    expect({ seen, output: server.output() }).toEqual({
+    expect({ seen, output: server.readOutput() }).toEqual({
       seen: ["listening on 8100\n"],
       output: "listening on 8100\nGET /health 200\n",
     });
@@ -232,7 +232,7 @@ describe("a server whose command returns once it is up, and which has a command 
     started[1].end({ code: 0 });
     await settle();
 
-    expect({ whileItStops, after: server.status, ran: started[1].command, output: server.output() }).toEqual({
+    expect({ whileItStops, after: server.status, ran: started[1].command, output: server.readOutput() }).toEqual({
       whileItStops: "stopping",
       after: "stopped",
       ran: ["make", "db-down"],

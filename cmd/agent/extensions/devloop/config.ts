@@ -8,7 +8,7 @@ import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
 import { closed, findSettingsForbiddenToProjects, forbidToProjects, inFile, problemsIn } from "./schema.ts";
-import { formatOf, parseSettings, type SettingsText } from "./settings-file.ts";
+import { nameFormat, parseSettings, type SettingsText } from "./settings-file.ts";
 import { isPlainText } from "./text.ts";
 import { DOCK_WIDTH, isDockWidth, parsePercent } from "./width.ts";
 
@@ -61,7 +61,7 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
     if (text === undefined) continue;
     const parsed = parseSettings(path, text);
     const refused = fromProject ? refuseForbiddenSettingsIn(parsed) : [];
-    const unusable = parsed === undefined ? [`The file is not valid ${formatOf(path)}`] : refused;
+    const unusable = parsed === undefined ? [`The file is not valid ${nameFormat(path)}`] : refused;
     const checked = unusable.length ? unusable : check(merge(config, parsed));
     if (Array.isArray(checked)) {
       problems.push(...checked.map(inFile(path)));

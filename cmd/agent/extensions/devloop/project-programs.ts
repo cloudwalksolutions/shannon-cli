@@ -32,15 +32,15 @@ export class ProjectPrograms {
     definitions: ProgramDefinitions | undefined,
     private readonly world: World,
   ) {
-    this.servers = definitions?.servers.map((definition) => this.serverRunning(definition));
-    this.jobs = (definitions?.jobs ?? []).map((definition) => this.jobRunning(definition));
+    this.servers = definitions?.servers.map((definition) => this.buildServer(definition));
+    this.jobs = (definitions?.jobs ?? []).map((definition) => this.buildJob(definition));
   }
 
   get all(): Program[] | undefined {
     return this.servers && [...this.servers, ...this.jobs];
   }
 
-  named(name: string): Program | undefined {
+  find(name: string): Program | undefined {
     return this.all?.find((program) => program.name === name);
   }
 
@@ -80,26 +80,26 @@ export class ProjectPrograms {
     const refusal = validateProgram(definition, this.all ?? []);
     if (refusal) return refusal;
     return kind === "server"
-      ? this.become([...(this.servers ?? []), this.serverRunning(definition)], this.jobs)
-      : this.become(this.servers ?? [], [...this.jobs, this.jobRunning(definition)]);
+      ? this.become([...(this.servers ?? []), this.buildServer(definition)], this.jobs)
+      : this.become(this.servers ?? [], [...this.jobs, this.buildJob(definition)]);
   }
 
   change(program: Program, to: ServerDefinition): string | undefined {
     this.takeInItsFile();
-    const held = this.named(program.name);
+    const held = this.find(program.name);
     if (!held) return `${program.name} is no longer in the file`;
     const others = (this.all ?? []).filter((other) => other !== held);
     const refusal = this.refuseWhileUp(held) ?? validateProgram(to, others);
     if (refusal) return refusal;
     return this.become(
-      (this.servers ?? []).map((server) => (server === held ? this.serverRunning(to) : server)),
-      this.jobs.map((job) => (job === held ? this.jobRunning(to) : job)),
+      (this.servers ?? []).map((server) => (server === held ? this.buildServer(to) : server)),
+      this.jobs.map((job) => (job === held ? this.buildJob(to) : job)),
     );
   }
 
   remove(program: Program): string | undefined {
     this.takeInItsFile();
-    const held = this.named(program.name);
+    const held = this.find(program.name);
     const refusal = held && this.refuseWhileUp(held);
     if (refusal) return refusal;
     return this.become(
@@ -118,8 +118,8 @@ export class ProjectPrograms {
     const [servers, jobs] = [this.servers ?? [], this.jobs];
     const asWritten = <Held extends Program>(held: Held[], definition: ServerDefinition, running: () => Held) =>
       held.find((program) => isDeepStrictEqual(program.toDefinition(), definition)) ?? running();
-    const serversWritten = written.servers.map((each) => asWritten(servers, each, () => this.serverRunning(each)));
-    const jobsWritten = written.jobs.map((each) => asWritten(jobs, each, () => this.jobRunning(each)));
+    const serversWritten = written.servers.map((each) => asWritten(servers, each, () => this.buildServer(each)));
+    const jobsWritten = written.jobs.map((each) => asWritten(jobs, each, () => this.buildJob(each)));
     this.servers = [...serversWritten, ...servers.filter((server) => isUp(server) && !serversWritten.includes(server))];
     this.jobs = [...jobsWritten, ...jobs.filter((job) => isUp(job) && !jobsWritten.includes(job))];
   }
@@ -136,7 +136,7 @@ export class ProjectPrograms {
     return undefined;
   }
 
-  private serverRunning(definition: ServerDefinition): Server {
+  private buildServer(definition: ServerDefinition): Server {
     const { exec, answersOn, reports, redraw } = this.world;
     return new Server(definition, {
       run: ([command, ...args], given) => exec(command, args, given),
@@ -146,7 +146,7 @@ export class ProjectPrograms {
     });
   }
 
-  private jobRunning(definition: JobDefinition): Job {
+  private buildJob(definition: JobDefinition): Job {
     const run = (job: JobDefinition, signal: AbortSignal, onOutput: (soFar: string) => void) =>
       runCommandOf(this.world.exec, job, signal, onOutput);
     return new Job(definition, { run }, "Job");

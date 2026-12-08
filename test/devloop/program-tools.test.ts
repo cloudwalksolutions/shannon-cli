@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { programTools } from "../../cmd/agent/extensions/devloop/program-tools.ts";
+import { buildProgramTools } from "../../cmd/agent/extensions/devloop/program-tools.ts";
 import type { ProgramDefinitions } from "../../cmd/agent/extensions/devloop/programs.ts";
 import { openPrograms } from "./panels.ts";
 
@@ -10,7 +10,7 @@ const all = { servers: [api, worker], jobs: [migrate] };
 
 function toolsOver(...written: [(ProgramDefinitions | undefined)?]) {
   const given = openPrograms({ programs: written.length ? written[0] : all });
-  const tools = programTools(given.programs);
+  const tools = buildProgramTools(given.programs);
   const ask = (tool: string, params: object = {}) => {
     const asked = tools.find((each) => each.name === tool);
     if (!asked) throw new Error(`no tool called ${tool}`);

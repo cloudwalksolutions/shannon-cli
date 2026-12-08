@@ -92,18 +92,18 @@ export class ProgramsPanel implements Panel {
 
   keys(): Key[] {
     const { programs, reports } = this.host;
-    const onChosen = (act: (program: Program) => unknown) => () => {
+    const actOnChosen = (act: (program: Program) => unknown) => () => {
       const chosen = this.rows.chosen();
       if (chosen) void act(chosen);
     };
     return [
-      { key: PROGRAMS_KEYS.run, hint: "start", act: onChosen((program) => programs.start(program)) },
+      { key: PROGRAMS_KEYS.run, hint: "start", act: actOnChosen((program) => programs.start(program)) },
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
-      { key: PROGRAMS_KEYS.stop, hint: "stop", act: onChosen((program) => programs.stop(program)) },
+      { key: PROGRAMS_KEYS.stop, hint: "stop", act: actOnChosen((program) => programs.stop(program)) },
       { key: PROGRAMS_KEYS.tellAgent, hint: "tell agent", act: () => reports.flip() },
       { key: PROGRAMS_KEYS.add, hint: "new", act: () => void this.addProgram() },
-      { key: PROGRAMS_KEYS.edit, hint: "edit", act: onChosen((program) => this.editProgram(program)) },
-      { key: PROGRAMS_KEYS.remove, hint: "delete", act: onChosen((program) => this.removeProgram(program)) },
+      { key: PROGRAMS_KEYS.edit, hint: "edit", act: actOnChosen((program) => this.editProgram(program)) },
+      { key: PROGRAMS_KEYS.remove, hint: "delete", act: actOnChosen((program) => this.removeProgram(program)) },
     ];
   }
 
@@ -121,7 +121,7 @@ export class ProgramsPanel implements Panel {
 
   private showChosenOutput(): void {
     const program = this.rows.chosen();
-    const output = program && (isServer(program) ? program.output() : program.lastOutput());
+    const output = program && (isServer(program) ? program.readOutput() : program.lastOutput());
     if (!program || output === undefined) return;
     const shown = this.host.showOutput(`${program.name} output`, output, () => stopWatching());
     const stopWatching = program.watchOutput((soFar) => shown.setText(soFar));

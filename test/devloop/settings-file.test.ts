@@ -12,7 +12,7 @@ function aFolderHolding(files: Record<string, string> = {}) {
 
 describe("the settings file of a name, in a folder", () => {
   const found = (folder: string) => {
-    const file = SettingsFile.in(folder, "programs");
+    const file = SettingsFile.find(folder, "programs");
     return { path: file.path, ignored: file.ignored };
   };
 

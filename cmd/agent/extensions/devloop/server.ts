@@ -59,7 +59,7 @@ export class Server {
     return this.definition;
   }
 
-  output(): string {
+  readOutput(): string {
     return this.printed;
   }
 

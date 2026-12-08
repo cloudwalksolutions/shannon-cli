@@ -35,7 +35,7 @@ function programsOf(...given: [(ProgramDefinitions | undefined)?]) {
     file,
   });
   const the = (name: string) => {
-    const program = programs.named(name);
+    const program = programs.find(name);
     if (!program) throw new Error(`no program called ${name}`);
     return program;
   };

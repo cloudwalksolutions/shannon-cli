@@ -328,11 +328,11 @@ servers:
 jobs:
   - name: broken
     command: ["false"]
-`, aPortSomethingElseListensOn()), 0o600)).To(Succeed())
+`, listenOnAFreePort()), 0o600)).To(Succeed())
 	return repo
 }
 
-func aPortSomethingElseListensOn() int {
+func listenOnAFreePort() int {
 	listening, err := net.Listen("tcp", "127.0.0.1:0")
 	Expect(err).NotTo(HaveOccurred())
 	DeferCleanup(listening.Close)

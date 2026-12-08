@@ -33,15 +33,15 @@ function changeToHold(document: Document, written: unknown, value: unknown): unk
   if (yaml.isSeq(written) && Array.isArray(value)) {
     const kept = [...written.items];
     written.items = value.map((item) => {
-      const unchanged = kept.findIndex((node) => isDeepStrictEqual(toPlain(document, node), item));
+      const unchanged = kept.findIndex((node) => isDeepStrictEqual(convertToPlain(document, node), item));
       return unchanged < 0 ? writeNew(document, item) : kept.splice(unchanged, 1)[0];
     });
     return written;
   }
-  return isDeepStrictEqual(toPlain(document, written), value) ? written : writeNew(document, value);
+  return isDeepStrictEqual(convertToPlain(document, written), value) ? written : writeNew(document, value);
 }
 
-const toPlain = (document: Document, node: unknown) => (yaml.isNode(node) ? node.toJS(document) : node);
+const convertToPlain = (document: Document, node: unknown) => (yaml.isNode(node) ? node.toJS(document) : node);
 
 function writeNew(document: Document, value: unknown): unknown {
   const node = document.createNode(value);
