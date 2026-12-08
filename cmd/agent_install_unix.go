@@ -49,9 +49,9 @@ func runCutOffFromTheTerminal(env Env, installer *exec.Cmd) error {
 	case <-interrupted:
 		stopEverythingItStarted()
 		return errors.New("setting up Shannon's agent was interrupted")
-	case <-time.After(agentInstallerPatience):
+	case <-time.After(env.Patience.Installer):
 		stopEverythingItStarted()
-		return fmt.Errorf("the agent's installer was stopped after %s", agentInstallerPatience)
+		return fmt.Errorf("the agent's installer was stopped after %s", env.Patience.Installer)
 	}
 	if err == nil {
 		return nil

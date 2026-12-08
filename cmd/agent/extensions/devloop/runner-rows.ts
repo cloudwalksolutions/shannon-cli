@@ -5,9 +5,9 @@ import type { TestRunner } from "./test-runner.ts";
 
 const WORDS = { loading: "No test runners: add .pi/test-runners.json" };
 
-const seconds = (ms: number, digits: number) => `${(ms / 1000).toFixed(digits)}s`;
+const formatSeconds = (ms: number, digits: number) => `${(ms / 1000).toFixed(digits)}s`;
 
-type Shown = Pick<TestRunner, "name" | "status" | "elapsed" | "isQueued" | "last">;
+type Shown = Pick<TestRunner, "name" | "status" | "elapsed" | "isQueued" | "lastMs">;
 
 export class RunnerRows<Runner extends Shown = TestRunner> extends RowList<Runner> {
   constructor(
@@ -18,9 +18,9 @@ export class RunnerRows<Runner extends Shown = TestRunner> extends RowList<Runne
     this.show({ items: runners.all });
   }
 
-  render(width: number, look: { focused: boolean; spin: number; rows: number }): string[] {
+  render(width: number, look: { focused: boolean; spin: number; rows: number; hint?: string }): string[] {
     this.show({ items: this.runners.all });
-    return this.renderEach(width, look, WORDS, (runner) => this.row(runner, width, look.spin));
+    return this.renderEach(width, look, WORDS, (runner) => this.row(runner, width, look.spin), look.hint);
   }
 
   private row(runner: Runner, width: number, spin: number): string {
@@ -29,8 +29,9 @@ export class RunnerRows<Runner extends Shown = TestRunner> extends RowList<Runne
 
   private timing(runner: Runner): string {
     const elapsed = runner.elapsed();
-    if (elapsed !== undefined) return seconds(elapsed, 0);
+    if (elapsed !== undefined) return formatSeconds(elapsed, 0);
     if (runner.isQueued) return this.theme.fg("muted", "queued");
-    return runner.last ? seconds(runner.last.ms, 1) : "";
+    const lastMs = runner.lastMs();
+    return lastMs === undefined ? "" : formatSeconds(lastMs, 1);
   }
 }

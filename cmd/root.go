@@ -35,6 +35,11 @@ type Env struct {
 	Stderr          io.Writer
 	Exec            Exec
 	Notify          func(heard chan<- os.Signal, of ...os.Signal)
+	Patience        Patience
+}
+
+func (env Env) ollama() ollama {
+	return ollama{at: env.Ollama, patience: env.Patience}
 }
 
 type command func(args []string, env Env) error
@@ -61,6 +66,7 @@ func commandNamed(name string) (command, bool) {
 }
 
 func Run(args []string, env Env) error {
+	env.Patience = env.Patience.fillInDefaults()
 	if len(args) > 0 {
 		if run, named := commandNamed(args[0]); named {
 			return run(args, env)
@@ -75,12 +81,12 @@ func printVersion(env Env) error {
 }
 
 func startSession(args []string, env Env) error {
-	dir := agentDir(env)
+	folder := env.shannonHome().agentFolder()
 	ownRules, err := readOwnRules(env)
 	if err != nil {
 		return err
 	}
-	if err := restore(dir, ownRules); err != nil {
+	if err := folder.restore(ownRules); err != nil {
 		return err
 	}
 	noticeNewerShannon(env)
@@ -89,7 +95,7 @@ func startSession(args []string, env Env) error {
 	if err != nil {
 		return err
 	}
-	if err := keepAgentSettingsAsShannonNeeds(dir, env.Deployment.Model, env.Agent); err != nil {
+	if err := folder.keepSettingsAsShannonNeeds(env.Deployment.Model, env.Agent); err != nil {
 		return err
 	}
 	cloudflared, err := ensureCloudflared(env)
@@ -101,28 +107,33 @@ func startSession(args []string, env Env) error {
 	}
 	noticeClaudeCodeSignedOut(env)
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
-	local, running := ollama(env.Ollama).prepareModelsForTheAgent()
-	localModels := &localModelsOffer{hasModels: local != nil, ollamaRunning: running}
-	makeOffersAtStart(env, offersAtStart(localModels))
-	if localModels.downloaded {
-		local, _ = ollama(env.Ollama).prepareModelsForTheAgent()
-	}
-	ourLocal := &ourProvider{name: "local", offered: local, isOurs: heldAt(ollama(env.Ollama).address())}
-	ourShannon := &ourProvider{name: "shannon", offered: &shannon, isOurs: anyHeldUnderOurName}
-	if err := keepOnlyTheseOfOurProviders(dir, []*ourProvider{ourShannon, ourLocal}); err != nil {
+	local := prepareLocalModels(env.ollama())
+	makeOffersAtStart(env, offersAtStart(local))
+	leftAlone, err := folder.keepOnlyTheseOfOurProviders(ourProvider{name: "shannon", offered: &shannon}, local.asOurProvider())
+	if err != nil {
 		return err
 	}
-	if local != nil && !ourLocal.leftAlone && !choosesModel(args) && !canReach(env.Deployment.URL) {
-		fallback := local.Models[0].ID
-		fmt.Fprintln(env.Stderr, "Shannon is unreachable; using local model", fallback)
-		args = append([]string{"--model", "local/" + fallback}, args...)
+	if !leftAlone["local"] {
+		args = fallBackToLocalWhenShannonIsUnreachable(env, local, args)
 	}
-	environ := withVariables(os.Environ(),
-		agentDirVariable(env),
+	return env.Exec(agent, append([]string{"pi"}, args...), buildAgentEnvironment(env, folder))
+}
+
+func fallBackToLocalWhenShannonIsUnreachable(env Env, local *localModels, args []string) []string {
+	if local.offered == nil || choosesModel(args) || canReach(env.Deployment.URL, env.Patience.Quick) {
+		return args
+	}
+	fallback := local.offered.firstModelID()
+	fmt.Fprintln(env.Stderr, "Shannon is unreachable; using local model", fallback)
+	return append([]string{"--model", "local/" + fallback}, args...)
+}
+
+func buildAgentEnvironment(env Env, folder agentFolder) []string {
+	return withVariables(os.Environ(),
+		folder.variable(),
 		"PI_SKIP_VERSION_CHECK=1",
 		"PATH="+env.shannonHome().file("bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
 	)
-	return env.Exec(agent, append([]string{"pi"}, args...), environ)
 }
 
 func withVariables(environ []string, set ...string) []string {

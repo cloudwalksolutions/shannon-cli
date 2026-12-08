@@ -1,6 +1,10 @@
 import { type Static, Type } from "typebox";
-import { type Exec, isPlainText, newest } from "./command.ts";
+import { type Exec, newest } from "./command.ts";
 import { closed } from "./schema.ts";
+import { NameRules } from "./text.ts";
+import { splitTypedCommand } from "./typed-command.ts";
+
+const RUNNER_NAMES = new NameRules("runner");
 
 export const RunnerSchema = closed({
   name: Type.String(),
@@ -10,12 +14,11 @@ export const RunnerSchema = closed({
 
 export type Runner = Static<typeof RunnerSchema>;
 
-export function whatIsWrongWith({ name, command }: Runner, others: Runner[]): string | undefined {
-  if (!name.trim()) return "A runner needs a name";
-  if (!isPlainText(name)) return "A runner's name must be plain text on one line";
-  if (!command[0]?.trim()) return "A runner needs a command";
-  if (others.some((other) => other.name === name)) return `There is already a runner called ${name}`;
-  return undefined;
+export function validateRunner({ name, command }: Runner, others: Runner[]): string | undefined {
+  const taken = (named: string) => others.some((other) => other.name === named);
+  const invalidName = RUNNER_NAMES.validate(name, taken);
+  if (invalidName) return invalidName;
+  return command[0]?.trim() ? undefined : "A runner needs a command";
 }
 
 export type Result = {
@@ -26,48 +29,9 @@ export type Result = {
   signal?: string;
 };
 
-const NEEDS_NO_QUOTES = /^[\w@%+=:,./-]+$/;
-
-const quoteIfNeeded = (part: string) => (NEEDS_NO_QUOTES.test(part) ? part : `'${part.replaceAll("'", "'\\''")}'`);
-
-export const commandAsTyped = (runner: Runner) => runner.command.map(quoteIfNeeded).join(" ");
-
-const QUOTES = ["'", '"'];
-
-const ESCAPED_INSIDE_DOUBLE_QUOTES = ['"', "\\"];
-
-function escapesTheNext(quote: string | undefined, next: string | undefined): boolean {
-  if (next === undefined) return false;
-  return quote === undefined || (quote === '"' && ESCAPED_INSIDE_DOUBLE_QUOTES.includes(next));
-}
-
-export function splitTypedCommand(typed: string): string[] | undefined {
-  const parts: string[] = [];
-  let part: string | undefined;
-  let quote: string | undefined;
-  const add = (text: string) => {
-    part = (part ?? "") + text;
-  };
-  const endThePart = () => {
-    if (part !== undefined) parts.push(part);
-    part = undefined;
-  };
-  for (let at = 0; at < typed.length; at++) {
-    const char = typed[at];
-    if (char === "\\" && escapesTheNext(quote, typed[at + 1])) add(typed[++at]);
-    else if (char === quote) quote = undefined;
-    else if (quote !== undefined) add(char);
-    else if (QUOTES.includes(char)) {
-      quote = char;
-      add("");
-    } else if (/\s/.test(char)) endThePart();
-    else add(char);
-  }
-  endThePart();
-  return quote === undefined ? parts : undefined;
-}
-
-export function runnerTyped(name: string, command: string[], folder: string): Runner {
+export function buildRunner(name: string, typedCommand: string, folder: string): Runner | string {
+  const command = splitTypedCommand(typedCommand);
+  if (!command) return "The command has a quote that is never closed";
   const cwd = folder.trim();
   return { name: name.trim(), command, ...(cwd && { cwd }) };
 }

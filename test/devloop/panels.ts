@@ -1,55 +1,43 @@
 import { vi } from "vitest";
 import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
-import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
+import type { Pr, PrsView } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
-import type { Run } from "../../cmd/agent/extensions/devloop/runs.ts";
+import type { RunnersFile } from "../../cmd/agent/extensions/devloop/runners-file.ts";
+import type { Run, RunsView } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { type RunsHost, RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { Scopes, type ScopesByName } from "../../cmd/agent/extensions/devloop/scopes.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
 import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { declining, fakeScopesFile, stubPaint } from "./doubles.ts";
 
-export type PrsView = { currentBranch: string; prs?: Pr[]; error?: string };
-
-export type RunsView = { branch: string; runs?: Run[]; error?: string };
-
-export type PrsGiven = Omit<PrsHost, "pullRequests"> & {
-  keepScopes(yours: ScopesByName): void;
-  loadPrs(scope: string, signal: AbortSignal): Promise<PrsView>;
-  openPr(pr: Pr): void;
-  scopeNames: string[];
-  yourScopes: ScopesByName;
-};
+export type PrsGiven = Omit<PrsHost, "pullRequests"> &
+  PrsHost["pullRequests"] & {
+    keepScopes(yours: ScopesByName): void;
+    scopeNames: string[];
+    yourScopes: ScopesByName;
+  };
 
 export const prsOnMain =
-  (...prs: Pr[]) =>
-  async (): Promise<PrsView> => ({ currentBranch: "main", prs });
+  (...items: Pr[]) =>
+  async (): Promise<PrsView> => ({ branch: "main", items });
 
 export const runsOnMain =
-  (...runs: Run[]) =>
-  async (): Promise<RunsView> => ({ branch: "main", runs });
+  (...items: Run[]) =>
+  async (): Promise<RunsView> => ({ branch: "main", items });
 
-export type RunsGiven = Omit<RunsHost, "reports" | "pipeline"> &
-  ToldOrNot & {
-    loadRuns(branch: string | undefined, signal: AbortSignal): Promise<RunsView>;
-    loadLogs?(run: Run, signal: AbortSignal): Promise<string>;
-    lookUpRun?(run: Run, signal: AbortSignal): Promise<Run>;
-  };
+export type RunsGiven = Omit<RunsHost, "pipeline"> & RunsHost["pipeline"];
 
-type ToldOrNot = { tell(message: string): void; rememberTelling(on: boolean): void };
-
-export type TestsGiven = Pick<TestsHost, "showOutput" | "ask"> &
-  ToldOrNot & {
-    keep(runners: Runner[]): void;
-    runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
-    runners?: Runner[];
-    redraw(): void;
-  };
+export type TestsGiven = Pick<TestsHost, "showOutput" | "ask" | "reports"> & {
+  file: Pick<RunnersFile, "load" | "save">;
+  runTest(runner: Runner, signal: AbortSignal): Promise<Result>;
+  runners?: Runner[];
+  redraw(): void;
+};
 
 export async function openPrs({
-  loadPrs = prsOnMain(),
-  openPr = () => {},
+  list = prsOnMain(),
+  open = async () => {},
   scopeNames: names = ["mine", "all"],
   yourScopes = {},
   keepScopes = () => {},
@@ -69,13 +57,7 @@ export async function openPrs({
   };
   const scopes = new Scopes(names[0], { shipped, yours, projects: {} });
   const panel = new PrsPanel(stubPaint, {
-    pullRequests: {
-      list: async (scope, signal) => {
-        const { prs, ...view } = await loadPrs(scope, signal as AbortSignal);
-        return { ...view, items: prs };
-      },
-      open: async (pr) => openPr(pr),
-    },
+    pullRequests: { list, open },
     scopes,
     ask,
     idleMs: 60_000,
@@ -88,32 +70,17 @@ export async function openPrs({
 }
 
 export async function openRuns({
-  tell = () => {},
-  rememberTelling = () => {},
-  loadRuns = runsOnMain(),
-  loadLogs,
-  lookUpRun,
+  runsOn = runsOnMain(),
+  logsOf = async () => "",
+  lookUp = async () => undefined,
   ...given
 }: Partial<RunsGiven> = {}) {
-  const noLogs = async () => "";
-  const noLookUp = async (): Promise<Run> => {
-    throw new Error("this provider cannot look up a run");
-  };
   const panel = new RunsPanel(stubPaint, {
-    pipeline: {
-      runsOn: async (branch, signal) => {
-        const { runs, ...view } = await loadRuns(branch, signal as AbortSignal);
-        return { ...view, items: runs };
-      },
-      logsOf: loadLogs ?? noLogs,
-      hasLogs: loadLogs !== undefined,
-      lookUp: (run, signal) => (lookUpRun ?? noLookUp)(run, signal as AbortSignal),
-      canLookUpRuns: lookUpRun !== undefined,
-    },
+    pipeline: { runsOn, logsOf, lookUp },
     notify: () => {},
     idleMs: 60_000,
     watchMs: 1000,
-    reports: new FailureReports(true, { send: tell, remember: rememberTelling }),
+    reports: spyReports().reports,
     showOutput: () => ({ setText: () => {} }),
     redraw: () => {},
     ...given,
@@ -122,29 +89,43 @@ export async function openRuns({
   return panel;
 }
 
-const JEST = { name: "jest", command: ["npx", "jest"] };
+export function spyReports() {
+  const told: string[] = [];
+  const remembered: boolean[] = [];
+  const reports = new FailureReports(true, {
+    send: (failure) => {
+      told.push(failure);
+    },
+    remember: (on) => {
+      remembered.push(on);
+    },
+  });
+  return { reports, told, remembered };
+}
 
-export function openTests(given: Partial<TestsGiven> = {}) {
-  const {
-    tell = () => {},
-    rememberTelling = () => {},
-    runTest = async () => ({ status: "pass", output: "", ms: 0 }),
-    redraw = () => {},
-    showOutput = () => {},
-    keep = () => {},
-    ask = declining,
-  } = given;
-  const all = "runners" in given ? given.runners : [JEST];
-  const reports = new FailureReports(true, { send: tell, remember: rememberTelling });
-  let held = all;
-  const file = {
-    load: () => ({ runners: held, problems: [] }),
+export const JEST = { name: "jest", command: ["npx", "jest"] };
+
+export function fakeRunnersFile(held: Runner[] | undefined) {
+  const saved: Runner[][] = [];
+  return {
+    saved,
+    load: () => ({ runners: saved.at(-1) ?? held, problems: [] }),
     save: (list: Runner[]) => {
-      held = list;
-      keep(list);
+      saved.push(list);
       return undefined;
     },
   };
-  const runners = new TestRunners(all, { run: runTest, reports, redraw, file });
-  return new TestsPanel(stubPaint, { runners, showOutput, ask });
+}
+
+export function openTests(given: Partial<TestsGiven> = {}) {
+  const {
+    runTest = async () => ({ status: "pass", output: "", ms: 0 }),
+    redraw = () => {},
+    showOutput = () => {},
+    ask = declining,
+    reports = spyReports().reports,
+  } = given;
+  const file = given.file ?? fakeRunnersFile("runners" in given ? given.runners : [JEST]);
+  const runners = new TestRunners(file.load().runners, { run: runTest, reports, redraw, file });
+  return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
 }

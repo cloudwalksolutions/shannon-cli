@@ -12,12 +12,14 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"strings"
 	"time"
 )
 
 type release struct {
-	Tag    string `json:"tag_name"`
-	Assets []releaseAsset
+	Tag      string `json:"tag_name"`
+	Assets   []releaseAsset
+	patience time.Duration
 }
 
 type releaseAsset struct {
@@ -27,7 +29,7 @@ type releaseAsset struct {
 }
 
 func findLatestRelease(env Env, repository string, within time.Duration) (release, error) {
-	var latest release
+	latest := release{patience: env.Patience.Download}
 	err := call(within, env.Releases, "/repos/"+repository+"/releases/latest", nil, &latest)
 	return latest, err
 }
@@ -42,9 +44,27 @@ func (r release) asset(name string) (releaseAsset, bool) {
 }
 
 type packaged struct {
-	what   string
-	asset  string
-	unpack func(packed []byte) ([]byte, error)
+	what    string
+	asset   string
+	program string
+}
+
+func (p packaged) unpack(packed []byte) ([]byte, error) {
+	switch {
+	case strings.HasSuffix(p.asset, ".zip"):
+		return unpackZip(packed, p.program)
+	case strings.HasSuffix(p.asset, ".tar.gz"), strings.HasSuffix(p.asset, ".tgz"):
+		return unpackTgz(packed, p.program)
+	}
+	return packed, nil
+}
+
+func (r release) install(of packaged, to string, on platform) error {
+	data, err := r.binary(of)
+	if err != nil {
+		return err
+	}
+	return on.replaceProgram(to, data)
 }
 
 func (r release) binary(of packaged) ([]byte, error) {
@@ -52,15 +72,15 @@ func (r release) binary(of packaged) ([]byte, error) {
 	if !found {
 		return nil, fmt.Errorf("no %s", of.what)
 	}
-	packed, err := asset.download()
+	packed, err := asset.download(r.patience)
 	if err != nil {
 		return nil, err
 	}
 	return of.unpack(packed)
 }
 
-func (asset releaseAsset) download() ([]byte, error) {
-	data, err := fetch(asset.URL)
+func (asset releaseAsset) download(patience time.Duration) ([]byte, error) {
+	data, err := fetch(asset.URL, patience)
 	if err != nil {
 		return nil, err
 	}

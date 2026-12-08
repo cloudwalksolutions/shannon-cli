@@ -1,21 +1,18 @@
-import { copyFileSync, mkdtempSync } from "node:fs";
+import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import editGuard, { denialReason, loadRules } from "../cmd/agent/extensions/block-unreviewable-edits.ts";
-import { handlerOf } from "./extension.ts";
+import editGuard, { denialReason, loadRules, USE_TOOLS } from "../cmd/agent/extensions/block-unreviewable-edits.ts";
+import { pluggedIn } from "./extension.ts";
 
 const agentDir = resolve(import.meta.dirname, "../cmd/agent");
 const shipped = loadRules(resolve(agentDir, "edit-guard.json"));
-
-const USE_TOOLS =
-  "Use the edit tool (exact string replacement) or the write tool (full file) so the change is reviewable as a diff.";
 
 type ToolCall = { toolName: string; input: object };
 
 function onToolCall(call: ToolCall, installedIn = agentDir) {
   vi.stubEnv("PI_CODING_AGENT_DIR", installedIn);
-  return handlerOf<(event: ToolCall) => Promise<unknown>>(editGuard, "tool_call")(call);
+  return pluggedIn(editGuard).handlerOf<(event: ToolCall) => Promise<unknown>>("tool_call")(call);
 }
 
 describe("the shipped edit guard rules", () => {
@@ -229,6 +226,17 @@ describe("the edit guard extension", () => {
     expect(await onToolCall({ toolName: "bash", input: { command: "go test ./..." } }, withoutRules)).toEqual({
       block: true,
       reason: expect.stringContaining(join(withoutRules, "edit-guard.json")),
+    });
+  });
+
+  it("blocks every shell call, naming the sign, when its rules hold a sign of no kind it knows", async () => {
+    const withAnUnknownSign = mkdtempSync(join(tmpdir(), "guard-"));
+    const rules = { ...shipped, rules: [{ reason: "x", commands: ["sed"], signs: [{ flg: "i" }] }] };
+    writeFileSync(join(withAnUnknownSign, "edit-guard.json"), JSON.stringify(rules));
+
+    expect(await onToolCall({ toolName: "bash", input: { command: "go test ./..." } }, withAnUnknownSign)).toEqual({
+      block: true,
+      reason: expect.stringContaining('{"flg":"i"}'),
     });
   });
 

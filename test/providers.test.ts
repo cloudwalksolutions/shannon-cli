@@ -1,19 +1,14 @@
 import { describe, expect, it } from "vitest";
 import providers from "../cmd/agent/extensions/providers.ts";
-import { handlerOf } from "./extension.ts";
-
-type Started = (event: unknown, ctx: unknown) => void;
+import { pluggedIn } from "./extension.ts";
 
 function notesAtStartWith(connected: string[], mode = "tui") {
   const notes: string[] = [];
-  handlerOf<Started>(providers, "session_start")(
-    {},
-    {
-      mode,
-      modelRegistry: { getAvailable: () => connected.map((provider) => ({ provider })) },
-      ui: { notify: (note: string) => notes.push(note) },
-    },
-  );
+  pluggedIn(providers).startSession({
+    mode,
+    modelRegistry: { getAvailable: () => connected.map((provider) => ({ provider })) },
+    ui: { notify: (note: string) => notes.push(note) },
+  });
   return notes;
 }
 

@@ -57,6 +57,11 @@
       "reason": "scratch file moved over a source file",
       "commands": ["cp", "mv", "install"],
       "signs": [{ "writes": "lastFromScratch" }]
+    },
+    {
+      "reason": "shell redirect over a source file",
+      "commands": [],
+      "signs": [{ "redirectsOverSource": true }]
     }
   ]
 }

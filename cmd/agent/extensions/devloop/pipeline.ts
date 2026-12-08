@@ -1,6 +1,16 @@
 import { Checkout, listOn } from "./checkout.ts";
-import type { Commands } from "./command.ts";
-import { listRuns, lookUpRun, type Provider, type Run, type RunsView, runLogs } from "./runs.ts";
+import {
+  type Commands,
+  type Exec,
+  newest,
+  type Row,
+  readField,
+  readRequiredField,
+  runFilled,
+  runList,
+} from "./command.ts";
+import { isPlainObject, parseJson } from "./json-file.ts";
+import type { Provider, Run, RunsView } from "./runs.ts";
 
 export class Pipeline {
   constructor(
@@ -8,26 +18,41 @@ export class Pipeline {
     private readonly commands: Commands,
   ) {}
 
-  get hasLogs(): boolean {
-    return this.provider.logs !== undefined;
-  }
-
   async runsOn(asked: string | undefined, signal?: AbortSignal): Promise<RunsView> {
     const exec = this.commands(signal);
-    const on = asked === undefined ? await new Checkout(exec).currentBranch() : { name: asked };
-    return listOn(on, (name) => listRuns(exec, this.provider, name));
+    const list = (branch: string) => this.list(exec, branch);
+    return asked === undefined ? new Checkout(exec).listOnCurrentBranch(list) : listOn({ name: asked }, list);
   }
 
-  get canLookUpRuns(): boolean {
-    return this.provider.view !== undefined;
+  async lookUp(run: Run, signal?: AbortSignal): Promise<Run | undefined> {
+    const { view } = this.provider;
+    if (!view) return undefined;
+    const row = parseJson(await runFilled(this.commands(signal), view, { id: run.id }));
+    if (!isPlainObject(row)) throw new Error(`${view[0]} did not print a JSON object`);
+    return this.toRun(row);
   }
 
-  lookUp(run: Run, signal?: AbortSignal): Promise<Run> {
-    return lookUpRun(this.commands(signal), this.provider, run.id);
+  async logsOf(run: Run, signal?: AbortSignal): Promise<string> {
+    const { logs } = this.provider;
+    if (!logs) throw new Error("This provider has no logs command");
+    return newest(await runFilled(this.commands(signal), logs, { id: run.id }));
   }
 
-  logsOf(run: Run, signal?: AbortSignal): Promise<string> {
-    const { logs = [] } = this.provider;
-    return runLogs(this.commands(signal), logs, run.id);
+  private async list(exec: Exec, branch: string): Promise<Run[]> {
+    return (await runList(exec, this.provider.list, { branch })).map((row) => this.toRun(row));
+  }
+
+  private toRun(row: Row): Run {
+    const { list, fields, status } = this.provider;
+    const word = String(fields.status.map((field) => row[field]).find((value) => value) ?? "");
+    const printed = { by: list[0], a: "a run" };
+    return {
+      id: readRequiredField(row, fields.id, printed),
+      name: readRequiredField(row, fields.name, printed),
+      url: fields.url ? readField(row, fields.url) : "",
+      status: Object.hasOwn(status, word) ? status[word] : "unknown",
+      title: fields.title ? readField(row, fields.title) : undefined,
+      started: fields.age ? Date.parse(String(row[fields.age])) || undefined : undefined,
+    };
   }
 }

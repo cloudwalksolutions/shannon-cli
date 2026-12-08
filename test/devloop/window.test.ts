@@ -12,7 +12,7 @@ const threePanels = () => [stubPanel("PRs"), stubPanel("Runs"), stubPanel("Tests
 function aKeyboardHeld() {
   let focused = true;
   const keyboard = new Keyboard();
-  keyboard.reachedThrough({
+  const reach = {
     focus: () => {
       focused = true;
     },
@@ -20,7 +20,8 @@ function aKeyboardHeld() {
       focused = false;
     },
     isFocused: () => focused,
-  });
+  };
+  keyboard.reachedThrough(reach, { take: false });
   return keyboard;
 }
 

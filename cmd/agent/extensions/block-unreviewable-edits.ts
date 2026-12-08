@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Command, readShell } from "../lib/shell-command.ts";
+import { agentDir, ShellTools } from "../lib/shell-tools.ts";
 
 type Sign = {
   flag?: string;
@@ -12,7 +13,12 @@ type Sign = {
   after?: string[];
   writes?: keyof typeof WRITTEN_TO;
   options?: string[];
+  redirectsOverSource?: boolean;
 };
+
+const SIGN_KINDS = ["writes", "code", "flag", "words", "option", "redirectsOverSource"] as const;
+
+type SignKind = (typeof SIGN_KINDS)[number];
 type Rule = { reason: string; commands: string[]; signs?: Sign[] };
 export type Rules = {
   scratch: string[];
@@ -20,59 +26,50 @@ export type Rules = {
   rules: Rule[];
 };
 
-const USE_TOOLS =
+export const USE_TOOLS =
   "Use the edit tool (exact string replacement) or the write tool (full file) so the change is reviewable as a diff.";
 
-const isAnOption = (word: string) => word.startsWith("-");
+type Files = { isScratch(path: string): boolean; isASourceFile(path: string): boolean };
 
-function hasShortFlag(word: string, flag: string, valueAfter: string): boolean {
-  if (!isAnOption(word) || word.startsWith("--")) return false;
-  for (const letter of word.slice(1)) {
-    if (letter === flag) return true;
-    if (valueAfter.includes(letter)) return false;
+const SIGNS: Record<keyof Sign & SignKind, (sign: Sign, command: Command, files: Files) => boolean> = {
+  writes: (sign, command, files) =>
+    WRITTEN_TO[sign.writes as keyof typeof WRITTEN_TO](command, sign.options ?? [], files.isScratch).some(
+      files.isASourceFile,
+    ),
+  code: (sign, command) =>
+    command.codeHandedOver(sign.after).some((code) => new RegExp(sign.code as string).test(code)),
+  flag: (sign, command) => command.hasShortFlag(sign.flag as string, sign.valueAfter),
+  words: (sign, command) => command.hasWords(sign.words ?? []),
+  option: (sign, command) => command.valuesOf([sign.option as string]).length > 0,
+  redirectsOverSource: (_sign, command, files) => command.writesTo.some(files.isASourceFile),
+};
+
+function kindOf(sign: Sign): SignKind {
+  const kind = SIGN_KINDS.find((each) => sign[each] !== undefined);
+  if (!kind) throw new Error(`a sign of no kind the guard knows: ${JSON.stringify(sign)}`);
+  return kind;
+}
+
+class EditGuard implements Files {
+  constructor(private readonly rules: Rules) {
+    for (const rule of rules.rules) for (const sign of rule.signs ?? []) kindOf(sign);
   }
-  return false;
-}
-
-function valuesOf(options: string[], given: string[]): string[] {
-  return given.flatMap((word, at) => {
-    const option = options.find((each) => word === each || word.startsWith(`${each}=`));
-    if (option === undefined) return [];
-    return [word === option ? (given[at + 1] ?? "") : word.slice(option.length + 1)];
-  });
-}
-
-class EditGuard {
-  constructor(private readonly rules: Rules) {}
 
   denies(typed: string): string | undefined {
     const { commands, unreadable } = readShell(typed);
     if (unreadable) return `Blocked: the command could not be read (${unreadable}).`;
-    const reason =
-      this.rules.rules.find((rule) => commands.some((command) => this.breaks(rule, command)))?.reason ??
-      (commands.some((command) => command.writesTo.some(this.isASourceFile)) && "shell redirect over a source file");
+    const reason = this.rules.rules.find((rule) => commands.some((command) => this.breaks(rule, command)))?.reason;
     return reason ? `Blocked: ${reason}. ${USE_TOOLS}` : undefined;
   }
 
   private breaks(rule: Rule, command: Command): boolean {
-    const runs = rule.commands.some((program) => isVersionOf(command.name, program));
-    return runs && (!rule.signs || rule.signs.some((sign) => this.shows(sign, command)));
+    const runs = rule.commands.length === 0 || rule.commands.some((program) => command.isA(program));
+    return runs && (!rule.signs || rule.signs.some((sign) => SIGNS[kindOf(sign)](sign, command, this)));
   }
 
-  private shows(sign: Sign, { given, fed }: Command): boolean {
-    if (sign.writes) return WRITTEN_TO[sign.writes](given, sign.options ?? [], this.isScratch).some(this.isASourceFile);
-    if (sign.code) {
-      const handedOver = [fed ?? "", ...given.filter((_, at) => sign.after?.includes(given[at - 1]))];
-      return handedOver.some((code) => new RegExp(sign.code as string).test(code));
-    }
-    if (sign.flag) return given.some((word) => hasShortFlag(word, sign.flag as string, sign.valueAfter ?? ""));
-    if (sign.words) return given.some((_, at) => sign.words?.every((word, next) => given[at + next] === word));
-    return valuesOf([sign.option ?? ""], given).length > 0;
-  }
+  readonly isScratch = (path: string) => this.rules.scratch.some((folder) => path.includes(folder));
 
-  private readonly isScratch = (path: string) => this.rules.scratch.some((folder) => path.includes(folder));
-
-  private readonly isASourceFile = (path: string) => {
+  readonly isASourceFile = (path: string) => {
     const name = path.slice(path.lastIndexOf("/") + 1);
     const { names, extensions } = this.rules.sourceFiles;
     const known = names.includes(name) || extensions.includes(name.slice(name.lastIndexOf(".") + 1));
@@ -81,38 +78,20 @@ class EditGuard {
 }
 
 const WRITTEN_TO = {
-  each: (given: string[]) => given.filter((word) => !isAnOption(word)),
-  valueOf: (given: string[], options: string[]) => valuesOf(options, given),
-  lastFromScratch: (given: string[], _options: string[], isScratch: (path: string) => boolean) => {
-    const paths = given.filter((word) => !isAnOption(word));
+  each: (command: Command) => command.paths(),
+  valueOf: (command: Command, options: string[]) => command.valuesOf(options),
+  lastFromScratch: (command: Command, _options: string[], isScratch: (path: string) => boolean) => {
+    const paths = command.paths();
     return paths.slice(0, -1).some(isScratch) ? paths.slice(-1) : [];
   },
 };
-
-const isVersionOf = (name: string, program: string) =>
-  name.startsWith(program) && /^[\d.]*$/.test(name.slice(program.length));
 
 export function denialReason(typed: string, rules: Rules): string | undefined {
   return new EditGuard(rules).denies(typed);
 }
 
-const agentDir = () => process.env.PI_CODING_AGENT_DIR ?? "";
-
 export function loadRules(path = join(agentDir(), "edit-guard.json")): Rules {
   return JSON.parse(readFileSync(path, "utf8"));
-}
-
-type ShellTools = Record<string, { commandArgument: string }>;
-
-const BASH: ShellTools = { bash: { commandArgument: "command" } };
-
-function loadShellTools(): ShellTools {
-  const permissions = join(agentDir(), "extensions", "pi-permission-system", "config.json");
-  try {
-    return { ...JSON.parse(readFileSync(permissions, "utf8")).shellTools, ...BASH };
-  } catch {
-    return BASH;
-  }
 }
 
 type Denial = (command: string) => string | undefined;
@@ -129,11 +108,10 @@ function denialByItsRules(): Denial {
 
 export default function (pi: ExtensionAPI) {
   const denial = denialByItsRules();
-  const shells = loadShellTools();
+  const shells = ShellTools.load();
   pi.on("tool_call", async (event) => {
-    const shell = shells[event.toolName];
-    if (!shell) return;
-    const command = String((event.input as Record<string, unknown>)[shell.commandArgument] ?? "");
+    const command = shells.commandOf(event);
+    if (command === undefined) return;
     const reason = denial(command);
     if (reason) return { block: true, reason };
   });

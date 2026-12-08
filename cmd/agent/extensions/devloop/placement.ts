@@ -43,8 +43,7 @@ export const floating: Place = (ui, open, { focus, width, keyboard }) => {
       overlay: true,
       overlayOptions: { anchor: "top-right", width: `${width}%`, minWidth: MIN_COLUMNS, nonCapturing: true },
       onHandle: (handle) => {
-        keyboard.reachedThrough(handle);
-        if (focus) keyboard.take();
+        keyboard.reachedThrough(handle, { take: focus });
       },
     },
   );
@@ -56,14 +55,13 @@ export const belowTheEditor: Place = (ui, open, { focus, keyboard }) => {
     BELOW_THE_EDITOR,
     (tui, theme) => {
       const window = open(tui, theme, getKeybindings());
-      keyboard.reachedThrough(throughTheEditorsFocus(tui as FocusTracking, window));
-      if (focus) keyboard.take();
+      keyboard.reachedThrough(throughTheEditorsFocus(tui as FocusTracking, window), { take: focus });
       return window;
     },
     { placement: "belowEditor" },
   );
   return () => {
-    if (keyboard.isHeld()) keyboard.giveBack();
+    keyboard.giveBack();
     ui.setWidget(BELOW_THE_EDITOR, undefined);
   };
 };

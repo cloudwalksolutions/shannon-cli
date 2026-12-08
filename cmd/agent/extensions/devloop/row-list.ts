@@ -1,13 +1,15 @@
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { cut, note, type Paint } from "./frame.ts";
+import { cut, drawNote, type Paint } from "./frame.ts";
 
 export type Listing<T> = { of?: string; items?: T[]; error?: string };
 
 type Words = { loading: string; empty?: string };
 
+type RowsLook = { focused: boolean; rows: number };
+
 const ERROR_LINES = 3;
 
-function briefly(error: string, width: number): string[] {
+function shortenError(error: string, width: number): string[] {
   const lines = wrapTextWithAnsi(error, width);
   if (lines.length <= ERROR_LINES) return lines;
   return [...lines.slice(0, ERROR_LINES - 1), cut(`${lines[ERROR_LINES - 1]}…`, width)];
@@ -16,6 +18,7 @@ function briefly(error: string, width: number): string[] {
 export class RowList<T> {
   private listed: Listing<T> = {};
   private failed?: string;
+  private said?: string;
   private index = 0;
   private top = 0;
 
@@ -23,10 +26,6 @@ export class RowList<T> {
     protected readonly theme: Paint,
     private readonly key: (item: T) => string,
   ) {}
-
-  failure(): string | undefined {
-    return this.failed;
-  }
 
   show(listed: Listing<T>): void {
     const ofTheSame = listed.of === this.listed.of;
@@ -36,10 +35,19 @@ export class RowList<T> {
     this.listed = listed;
     const kept = chosen === undefined ? -1 : this.items.findIndex((item) => this.key(item) === this.key(chosen));
     if (kept >= 0) this.index = kept;
-    else this.move(0);
+    else this.step(0);
+  }
+
+  say(note: string | undefined): void {
+    this.said = note;
   }
 
   move(delta: number): boolean {
+    this.said = undefined;
+    return this.step(delta);
+  }
+
+  private step(delta: number): boolean {
     const from = this.index;
     this.index = Math.min(Math.max(from + delta, 0), Math.max(this.items.length - 1, 0));
     return this.index !== from;
@@ -74,17 +82,18 @@ export class RowList<T> {
     return this.items.length ? `${this.index + 1}/${this.items.length}` : "";
   }
 
-  renderEach(
-    width: number,
-    { focused, rows }: { focused: boolean; rows: number },
-    words: Words,
-    draw: (item: T) => string,
-  ): string[] {
+  renderEach(width: number, look: RowsLook, words: Words, draw: (item: T) => string, hint?: string): string[] {
+    const said = this.said ?? this.failed ?? hint;
+    if (!said) return this.drawRows(width, look, words, draw);
+    return [...this.drawRows(width, { ...look, rows: look.rows - 1 }, words, draw), drawNote(this.theme, said, width)];
+  }
+
+  private drawRows(width: number, { focused, rows }: RowsLook, words: Words, draw: (item: T) => string): string[] {
     const { theme } = this;
     const { items, error } = this.listed;
-    if (error) return briefly(error, width).map((line) => theme.fg("error", line));
-    if (!items) return [note(theme, words.loading, width)];
-    if (items.length === 0) return words.empty ? [note(theme, words.empty, width)] : [];
+    if (error) return shortenError(error, width).map((line) => theme.fg("error", line));
+    if (!items) return [drawNote(theme, words.loading, width)];
+    if (items.length === 0) return words.empty ? [drawNote(theme, words.empty, width)] : [];
     return this.inView(rows).map((item) => {
       const line = cut(draw(item), width);
       return focused && item === this.chosen() ? theme.bg("selectedBg", line) : line;

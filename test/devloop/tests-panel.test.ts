@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { answering, declining, idle, press, pressAndSettle } from "./doubles.ts";
-import { openTests } from "./panels.ts";
+import { fakeRunnersFile, JEST, openTests, spyReports } from "./panels.ts";
 
 const jestAndGo = ["jest", "go"].map((name) => ({ name, command: [name] }));
 
@@ -64,14 +64,9 @@ describe("TestsPanel", () => {
   });
 
   it("tells the agent about a failed runner, and stops telling it when that is turned off, saying so", async () => {
-    const told: string[] = [];
-    const saved: boolean[] = [];
+    const { reports, told, remembered: saved } = spyReports();
     const runTest = async (): Promise<Result> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
-    const panel = openTests({
-      runTest,
-      tell: (message) => told.push(message),
-      rememberTelling: (on) => saved.push(on),
-    });
+    const panel = openTests({ runTest, reports });
 
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
@@ -87,7 +82,7 @@ describe("TestsPanel", () => {
   });
 
   it("tells the agent nothing about a runner it stopped, and starts none of the rest of a run-all", async () => {
-    const told: string[] = [];
+    const { reports, told } = spyReports();
     const started: string[] = [];
     const runTest = (runner: { name: string }, signal: AbortSignal) => {
       started.push(runner.name);
@@ -95,7 +90,7 @@ describe("TestsPanel", () => {
         signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
       );
     };
-    const panel = openTests({ runTest, tell: (message) => told.push(message), runners: jestAndGo });
+    const panel = openTests({ runTest, reports, runners: jestAndGo });
     press(panel, TESTS_KEYS.runAll);
 
     panel.stop();
@@ -106,14 +101,14 @@ describe("TestsPanel", () => {
 
   it("stops the chosen runner, telling the agent nothing, and goes on with the rest of a run-all", async () => {
     const started: string[] = [];
-    const told: string[] = [];
+    const { reports, told } = spyReports();
     const runTest = (runner: { name: string }, signal: AbortSignal) => {
       started.push(runner.name);
       return new Promise<Result>((resolve) =>
         signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
       );
     };
-    const panel = openTests({ runTest, tell: (message) => told.push(message), runners: jestAndGo });
+    const panel = openTests({ runTest, reports, runners: jestAndGo });
     press(panel, TESTS_KEYS.runAll);
     const waiting = panel.render(16, idle);
 
@@ -290,12 +285,12 @@ describe("TestsPanel", () => {
   });
 
   it("adds a runner from its name, its command and its folder, and lists it", async () => {
-    const kept: unknown[] = [];
-    const panel = openTests({ ask: answering("lint", "npm run lint", "web"), keep: (list) => kept.push(list) });
+    const file = fakeRunnersFile([JEST]);
+    const panel = openTests({ ask: answering("lint", "npm run lint", "web"), file });
 
     await pressAndSettle(panel, TESTS_KEYS.add);
 
-    expect({ rows: panel.render(60, idle), kept }).toEqual({
+    expect({ rows: panel.render(60, idle), kept: file.saved }).toEqual({
       rows: ["· jest", "· lint"],
       kept: [
         [
@@ -311,32 +306,31 @@ describe("TestsPanel", () => {
     ["sh -c 'echo \"it works\"'", ["sh", "-c", 'echo "it works"']],
     ["cat my\\ notes.txt ''", ["cat", "my notes.txt", ""]],
   ])("takes the quoted parts of a typed command, %s, each as one part", async (typed, command) => {
-    const kept: { command: string[] }[][] = [];
-    const panel = openTests({ runners: [], ask: answering("all", typed, ""), keep: (list) => kept.push(list) });
+    const file = fakeRunnersFile([]);
+    const panel = openTests({ ask: answering("all", typed, ""), file });
 
     await pressAndSettle(panel, TESTS_KEYS.add);
 
-    expect(kept).toEqual([[{ name: "all", command }]]);
+    expect(file.saved).toEqual([[{ name: "all", command }]]);
   });
 
   it("refuses a typed command with a quote that is never closed, saying so and adding nothing", async () => {
-    const kept: unknown[] = [];
-    const panel = openTests({ ask: answering("all", 'sh -c "npm test', ""), keep: (list) => kept.push(list) });
+    const file = fakeRunnersFile([JEST]);
+    const panel = openTests({ ask: answering("all", 'sh -c "npm test', ""), file });
 
     await pressAndSettle(panel, TESTS_KEYS.add);
 
-    expect({ rows: panel.render(60, idle), kept }).toEqual({
+    expect({ rows: panel.render(60, idle), kept: file.saved }).toEqual({
       rows: ["· jest", "The command has a quote that is never closed"],
       kept: [],
     });
   });
 
   it("shows a command's part that holds spaces in quotes when it is edited, so a change to another part keeps it whole", async () => {
-    const kept: { command: string[] }[][] = [];
+    const file = fakeRunnersFile([{ name: "all", command: ["sh", "-c", "npm run build && echo 'it works'"] }]);
     const filledIn: (string | undefined)[] = [];
     const panel = openTests({
-      runners: [{ name: "all", command: ["sh", "-c", "npm run build && echo 'it works'"] }],
-      keep: (list) => kept.push(list),
+      file,
       ask: {
         for: async (question, now) => {
           if (!question.includes("Command")) return now ?? "";
@@ -349,7 +343,7 @@ describe("TestsPanel", () => {
 
     await pressAndSettle(panel, TESTS_KEYS.edit);
 
-    expect({ filledIn, kept: kept.at(-1) }).toEqual({
+    expect({ filledIn, kept: file.saved.at(-1) }).toEqual({
       filledIn: [`sh -c 'npm run build && echo '\\''it works'\\'''`],
       kept: [{ name: "all", command: ["bash", "-c", "npm run build && echo 'it works'"] }],
     });
@@ -372,11 +366,10 @@ describe("TestsPanel", () => {
   });
 
   it("keeps a command whose parts hold spaces as it was when only the runner's name is edited", async () => {
-    const kept: { command: string[] }[][] = [];
     const inAShell = ["sh", "-c", "npm run build && npm test"];
+    const file = fakeRunnersFile([{ name: "all", command: inAShell }]);
     const panel = openTests({
-      runners: [{ name: "all", command: inAShell }],
-      keep: (list) => kept.push(list),
+      file,
       ask: {
         for: async (question, now) => (question.includes("name") ? "everything" : (now ?? "")),
         whether: async () => true,
@@ -385,16 +378,15 @@ describe("TestsPanel", () => {
 
     await pressAndSettle(panel, TESTS_KEYS.edit);
 
-    expect(kept.at(-1)).toEqual([{ name: "everything", command: inAShell }]);
+    expect(file.saved.at(-1)).toEqual([{ name: "everything", command: inAShell }]);
   });
 
   it("edits the chosen runner, each question filled in with what it has now", async () => {
     const filledIn: (string | undefined)[] = [];
     const answers = ["unit", "npx vitest run", ""];
-    const kept: unknown[] = [];
+    const file = fakeRunnersFile([{ ...JEST, cwd: "web" }]);
     const panel = openTests({
-      runners: [{ name: "jest", command: ["npx", "jest"], cwd: "web" }],
-      keep: (list) => kept.push(list),
+      file,
       ask: {
         for: async (_question, now) => {
           filledIn.push(now);
@@ -406,21 +398,21 @@ describe("TestsPanel", () => {
 
     await pressAndSettle(panel, TESTS_KEYS.edit);
 
-    expect({ filledIn, kept }).toEqual({
+    expect({ filledIn, kept: file.saved }).toEqual({
       filledIn: ["jest", "npx jest", "web"],
       kept: [[{ name: "unit", command: ["npx", "vitest", "run"] }]],
     });
   });
 
   it("says under the list why a new runner was refused, until the next move", async () => {
-    const kept: unknown[] = [];
-    const panel = openTests({ ask: answering("jest", "npx vitest", ""), keep: (list) => kept.push(list) });
+    const file = fakeRunnersFile([JEST]);
+    const panel = openTests({ ask: answering("jest", "npx vitest", ""), file });
 
     await pressAndSettle(panel, TESTS_KEYS.add);
     const [, why] = panel.render(60, idle);
     panel.move(1);
 
-    expect({ saidWhy: why?.includes("jest"), afterAMove: panel.render(60, idle), kept }).toEqual({
+    expect({ saidWhy: why?.includes("jest"), afterAMove: panel.render(60, idle), kept: file.saved }).toEqual({
       saidWhy: true,
       afterAMove: ["· jest"],
       kept: [],
@@ -428,11 +420,11 @@ describe("TestsPanel", () => {
   });
 
   it("adds nothing when a question about the new runner is left unanswered", async () => {
-    const kept: unknown[] = [];
-    const panel = openTests({ ask: answering("lint", undefined), keep: (list) => kept.push(list) });
+    const file = fakeRunnersFile([JEST]);
+    const panel = openTests({ ask: answering("lint", undefined), file });
 
     await pressAndSettle(panel, TESTS_KEYS.add);
 
-    expect({ rows: panel.render(60, idle), kept }).toEqual({ rows: ["· jest"], kept: [] });
+    expect({ rows: panel.render(60, idle), kept: file.saved }).toEqual({ rows: ["· jest"], kept: [] });
   });
 });

@@ -1,5 +1,3 @@
-import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
@@ -9,22 +7,22 @@ import { resolveConfig, SHIPPED_SCOPES } from "./config.ts";
 import { DOCK_ACTIONS, Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
-import { findClash, needsExtendedKeys, typesNothingInTheChat } from "./key.ts";
-import { sendsExtendedKeys, terminalIn, whatToDoAbout } from "./key-support.ts";
+import { JsonFile } from "./json-file.ts";
+import { findClash, typesNothingInTheChat } from "./key.ts";
+import { warnOfKeysThatCannotArrive } from "./key-support.ts";
 import { showOutput } from "./output.ts";
 import { runInItsOwnGroup } from "./own-process.ts";
 import { CONFIRM, type Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
-import { Preferences } from "./preferences.ts";
+import { Preferences, type ToldPanel } from "./preferences.ts";
 import { PRS_KEYS, PrsPanel } from "./prs-panel.ts";
 import { PullRequests } from "./pull-requests.ts";
 import { runCommandOf } from "./runners.ts";
 import { RunnersFile } from "./runners-file.ts";
 import { RUNS_KEYS, RunsPanel } from "./runs-panel.ts";
-import type { JsonFile } from "./schema.ts";
 import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
-import { type Ended, openInTerminal, pauseScreen } from "./terminal.ts";
+import { holdTheTerminalWith, openInTerminal, pauseScreen } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TESTS_KEYS, TestsPanel } from "./tests-panel.ts";
 import { WINDOW_KEYS } from "./window.ts";
@@ -41,8 +39,8 @@ type Ui = Pick<
 >;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
-  const yourSettings = readFile(join(folders.agentDir, "devloop.json"));
-  const projectsSettings = readFile(join(folders.cwd, ".pi", "devloop.json"));
+  const yourSettings = new JsonFile(join(folders.agentDir, "devloop.json")).read();
+  const projectsSettings = new JsonFile(join(folders.cwd, ".pi", "devloop.json")).read();
   const {
     config,
     problems: configProblems,
@@ -68,7 +66,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const idleMs = config.poll.idleSeconds * 1000;
   const tell = (content: string) =>
     pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
-  const reportsOf = (panel: "tests" | "runs") => {
+  const reportsOf = (panel: ToldPanel) => {
     const remember = (on: boolean) => preferences.rememberTelling(panel, on);
     return new FailureReports(preferences.tellsAgentAbout(panel), { send: tell, remember });
   };
@@ -115,6 +113,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         redraw,
         file: runnersFile,
       }),
+      reports: reports.tests,
       showOutput: (title, text) => showOutput(ui, title, text),
       ask: askThrough(ui),
     });
@@ -133,6 +132,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         notify: (message) => ui.notify(message, "error"),
       },
     );
+  const toolCommands = [
+    { key: config.keys.lazygit, does: "lazygit", fromAnywhere: "Open lazygit in this project", act: lazygitIn },
+  ];
   const dockIn = (ui: Ui) =>
     (dock ??= new Dock(ui, {
       mode: preferences.mode,
@@ -141,22 +143,16 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       width: preferences.width,
       onWidth: (width) => preferences.rememberWidth(width),
       keys: config.keys,
-      commands: [{ keys: config.keys.lazygit, does: "lazygit", act: () => void lazygitIn(ui) }],
+      commands: toolCommands.map(({ key, does, act }) => ({ keys: key, does, act: () => void act(ui) })),
       panels: panelsIn(ui),
     }));
 
-  const warnOfKeysThatCannotArrive = async (ui: Ui) => {
-    const unsent = Object.entries(config.keys).filter(([, key]) => needsExtendedKeys(key));
-    const tmux = process.env.TMUX ? quickly() : undefined;
-    if (!unsent.length || (await sendsExtendedKeys(await terminalIn(ui), tmux))) return;
-    ui.notify(whatToDoAbout(unsent, config.keys.toggle, tmux !== undefined), "warning");
-  };
-
   pi.on("session_start", async (_event, ctx) => {
     if (problems.length) ctx.ui.notify(["devloop config:", ...problems].join("\n"), "warning");
-    if (ctx.mode === "tui") panelsIn(ctx.ui);
-    if (config.openOnStart && ctx.mode === "tui") dockIn(ctx.ui).toggle();
-    if (ctx.mode === "tui") await warnOfKeysThatCannotArrive(ctx.ui);
+    if (ctx.mode !== "tui") return;
+    panelsIn(ctx.ui);
+    if (config.openOnStart) dockIn(ctx.ui).toggle();
+    await warnOfKeysThatCannotArrive(ctx.ui, config.keys, process.env.TMUX ? quickly() : undefined);
   });
 
   pi.on("session_shutdown", () => {
@@ -178,7 +174,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   for (const action of DOCK_ACTIONS) {
     fromAnywhere(keys[action.key], action.fromAnywhere, (ui) => action.act(dockIn(ui)));
   }
-  fromAnywhere(keys.lazygit, "Open lazygit in this project", lazygitIn);
+  for (const tool of toolCommands) fromAnywhere(tool.key, tool.fromAnywhere, tool.act);
 }
 
 const KEYS_THE_PANELS_USE = [WINDOW_KEYS, PRS_KEYS, RUNS_KEYS, TESTS_KEYS]
@@ -190,21 +186,4 @@ function findClashesWithPanelKeys(settings: Record<string, string>): string[] {
     const clash = findClash(key, KEYS_THE_PANELS_USE);
     return clash ? [`keys.${action} (${key}) clashes with ${clash}, which the panels use`] : [];
   });
-}
-
-function holdTheTerminalWith(command: string, args: string[], cwd: string): Promise<Ended> {
-  return new Promise((ended) => {
-    const tool = spawn(command, args, { cwd, stdio: "inherit" });
-    tool.on("error", (error) => ended({ error }));
-    tool.on("close", (code, signal) => ended({ code, signal }));
-  });
-}
-
-function readFile(path: string): JsonFile {
-  if (!existsSync(path)) return { path };
-  try {
-    return { path, text: readFileSync(path, "utf8") };
-  } catch (error) {
-    return { path, unreadable: (error as Error).message };
-  }
 }

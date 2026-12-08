@@ -1,11 +1,13 @@
 import type { Ask } from "./ask.ts";
-import { visibleText } from "./command.ts";
-import { listWithNote, type Paint } from "./frame.ts";
+import type { FailureReports } from "./failure-reports.ts";
+import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
-import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
+import { CONFIRM, type Key, type Look, type Panel, writeBadge } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
-import { commandAsTyped, type Runner, runnerTyped, splitTypedCommand } from "./runners.ts";
+import { buildRunner, type Runner } from "./runners.ts";
 import type { TestRunners } from "./test-runners.ts";
+import { visibleText } from "./text.ts";
+import { quoteCommand } from "./typed-command.ts";
 
 export const TESTS_KEYS = {
   run: CONFIRM,
@@ -19,7 +21,11 @@ export const TESTS_KEYS = {
 } as const;
 
 export type TestsHost = {
-  runners: TestRunners;
+  runners: Pick<
+    TestRunners,
+    "all" | "count" | "run" | "runAll" | "add" | "change" | "remove" | "anyRunning" | "stopAll"
+  >;
+  reports: FailureReports;
   showOutput(title: string, text: string): void;
   ask: Ask;
 };
@@ -27,7 +33,6 @@ export type TestsHost = {
 export class TestsPanel implements Panel {
   private readonly rows: RunnerRows;
   private askedToRun?: string;
-  private refusal?: string;
 
   constructor(
     private readonly theme: Paint,
@@ -41,7 +46,7 @@ export class TestsPanel implements Panel {
   }
 
   badge(): string {
-    return badgeOf(this.rows.position(), this.host.runners.reports);
+    return writeBadge(this.rows.position(), this.host.reports);
   }
 
   summary(): string | undefined {
@@ -58,15 +63,11 @@ export class TestsPanel implements Panel {
   render(width: number, look: Look): string[] {
     const chosen = this.rows.chosen();
     const asking = this.askedToRun !== undefined && this.askedToRun === chosen?.name;
-    const wouldRun = look.focused && chosen ? visibleText(commandAsTyped(chosen.definition)).trim() : undefined;
-    const said = asking ? "Double click again to run" : (this.refusal ?? wouldRun);
-    return listWithNote(this.theme, said, { width, rows: look.rows }, (rows) =>
-      this.rows.render(width, { ...look, rows }),
-    );
+    const wouldRun = look.focused && chosen ? visibleText(chosen.quoteCommand()).trim() : undefined;
+    return this.rows.render(width, { ...look, hint: asking ? "Double click again to run" : wouldRun });
   }
 
   move(delta: number): boolean {
-    this.refusal = undefined;
     return this.rows.move(delta);
   }
 
@@ -87,9 +88,12 @@ export class TestsPanel implements Panel {
     if (!runner) return;
     const asked = this.askedToRun === runner.name;
     this.askedToRun = undefined;
-    if (runner.last) this.showChosenOutput();
+    if (runner.lastOutput() !== undefined) this.showChosenOutput();
     else if (asked) void this.host.runners.run(runner);
-    else this.askedToRun = runner.name;
+    else {
+      this.askedToRun = runner.name;
+      this.rows.say(undefined);
+    }
   }
 
   keys(): Key[] {
@@ -97,7 +101,7 @@ export class TestsPanel implements Panel {
       { key: TESTS_KEYS.run, hint: "run", act: () => this.runChosen() },
       { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: TESTS_KEYS.stop, hint: "stop", act: () => this.stopChosen() },
-      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => this.host.runners.reports.flip() },
+      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => this.host.reports.flip() },
       { key: TESTS_KEYS.runAll, hint: "run all", act: () => void this.host.runners.runAll() },
       { key: TESTS_KEYS.add, hint: "new", act: () => void this.addRunner() },
       { key: TESTS_KEYS.edit, hint: "edit", act: () => void this.editChosen() },
@@ -108,31 +112,32 @@ export class TestsPanel implements Panel {
   private async removeChosen(): Promise<void> {
     const runner = this.rows.chosen();
     if (!runner || !(await this.host.ask.whether(`Remove the runner ${runner.name}?`))) return;
-    this.refusal = this.host.runners.remove(runner);
+    this.rows.say(this.host.runners.remove(runner));
   }
 
   private async addRunner(): Promise<void> {
     const typed = await this.askForARunner();
-    if (typed) this.refusal = this.host.runners.add(typed);
+    if (typed) this.rows.say(this.host.runners.add(typed));
   }
 
   private async editChosen(): Promise<void> {
     const runner = this.rows.chosen();
-    const typed = runner && (await this.askForARunner(runner.definition));
-    if (typed) this.refusal = this.host.runners.change(runner, typed);
+    const typed = runner && (await this.askForARunner(runner.toDefinition()));
+    if (typed) this.rows.say(this.host.runners.change(runner, typed));
   }
 
   private async askForARunner(now?: Runner): Promise<Runner | undefined> {
     const { ask } = this.host;
     const name = await ask.for("Runner's name", now?.name);
     if (name === undefined) return undefined;
-    const command = await ask.for(`Command that ${name} runs`, now && commandAsTyped(now));
+    const command = await ask.for(`Command that ${name} runs`, now && quoteCommand(now.command));
     if (command === undefined) return undefined;
     const folder = await ask.for("Folder to run it in (empty for the project's)", now?.cwd);
     if (folder === undefined) return undefined;
-    const parts = splitTypedCommand(command);
-    if (!parts) this.refusal = "The command has a quote that is never closed";
-    return parts && runnerTyped(name, parts, folder);
+    const built = buildRunner(name, command, folder);
+    if (typeof built !== "string") return built;
+    this.rows.say(built);
+    return undefined;
   }
 
   busy(): boolean {
@@ -145,7 +150,8 @@ export class TestsPanel implements Panel {
 
   private showChosenOutput(): void {
     const runner = this.rows.chosen();
-    if (runner?.last) this.host.showOutput(`${runner.name} output`, runner.last.output);
+    const output = runner?.lastOutput();
+    if (runner && output !== undefined) this.host.showOutput(`${runner.name} output`, output);
   }
 
   private runChosen(): void {
@@ -155,6 +161,6 @@ export class TestsPanel implements Panel {
 
   private stopChosen(): void {
     const runner = this.rows.chosen();
-    if (runner) this.host.runners.stop(runner);
+    runner?.stop();
   }
 }

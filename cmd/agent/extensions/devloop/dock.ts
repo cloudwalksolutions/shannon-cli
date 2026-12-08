@@ -6,14 +6,13 @@ import { type Shortcut, typing } from "./key.ts";
 import { Keyboard } from "./keyboard.ts";
 import type { Panel } from "./panel.ts";
 import type { PlacementUi } from "./placement.ts";
-import { narrower, wider, withinBounds } from "./width.ts";
+import { listChoices } from "./text.ts";
+import { narrow, widen, withinBounds } from "./width.ts";
 import { DevloopWindow } from "./window.ts";
 
 export type DockUi = PlacementUi;
 
 type Mode = DockMode["name"];
-
-const oneOf = (names: string[]) => `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
 
 export type DockCommand = { keys: string; does: string; act(): void };
 
@@ -28,7 +27,7 @@ export type DockOptions = {
   panels: Panel[];
 };
 
-function inTwoColumns(rows: string[][]): string {
+function alignInTwoColumns(rows: string[][]): string {
   const widest = Math.max(...rows.map(([first]) => first.length));
   return rows.map(([first, second]) => `${first.padEnd(widest + 2)}${second}`).join("\n");
 }
@@ -67,7 +66,7 @@ export const DOCK_ACTIONS: DockAction[] = [
   },
   {
     key: "mode",
-    does: oneOf(DOCK_MODES.map((mode) => mode.name)),
+    does: listChoices(DOCK_MODES.map((mode) => mode.name)),
     fromAnywhere: "Change where devloop's panels sit",
     act: (dock) => dock.nextMode(),
   },
@@ -110,11 +109,11 @@ export class Dock {
   }
 
   narrower(): void {
-    this.setWidth(narrower(this.width));
+    this.setWidth(narrow(this.width));
   }
 
   wider(): void {
-    this.setWidth(wider(this.width));
+    this.setWidth(widen(this.width));
   }
 
   setWidth(width: number): void {
@@ -157,7 +156,7 @@ export class Dock {
       focusKey: this.options.keys.focus,
       mode: () => this.mode,
       keyboard: this.keyboard,
-      showKeys: (title, keys) => this.options.showKeys(`${title} keys`, inTwoColumns(keys)),
+      showKeys: (title, keys) => this.options.showKeys(`${title} keys`, alignInTwoColumns(keys)),
     });
   }
 

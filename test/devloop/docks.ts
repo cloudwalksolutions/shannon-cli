@@ -24,5 +24,5 @@ export function openDock(how: "toggle" | "focus", given: Partial<DockGiven> = {}
   const ui = fakeUi();
   const dock = newDock(ui, given);
   dock[how]();
-  return { ui, dock, press: (key: string) => ui.opened.at(-1)?.component.handleInput(key) };
+  return { ui, dock, press: ui.type };
 }

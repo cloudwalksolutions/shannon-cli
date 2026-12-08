@@ -5,15 +5,15 @@ import { RowList } from "./row-list.ts";
 const WORDS = { loading: "Loading PRs…", empty: "No open PRs" };
 
 export class PrRows extends RowList<Pr> {
-  private currentBranch = "";
+  private checkedOut = "";
 
   constructor(theme: Paint) {
     super(theme, (pr) => pr.id);
   }
 
-  show({ currentBranch, items, ...listing }: PrsView): void {
-    this.currentBranch = currentBranch;
-    const here = (pr: Pr) => pr.branch === currentBranch;
+  show({ branch, items, ...listing }: PrsView): void {
+    this.checkedOut = branch;
+    const here = (pr: Pr) => pr.branch === branch;
     super.show({ ...listing, items: items && [...items.filter(here), ...items.filter((pr) => !here(pr))] });
   }
 
@@ -33,7 +33,7 @@ export class PrRows extends RowList<Pr> {
   }
 
   private mark(pr: Pr, chosen: boolean): string {
-    if (pr.branch === this.currentBranch) return this.theme.fg("accent", "●");
+    if (pr.branch === this.checkedOut) return this.theme.fg("accent", "●");
     return chosen ? this.theme.fg("muted", "›") : " ";
   }
 }

@@ -2,15 +2,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { judgingShell, LINK, modelChosenIn } from "../cmd/agent/extensions/shell-judge.ts";
+import { type Ask, judgingShell, LINK, modelChosenIn } from "../cmd/agent/extensions/shell-judge.ts";
 import { pluggedIn } from "./extension.ts";
 
-type Ask = {
-  surface?: string;
-  command?: string;
-  toolCallId?: string;
-  accessIntent?: { surface: string; askingUnits?: { command: string }[] };
-};
 type Authorizes = (ask: Ask) => Promise<unknown>;
 
 type Answering = { provider: string; id: string; answers: string | Error };
@@ -33,21 +27,18 @@ function aSessionWhere(models: Answering[], { chosen }: { chosen?: string } = {}
     () => chosen,
   );
   const session = pluggedIn(judging);
-  session.handlerOf<(event: unknown, ctx: unknown) => void>("session_start")(
-    {},
-    {
-      model: active,
-      modelRegistry: {
-        getAvailable: () => models,
-        complete: async (model: Answering, said: { messages: { content: { text: string }[] }[] }) => {
-          asked.push(`${model.provider}/${model.id}`);
-          sent.push(said.messages[0].content[0].text);
-          if (model.answers instanceof Error) throw model.answers;
-          return { content: [{ type: "text", text: model.answers }] };
-        },
+  session.startSession({
+    model: active,
+    modelRegistry: {
+      getAvailable: () => models,
+      complete: async (model: Answering, said: { messages: { content: { text: string }[] }[] }) => {
+        asked.push(`${model.provider}/${model.id}`);
+        sent.push(said.messages[0].content[0].text);
+        if (model.answers instanceof Error) throw model.answers;
+        return { content: [{ type: "text", text: model.answers }] };
       },
     },
-  );
+  });
   const ready = () => session.listenerOn<(data: unknown) => void>("permissions:ready")({ sessionId: "s1" });
   return { session, ready, registered, asked, sent, registrations: () => registrations };
 }
@@ -80,7 +71,7 @@ describe("the shell judge, plugged into the permission system", () => {
     await settled();
     const afterTwoAnnouncements = registrations();
 
-    session.handlerOf<() => void>("session_shutdown")();
+    session.shutDownSession();
     await settled();
     const whileShutDown = Object.keys(registered);
     ready();
@@ -176,8 +167,23 @@ describe("the shell judge, plugged into the permission system", () => {
     ]);
     ready();
     await settled();
-    session.handlerOf<(event: unknown) => void>("tool_call")({ toolCallId: "c1", input: { command: "ls; cat a" } });
+    const called = session.handlerOf<(event: unknown) => void>("tool_call");
+    called({ toolCallId: "c1", toolName: "bash", input: { command: "ls; cat a" } });
     session.handlerOf<(event: unknown) => void>("tool_execution_end")({ toolCallId: "c1" });
+
+    await registered[LINK]({ toolCallId: "c1", surface: "bash", command: "cat b" });
+
+    expect(sent).toEqual(["cat b"]);
+  });
+
+  it("takes the whole command only from a shell's call, not from another tool that has a command of its own", async () => {
+    const { session, ready, registered, sent } = aSessionWhere([
+      { provider: "shannon", id: "coder", answers: "ALLOW" },
+    ]);
+    ready();
+    await settled();
+    const called = session.handlerOf<(event: unknown) => void>("tool_call");
+    called({ toolCallId: "c1", toolName: "mcp", input: { command: "something else entirely" } });
 
     await registered[LINK]({ toolCallId: "c1", surface: "bash", command: "cat b" });
 

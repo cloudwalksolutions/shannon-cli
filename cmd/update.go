@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,8 +13,26 @@ import (
 	"golang.org/x/mod/semver"
 )
 
+type version string
+
+func versionTagged(tag string) version {
+	return version(strings.TrimPrefix(tag, "v"))
+}
+
+func (v version) tag() string {
+	return "v" + string(v)
+}
+
+func (v version) isRelease() bool {
+	return semver.IsValid(v.tag())
+}
+
+func (v version) isOlderThan(other version) bool {
+	return semver.Compare(v.tag(), other.tag()) < 0
+}
+
 func noticeNewerShannon(env Env) {
-	if os.Getenv("SHANNON_NO_UPDATE_CHECK") != "" || !semver.IsValid("v"+env.Version) {
+	if os.Getenv("SHANNON_NO_UPDATE_CHECK") != "" || !version(env.Version).isRelease() {
 		return
 	}
 	checked := env.shannonHome().file("update-check")
@@ -23,9 +40,9 @@ func noticeNewerShannon(env Env) {
 		return
 	}
 	_ = os.WriteFile(checked, nil, 0o600)
-	latest, err := findLatestRelease(env, env.Deployment.Repository, quickAnswer)
-	if err == nil && semver.Compare(latest.Tag, "v"+env.Version) > 0 {
-		fmt.Fprintf(env.Stderr, "shannon %s is out; run: shannon update\n", strings.TrimPrefix(latest.Tag, "v"))
+	latest, err := findLatestRelease(env, env.Deployment.Repository, env.Patience.Quick)
+	if err == nil && version(env.Version).isOlderThan(versionTagged(latest.Tag)) {
+		fmt.Fprintf(env.Stderr, "shannon %s is out; run: shannon update\n", versionTagged(latest.Tag))
 	}
 }
 
@@ -36,18 +53,36 @@ func update(env Env) error {
 	return updateTools(env)
 }
 
-var packageManagers = []struct {
+type packageManager struct {
 	installsUnder string
 	command       string
 	fetchNewest   []string
-	upgrade       []string
-}{
+	upgradeWith   []string
+}
+
+var packageManagers = []packageManager{
 	{"/Caskroom/", "brew", []string{"update"}, []string{"upgrade", "--cask"}},
 	{"/scoop/apps/", "scoop", []string{"update"}, []string{"update"}},
 }
 
+func findPackageManagerOf(program string) (packageManager, bool) {
+	for _, manager := range packageManagers {
+		if strings.Contains(filepath.ToSlash(program), manager.installsUnder) {
+			return manager, true
+		}
+	}
+	return packageManager{}, false
+}
+
+func (m packageManager) upgrade(env Env, name string) error {
+	if err := runAttached(env, nil, m.command, m.fetchNewest...); err != nil {
+		return err
+	}
+	return runAttached(env, nil, m.command, append(slices.Clone(m.upgradeWith), name)...)
+}
+
 func updateShannon(env Env) error {
-	if !semver.IsValid("v" + env.Version) {
+	if !version(env.Version).isRelease() {
 		fmt.Fprintln(env.Stdout, "This shannon was built from source, so it is left as it is")
 		return nil
 	}
@@ -55,70 +90,32 @@ func updateShannon(env Env) error {
 	if linkedTo, err := filepath.EvalSymlinks(env.Self); err == nil {
 		env.Self = linkedTo
 	}
-	installedAt := filepath.ToSlash(env.Self)
-	for _, manager := range packageManagers {
-		if strings.Contains(installedAt, manager.installsUnder) {
-			if err := runAttached(env, nil, manager.command, manager.fetchNewest...); err != nil {
-				return err
-			}
-			return runAttached(env, nil, manager.command, append(slices.Clone(manager.upgrade), name)...)
-		}
+	if manager, found := findPackageManagerOf(env.Self); found {
+		return manager.upgrade(env, name)
 	}
-	latest, err := findLatestRelease(env, env.Deployment.Repository, downloadMayStopArrivingFor)
+	latest, err := findLatestRelease(env, env.Deployment.Repository, env.Patience.Download)
 	if err != nil {
 		return fmt.Errorf("finding the latest shannon: %w", err)
 	}
-	version := strings.TrimPrefix(latest.Tag, "v")
-	if semver.Compare("v"+version, "v"+env.Version) <= 0 {
+	newest := versionTagged(latest.Tag)
+	if !version(env.Version).isOlderThan(newest) {
 		fmt.Fprintln(env.Stdout, "shannon", env.Version, "is up to date")
 		return nil
 	}
-	data, err := latest.binary(shannonPackagedFor(name, version, env.OS, env.Arch))
-	if err != nil {
+	if err := latest.install(shannonPackagedFor(name, string(newest), env.platform()), env.Self, env.platform()); err != nil {
 		return err
 	}
-	if err := replaceSelf(env.OS, env.Self, data); err != nil {
-		return err
-	}
-	fmt.Fprintln(env.Stdout, "Updated shannon to", version)
+	fmt.Fprintln(env.Stdout, "Updated shannon to", newest)
 	return nil
 }
 
-func shannonPackagedFor(name, version, goos, goarch string) packaged {
-	what := fmt.Sprintf("shannon %s for %s/%s", version, goos, goarch)
-	archive := name + "_" + version + "_" + goos + "_" + goarch
-	if goos == "windows" {
-		return packaged{what, archive + ".zip", func(packed []byte) ([]byte, error) { return unpackZip(packed, "shannon.exe") }}
+func shannonPackagedFor(name, version string, on platform) packaged {
+	what := fmt.Sprintf("shannon %s for %s", version, on)
+	archive := name + "_" + version + "_" + on.os + "_" + on.arch
+	if on.isWindows() {
+		return packaged{what, archive + ".zip", "shannon.exe"}
 	}
-	return packaged{what, archive + ".tar.gz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "shannon") }}
-}
-
-func replaceSelf(goos, self string, data []byte) error {
-	mayRun := os.FileMode(0o755)
-	if installed, err := os.Stat(self); err == nil {
-		mayRun = installed.Mode().Perm()
-	}
-	takeItsPlace := func() error { return replaceWhole(self, data, mayRun) }
-	if goos == "windows" {
-		return withSelfSetAside(self, takeItsPlace)
-	}
-	return takeItsPlace()
-}
-
-func withSelfSetAside(self string, install func() error) error {
-	aside, err := os.CreateTemp(filepath.Dir(self), filepath.Base(self)+".old.*")
-	if err != nil {
-		return err
-	}
-	_ = aside.Close()
-	if err := os.Rename(self, aside.Name()); err != nil {
-		_ = os.Remove(aside.Name())
-		return err
-	}
-	if err := install(); err != nil {
-		return errors.Join(err, os.Rename(aside.Name(), self))
-	}
-	return nil
+	return packaged{what, archive + ".tar.gz", "shannon"}
 }
 
 func updateTools(env Env) error {
@@ -126,14 +123,14 @@ func updateTools(env Env) error {
 	if err != nil {
 		return err
 	}
-	if err := runAttached(env, []string{agentDirVariable(env)}, agent, "update", "--all"); err != nil {
+	if err := runAttached(env, []string{env.shannonHome().agentFolder().variable()}, agent, "update", "--all"); err != nil {
 		return err
 	}
 	if err := installCloudflared(env, locateCloudflared(env)); err != nil {
 		return err
 	}
 	if _, err := exec.LookPath("ollama"); env.UpdateOllama && err == nil {
-		return runInstaller(env, env.OllamaInstaller, "Ollama's")
+		return installer{env.OllamaInstaller, "Ollama's"}.run(env)
 	}
 	return nil
 }

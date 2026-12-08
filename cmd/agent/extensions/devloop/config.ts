@@ -1,24 +1,19 @@
 import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
-import { isPlainText } from "./command.ts";
 import defaults from "./defaults.json" with { type: "json" };
+import { isPlainObject, type JsonText, parseJson } from "./json-file.ts";
 import { isKey, respellNamedKey } from "./key.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
-import {
-  closed,
-  findSettingsForbiddenToProjects,
-  forbidToProjects,
-  inFile,
-  type JsonFile,
-  parseJson,
-  problemsIn,
-} from "./schema.ts";
-import { DOCK_WIDTH, isDockWidth, percentOf } from "./width.ts";
+import { closed, findSettingsForbiddenToProjects, forbidToProjects, inFile, problemsIn } from "./schema.ts";
+import { isPlainText } from "./text.ts";
+import { DOCK_WIDTH, isDockWidth, parsePercent } from "./width.ts";
 
 const Key = Type.Unsafe<KeyId>(Type.String());
+
+export const SearchesSchema = Type.Array(Type.String(), { minItems: 1 });
 
 const A_DAY = 24 * 60 * 60;
 
@@ -36,7 +31,7 @@ const ConfigSchema = closed({
   prs: closed({
     ...PrSourceSchema.properties,
     scope: Type.String(),
-    scopes: Type.Record(Type.String(), Type.Array(Type.String(), { minItems: 1 })),
+    scopes: Type.Record(Type.String(), SearchesSchema),
   }),
   runs: closed({ provider: Type.String(), tellAgent: Type.Boolean() }),
   tests: closed({ tellAgent: Type.Boolean() }),
@@ -49,7 +44,7 @@ export type Config = Static<typeof ConfigSchema>;
 
 export const SHIPPED_SCOPES: Config["prs"]["scopes"] = defaults.prs.scopes;
 
-type Layer = JsonFile & { fromProject?: boolean };
+type Layer = JsonText & { fromProject?: boolean };
 
 export function resolveConfig(layers: Layer[]): { config: Config; problems: string[]; leftOut: string[] } {
   const problems: string[] = [];
@@ -93,7 +88,7 @@ function unusableValues({ prs, runs, providers, dock, keys }: Config): string[] 
     Object.hasOwn(providers, runs.provider) ? [] : [`runs.provider names no provider in providers: ${runs.provider}`],
     Object.keys(prs.scopes).every(isPlainText) ? [] : ["prs.scopes has a name that is not plain text"],
     Object.hasOwn(prs.scopes, prs.scope) ? [] : [`prs.scope names no scope in prs.scopes: ${prs.scope}`],
-    isDockWidth(percentOf(dock.width)) ? [] : [`dock.width must be from ${min}% to ${max}%`],
+    isDockWidth(parsePercent(dock.width)) ? [] : [`dock.width must be from ${min}% to ${max}%`],
     Object.entries(keys).flatMap(([action, key], at, all) => keyProblems(action, key, all.slice(0, at))),
   ].flat();
 }
@@ -112,6 +107,3 @@ function merge(base: unknown, layer: unknown): unknown {
   for (const [key, value] of Object.entries(layer)) merged[key] = merge(base[key], value);
   return merged;
 }
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);

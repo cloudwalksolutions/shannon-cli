@@ -6,7 +6,7 @@ import { fakeUi, literalKeybindings, stubPaint } from "./doubles.ts";
 
 describe("showOutput", () => {
   it("keeps the newest output on screen in a short terminal", () => {
-    const ui = fakeUi(undefined, 20);
+    const ui = fakeUi({ rows: 20 });
     const output = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`).join("\n");
 
     showOutput(ui, "jest output", output);

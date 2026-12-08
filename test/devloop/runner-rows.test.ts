@@ -10,7 +10,7 @@ const stubRunner = (name: string, { status = "idle", elapsed, queued = false, la
   status,
   elapsed: () => elapsed,
   isQueued: queued,
-  last: lastTook === undefined ? undefined : { status: "pass" as const, output: "", ms: lastTook },
+  lastMs: () => lastTook,
 });
 
 const rowsOf = (...all: ReturnType<typeof stubRunner>[]) => new RunnerRows(stubPaint, { all });

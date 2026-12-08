@@ -1,22 +1,23 @@
-import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { parseJson, saveJson } from "./schema.ts";
+import { Value } from "typebox/value";
+import { SearchesSchema } from "./config.ts";
+import { isPlainObject, JsonFile, parseJson } from "./json-file.ts";
 import type { ScopesByName } from "./scopes.ts";
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+const asWritten = (value: unknown): Record<string, unknown> => (isPlainObject(value) ? value : {});
 
-const asWritten = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {});
-
-const isSearches = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.length > 0 && value.every((search) => typeof search === "string");
+const isSearches = (value: unknown): value is string[] => Value.Check(SearchesSchema, value);
 
 export class ScopesFile {
-  constructor(private readonly path: string) {}
+  private readonly file: JsonFile;
+
+  constructor(path: string) {
+    this.file = new JsonFile(path);
+  }
 
   scopes(): ScopesByName {
     const { prs } = this.settings() ?? {};
-    const scopes = isObject(prs) && isObject(prs.scopes) ? prs.scopes : {};
+    const scopes = isPlainObject(prs) && isPlainObject(prs.scopes) ? prs.scopes : {};
     return Object.fromEntries(
       Object.entries(scopes).filter((entry): entry is [string, string[]] => isSearches(entry[1])),
     );
@@ -36,17 +37,14 @@ export class ScopesFile {
 
   private changePrs(change: (prs: Record<string, unknown>) => Record<string, unknown>): string | undefined {
     const settings = this.settings();
-    if (!settings) return `${basename(this.path)} is not valid JSON; fix it first`;
-    return saveJson(this.path, { ...settings, prs: change(asWritten(settings.prs)) });
+    if (!settings) return `${basename(this.file.path)} is not valid JSON; fix it first`;
+    return this.file.write({ ...settings, prs: change(asWritten(settings.prs)) });
   }
 
   private settings(): Record<string, unknown> | undefined {
-    if (!existsSync(this.path)) return {};
-    try {
-      const parsed = parseJson(readFileSync(this.path, "utf8"));
-      return isObject(parsed) ? parsed : undefined;
-    } catch {
-      return undefined;
-    }
+    const { text, unreadable } = this.file.read();
+    if (text === undefined) return unreadable === undefined ? {} : undefined;
+    const parsed = parseJson(text);
+    return isPlainObject(parsed) ? parsed : undefined;
   }
 }

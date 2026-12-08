@@ -7,7 +7,7 @@ import (
 )
 
 func suggestTars(env Env) {
-	if env.Deployment.TarsInstallCommand == "" || env.OS == "windows" {
+	if env.Deployment.TarsInstallCommand == "" || env.platform().isWindows() {
 		return
 	}
 	if _, err := exec.LookPath("tars"); err == nil {

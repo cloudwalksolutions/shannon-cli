@@ -5,8 +5,8 @@ import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
 import { bound, MOVE_KEYS, REFRESH_KEY, type Shortcut, Shortcuts, typing } from "./key.ts";
 import type { Keyboard } from "./keyboard.ts";
 import type { Arranged, Layout } from "./layout.ts";
+import { BorderDrag, DoubleClick } from "./mouse.ts";
 import { CONFIRM, type Key, type Panel } from "./panel.ts";
-import { draggedTo } from "./width.ts";
 
 const SPIN_MS = 80;
 
@@ -43,10 +43,10 @@ const TO_AN_END = "first or last row";
 
 const BACK_TO_THE_CHAT = "back to the chat";
 
-const named = ({ key, hint }: Key) => [key === CONFIRM ? "enter" : key, hint];
+const describeKey = ({ key, hint }: Key) => [key === CONFIRM ? "enter" : key, hint];
 
 function hintsThatFit(keys: Key[], room: number): string {
-  const hints = keys.map((key) => named(key).join(" "));
+  const hints = keys.map((key) => describeKey(key).join(" "));
   const upTo = (count: number) => [...hints.slice(0, count), ALL_KEYS].join(" · ");
   const fitting = hints.filter((_, at) => visibleWidth(upTo(at + 1)) <= room).length;
   return upTo(fitting);
@@ -57,10 +57,9 @@ export class DevloopWindow implements Component {
   private at = 0;
   private arranged: Arranged;
   private spin = 0;
-  private dragging = false;
-  private draggedTo?: number;
+  private readonly drag = new BorderDrag();
+  private readonly doubleClick = new DoubleClick(DOUBLE_CLICK_MS);
   private readonly shortcuts = new Map<Panel, Shortcuts>();
-  private firstClick?: { x: number; y: number; at: number };
   private readonly spinner: ReturnType<typeof setInterval>;
 
   constructor(
@@ -108,13 +107,12 @@ export class DevloopWindow implements Component {
   }
 
   handleMouse(event: Pick<TuiMouseEvent, "type" | "button" | "x" | "y" | "screenX" | "width">) {
-    if (this.dragging && event.type !== "press") return this.drag(event);
-    this.dragging = false;
-    this.draggedTo = undefined;
+    if (this.drag.isHeld && event.type !== "press") return this.followDrag(event);
+    this.drag.letGo();
     if (event.type === "click") return this.clicked(event.x, event.y);
     if (event.type !== "press" || event.button !== "left") return undefined;
     if (event.x === 0 && this.dock.mode().resizable) {
-      this.dragging = true;
+      this.drag.grab();
       return { capture: true };
     }
     this.at = this.arranged.panelAt(event.x, event.y);
@@ -125,10 +123,7 @@ export class DevloopWindow implements Component {
   }
 
   private clicked(x: number, y: number) {
-    const first = this.firstClick;
-    const second = first !== undefined && first.x === x && first.y === y && Date.now() - first.at <= DOUBLE_CLICK_MS;
-    this.firstClick = second ? undefined : { x, y, at: Date.now() };
-    return second ? this.doubleClicked(x, y) : undefined;
+    return this.doubleClick.registerClick(x, y) ? this.doubleClicked(x, y) : undefined;
   }
 
   private doubleClicked(x: number, y: number) {
@@ -200,13 +195,9 @@ export class DevloopWindow implements Component {
     return this.dock.mode().layout;
   }
 
-  private drag({ type, x, screenX, width }: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {
-    if (type === "drag") this.draggedTo = draggedTo(screenX, screenX - x + width);
-    if (type === "release") {
-      this.dragging = false;
-      if (this.draggedTo !== undefined) this.dock.resizeTo(this.draggedTo);
-      this.draggedTo = undefined;
-    }
+  private followDrag(event: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {
+    const dropped = this.drag.follow(event);
+    if (dropped !== undefined) this.dock.resizeTo(dropped);
     return { handled: true };
   }
 

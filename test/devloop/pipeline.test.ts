@@ -53,15 +53,26 @@ describe("Pipeline", () => {
     ]);
   });
 
-  it("gives a run's logs, or why they could not be read, and says when its provider has no logs", async () => {
+  it("gives a run's logs, or fails saying why they could not be read, or that its provider has no logs command", async () => {
     const working = spyExecAnswering({ ci: { stdout: "compiled\n" } });
     const broken = spyExecAnswering({ ci: { stderr: "no such run", code: 1 } });
     const { logs: _none, ...withoutLogs } = provider;
+    const failure = (logs: Promise<string>) => logs.catch((error: Error) => error.message);
 
     expect({
       logs: await new Pipeline(provider, () => working.exec).logsOf(run("7")),
-      whyNot: await new Pipeline(provider, () => broken.exec).logsOf(run("7")).catch((error: Error) => error.message),
-      has: [new Pipeline(provider, () => working.exec).hasLogs, new Pipeline(withoutLogs, () => working.exec).hasLogs],
-    }).toEqual({ logs: "compiled\n", whyNot: "no such run", has: [true, false] });
+      broken: await failure(new Pipeline(provider, () => broken.exec).logsOf(run("7"))),
+      none: await failure(new Pipeline(withoutLogs, () => working.exec).logsOf(run("7"))),
+      ran: working.calls.length,
+    }).toEqual({ logs: "compiled\n", broken: "no such run", none: "This provider has no logs command", ran: 1 });
+  });
+
+  it("looks up nothing, running nothing, when its provider has no command to look up a run", async () => {
+    const { exec, calls } = spyExecAnswering({});
+
+    expect({ found: await new Pipeline(provider, () => exec).lookUp(run("7")), ran: calls }).toEqual({
+      found: undefined,
+      ran: [],
+    });
   });
 });

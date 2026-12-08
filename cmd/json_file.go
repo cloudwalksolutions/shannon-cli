@@ -44,6 +44,18 @@ func takePart[Part any](file map[string]any, name string) (Part, error) {
 	return part, nil
 }
 
+func openSection(file map[string]any, name string) (map[string]any, error) {
+	section, err := takePart[map[string]any](file, name)
+	if err != nil {
+		return nil, err
+	}
+	if section == nil {
+		section = map[string]any{}
+		file[name] = section
+	}
+	return section, nil
+}
+
 func replaceWhole(path string, data []byte, mode os.FileMode) error {
 	if held, err := os.ReadFile(path); err == nil && bytes.Equal(held, data) {
 		return nil

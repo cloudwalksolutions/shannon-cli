@@ -1,46 +1,73 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
 )
 
-func locateCloudflared(env Env) string {
-	name := "cloudflared"
-	if env.OS == "windows" {
-		name += ".exe"
-	}
-	return env.shannonHome().file("bin", name)
+type cloudflared string
+
+func locateCloudflared(env Env) cloudflared {
+	return cloudflared(env.shannonHome().file("bin", env.platform().nameProgram("cloudflared", ".exe")))
 }
 
-func ensureCloudflared(env Env) (string, error) {
+func ensureCloudflared(env Env) (cloudflared, error) {
 	path := locateCloudflared(env)
-	if _, err := os.Stat(path); err == nil {
+	if _, err := os.Stat(string(path)); err == nil {
 		return path, nil
 	}
 	return path, installCloudflared(env, path)
 }
 
-func installCloudflared(env Env, path string) error {
-	latest, err := findLatestRelease(env, "cloudflare/cloudflared", downloadMayStopArrivingFor)
+func (c cloudflared) signIn(app string, out io.Writer) error {
+	access := exec.Command(string(c), "access", "login", app)
+	access.Stdout, access.Stderr = out, out
+	if err := access.Run(); err != nil {
+		return fmt.Errorf("signing in to Cloudflare Access did not finish: %w", err)
+	}
+	return nil
+}
+
+func (c cloudflared) fetchToken(app string, within time.Duration) (string, error) {
+	waiting, giveUp := context.WithTimeout(context.Background(), within)
+	defer giveUp()
+	asked := exec.CommandContext(waiting, string(c), "access", "token", "-app="+app)
+	asked.WaitDelay = 200 * time.Millisecond
+	token, err := asked.Output()
+	if waiting.Err() != nil {
+		return "", fmt.Errorf("cloudflared did not answer within %s", within)
+	}
+	if err != nil {
+		return "", errSignedOut
+	}
+	return strings.TrimSpace(string(token)), nil
+}
+
+func (c cloudflared) writeTokenCommand(app string) string {
+	return `!"` + filepath.ToSlash(string(c)) + `" access token -app=` + app
+}
+
+func installCloudflared(env Env, path cloudflared) error {
+	latest, err := findLatestRelease(env, "cloudflare/cloudflared", env.Patience.Download)
 	if err != nil {
 		return fmt.Errorf("finding the latest cloudflared: %w", err)
 	}
-	data, err := latest.binary(cloudflaredPackagedFor(env.OS, env.Arch))
-	if err != nil {
-		return err
-	}
-	return replaceWhole(path, data, 0o755)
+	return latest.install(cloudflaredPackagedFor(env.platform()), string(path), env.platform())
 }
 
-func cloudflaredPackagedFor(goos, goarch string) packaged {
-	what := fmt.Sprintf("cloudflared for %s/%s", goos, goarch)
-	asIs := func(binary []byte) ([]byte, error) { return binary, nil }
-	switch goos {
-	case "darwin":
-		return packaged{what, "cloudflared-darwin-" + goarch + ".tgz", func(packed []byte) ([]byte, error) { return unpackTgz(packed, "cloudflared") }}
-	case "windows":
-		return packaged{what, "cloudflared-windows-amd64.exe", asIs}
+func cloudflaredPackagedFor(on platform) packaged {
+	what := fmt.Sprintf("cloudflared for %s", on)
+	switch {
+	case on.os == "darwin":
+		return packaged{what, "cloudflared-darwin-" + on.arch + ".tgz", "cloudflared"}
+	case on.isWindows():
+		return packaged{what, "cloudflared-windows-amd64.exe", ""}
 	}
-	return packaged{what, "cloudflared-" + goos + "-" + goarch, asIs}
+	return packaged{what, "cloudflared-" + on.os + "-" + on.arch, ""}
 }

@@ -39,8 +39,8 @@ function testRunners(run: (runner: Runner, signal: AbortSignal) => Promise<Resul
     redraw: () => changes.count++,
     file,
   });
-  const the = (name: string) => runners.all?.find((runner) => runner.definition.name === name) as TestRunner;
-  const listed = () => runners.all?.map((runner) => runner.definition);
+  const the = (name: string) => runners.all?.find((runner) => runner.isNamed(name)) as TestRunner;
+  const listed = () => runners.all?.map((runner) => runner.toDefinition());
   return { runners, the, listed, told, changes, kept, file };
 }
 
@@ -76,7 +76,7 @@ describe("TestRunners", () => {
     const { runners, the, told } = testRunners(() => resultIn(1000, failed));
     void runners.run(the("jest"));
 
-    runners.stop(the("jest"));
+    the("jest").stop();
     await vi.advanceTimersByTimeAsync(1000);
 
     expect({ status: the("jest").status, told }).toEqual({ status: "stopped", told: [] });
@@ -92,12 +92,12 @@ describe("TestRunners", () => {
 
     void runners.runAll();
     const queued = ["jest", "go", "lint"].map((name) => the(name).isQueued);
-    runners.stop(the("go"));
+    the("go").stop();
     await vi.advanceTimersByTimeAsync(100);
     const afterTheFirst = [...starts];
     await vi.advanceTimersByTimeAsync(100);
 
-    expect({ queued, afterTheFirst, starts, goRan: the("go").last !== undefined }).toEqual({
+    expect({ queued, afterTheFirst, starts, goRan: the("go").lastMs() !== undefined }).toEqual({
       queued: [false, true, true],
       afterTheFirst: ["jest", "lint"],
       starts: ["jest", "lint"],
@@ -113,7 +113,7 @@ describe("TestRunners", () => {
     };
     const { runners, the } = testRunners(jestNeverEnds);
     void runners.run(the("jest"));
-    runners.stop(the("jest"));
+    the("jest").stop();
 
     const ranAll = runners.runAll();
     await vi.advanceTimersByTimeAsync(100);
@@ -322,7 +322,7 @@ describe("TestRunners", () => {
       stopped: signals[0].aborted,
       told,
       changes: changes.count - changesBefore,
-      kept: the("jest").last,
+      kept: the("jest").lastOutput(),
     }).toEqual({ starts: ["jest"], stopped: true, told: [], changes: 0, kept: undefined });
   });
 });

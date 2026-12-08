@@ -1,4 +1,6 @@
-import { isPlainText } from "./command.ts";
+import { NameRules } from "./text.ts";
+
+const SCOPE_NAMES = new NameRules("scope");
 
 export type ScopesByName = Record<string, string[]>;
 
@@ -42,10 +44,7 @@ export class Scopes {
   }
 
   add(name: string, searches: string[]): string | undefined {
-    if (!name) return "A scope needs a name";
-    if (!isPlainText(name)) return "A scope's name must be plain text on one line";
-    if (holds(this.all, name)) return `There is already a scope called ${name}`;
-    return this.change(name, searches);
+    return SCOPE_NAMES.validate(name, (taken) => holds(this.all, taken)) ?? this.change(name, searches);
   }
 
   change(name: string, searches: string[]): string | undefined {

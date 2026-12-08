@@ -1,9 +1,8 @@
-import { readFileSync, writeFileSync } from "node:fs";
 import { type Static, type TObject, Type } from "typebox";
 import { Value } from "typebox/value";
 import { type Config, ModeSchema } from "./config.ts";
-import { parseJson } from "./schema.ts";
-import { percentOf } from "./width.ts";
+import { isPlainObject, JsonFile } from "./json-file.ts";
+import { parsePercent } from "./width.ts";
 
 const ToldSchema = Type.Object({ tests: Type.Optional(Type.Boolean()), runs: Type.Optional(Type.Boolean()) });
 
@@ -17,20 +16,22 @@ type Remembered = Static<typeof RememberedSchema>;
 
 type Mode = Config["dock"]["mode"];
 
-type ToldPanel = "tests" | "runs";
+export type ToldPanel = "tests" | "runs";
 
 export class Preferences {
   private remembered: Remembered;
+  private readonly file: JsonFile;
 
   constructor(
-    private readonly path: string,
-    private readonly config: Config,
+    path: string,
+    private readonly config: Pick<Config, "dock" | ToldPanel>,
   ) {
+    this.file = new JsonFile(path);
     this.remembered = this.read();
   }
 
   get width(): number {
-    return this.remembered.width ?? percentOf(this.config.dock.width);
+    return this.remembered.width ?? parsePercent(this.config.dock.width);
   }
 
   get mode(): Mode {
@@ -55,35 +56,23 @@ export class Preferences {
 
   private remember(change: (now: Remembered) => Remembered): void {
     this.remembered = change({ ...this.remembered, ...this.read() });
-    try {
-      writeFileSync(this.path, `${JSON.stringify(this.remembered)}\n`);
-    } catch {
-      return;
-    }
+    this.file.write(this.remembered);
   }
 
   private read(): Remembered {
-    const written = asWritten(parseJson(readWhatItCan(this.path)));
-    const told = keepWhatFits(ToldSchema, asWritten(written.tellAgent));
-    const { tellAgent: _checkedPartByPart, ...rest } = keepWhatFits(RememberedSchema, written);
-    return { ...rest, ...(Object.keys(told).length > 0 && { tellAgent: told }) };
+    const written = this.file.readValue();
+    return isPlainObject(written) ? (keepWhatFits(RememberedSchema, written) as Remembered) : {};
   }
 }
 
-const asWritten = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-
-function readWhatItCan(path: string): string {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return "";
-  }
-}
-
-function keepWhatFits<Schema extends TObject>(schema: Schema, written: Record<string, unknown>): Static<Schema> {
-  const fitting = Object.entries(schema.properties).filter(
-    ([name, expected]) => written[name] !== undefined && Value.Check(expected, written[name]),
-  );
-  return Object.fromEntries(fitting.map(([name]) => [name, written[name]])) as Static<Schema>;
+function keepWhatFits(schema: TObject, written: Record<string, unknown>): Record<string, unknown> {
+  const kept = Object.entries(schema.properties).flatMap(([name, expected]) => {
+    const value = written[name];
+    if (isPlainObject(value) && "properties" in expected) {
+      const inner = keepWhatFits(expected as TObject, value);
+      return Object.keys(inner).length > 0 ? [[name, inner]] : [];
+    }
+    return value !== undefined && Value.Check(expected, value) ? [[name, value]] : [];
+  });
+  return Object.fromEntries(kept);
 }

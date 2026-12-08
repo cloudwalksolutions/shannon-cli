@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import { vi } from "vitest";
 import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
 import type { DockUi } from "../../cmd/agent/extensions/devloop/dock.ts";
@@ -121,7 +122,10 @@ type Opened = {
   focused: boolean;
 };
 
-export function fakeUi(theme = stubPaint, terminalRows = 40, terminal = { kittyProtocolActive: true }) {
+export type Terminal = { kittyProtocolActive: boolean; modifyOtherKeysActive?: boolean };
+
+export function fakeUi({ rows: terminalRows = 40, terminal = { kittyProtocolActive: true } as Terminal } = {}) {
+  const theme = stubPaint;
   const opened: Opened[] = [];
   const renders = { count: 0 };
   const keyboard: { owner: unknown } = { owner: null };
@@ -162,11 +166,21 @@ export function fakeUi(theme = stubPaint, terminalRows = 40, terminal = { kittyP
     if (factory) widgets.set(key, { component: factory(tui, theme), options });
     else widgets.delete(key);
   };
+  const topOverlay = () => opened.at(-1);
   return {
     opened,
     renders,
-    widgets,
-    keyboard,
+    overlayWidth: () => topOverlay()?.shownWith.width,
+    type: (key: string) => topOverlay()?.component.handleInput(key),
+    screen: (width: number) => topOverlay()?.component.render(width).map(stripVTControlCharacters) ?? [],
+    keyboardOwner: () => keyboard.owner,
+    giveKeyboardTo: (component: unknown) => {
+      keyboard.owner = component;
+    },
+    belowTheEditor: () => {
+      const shown = widgets.get("devloop");
+      return shown?.options?.placement === "belowEditor" ? shown.component : undefined;
+    },
     setWidget: setWidget as unknown as DockUi["setWidget"],
     custom: custom as unknown as DockUi["custom"],
   };

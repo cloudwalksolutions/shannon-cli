@@ -1,8 +1,8 @@
 import type { ExtensionUIContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, type TuiMouseEvent, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { visibleText } from "./command.ts";
-import { frame, innerWidth, note, type Paint } from "./frame.ts";
+import { drawNote, frame, innerWidth, type Paint } from "./frame.ts";
 import { bound, MOVE_KEYS, Shortcuts, typing } from "./key.ts";
+import { visibleText } from "./text.ts";
 
 const HEIGHT_PERCENT = 80;
 
@@ -79,7 +79,7 @@ export class OutputView implements Component {
     const { wrapped, top, title } = this;
     const shown = wrapped.slice(top, top + this.rows());
     if (!shown.length)
-      return frame(theme, { title, footer: CLOSE, focused: true }, [note(theme, "No output", width)], width);
+      return frame(theme, { title, footer: CLOSE, focused: true }, [drawNote(theme, "No output", width)], width);
     const badge = `${top + 1}-${top + shown.length}/${wrapped.length}`;
     const footer = `${MOVE_KEYS.rowBelow}/${MOVE_KEYS.rowAbove} ${SCROLL} · ${CLOSE}`;
     return frame(theme, { title, badge, footer, focused: true }, shown, width);

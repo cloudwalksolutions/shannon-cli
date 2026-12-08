@@ -13,7 +13,7 @@ const AGES: [atLeast: number, unit: string][] = [
   [MINUTE, "m"],
 ];
 
-function ago(ms: number): string {
+function formatAge(ms: number): string {
   const [size, unit] = AGES.find(([atLeast]) => ms >= atLeast) ?? [];
   return size ? `${Math.floor(ms / size)}${unit}` : "now";
 }
@@ -47,7 +47,7 @@ export class RunRows extends RowList<Run> {
     const muted = (text: string) => this.theme.fg("muted", text);
     const title = run.title ? muted(` ${run.title}`) : "";
     const watching = isWatched?.(run) ? muted(" · watching") : "";
-    const age = run.started === undefined ? "" : muted(ago(this.now() - run.started));
+    const age = run.started === undefined ? "" : muted(formatAge(this.now() - run.started));
     return spread(`${statusIcon(this.theme, run.status, spin)} ${run.name}${watching}${title}`, age, width);
   }
 }
