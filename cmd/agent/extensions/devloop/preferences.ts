@@ -2,7 +2,7 @@ import { type Static, type TObject, Type } from "typebox";
 import { Value } from "typebox/value";
 import { type Config, ModeSchema } from "./config.ts";
 import { isPlainObject, JsonFile } from "./json-file.ts";
-import { percentOf } from "./width.ts";
+import { parsePercent } from "./width.ts";
 
 const ToldSchema = Type.Object({ tests: Type.Optional(Type.Boolean()), runs: Type.Optional(Type.Boolean()) });
 
@@ -31,7 +31,7 @@ export class Preferences {
   }
 
   get width(): number {
-    return this.remembered.width ?? percentOf(this.config.dock.width);
+    return this.remembered.width ?? parsePercent(this.config.dock.width);
   }
 
   get mode(): Mode {

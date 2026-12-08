@@ -43,10 +43,10 @@ const TO_AN_END = "first or last row";
 
 const BACK_TO_THE_CHAT = "back to the chat";
 
-const named = ({ key, hint }: Key) => [key === CONFIRM ? "enter" : key, hint];
+const describeKey = ({ key, hint }: Key) => [key === CONFIRM ? "enter" : key, hint];
 
 function hintsThatFit(keys: Key[], room: number): string {
-  const hints = keys.map((key) => named(key).join(" "));
+  const hints = keys.map((key) => describeKey(key).join(" "));
   const upTo = (count: number) => [...hints.slice(0, count), ALL_KEYS].join(" · ");
   const fitting = hints.filter((_, at) => visibleWidth(upTo(at + 1)) <= room).length;
   return upTo(fitting);

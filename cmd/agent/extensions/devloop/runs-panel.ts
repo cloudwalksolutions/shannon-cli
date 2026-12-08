@@ -3,7 +3,7 @@ import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { LogView } from "./log-view.ts";
 import type { Output } from "./output.ts";
-import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
+import { CONFIRM, type Key, type Look, type Panel, writeBadge } from "./panel.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { type Polling, poll } from "./poll.ts";
 import { RunRows } from "./run-rows.ts";
@@ -47,7 +47,7 @@ export class RunsPanel implements Panel {
   }
 
   badge(): string {
-    return badgeOf(this.rows.position(), this.host.reports);
+    return writeBadge(this.rows.position(), this.host.reports);
   }
 
   summary(): string {

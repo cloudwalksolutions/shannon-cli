@@ -6,7 +6,7 @@ type KeySupport = { kittyProtocolActive: boolean; modifyOtherKeysActive?: boolea
 
 const PROBE = "devloop-terminal";
 
-export function terminalIn(ui: Pick<ExtensionUIContext, "setWidget">): Promise<KeySupport> {
+export function probeTerminal(ui: Pick<ExtensionUIContext, "setWidget">): Promise<KeySupport> {
   return new Promise((resolve) => {
     ui.setWidget(PROBE, (tui) => {
       resolve(tui.terminal as KeySupport);
@@ -32,7 +32,7 @@ type Ui = Pick<ExtensionUIContext, "setWidget" | "notify">;
 
 export async function warnOfKeysThatCannotArrive(ui: Ui, keys: Record<string, string>, tmux?: Exec): Promise<void> {
   const unsent = Object.entries(keys).filter(([, key]) => needsExtendedKeys(key));
-  if (!unsent.length || (await sendsExtendedKeys(await terminalIn(ui), tmux))) return;
+  if (!unsent.length || (await sendsExtendedKeys(await probeTerminal(ui), tmux))) return;
   ui.notify(adviseOnUnsentKeys(unsent, keys.toggle, tmux !== undefined), "warning");
 }
 

@@ -2,7 +2,7 @@ import type { Ask } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
-import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
+import { CONFIRM, type Key, type Look, type Panel, writeBadge } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
 import { buildRunner, type Runner } from "./runners.ts";
 import type { TestRunners } from "./test-runners.ts";
@@ -46,7 +46,7 @@ export class TestsPanel implements Panel {
   }
 
   badge(): string {
-    return badgeOf(this.rows.position(), this.host.reports);
+    return writeBadge(this.rows.position(), this.host.reports);
   }
 
   summary(): string | undefined {

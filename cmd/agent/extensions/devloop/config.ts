@@ -9,7 +9,7 @@ import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
 import { closed, findSettingsForbiddenToProjects, forbidToProjects, inFile, problemsIn } from "./schema.ts";
 import { isPlainText } from "./text.ts";
-import { DOCK_WIDTH, isDockWidth, percentOf } from "./width.ts";
+import { DOCK_WIDTH, isDockWidth, parsePercent } from "./width.ts";
 
 const Key = Type.Unsafe<KeyId>(Type.String());
 
@@ -88,7 +88,7 @@ function unusableValues({ prs, runs, providers, dock, keys }: Config): string[] 
     Object.hasOwn(providers, runs.provider) ? [] : [`runs.provider names no provider in providers: ${runs.provider}`],
     Object.keys(prs.scopes).every(isPlainText) ? [] : ["prs.scopes has a name that is not plain text"],
     Object.hasOwn(prs.scopes, prs.scope) ? [] : [`prs.scope names no scope in prs.scopes: ${prs.scope}`],
-    isDockWidth(percentOf(dock.width)) ? [] : [`dock.width must be from ${min}% to ${max}%`],
+    isDockWidth(parsePercent(dock.width)) ? [] : [`dock.width must be from ${min}% to ${max}%`],
     Object.entries(keys).flatMap(([action, key], at, all) => keyProblems(action, key, all.slice(0, at))),
   ].flat();
 }

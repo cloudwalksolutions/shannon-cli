@@ -1,5 +1,6 @@
 import { type TProperties, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
+import { listChoices } from "./text.ts";
 
 export const closed = <Properties extends TProperties>(properties: Properties) =>
   Type.Object(properties, { additionalProperties: false });
@@ -21,8 +22,6 @@ export const inFile = (path: string) => (problem: string) => `${problem} (${path
 
 const setting = (pointer: string) => pointer.slice(1).replaceAll("/", ".");
 
-const oneOf = (choices: unknown[]) => `${choices.slice(0, -1).join(", ")} or ${choices.at(-1)}`;
-
 export function problemsIn(schema: TSchema, parsed: unknown): string[] {
   if (parsed === undefined) return ["The file is not valid JSON"];
   const errors = [...Value.Errors(schema, parsed)];
@@ -35,7 +34,7 @@ export function problemsIn(schema: TSchema, parsed: unknown): string[] {
     .map((error) => {
       const name = setting(error.instancePath);
       if (error.schemaPath.endsWith("/additionalProperties")) return `${name} is not a setting devloop knows`;
-      if (error.keyword === "anyOf") return `${name} must be ${oneOf(choicesAt(error.instancePath))}`;
+      if (error.keyword === "anyOf") return `${name} must be ${listChoices(choicesAt(error.instancePath))}`;
       return `${name} ${error.message}`.trim();
     });
 }

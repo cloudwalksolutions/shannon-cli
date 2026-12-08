@@ -4,6 +4,8 @@ export function visibleText(value: unknown): string {
   return replaceControlCharacters(stripTerminalSequences(String(value)));
 }
 
+export const listChoices = (choices: unknown[]) => `${choices.slice(0, -1).join(", ")} or ${choices.at(-1)}`;
+
 export const isPlainText = (name: string) => name.trim() !== "" && visibleText(name) === name;
 
 export class NameRules {

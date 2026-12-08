@@ -46,6 +46,6 @@ export function spread(left: string, right: string, width: number): string {
   return `${kept}${" ".repeat(width - visibleWidth(kept) - visibleWidth(right))}${right}`;
 }
 
-export function note(theme: Paint, text: string, width: number): string {
+export function drawNote(theme: Paint, text: string, width: number): string {
   return cut(theme.fg("muted", text), width);
 }
