@@ -1,9 +1,8 @@
-import { basename } from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { type Checked, CheckedFile } from "./checked-file.ts";
 import { type Runner, RunnerSchema, validateRunner } from "./runners.ts";
-import { closed, inFile, problemsIn } from "./schema.ts";
-import { SettingsFile } from "./settings-file.ts";
+import { closed, problemsIn } from "./schema.ts";
 
 const Schema = closed({ runners: Type.Array(RunnerSchema) });
 
@@ -14,30 +13,25 @@ function validateRunners(runners: Runner[]): string[] {
   });
 }
 
+function checkRunners(written: unknown): Checked<Runner[]> {
+  if (!Value.Check(Schema, written)) return { problems: problemsIn(Schema, written) };
+  const problems = validateRunners(written.runners);
+  return problems.length ? { problems } : { held: written.runners };
+}
+
 export class RunnersFile {
-  private readonly file: SettingsFile;
+  private readonly file: CheckedFile<Runner[]>;
 
   constructor(path: string) {
-    this.file = new SettingsFile(path);
+    this.file = new CheckedFile(path, checkRunners);
   }
 
   load(): { runners?: Runner[]; problems: string[] } {
-    const { value, problem } = this.file.load();
-    if (value === undefined && problem === undefined) return { problems: [] };
-    const problems = problem ? [problem] : this.problemsOr(value);
-    return Array.isArray(problems)
-      ? { runners: [], problems: problems.map(inFile(this.file.path)) }
-      : { runners: problems.runners, problems: [] };
-  }
-
-  private problemsOr(parsed: unknown): string[] | { runners: Runner[] } {
-    if (!Value.Check(Schema, parsed)) return problemsIn(Schema, parsed);
-    const problems = validateRunners(parsed.runners);
-    return problems.length ? problems : parsed;
+    const { held, problems } = this.file.load();
+    return problems.length ? { runners: [], problems } : { runners: held, problems };
   }
 
   save(runners: Runner[]): string | undefined {
-    if (this.load().problems.length > 0) return `${basename(this.file.path)} could not be read; fix it first`;
-    return this.file.write({ runners });
+    return this.file.save({ runners });
   }
 }
