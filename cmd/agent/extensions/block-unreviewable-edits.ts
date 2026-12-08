@@ -26,7 +26,7 @@ export type Rules = {
   rules: Rule[];
 };
 
-const USE_TOOLS =
+export const USE_TOOLS =
   "Use the edit tool (exact string replacement) or the write tool (full file) so the change is reviewable as a diff.";
 
 type Files = { isScratch(path: string): boolean; isASourceFile(path: string): boolean };

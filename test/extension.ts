@@ -18,7 +18,3 @@ export function pluggedIn(extension: (pi: ExtensionAPI) => void) {
     listenerOn: <Listens extends Handler>(channel: string) => found<Listens>(listeners, channel),
   };
 }
-
-export function handlerOf<Listens extends Handler>(extension: (pi: ExtensionAPI) => void, event: string): Listens {
-  return pluggedIn(extension).handlerOf<Listens>(event);
-}

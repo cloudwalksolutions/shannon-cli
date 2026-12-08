@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import providers from "../cmd/agent/extensions/providers.ts";
-import { handlerOf } from "./extension.ts";
+import { pluggedIn } from "./extension.ts";
 
 type Started = (event: unknown, ctx: unknown) => void;
 
 function notesAtStartWith(connected: string[], mode = "tui") {
   const notes: string[] = [];
-  handlerOf<Started>(providers, "session_start")(
+  pluggedIn(providers).handlerOf<Started>("session_start")(
     {},
     {
       mode,

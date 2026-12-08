@@ -2,15 +2,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { judgingShell, LINK, modelChosenIn } from "../cmd/agent/extensions/shell-judge.ts";
+import { type Ask, judgingShell, LINK, modelChosenIn } from "../cmd/agent/extensions/shell-judge.ts";
 import { pluggedIn } from "./extension.ts";
 
-type Ask = {
-  surface?: string;
-  command?: string;
-  toolCallId?: string;
-  accessIntent?: { surface: string; askingUnits?: { command: string }[] };
-};
 type Authorizes = (ask: Ask) => Promise<unknown>;
 
 type Answering = { provider: string; id: string; answers: string | Error };

@@ -10,7 +10,7 @@ const SHELL = "bash";
 const LOCAL = "local";
 const PATIENCE_MS = 20_000;
 
-type Ask = {
+export type Ask = {
   surface?: string | null;
   command?: string;
   toolCallId?: string;
