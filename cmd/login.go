@@ -1,14 +1,12 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 )
@@ -18,10 +16,8 @@ func login(env Env) error {
 	if err != nil {
 		return err
 	}
-	access := exec.Command(cloudflared, "access", "login", env.Deployment.URL)
-	access.Stdout, access.Stderr = env.Stderr, env.Stderr
-	if err := access.Run(); err != nil {
-		return fmt.Errorf("signing in to Cloudflare Access did not finish: %w", err)
+	if err := cloudflared.signIn(env.Deployment.URL, env.Stderr); err != nil {
+		return err
 	}
 	signedIn, err := signInAndRemember(env)
 	if err != nil {
@@ -34,8 +30,8 @@ func login(env Env) error {
 var errSignedOut = errors.New("not signed in to Shannon; run: shannon login")
 
 func printFreshToken(env Env) error {
-	signedIn, current := loadSession(env)
-	if !current {
+	signedIn, found := env.sessionFile().load()
+	if !found || !signedIn.isCurrent(time.Now()) {
 		var err error
 		if signedIn, err = signInAndRemember(env); err != nil {
 			return err
@@ -45,43 +41,46 @@ func printFreshToken(env Env) error {
 	return nil
 }
 
-func loadSession(env Env) (session, bool) {
-	var saved session
-	data, err := os.ReadFile(locateSession(env))
-	if err == nil {
-		err = json.Unmarshal(data, &saved)
-	}
-	return saved, err == nil && saved.Token != "" && saved.ExpiresAt > time.Now().Unix()
-}
-
-func locateSession(env Env) string {
-	return env.shannonHome().file("session.json")
-}
-
 type session struct {
 	Token     string `json:"token"`
 	ExpiresAt int64  `json:"expires_at"`
 	Email     string `json:"email"`
 }
 
+func (s session) isCurrent(now time.Time) bool {
+	return s.Token != "" && s.ExpiresAt > now.Unix()
+}
+
+type sessionFile string
+
+func (env Env) sessionFile() sessionFile {
+	return sessionFile(env.shannonHome().file("session.json"))
+}
+
+func (file sessionFile) load() (session, bool) {
+	var saved session
+	data, err := os.ReadFile(string(file))
+	if err == nil {
+		err = json.Unmarshal(data, &saved)
+	}
+	return saved, err == nil
+}
+
+func (file sessionFile) save(signedIn session) error {
+	saved, _ := json.Marshal(signedIn)
+	return replaceWhole(string(file), saved, 0o600)
+}
+
 func signInAndRemember(env Env) (session, error) {
-	waiting, giveUp := context.WithTimeout(context.Background(), downloadMayStopArrivingFor)
-	defer giveUp()
-	asked := exec.CommandContext(waiting, locateCloudflared(env), "access", "token", "-app="+env.Deployment.URL)
-	asked.WaitDelay = 200 * time.Millisecond
-	accessToken, err := asked.Output()
-	if waiting.Err() != nil {
-		return session{}, fmt.Errorf("cloudflared did not answer within %s", downloadMayStopArrivingFor)
-	}
+	accessToken, err := locateCloudflared(env).fetchToken(env.Deployment.URL)
 	if err != nil {
-		return session{}, errSignedOut
+		return session{}, err
 	}
-	signedIn, err := signIn(env.Deployment, strings.TrimSpace(string(accessToken)))
+	signedIn, err := signIn(env.Deployment, accessToken)
 	if err != nil {
 		return signedIn, err
 	}
-	saved, _ := json.Marshal(signedIn)
-	return signedIn, replaceWhole(locateSession(env), saved, 0o600)
+	return signedIn, env.sessionFile().save(signedIn)
 }
 
 func signIn(deployment Deployment, accessToken string) (session, error) {
