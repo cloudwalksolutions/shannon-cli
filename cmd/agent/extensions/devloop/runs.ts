@@ -1,7 +1,8 @@
 import { type Static, Type } from "typebox";
 import { type Exec, newest, type Row, readField, readRequiredField, runFilled, runList } from "./command.ts";
+import { parseJson } from "./json-file.ts";
 import type { Listing } from "./row-list.ts";
-import { closed, parseJson } from "./schema.ts";
+import { closed } from "./schema.ts";
 
 const StatusSchema = Type.Union([
   Type.Literal("running"),

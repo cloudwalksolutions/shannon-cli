@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
@@ -9,6 +8,7 @@ import { resolveConfig, SHIPPED_SCOPES } from "./config.ts";
 import { DOCK_ACTIONS, Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
+import { JsonFile } from "./json-file.ts";
 import { findClash, needsExtendedKeys, typesNothingInTheChat } from "./key.ts";
 import { adviseOnUnsentKeys, sendsExtendedKeys, terminalIn } from "./key-support.ts";
 import { showOutput } from "./output.ts";
@@ -21,7 +21,6 @@ import { PullRequests } from "./pull-requests.ts";
 import { runCommandOf } from "./runners.ts";
 import { RunnersFile } from "./runners-file.ts";
 import { RUNS_KEYS, RunsPanel } from "./runs-panel.ts";
-import type { JsonFile } from "./schema.ts";
 import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
 import { type Ended, openInTerminal, pauseScreen } from "./terminal.ts";
@@ -41,8 +40,8 @@ type Ui = Pick<
 >;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
-  const yourSettings = readFile(join(folders.agentDir, "devloop.json"));
-  const projectsSettings = readFile(join(folders.cwd, ".pi", "devloop.json"));
+  const yourSettings = new JsonFile(join(folders.agentDir, "devloop.json")).read();
+  const projectsSettings = new JsonFile(join(folders.cwd, ".pi", "devloop.json")).read();
   const {
     config,
     problems: configProblems,
@@ -198,13 +197,4 @@ function holdTheTerminalWith(command: string, args: string[], cwd: string): Prom
     tool.on("error", (error) => ended({ error }));
     tool.on("close", (code, signal) => ended({ code, signal }));
   });
-}
-
-function readFile(path: string): JsonFile {
-  if (!existsSync(path)) return { path };
-  try {
-    return { path, text: readFileSync(path, "utf8") };
-  } catch (error) {
-    return { path, unreadable: (error as Error).message };
-  }
 }

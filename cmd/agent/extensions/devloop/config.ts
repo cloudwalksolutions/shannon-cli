@@ -2,19 +2,12 @@ import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import defaults from "./defaults.json" with { type: "json" };
+import { isPlainObject, type JsonText, parseJson } from "./json-file.ts";
 import { isKey, respellNamedKey } from "./key.ts";
 import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
-import {
-  closed,
-  findSettingsForbiddenToProjects,
-  forbidToProjects,
-  inFile,
-  type JsonFile,
-  parseJson,
-  problemsIn,
-} from "./schema.ts";
+import { closed, findSettingsForbiddenToProjects, forbidToProjects, inFile, problemsIn } from "./schema.ts";
 import { isPlainText } from "./text.ts";
 import { DOCK_WIDTH, isDockWidth, percentOf } from "./width.ts";
 
@@ -49,7 +42,7 @@ export type Config = Static<typeof ConfigSchema>;
 
 export const SHIPPED_SCOPES: Config["prs"]["scopes"] = defaults.prs.scopes;
 
-type Layer = JsonFile & { fromProject?: boolean };
+type Layer = JsonText & { fromProject?: boolean };
 
 export function resolveConfig(layers: Layer[]): { config: Config; problems: string[]; leftOut: string[] } {
   const problems: string[] = [];
@@ -112,6 +105,3 @@ function merge(base: unknown, layer: unknown): unknown {
   for (const [key, value] of Object.entries(layer)) merged[key] = merge(base[key], value);
   return merged;
 }
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);

@@ -1,8 +1,7 @@
-import { readFileSync, writeFileSync } from "node:fs";
 import { type Static, type TObject, Type } from "typebox";
 import { Value } from "typebox/value";
 import { type Config, ModeSchema } from "./config.ts";
-import { parseJson } from "./schema.ts";
+import { isPlainObject, JsonFile } from "./json-file.ts";
 import { percentOf } from "./width.ts";
 
 const ToldSchema = Type.Object({ tests: Type.Optional(Type.Boolean()), runs: Type.Optional(Type.Boolean()) });
@@ -21,11 +20,13 @@ type ToldPanel = "tests" | "runs";
 
 export class Preferences {
   private remembered: Remembered;
+  private readonly file: JsonFile;
 
   constructor(
-    private readonly path: string,
+    path: string,
     private readonly config: Config,
   ) {
+    this.file = new JsonFile(path);
     this.remembered = this.read();
   }
 
@@ -55,31 +56,18 @@ export class Preferences {
 
   private remember(change: (now: Remembered) => Remembered): void {
     this.remembered = change({ ...this.remembered, ...this.read() });
-    try {
-      writeFileSync(this.path, `${JSON.stringify(this.remembered)}\n`);
-    } catch {
-      return;
-    }
+    this.file.write(this.remembered);
   }
 
   private read(): Remembered {
-    const written = asWritten(parseJson(readWhatItCan(this.path)));
+    const written = asWritten(this.file.readValue());
     const told = keepWhatFits(ToldSchema, asWritten(written.tellAgent));
     const { tellAgent: _checkedPartByPart, ...rest } = keepWhatFits(RememberedSchema, written);
     return { ...rest, ...(Object.keys(told).length > 0 && { tellAgent: told }) };
   }
 }
 
-const asWritten = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-
-function readWhatItCan(path: string): string {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return "";
-  }
-}
+const asWritten = (value: unknown): Record<string, unknown> => (isPlainObject(value) ? value : {});
 
 function keepWhatFits<Schema extends TObject>(schema: Schema, written: Record<string, unknown>): Static<Schema> {
   const fitting = Object.entries(schema.properties).filter(

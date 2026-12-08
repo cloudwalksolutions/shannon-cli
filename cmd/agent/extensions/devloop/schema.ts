@@ -1,9 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { basename, dirname } from "node:path";
 import { type TProperties, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
-
-export type JsonFile = { path: string; text?: string; unreadable?: string };
 
 export const closed = <Properties extends TProperties>(properties: Properties) =>
   Type.Object(properties, { additionalProperties: false });
@@ -19,24 +15,6 @@ export function findSettingsForbiddenToProjects(schema: TSchema, at: string[] = 
   const { forbiddenToProjects, properties = {} } = schema as MaybeForbidden;
   if (forbiddenToProjects) return [at.join(".")];
   return Object.entries(properties).flatMap(([name, inner]) => findSettingsForbiddenToProjects(inner, [...at, name]));
-}
-
-export function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-export function saveJson(path: string, value: unknown): string | undefined {
-  try {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
-    return undefined;
-  } catch (error) {
-    return `Couldn't save ${basename(path)}: ${(error as Error).message}`;
-  }
 }
 
 export const inFile = (path: string) => (problem: string) => `${problem} (${path})`;
