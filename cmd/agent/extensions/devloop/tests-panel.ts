@@ -4,10 +4,10 @@ import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
 import { badgeOf, CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
-import { type Runner, runnerTyped } from "./runners.ts";
+import { buildRunner, type Runner } from "./runners.ts";
 import type { TestRunners } from "./test-runners.ts";
 import { visibleText } from "./text.ts";
-import { quoteCommand, splitTypedCommand } from "./typed-command.ts";
+import { quoteCommand } from "./typed-command.ts";
 
 export const TESTS_KEYS = {
   run: CONFIRM,
@@ -134,9 +134,10 @@ export class TestsPanel implements Panel {
     if (command === undefined) return undefined;
     const folder = await ask.for("Folder to run it in (empty for the project's)", now?.cwd);
     if (folder === undefined) return undefined;
-    const parts = splitTypedCommand(command);
-    if (!parts) this.rows.say("The command has a quote that is never closed");
-    return parts && runnerTyped(name, parts, folder);
+    const built = buildRunner(name, command, folder);
+    if (typeof built !== "string") return built;
+    this.rows.say(built);
+    return undefined;
   }
 
   busy(): boolean {

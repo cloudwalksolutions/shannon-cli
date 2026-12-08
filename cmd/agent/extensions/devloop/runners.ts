@@ -2,6 +2,7 @@ import { type Static, Type } from "typebox";
 import { type Exec, newest } from "./command.ts";
 import { closed } from "./schema.ts";
 import { NameRules } from "./text.ts";
+import { splitTypedCommand } from "./typed-command.ts";
 
 const RUNNER_NAMES = new NameRules("runner");
 
@@ -28,7 +29,9 @@ export type Result = {
   signal?: string;
 };
 
-export function runnerTyped(name: string, command: string[], folder: string): Runner {
+export function buildRunner(name: string, typedCommand: string, folder: string): Runner | string {
+  const command = splitTypedCommand(typedCommand);
+  if (!command) return "The command has a quote that is never closed";
   const cwd = folder.trim();
   return { name: name.trim(), command, ...(cwd && { cwd }) };
 }
