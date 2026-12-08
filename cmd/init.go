@@ -7,10 +7,11 @@ import (
 )
 
 var reports = map[outcome]string{
-	wrote:           "Wrote %s",
-	kept:            "Kept %s, which was already there",
-	foundNothingFor: "Found no test commands, so wrote no %s",
-	moved:           "Moved what %s said into AGENTS.md, and linked it there",
+	wrote:              "Wrote %s",
+	kept:               "Kept %s, which was already there",
+	foundNothingFor:    "Found no test commands, so wrote no %s",
+	foundNoProgramsFor: "Found no servers or jobs, so wrote no %s",
+	moved:              "Moved what %s said into AGENTS.md, and linked it there",
 }
 
 func (taken step) report() string {

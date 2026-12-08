@@ -374,14 +374,20 @@ var _ = Describe("shannon, with its agent", func() {
 		repo := filepath.Join(GinkgoT().TempDir(), "billing-api")
 		Expect(os.MkdirAll(repo, 0o700)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(repo, "go.mod"), []byte("module example.test/billing\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(repo, "Makefile"), []byte("run:\n\tgo run .\n"), 0o600)).To(Succeed())
 		shannonInit := exec.Command(filepath.Join(shannonBin, nameExecutable("shannon")), "init")
 		shannonInit.Dir = repo
 
 		said, err := shannonInit.CombinedOutput()
 
 		Expect(err).NotTo(HaveOccurred(), string(said))
-		Expect(string(said)).To(Equal("Wrote .shannon/test-runners.yaml\nWrote AGENTS.md\n"))
+		Expect(string(said)).To(Equal(
+			"Wrote .shannon/test-runners.yaml\nWrote .shannon/programs.yaml\nWrote AGENTS.md\n",
+		))
 		Expect(filepath.Join(repo, ".shannon", "test-runners.yaml")).To(BeAnExistingFile())
+		Expect(contentsOf(repo, filepath.Join(".shannon", "programs.yaml"))()).To(Equal(
+			"servers:\n  - name: run\n    command: [make, run]\n",
+		))
 	})
 
 	It("sets up a Node project with shannon init, then starts a session that lists its test script and is asked to fill in AGENTS.md", func() {
@@ -398,7 +404,10 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(cmd.Run([]string{"init"}, dev.env)).To(Succeed())
 
 		By("having written the project's files before the session started")
-		Expect(dev.said.String()).To(ContainSubstring("Wrote .shannon/test-runners.yaml\nWrote AGENTS.md\n"))
+		Expect(dev.said.String()).To(SatisfyAll(
+			ContainSubstring("Wrote .shannon/test-runners.yaml\n"),
+			ContainSubstring("Wrote AGENTS.md\n"),
+		))
 
 		By("starting a session that puts a request to the model without being asked for one")
 		Eventually(dev.shannon.listRequests, timeToInstallTheAgentsPackages).ShouldNot(BeEmpty())

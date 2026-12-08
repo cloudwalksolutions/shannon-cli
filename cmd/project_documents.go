@@ -7,10 +7,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func runnersDocument(runners []runner) []byte {
-	return settingsDocument(map[string]any{"runners": runners})
-}
-
 func settingsDocument(settings any) []byte {
 	var written bytes.Buffer
 	encoder := yaml.NewEncoder(&written)

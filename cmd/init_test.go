@@ -347,9 +347,12 @@ var _ = Describe("shannon init", func() {
 		Expect(initProject()).To(Succeed())
 
 		Expect([]string{read(".shannon/test-runners.json"), read("AGENTS.md")}).To(Equal([]string{`{"runners": []}`, "# Ours\n"}))
-		Expect(stdout.String()).To(Equal(
-			"Kept .shannon/test-runners.json, which was already there\nKept AGENTS.md, which was already there\n",
-		))
+		Expect(strings.Split(stdout.String(), "\n")).To(Equal([]string{
+			"Kept .shannon/test-runners.json, which was already there",
+			"Found no servers or jobs, so wrote no .shannon/programs.yaml",
+			"Kept AGENTS.md, which was already there",
+			"",
+		}))
 	})
 
 	It("writes no runners file when it finds no way to test the project, and says so", func() {
@@ -359,6 +362,105 @@ var _ = Describe("shannon init", func() {
 
 		Expect(filepath.Join(project, ".shannon", "test-runners.yaml")).NotTo(BeAnExistingFile())
 		Expect(stdout.String()).To(ContainSubstring("Found no test commands, so wrote no .shannon/test-runners.yaml\n"))
+	})
+
+	It("writes no programs file when it finds no way to run the project, and says so", func() {
+		has("Makefile", "test:\n\tgo test ./...\nRUN := fast\nrunner:\n\ttrue\n")
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(filepath.Join(project, ".shannon", "programs.yaml")).NotTo(BeAnExistingFile())
+		Expect(stdout.String()).To(ContainSubstring("Found no servers or jobs, so wrote no .shannon/programs.yaml\n"))
+	})
+
+	DescribeTable("leaves the programs a project already lists, and says so",
+		func(file string) {
+			has("Makefile", "run:\n\tgo run .\n")
+			has(file, "{}")
+
+			Expect(initProject()).To(Succeed())
+
+			Expect(read(file)).To(Equal("{}"))
+			Expect(stdout.String()).To(ContainSubstring("Kept " + file + ", which was already there\n"))
+		},
+		Entry("as YAML", ".shannon/programs.yaml"),
+		Entry("as JSON", ".shannon/programs.json"),
+	)
+
+	DescribeTable("lists the servers and jobs it finds in the project's Makefiles and packages",
+		func(files map[string]string, programs string) {
+			for name, contents := range files {
+				has(name, contents)
+			}
+
+			Expect(initProject()).To(Succeed())
+
+			Expect(read(".shannon/programs.yaml")).To(MatchYAML(programs))
+			Expect(stdout.String()).To(ContainSubstring("Wrote .shannon/programs.yaml\n"))
+		},
+		Entry("a Makefile: the target that watches before the one that runs, each pair that brings something up and down, and the targets that run to an end",
+			map[string]string{"Makefile": "run:\nwatch:\ndb-up: network\ndb-down:\ncache-up:\nup: db-up\ndown:\nseed:\nmigrate:\ntest:\nsetup:\n"},
+			`{
+				"servers": [
+					{"name": "watch", "command": ["make", "watch"]},
+					{"name": "db", "command": ["make", "db-up"], "stop": ["make", "db-down"]},
+					{"name": "up", "command": ["make", "up"], "stop": ["make", "down"]}
+				],
+				"jobs": [
+					{"name": "migrate", "command": ["make", "migrate"]},
+					{"name": "seed", "command": ["make", "seed"]}
+				]
+			}`,
+		),
+		Entry("each part of the app under src, named by its folder and run there, a package's scripts where no Makefile target serves or builds",
+			map[string]string{
+				"src/api/Makefile":     ".PHONY: run\nrun:\n\tuvicorn app\nmigrate: makemigrations\nimage:\n",
+				"src/web/package.json": `{"scripts": {"start": "vite preview", "dev": "vite", "build": "vite build", "test": "vitest"}}`,
+				"src/web/yarn.lock":    "",
+				"src/notes.txt":        "",
+			},
+			`{
+				"servers": [
+					{"name": "api", "command": ["make", "run"], "cwd": "src/api"},
+					{"name": "web", "command": ["yarn", "run", "dev"], "cwd": "src/web"}
+				],
+				"jobs": [
+					{"name": "api migrate", "command": ["make", "migrate"], "cwd": "src/api"},
+					{"name": "api image", "command": ["make", "image"], "cwd": "src/api"},
+					{"name": "web build", "command": ["yarn", "run", "build"], "cwd": "src/web"}
+				]
+			}`,
+		),
+		Entry("a package beside a Makefile: the Makefile's targets, and the package's scripts only for what it has none for",
+			map[string]string{
+				"Makefile":     "build:\n\tyarn build\n",
+				"package.json": `{"scripts": {"start": "next start", "build": "next build"}}`,
+			},
+			`{
+				"servers": [{"name": "start", "command": ["npm", "run", "start"]}],
+				"jobs": [{"name": "build", "command": ["make", "build"]}]
+			}`,
+		),
+	)
+
+	It("writes the programs as YAML, each command on one line", func() {
+		has("src/api/Makefile", "run:\ndb-up:\ndb-down:\nmigrate:\n")
+
+		Expect(initProject()).To(Succeed())
+
+		Expect(read(".shannon/programs.yaml")).To(Equal(`servers:
+  - name: api
+    command: [make, run]
+    cwd: src/api
+  - name: api db
+    command: [make, db-up]
+    cwd: src/api
+    stop: [make, db-down]
+jobs:
+  - name: api migrate
+    command: [make, migrate]
+    cwd: src/api
+`))
 	})
 
 	It("writes the runners as YAML, each command on one line", func() {

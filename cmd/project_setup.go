@@ -8,6 +8,7 @@ const (
 	wrote outcome = iota
 	kept
 	foundNothingFor
+	foundNoProgramsFor
 	moved
 )
 
@@ -18,6 +19,7 @@ type step struct {
 
 const (
 	runnersFile  = ".shannon/test-runners"
+	programsFile = ".shannon/programs"
 	factsFile    = "AGENTS.md"
 	claudeFile   = "CLAUDE.md"
 	claudeFolder = ".claude"
@@ -26,7 +28,7 @@ const (
 
 func (p project) setUp() ([]step, error) {
 	var steps []step
-	for _, take := range []func() ([]step, error){p.setUpRunners, p.setUpFacts, p.setUpClaude} {
+	for _, take := range []func() ([]step, error){p.setUpRunners, p.setUpPrograms, p.setUpFacts, p.setUpClaude} {
 		taken, err := take()
 		steps = append(steps, taken...)
 		if err != nil {
@@ -37,15 +39,24 @@ func (p project) setUp() ([]step, error) {
 }
 
 func (p project) setUpRunners() ([]step, error) {
-	file, written := p.settingsFile(runnersFile)
-	if written {
-		return []step{{file, kept}}, nil
-	}
 	runners := p.runners()
-	if len(runners) == 0 {
-		return []step{{file, foundNothingFor}}, nil
+	return p.setUpSettings(runnersFile, map[string]any{"runners": runners}, len(runners) == 0, foundNothingFor)
+}
+
+func (p project) setUpPrograms() ([]step, error) {
+	found := p.programs()
+	return p.setUpSettings(programsFile, found, len(found.Servers)+len(found.Jobs) == 0, foundNoProgramsFor)
+}
+
+func (p project) setUpSettings(named string, found any, nothing bool, ifNothing outcome) ([]step, error) {
+	file, written := p.settingsFile(named)
+	switch {
+	case written:
+		return []step{{file, kept}}, nil
+	case nothing:
+		return []step{{file, ifNothing}}, nil
 	}
-	return reportOnceDone(step{file, wrote}, p.write(file, runnersDocument(runners)))
+	return reportOnceDone(step{file, wrote}, p.write(file, settingsDocument(found)))
 }
 
 func reportOnceDone(taken step, err error) ([]step, error) {
