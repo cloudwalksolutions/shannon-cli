@@ -582,6 +582,20 @@ describe("devloop extension", () => {
     });
   });
 
+  it("runs a program told to print in colour, in both ways tools ask to be told", async () => {
+    const where = folders();
+    const asked = 'echo "$FORCE_COLOR $CLICOLOR_FORCE"';
+    writeFileSync(
+      join(where.cwd, ".shannon", "programs.yaml"),
+      `jobs:\n  - name: colours\n    command: [sh, -c, '${asked}']\n`,
+    );
+    const { pi } = devloopIn({ where });
+
+    await pi.useTool("start_program", { name: "colours" });
+
+    expect(await pi.useTool("read_program_logs", { name: "colours" })).toBe("1 1");
+  });
+
   it("names what is wrong with the project's programs file when the session starts", () => {
     const where = folders();
     const file = join(where.cwd, ".shannon", "programs.yaml");
