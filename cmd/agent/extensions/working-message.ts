@@ -1,4 +1,4 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, keyText } from "@earendil-works/pi-coding-agent";
 
 const EXPLORES = ["read", "ls", "grep", "find"];
 
@@ -72,10 +72,13 @@ class DevLoop {
 
 type Says = { ui: { setWorkingMessage(message?: string): void } };
 
-export default function (pi: ExtensionAPI) {
+export default function (pi: ExtensionAPI, nameTheKeyThatInterrupts = () => keyText("app.interrupt")) {
   let loop = new DevLoop();
   let running: { id: string; tool: Tool; step: string }[] = [];
-  const say = ({ ui }: Says) => ui.setWorkingMessage(running.at(-1)?.step ?? "Thinking");
+  const say = ({ ui }: Says) => {
+    const doing = running.at(-1)?.step ?? "Thinking";
+    ui.setWorkingMessage(`${doing} (${nameTheKeyThatInterrupts()} to interrupt)`);
+  };
 
   pi.on("turn_start", (_event, ctx) => say(ctx));
   pi.on("tool_execution_start", (event, ctx) => {
@@ -88,8 +91,10 @@ export default function (pi: ExtensionAPI) {
     running = running.filter((tool) => tool !== ended);
     say(ctx);
   });
-  pi.on("agent_end", (_event, ctx) => {
+  pi.on("session_start", () => {
     loop = new DevLoop();
+  });
+  pi.on("agent_end", (_event, ctx) => {
     running = [];
     ctx.ui.setWorkingMessage();
   });

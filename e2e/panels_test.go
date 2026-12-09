@@ -453,8 +453,10 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		dev.shannon.replyFirstWith(answer)
 		session.Type(backToTheChat)
 
-		Eventually(session.DrawnAfterTyping("which job failed?", enter)).Should(ContainSubstring("All done."))
+		whileItAnswers := session.DrawnAfterTyping("which job failed?", enter)
+		Eventually(whileItAnswers).Should(ContainSubstring("All done."))
 
+		Expect(whileItAnswers()).To(MatchRegexp(`Thinking \(\S+ to interrupt\)`))
 		Expect(dev.shannon.readWhatItWasSent()).To(ContainSubstring("Job broken failed: false exited with 1"))
 	})
 
