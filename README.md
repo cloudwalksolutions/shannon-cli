@@ -186,9 +186,9 @@ Any other tool server is added the long way, for example
 
 ## Devloop
 
-Devloop docks four panels on the right of a session, or below it: the project's open PRs, the pipeline runs of
-the chosen PR's branch, the project's test runners, and the project's servers and jobs. It also puts
-`lazygit` two keys away.
+Devloop docks four panels on the right of a session, or below it, top to bottom: the project's test
+runners, its servers and jobs, its open PRs with the pipeline runs of each shown under it, and the
+pipeline runs of the default branch (usually its deploys). It also puts `lazygit` two keys away.
 
 Each of devloop's files can be written as YAML or as JSON: `devloop.yaml` or `devloop.json`, and the
 same for `test-runners` and `programs`. When both are there the YAML one is used and the session
@@ -241,33 +241,39 @@ Moving around while the panels have the keyboard:
 The panel with the keyboard lists its keys in its bottom border, as many as fit. `?` lists them all.
 
 With the mouse: a click gives that panel the keyboard and chooses the row under it. A double-click
-acts on the row: it opens a PR, shows a run's logs, or shows a runner's or a program's output. A
-runner with no output yet asks for a second double-click, then runs.
+acts on the row: it shows or hides a PR's runs, shows a run's logs, or shows a runner's or a
+program's output. A runner with no output yet asks for a second double-click, then runs.
+
+Across the panels, `f` shows output or logs and `o` opens something in the browser.
 
 | Panel | Key | What it does |
 |-------|-----|--------------|
-| PRs | `Enter` | Opens the chosen PR in the browser. |
-| PRs | `s` | Switches to the next PR scope. |
-| PRs | `n` | Adds a scope: asks its name, then its searches, one a line. |
-| PRs | `e` | Edits the shown scope's searches. |
-| PRs | `d` | Removes the shown scope, once you confirm. |
-| Runs | `Enter` | Shows the chosen run's logs, read again every few seconds while the run is running. |
-| Runs | `w` | Watches the chosen run while it is running: checks it more often, then rings the bell and says how it ended. Press it again to stop watching. |
 | Tests | `Enter` | Runs the chosen runner. |
-| Tests | `o` | Shows the chosen runner's output, following it while the runner runs. |
+| Tests | `f` | Shows the chosen runner's output, following it while the runner runs. |
 | Tests | `x` | Stops the chosen runner, or takes it out of a run of all of them. |
 | Tests | `a` | Runs all the runners, one after another. |
 | Tests | `n` | Adds a runner: asks its name, its command, and the folder to run it in. |
 | Tests | `e` | Edits the chosen runner. |
 | Tests | `d` | Removes the chosen runner, once you confirm. |
 | Programs | `Enter` | Starts the chosen server, or restarts it when it is up. Runs the chosen job. |
-| Programs | `o` | Shows what the chosen program has printed, following it while it runs. |
+| Programs | `f` | Shows what the chosen program has printed, following it while it runs. |
 | Programs | `x` | Stops the chosen program. |
 | Programs | `n` | Adds a program: asks whether it is a server or a job, its name, its command and its folder, and for a server its port, the command that stops it and, when it has one, the command that shows its logs. |
 | Programs | `e` | Edits the chosen program. |
 | Programs | `d` | Removes the chosen program, once you confirm. On a copy, takes it off the list. |
 | Programs | `c` | Starts another copy of the chosen server: asks for its instance number, offering the lowest one not yet used. |
-| Programs | `b` | Opens the chosen server in your browser at `http://localhost:` and its port, once it is up or runs elsewhere. |
+| Programs | `o` | Opens the chosen server in your browser at `http://localhost:` and its port, once it is up or runs elsewhere. |
+| PRs | `Enter` | Shows the chosen PR's runs under it, kept up to date, or hides them. |
+| PRs | `o` | Opens the chosen PR, or the chosen run under it, in the browser. |
+| PRs | `f` | On a run under a PR, shows its logs, read again every few seconds while the run is running. |
+| PRs | `w` | On a run under a PR, watches it while it is running: checks it more often, then rings the bell and says how it ended. Press it again to stop watching. |
+| PRs | `s` | Switches to the next PR scope. |
+| PRs | `n` | Adds a scope: asks its name, then its searches, one a line. |
+| PRs | `e` | Edits the shown scope's searches. |
+| PRs | `d` | Removes the shown scope, once you confirm. |
+| Runs | `f` | Shows the chosen run's logs, read again every few seconds while the run is running. |
+| Runs | `o` | Opens the chosen run in the browser. |
+| Runs | `w` | Watches the chosen run while it is running, as on a PR's run. |
 | Runs, Tests, Programs | `t` | Turns telling the agent about failures off or on. The panel's title says `tells` or `quiet`. |
 
 Logs and output open over the session: `j`/`k`, `PgUp`/`PgDn`, `Home`/`End` or the mouse wheel
@@ -322,7 +328,8 @@ cloud's own CLI works the same way. A provider is these parts:
 | Part | What it is |
 |------|------------|
 | `list` | The command that prints a branch's runs as a JSON list, newest first. `{branch}` is filled in. |
-| `logs` | Optional. The command that prints one run's logs. `{id}` is filled in. Without it, `Enter` on a run says there is no logs command. |
+| `logs` | Optional. The command that prints one run's logs. `{id}` is filled in. Without it, `f` on a run says there is no logs command. |
+| `defaultBranch` | Optional. The command that prints the repository's default branch, whose runs the runs panel shows. Without it, or when it fails, the runs panel shows the checked-out branch. |
 | `fields` | Which of each run's fields are its `id`, `name` and `status`. Optional: its `url` if runs have a page to open, its `title` (what the run is for) and its `age` (when it started, as a date). `status` is a list: the first field with a value is used. |
 | `status` | What each of the command's status words means: `running`, `pass`, `fail` or `skipped`. The word `""` stands for a run with no status yet. A word left out shows as unknown. |
 

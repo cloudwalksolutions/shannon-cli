@@ -248,16 +248,16 @@ const (
 )
 
 var (
-	runCell          = cell{column: 100, row: 5}
-	secondRunnerCell = cell{column: 100, row: 9}
+	runCell          = cell{column: 100, row: 17}
+	secondRunnerCell = cell{column: 100, row: 3}
 
-	runCellSideBySide = cell{column: 60, row: 35}
+	runCellSideBySide = cell{column: 100, row: 32}
 )
 
 var (
-	showPRsFocused      = ContainSubstring("enter open")
-	showRunsFocused     = ContainSubstring("enter logs")
-	showTestsFocused    = ContainSubstring("enter run")
+	showPRsFocused      = ContainSubstring("enter runs")
+	showRunsFocused     = ContainSubstring("╰─ f logs")
+	showTestsFocused    = ContainSubstring("enter run ·")
 	showProgramsFocused = ContainSubstring("enter start")
 	showChatFocused     = ContainSubstring("ctrl+, focus")
 )

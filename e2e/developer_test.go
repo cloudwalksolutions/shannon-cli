@@ -177,6 +177,7 @@ func (t spyTools) setReplies(runState string, first ...spyReply) {
 		"Replies": append(first,
 			spyReply{"Prefix": "access token", "Out": "cf-token"},
 			spyReply{"Prefix": "pr list", "Out": prListOutput},
+			spyReply{"Prefix": "repo view", "Out": "main"},
 			spyReply{"Prefix": "run list", "Out": runListOutputs[runState]},
 			spyReply{"Prefix": "run view 1 --log", "Out": "build\tcompiled in 4s"},
 		),

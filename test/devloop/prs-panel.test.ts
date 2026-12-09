@@ -147,13 +147,24 @@ describe("PrsPanel", () => {
     expect(opened).toEqual(["9"]);
   });
 
-  it("shows the chosen PR's runs when it is double-clicked", async () => {
-    const panel = await openPrs({ list: listPrsOnMain(pr("9")), listRuns: runsOf({ b9: [run("ci")] }) });
+  it("shows a PR's runs when it is double-clicked, and a run's logs when that is", async () => {
+    const logsOf: string[] = [];
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("9")),
+      listRuns: runsOf({ b9: [run("ci")] }),
+      readLogs: async (chosen) => {
+        logsOf.push(chosen.name);
+        return "";
+      },
+    });
 
     panel.handleDoubleClick();
     await vi.advanceTimersByTimeAsync(0);
+    panel.move(1);
+    panel.handleDoubleClick();
+    await vi.advanceTimersByTimeAsync(0);
 
-    expect(panel.render(40, idle)).toEqual(["  #9 t9", "    ✓ ci"]);
+    expect({ rows: panel.render(40, idle), logsOf }).toEqual({ rows: ["  #9 t9", "    ✓ ci"], logsOf: ["ci"] });
   });
 
   it("switches to the next PR scope, wrapping around, and loads it at once", async () => {

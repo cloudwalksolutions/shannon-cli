@@ -54,8 +54,11 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
   }
 
   handleDoubleClick(): void {
-    this.toggleChosenRuns();
+    if (this.rows.chosen()?.run) this.showChosenLogs();
+    else this.toggleChosenRuns();
   }
+
+  private readonly showChosenLogs = this.actOnChosenRun((runs, run) => runs.showLogs(run));
 
   private toggleChosenRuns(): void {
     const chosen = this.rows.chosen();
@@ -92,7 +95,7 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
     return [
       { key: PRS_KEYS.expand, hint: "runs", act: () => this.toggleChosenRuns() },
       { key: PRS_KEYS.open, hint: "open", act: () => void this.openChosen() },
-      { key: PRS_KEYS.logs, hint: "logs", act: this.actOnChosenRun((runs, run) => runs.showLogs(run)) },
+      { key: PRS_KEYS.logs, hint: "logs", act: this.showChosenLogs },
       { key: PRS_KEYS.watch, hint: "watch", act: this.actOnChosenRun((runs, run) => runs.toggleWatch(run)) },
       { key: PRS_KEYS.nextScope, hint: "scope", act: () => this.showNextScope() },
       { key: PRS_KEYS.newScope, hint: "new scope", act: () => void this.addScope() },
