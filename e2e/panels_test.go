@@ -475,6 +475,15 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		Eventually(session.DrawnAfterTyping(enter)).Should(MatchRegexp(`● web #1 +server :\d+`))
 	})
 
+	It("lists a job written into the project's file from outside while the panels stay open", func() {
+		withAnotherJob := strings.Replace(programsFile(), "jobs:\n", "jobs:\n  - name: later\n    command: [\"true\"]\n", 1)
+		writeIt := func() {
+			Expect(os.WriteFile(filepath.Join(repo, ".shannon", "programs.yaml"), []byte(withAnotherJob), 0o644)).To(Succeed())
+		}
+
+		Eventually(session.DrawnAfter(writeIt)).Should(ContainSubstring("· later"))
+	})
+
 	It("stops every server it had started once shannon is quit with Ctrl+D, the one with a command to stop it by that command", func() {
 		Expect(os.Remove(filepath.Join(repo, "started-by-api"))).To(Succeed())
 		Eventually(session.DrawnAfterTyping(firstRow, enter)).Should(ContainSubstring("● api"))

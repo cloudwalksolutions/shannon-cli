@@ -48,6 +48,17 @@ describe("TestRunners", () => {
   beforeEach(() => vi.useFakeTimers({ now: 5000 }));
   afterEach(() => vi.useRealTimers());
 
+  it("take in what was written to the file since when they are reloaded, one that is running staying listed, and redraw", () => {
+    const { runners, the, listed, file, changes } = testRunners(() => resultIn(1000, passed));
+    void runners.run(the("go"));
+    file.holds = [lint];
+    const before = changes.count;
+
+    runners.reload();
+
+    expect({ listed: listed(), redrawn: changes.count > before }).toEqual({ listed: [lint, go], redrawn: true });
+  });
+
   it("has a runner running until its result is in, and says it changed when it starts and when that is in", async () => {
     const { runners, the, changes } = testRunners(() => resultIn(1000, passed));
     const seen = () => ({ status: the("jest").status, any: runners.isAnyRunning(), changes: changes.count });

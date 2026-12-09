@@ -6,6 +6,7 @@ import { describeFailure, type Exec } from "./command.ts";
 import { resolveConfig, SHIPPED_SCOPES } from "./config.ts";
 import { DOCK_ACTIONS, Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
+import { followFile } from "./file-follow.ts";
 import type { Paint } from "./frame.ts";
 import { findClash, typesNothingInTheChat } from "./key.ts";
 import { warnOfKeysThatCannotArrive } from "./key-support.ts";
@@ -35,6 +36,8 @@ import { WINDOW_KEYS } from "./window.ts";
 const QUICK_COMMAND_MS = 30_000;
 
 const OPENS_AN_ADDRESS = process.platform === "darwin" ? "open" : "xdg-open";
+
+const FOLLOW_FILES_EVERY_MS = 1000;
 
 const SEEN_THROUGH_A_PIPE = { FORCE_COLOR: "1", PYTHONUNBUFFERED: "1" };
 
@@ -111,6 +114,12 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     const opened = await quickly()(OPENS_AN_ADDRESS, [url]);
     return opened.code === 0 ? undefined : `Couldn't open the browser: ${describeFailure(OPENS_AN_ADDRESS, opened)}`;
   };
+  const testRunners = new TestRunners(runners, {
+    run: (runner, signal, onOutput) => runCommandOf(runInTheProject, runner, signal, onOutput),
+    reports: reports.tests,
+    redraw: () => redrawPanels(),
+    file: runnersFile,
+  });
   let sessionsPanels: Panel[] | undefined;
   const panelsIn = (ui: Ui) => (sessionsPanels ??= panelsShownThrough(ui));
   const panelsShownThrough = (ui: Ui): Panel[] => {
@@ -147,12 +156,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       redraw,
     });
     const testsPanel = new TestsPanel(theme, {
-      runners: new TestRunners(runners, {
-        run: (runner, signal, onOutput) => runCommandOf(runInTheProject, runner, signal, onOutput),
-        reports: reports.tests,
-        redraw,
-        file: runnersFile,
-      }),
+      runners: testRunners,
       reports: reports.tests,
       showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
       ask: askThrough(ui),
@@ -206,8 +210,21 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     });
   }
 
+  let stopFollowingFiles = () => {};
+
   pi.on("session_start", async (_event, ctx) => {
-    if (problems.length) ctx.ui.notify(["devloop config:", ...problems].join("\n"), "warning");
+    const warn = (found: string[]) => {
+      if (found.length) ctx.ui.notify(["devloop config:", ...found].join("\n"), "warning");
+    };
+    warn(problems);
+    const reloadOnChange = (file: SettingsFile, written: { reload(): string[] }) => {
+      const reload = () => warn(written.reload());
+      return followFile(() => file.readModifiedAt(), reload, FOLLOW_FILES_EVERY_MS);
+    };
+    const following = [reloadOnChange(files.programs, programs), reloadOnChange(files.runners, testRunners)];
+    stopFollowingFiles = () => {
+      for (const stop of following) stop();
+    };
     if (ctx.mode !== "tui") return;
     panelsIn(ctx.ui);
     if (config.openOnStart) dockIn(ctx.ui).toggle();
@@ -215,6 +232,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   });
 
   pi.on("session_shutdown", async () => {
+    stopFollowingFiles();
     dock?.close();
     for (const panel of sessionsPanels ?? []) panel.stop();
     await programs.stopAll();
