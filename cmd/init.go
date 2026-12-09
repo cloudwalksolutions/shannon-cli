@@ -3,18 +3,26 @@ package cmd
 import (
 	"bufio"
 	"fmt"
+	"path"
 	"strings"
 )
 
 var reports = map[outcome]string{
-	wrote:              "Wrote %s",
-	kept:               "Kept %s, which was already there",
-	foundNothingFor:    "Found no test commands, so wrote no %s",
-	foundNoProgramsFor: "Found no servers or jobs, so wrote no %s",
-	moved:              "Moved what %s said into AGENTS.md, and linked it there",
+	wrote: "Wrote %s",
+	kept:  "Kept %s, which was already there",
+	moved: "Moved what %s said into AGENTS.md, and linked it there",
+}
+
+var reportsOfNothingFound = map[string]string{
+	runnersFile:  "Found no test commands, so wrote no %s",
+	programsFile: "Found no servers or jobs, so wrote no %s",
 }
 
 func (taken step) report() string {
+	if taken.did == foundNothing {
+		named := strings.TrimSuffix(taken.file, path.Ext(taken.file))
+		return fmt.Sprintf(reportsOfNothingFound[named], taken.file)
+	}
 	return fmt.Sprintf(reports[taken.did], taken.file)
 }
 

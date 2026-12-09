@@ -5,88 +5,78 @@ import (
 	"slices"
 )
 
-type runner = program
-
-type check struct {
-	name    string
-	command []string
-}
-
-func (p project) runners() []runner {
-	var found []runner
-	for _, folder := range p.listFoldersToLookIn() {
-		found = append(found, runnablePart{project(p.path(folder)), folder}.listRunners()...)
+func (p project) findRunners() []program {
+	var found []program
+	for _, each := range p.listFolders() {
+		found = append(found, each.findRunners()...)
 	}
-	nameByPathWhereNamesClash(found)
+	prefixDuplicateNames(found)
 	return found
 }
 
-func (r runnablePart) listRunners() []runner {
-	var found []runner
-	names := map[string]bool{}
-	for _, each := range slices.Concat(r.checksOfItsScripts(), r.checksItsFilesMark(), r.checksItsFilesDeclare()) {
-		if !names[each.name] {
-			found = append(found, r.buildProgram(each.name, each.command...))
-		}
-		names[each.name] = true
+func (f folder) findRunners() []program {
+	listed := slices.Concat(f.listScriptRunners(), f.listMarkerFileRunners(), f.listDeclaredRunners())
+	var found []program
+	for _, each := range dropRepeatedNames(map[string]bool{}, listed) {
+		found = append(found, f.prefixWithFolder(each))
 	}
 	return found
 }
 
-var scriptsThatCheck = regexp.MustCompile(`^(test(:.+)?|lint|typecheck)$`)
+var runnerScriptName = regexp.MustCompile(`^(test(:.+)?|lint|typecheck)$`)
 
-func (r runnablePart) checksOfItsScripts() []check {
-	node := nodePackage{r.project}
-	var found []check
+func (f folder) listScriptRunners() []program {
+	node := nodePackage{f}
+	var found []program
 	for _, script := range node.scripts() {
-		if scriptsThatCheck.MatchString(script) {
-			found = append(found, check{script, []string{node.manager(), "run", script}})
+		if runnerScriptName.MatchString(script) {
+			found = append(found, program{Name: script, Command: []string{node.manager(), "run", script}})
 		}
 	}
 	return found
 }
 
-var markedByAFile = []struct {
-	files []string
-	check check
+var runnersByMarkerFile = []struct {
+	files  []string
+	runner program
 }{
-	{[]string{"go.mod"}, check{"go test", []string{"go", "test", "./..."}}},
-	{[]string{"Cargo.toml"}, check{"cargo test", []string{"cargo", "test"}}},
-	{[]string{"pytest.ini", "conftest.py"}, check{"pytest", []string{"pytest"}}},
-	{[]string{"deno.json", "deno.jsonc"}, check{"deno test", []string{"deno", "test"}}},
-	{[]string{"pom.xml"}, check{"mvn test", []string{"mvn", "test"}}},
-	{[]string{"gradlew"}, check{"gradle test", []string{"./gradlew", "test"}}},
-	{[]string{"*.sln", "*.csproj"}, check{"dotnet test", []string{"dotnet", "test"}}},
-	{[]string{".rspec"}, check{"rspec", []string{"bundle", "exec", "rspec"}}},
-	{[]string{"phpunit.xml", "phpunit.xml.dist"}, check{"phpunit", []string{"vendor/bin/phpunit"}}},
-	{[]string{"mix.exs"}, check{"mix test", []string{"mix", "test"}}},
-	{[]string{"Package.swift"}, check{"swift test", []string{"swift", "test"}}},
+	{[]string{"go.mod"}, program{Name: "go test", Command: []string{"go", "test", "./..."}}},
+	{[]string{"Cargo.toml"}, program{Name: "cargo test", Command: []string{"cargo", "test"}}},
+	{[]string{"pytest.ini", "conftest.py"}, program{Name: "pytest", Command: []string{"pytest"}}},
+	{[]string{"deno.json", "deno.jsonc"}, program{Name: "deno test", Command: []string{"deno", "test"}}},
+	{[]string{"pom.xml"}, program{Name: "mvn test", Command: []string{"mvn", "test"}}},
+	{[]string{"gradlew"}, program{Name: "gradle test", Command: []string{"./gradlew", "test"}}},
+	{[]string{"*.sln", "*.csproj"}, program{Name: "dotnet test", Command: []string{"dotnet", "test"}}},
+	{[]string{".rspec"}, program{Name: "rspec", Command: []string{"bundle", "exec", "rspec"}}},
+	{[]string{"phpunit.xml", "phpunit.xml.dist"}, program{Name: "phpunit", Command: []string{"vendor/bin/phpunit"}}},
+	{[]string{"mix.exs"}, program{Name: "mix test", Command: []string{"mix", "test"}}},
+	{[]string{"Package.swift"}, program{Name: "swift test", Command: []string{"swift", "test"}}},
 }
 
-func (r runnablePart) checksItsFilesMark() []check {
-	var found []check
-	for _, marked := range markedByAFile {
-		if slices.ContainsFunc(marked.files, r.has) {
-			found = append(found, marked.check)
+func (f folder) listMarkerFileRunners() []program {
+	var found []program
+	for _, marked := range runnersByMarkerFile {
+		if slices.ContainsFunc(marked.files, f.has) {
+			found = append(found, marked.runner)
 		}
 	}
 	return found
 }
 
-var declaredInAFile = []struct {
-	file   string
-	saying *regexp.Regexp
-	check  check
+var runnersDeclaredInFile = []struct {
+	file    string
+	pattern *regexp.Regexp
+	runner  program
 }{
-	{"pyproject.toml", regexp.MustCompile(`(?m)^\[tool\.pytest`), check{"pytest", []string{"pytest"}}},
-	{"Makefile", regexp.MustCompile(`(?m)^test:`), check{"make test", []string{"make", "test"}}},
+	{"pyproject.toml", regexp.MustCompile(`(?m)^\[tool\.pytest`), program{Name: "pytest", Command: []string{"pytest"}}},
+	{"Makefile", regexp.MustCompile(`(?m)^test:`), program{Name: "make test", Command: []string{"make", "test"}}},
 }
 
-func (r runnablePart) checksItsFilesDeclare() []check {
-	var found []check
-	for _, declared := range declaredInAFile {
-		if declared.saying.MatchString(r.readWhatItCan(declared.file)) {
-			found = append(found, declared.check)
+func (f folder) listDeclaredRunners() []program {
+	var found []program
+	for _, declared := range runnersDeclaredInFile {
+		if declared.pattern.MatchString(f.readOrEmpty(declared.file)) {
+			found = append(found, declared.runner)
 		}
 	}
 	return found
