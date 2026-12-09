@@ -28,7 +28,7 @@ describe("the file that says how a project runs", () => {
     const { file, path } = aProject("servers: [unclosed");
 
     expect(file.load()).toEqual({
-      programs: { servers: [], jobs: [] },
+      held: { servers: [], jobs: [] },
       problems: [`The file is not valid YAML (${path})`],
     });
   });
@@ -66,7 +66,7 @@ describe("the file that says how a project runs", () => {
   ])("names what is wrong when it %s, listing no programs", (_state, programs, problem) => {
     const { file, path } = holding(programs);
 
-    expect(file.load()).toEqual({ programs: { servers: [], jobs: [] }, problems: [`${problem} (${path})`] });
+    expect(file.load()).toEqual({ held: { servers: [], jobs: [] }, problems: [`${problem} (${path})`] });
   });
 
   it("lists the servers and the jobs it holds, either list left out being empty", () => {
@@ -74,8 +74,8 @@ describe("the file that says how a project runs", () => {
       holding({ servers: [api, db], jobs: [migrate] }).file.load(),
       holding({ jobs: [migrate] }).file.load(),
     ]).toEqual([
-      { programs: { servers: [api, db], jobs: [migrate] }, problems: [] },
-      { programs: { servers: [], jobs: [migrate] }, problems: [] },
+      { held: { servers: [api, db], jobs: [migrate] }, problems: [] },
+      { held: { servers: [], jobs: [migrate] }, problems: [] },
     ]);
   });
 
@@ -94,7 +94,7 @@ describe("the file that says how a project runs", () => {
     file.save({ servers: [api], jobs: [] });
 
     expect({ loaded: file.load(), written: readFileSync(path, "utf8") }).toEqual({
-      loaded: { programs: { servers: [api], jobs: [] }, problems: [] },
+      loaded: { held: { servers: [api], jobs: [] }, problems: [] },
       written: "servers:\n  - name: api\n    command: [make, watch]\n    cwd: src/api\n    port: 8100\n",
     });
   });

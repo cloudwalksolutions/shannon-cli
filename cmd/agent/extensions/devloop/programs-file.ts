@@ -2,7 +2,8 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { JobSchema, type ProgramDefinitions, ServerSchema, validatePrograms } from "./programs.ts";
 import { closed, problemsIn, type Validated } from "./schema.ts";
-import { SettingsFile } from "./settings-file.ts";
+import type { SettingsFile } from "./settings-file.ts";
+import { WrittenFile } from "./written-file.ts";
 
 const Schema = closed({
   servers: Type.Optional(Type.Array(ServerSchema)),
@@ -16,21 +17,13 @@ function validateWrittenPrograms(written: unknown): Validated<ProgramDefinitions
   return problems.length ? { problems } : { held: programs };
 }
 
-export class ProgramsFile {
-  private readonly file: SettingsFile;
+const leaveOutWhatIsEmpty = ({ servers, jobs }: ProgramDefinitions) => ({
+  ...(servers.length && { servers }),
+  ...(jobs.length && { jobs }),
+});
 
+export class ProgramsFile extends WrittenFile<ProgramDefinitions> {
   constructor(at: string | SettingsFile) {
-    this.file = typeof at === "string" ? new SettingsFile(at) : at;
-  }
-
-  load(): { programs?: ProgramDefinitions; problems: string[] } {
-    const { held, problems } = this.file.validate(validateWrittenPrograms);
-    if (problems.length) return { programs: { servers: [], jobs: [] }, problems };
-    return { programs: held, problems };
-  }
-
-  save({ servers, jobs }: ProgramDefinitions): string | undefined {
-    const written = { ...(servers.length && { servers }), ...(jobs.length && { jobs }) };
-    return this.file.replace(validateWrittenPrograms, written);
+    super(at, validateWrittenPrograms, { servers: [], jobs: [] }, leaveOutWhatIsEmpty);
   }
 }

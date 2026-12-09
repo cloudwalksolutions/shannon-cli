@@ -171,7 +171,7 @@ export class ProjectPrograms {
   }
 
   private reloadFromFile(): string[] {
-    const { programs: written, problems } = this.world.file.load();
+    const { held: written, problems } = this.world.file.load();
     if (!written || problems.length > 0) return problems;
     const [servers, jobs] = [this.servers ?? [], this.jobs];
     const findOrBuild = <Held extends Program>(held: Held[], definition: ServerDefinition, running: () => Held) =>

@@ -73,9 +73,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     projects: leftOut.includes(projectsSettings.path) ? {} : new ScopesFile(projectsSettings.path).scopes(),
   });
   const runnersFile = new RunnersFile(files.runners);
-  const { runners, problems: runnerProblems } = runnersFile.load();
+  const { held: runners, problems: runnerProblems } = runnersFile.load();
   const programsFile = new ProgramsFile(files.programs);
-  const { programs: programsWritten, problems: programProblems } = programsFile.load();
+  const { held: programsWritten, problems: programProblems } = programsFile.load();
   const problems = [
     ...Object.values(files).flatMap((file) => file.describeIgnoredTwin() ?? []),
     ...configProblems,

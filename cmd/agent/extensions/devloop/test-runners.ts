@@ -57,7 +57,7 @@ export class TestRunners {
   }
 
   private reloadFromFile(): string[] {
-    const { runners: written, problems } = this.world.file.load();
+    const { held: written, problems } = this.world.file.load();
     if (!written || problems.length > 0) return problems;
     const held = this.runners;
     const findOrBuild = (definition: Runner) =>
