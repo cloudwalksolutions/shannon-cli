@@ -174,9 +174,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     programsPanel.refresh();
     return [testsPanel, programsPanel, prsPanel, runsPanel];
   };
-  const openLazygit = (ui: Ui) =>
+  const openGitApp = (ui: Ui) =>
     openInTerminal(
-      { name: "lazygit", ...config.lazygit },
+      { name: "lazygit", ...config.gitApp },
       {
         isInTmux: Boolean(process.env.TMUX),
         cwd: folders.cwd,
@@ -188,7 +188,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       },
     );
   const toolCommands = [
-    { key: config.keys.lazygit, label: "lazygit", description: "Open lazygit in this project", act: openLazygit },
+    { key: config.keys.gitApp, label: "lazygit", description: "Open lazygit in this project", act: openGitApp },
   ];
   const getDock = (ui: Ui) =>
     (dock ??= new Dock(ui, {

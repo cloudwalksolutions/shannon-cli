@@ -89,30 +89,30 @@ describe("Dock", () => {
     expect({ afterTheSmallLetter, modes }).toEqual({ afterTheSmallLetter: [], modes: ["vertical"] });
   });
 
-  it("answers its own resize, lazygit and close keys while it holds the keyboard", () => {
+  it("answers its own resize, git app and close keys while it holds the keyboard", () => {
     const widths: number[] = [];
-    let lazygits = 0;
-    const { ui, press } = openDock("focus", { onWidth: (width) => widths.push(width), lazygit: () => lazygits++ });
+    let gitApps = 0;
+    const { ui, press } = openDock("focus", { onWidth: (width) => widths.push(width), gitApp: () => gitApps++ });
 
     press(alt("."));
     press(alt(","));
     press(alt("g"));
     press(alt("o"));
 
-    expect({ widths, lazygits, closed: ui.opened.every((entry) => entry.closed) }).toEqual({
+    expect({ widths, gitApps, closed: ui.opened.every((entry) => entry.closed) }).toEqual({
       widths: [40, 35],
-      lazygits: 1,
+      gitApps: 1,
       closed: true,
     });
   });
 
-  it("opens lazygit when the keys of its setting are typed in a row, not with another key between", () => {
-    let lazygits = 0;
-    const keys = { ...options.keys, lazygit: "lg" as never };
-    const { press } = openDock("focus", { keys, lazygit: () => lazygits++ });
+  it("opens the git app when the keys of its setting are typed in a row, not with another key between", () => {
+    let gitApps = 0;
+    const keys = { ...options.keys, gitApp: "lg" as never };
+    const { press } = openDock("focus", { keys, gitApp: () => gitApps++ });
     const opensAfter = (...pressed: string[]) => {
       for (const key of pressed) press(key);
-      return lazygits;
+      return gitApps;
     };
 
     expect([opensAfter("l"), opensAfter("j", "g"), opensAfter("g"), opensAfter("l", "g")]).toEqual([0, 0, 0, 1]);
@@ -130,13 +130,13 @@ describe("Dock", () => {
   });
 
   it("takes a named key as one key, not as letters to type in a row", () => {
-    let lazygits = 0;
-    const keys = { ...options.keys, lazygit: "space" as const };
-    const { press } = openDock("focus", { keys, lazygit: () => lazygits++ });
+    let gitApps = 0;
+    const keys = { ...options.keys, gitApp: "space" as const };
+    const { press } = openDock("focus", { keys, gitApp: () => gitApps++ });
 
     press(" ");
 
-    expect(lazygits).toBe(1);
+    expect(gitApps).toBe(1);
   });
 
   it("on its focus key takes the keyboard back when it gave it away, and hides when it holds it", async () => {

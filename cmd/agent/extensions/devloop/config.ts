@@ -2,9 +2,9 @@ import type { KeyId } from "@earendil-works/pi-tui";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import defaults from "./defaults.json" with { type: "json" };
+import { GitAppSchema } from "./git-app.ts";
 import { isPlainObject } from "./json.ts";
 import { isValidKey, normalizeKeyName } from "./key.ts";
-import { LazygitSchema } from "./lazygit.ts";
 import { PrSourceSchema } from "./prs.ts";
 import { ProviderSchema } from "./runs.ts";
 import {
@@ -44,13 +44,13 @@ const ConfigSchema = defineStrictObject({
   tests: defineStrictObject({ tellAgent: Type.Boolean() }),
   programs: defineStrictObject({ tellAgent: Type.Boolean() }),
   providers: forbidToProjects(Type.Record(Type.String(), ProviderSchema)),
-  lazygit: LazygitSchema,
+  gitApp: GitAppSchema,
   keys: defineStrictObject({
     toggle: KeySchema,
     focus: KeySchema,
     narrower: KeySchema,
     wider: KeySchema,
-    lazygit: KeySchema,
+    gitApp: KeySchema,
     mode: KeySchema,
   }),
 });

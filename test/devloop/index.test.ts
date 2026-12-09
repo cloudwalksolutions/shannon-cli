@@ -164,7 +164,7 @@ describe("devloop extension", () => {
 
     const list = renderLines(ui.opened[1]?.component, 80).join("\n");
     expect(list).toContain("PRs · mine keys");
-    expect(list).toContain(`${KEYS.lazygit}  `);
+    expect(list).toContain(`${KEYS.gitApp}  `);
   });
 
   it("widens on the configured key and opens the next session at the saved width", async () => {
@@ -803,14 +803,14 @@ describe("devloop extension", () => {
     expect(titles.map((title) => title.includes("quiet"))).toEqual([true, true]);
   });
 
-  it("opens the configured lazygit beside pi on the configured key, inside tmux", async () => {
+  it("opens the configured git app beside pi on the configured key, inside tmux", async () => {
     vi.stubEnv("TMUX", INSIDE_TMUX);
     const calls: string[][] = [];
     const exec: PiExec = async (command, args) => {
       calls.push([command, ...args]);
       return stubReply();
     };
-    const where = buildFolders({ keys: { lazygit: "alt+l" } }, { lazygit: { command: ["gitui"], tmux: "split" } });
+    const where = buildFolders({ keys: { gitApp: "alt+l" } }, { gitApp: { command: ["gitui"], tmux: "split" } });
     const { press } = openDevloop({ where, exec });
 
     await press("alt+l");
@@ -833,10 +833,7 @@ describe("devloop extension", () => {
   });
 
   it("says at session start which key settings are, start, or start with a key the panels already use", async () => {
-    const where = buildFolders(
-      {},
-      { keys: { lazygit: MOVE_KEYS.rowBelow, mode: "g", wider: `${TESTS_KEYS.output}k` } },
-    );
+    const where = buildFolders({}, { keys: { gitApp: MOVE_KEYS.rowBelow, mode: "g", wider: `${TESTS_KEYS.output}k` } });
     const { notes, startSession } = openDevloop({ where });
 
     await startSession();
@@ -846,7 +843,7 @@ describe("devloop extension", () => {
         [
           "devloop config:",
           `keys.wider (${TESTS_KEYS.output}k) clashes with ${TESTS_KEYS.output}, which the panels use`,
-          "keys.lazygit (j) clashes with j, which the panels use",
+          "keys.gitApp (j) clashes with j, which the panels use",
           "keys.mode (g) clashes with gg, which the panels use",
         ].join("\n"),
         "warning",

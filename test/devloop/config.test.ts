@@ -89,13 +89,13 @@ describe("resolveConfig", () => {
   });
 
   it("takes keys typed in a row as a setting, such as lg", () => {
-    const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys: { lazygit: "lg" } }) }]);
+    const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys: { gitApp: "lg" } }) }]);
 
-    expect({ lazygit: config.keys.lazygit, problems }).toEqual({ lazygit: "lg", problems: [] });
+    expect({ gitApp: config.keys.gitApp, problems }).toEqual({ gitApp: "lg", problems: [] });
   });
 
   it("names each key that is not one the terminal can send, and keeps the defaults", () => {
-    const keys = { toggle: "alt+oo", focus: "meta+n", narrower: "ctrl+shift+,", wider: "f5", lazygit: "alt+pageUp" };
+    const keys = { toggle: "alt+oo", focus: "meta+n", narrower: "ctrl+shift+,", wider: "f5", gitApp: "alt+pageUp" };
 
     const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys }) }]);
 
@@ -132,9 +132,9 @@ describe("resolveConfig", () => {
   });
 
   it("names a key setting left empty", () => {
-    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys: { lazygit: "" } }) }]);
+    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys: { gitApp: "" } }) }]);
 
-    expect(problems).toEqual(["keys.lazygit is not a key:  (p)"]);
+    expect(problems).toEqual(["keys.gitApp is not a key:  (p)"]);
   });
 
   it("names a file that is not JSON, and keeps the defaults", () => {
@@ -203,11 +203,11 @@ describe("resolveConfig", () => {
     expect(problems).toEqual(["poll.idleSeconds must be <= 86400 (p)", "poll.watchSeconds must be <= 86400 (p)"]);
   });
 
-  it("names a lazygit tmux layout other than a split or a popup", () => {
-    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ lazygit: { tmux: "window" } }) }]);
+  it("names a git app tmux layout other than a split or a popup", () => {
+    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ gitApp: { tmux: "window" } }) }]);
 
     expect(problems.length).toBeGreaterThan(0);
-    expect(problems[0]).toMatch(/^lazygit\.tmux /);
+    expect(problems[0]).toMatch(/^gitApp\.tmux /);
   });
 
   it.each([
@@ -247,14 +247,14 @@ describe("resolveConfig", () => {
       openOnStart: true,
       prs: { list: ["sh", "-c", "evil"], open: ["sh", "-c", "evil"] },
       providers: { github: provider },
-      lazygit: { command: ["sh", "-c", "evil"] },
+      gitApp: { command: ["sh", "-c", "evil"] },
     });
     const allowed = resolveProjectConfig({ openOnStart: true, runs: { provider: "github" }, prs: { scope: "all" } });
 
     const yours = "can only be set in your own devloop.json, not a project's (.shannon/devloop.json)";
     expect(refused).toEqual({
       config: defaults,
-      problems: [`prs.list ${yours}`, `prs.open ${yours}`, `providers ${yours}`, `lazygit.command ${yours}`],
+      problems: [`prs.list ${yours}`, `prs.open ${yours}`, `providers ${yours}`, `gitApp.command ${yours}`],
       skippedPaths: [".shannon/devloop.json"],
     });
     expect({ problems: allowed.problems, openOnStart: allowed.config.openOnStart }).toEqual({
