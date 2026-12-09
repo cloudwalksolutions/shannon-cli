@@ -92,7 +92,6 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
 
   keys(): Key[] {
     const { runners, reports } = this.host;
-    const remove = (runner: TestRunner) => this.removeIfConfirmed(runner);
     return [
       { key: TESTS_KEYS.run, hint: "run", act: this.actOnChosen((runner) => runners.run(runner)) },
       { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
@@ -101,7 +100,7 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
       { key: TESTS_KEYS.runAll, hint: "run all", act: () => void runners.runAll() },
       { key: TESTS_KEYS.add, hint: "new", act: () => void this.addRunner() },
       { key: TESTS_KEYS.edit, hint: "edit", act: this.actOnChosen((runner) => this.editRunner(runner)) },
-      { key: TESTS_KEYS.remove, hint: "delete", act: this.actOnChosen(remove) },
+      { key: TESTS_KEYS.remove, hint: "delete", act: this.actOnChosen((runner) => this.removeIfConfirmed(runner)) },
     ];
   }
 

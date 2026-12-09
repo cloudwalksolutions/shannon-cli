@@ -6,7 +6,7 @@ import { type ShowOutput, streamOutput } from "./output.ts";
 import { CONFIRM, formatCommandHint, type Key, type Look, type Panel, RowsPanel, writeBadge } from "./panel.ts";
 import { ProgramRows } from "./program-rows.ts";
 import { buildProgram, type ServerDefinition, type TypedProgram } from "./programs.ts";
-import { isCopy, isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
+import { isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
 import { quoteCommand } from "./typed-command.ts";
 
 export const PROGRAMS_KEYS = {
@@ -43,8 +43,6 @@ export type ProgramsHost = {
 };
 
 const KINDS: ProgramKind[] = ["server", "job"];
-
-const isBusy = (program: Program) => (isServer(program) ? program.isTransitioning : program.isBusy);
 
 export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Panel {
   constructor(
@@ -93,18 +91,20 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
 
   keys(): Key[] {
     const { programs, reports } = this.host;
-    const actOnChosen = (act: (program: Program) => unknown) => this.actOnChosen(act);
-    const remove = (program: Program) => this.removeIfConfirmed(program);
     return [
-      { key: PROGRAMS_KEYS.run, hint: "start", act: actOnChosen((program) => programs.start(program)) },
+      { key: PROGRAMS_KEYS.run, hint: "start", act: this.actOnChosen((program) => programs.start(program)) },
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
-      { key: PROGRAMS_KEYS.stop, hint: "stop", act: actOnChosen((program) => programs.stop(program)) },
+      { key: PROGRAMS_KEYS.stop, hint: "stop", act: this.actOnChosen((program) => programs.stop(program)) },
       { key: PROGRAMS_KEYS.tellAgent, hint: "tell agent", act: () => reports.flip() },
       { key: PROGRAMS_KEYS.add, hint: "new", act: () => void this.addProgram() },
-      { key: PROGRAMS_KEYS.edit, hint: "edit", act: actOnChosen((program) => this.editProgram(program)) },
-      { key: PROGRAMS_KEYS.remove, hint: "delete", act: actOnChosen(remove) },
-      { key: PROGRAMS_KEYS.copy, hint: "copy", act: actOnChosen((program) => this.startCopy(program)) },
-      { key: PROGRAMS_KEYS.open, hint: "browser", act: actOnChosen((program) => this.openInBrowser(program)) },
+      { key: PROGRAMS_KEYS.edit, hint: "edit", act: this.actOnChosen((program) => this.editProgram(program)) },
+      {
+        key: PROGRAMS_KEYS.remove,
+        hint: "delete",
+        act: this.actOnChosen((program) => this.removeIfConfirmed(program)),
+      },
+      { key: PROGRAMS_KEYS.copy, hint: "copy", act: this.actOnChosen((program) => this.startCopy(program)) },
+      { key: PROGRAMS_KEYS.open, hint: "browser", act: this.actOnChosen((program) => this.openInBrowser(program)) },
     ];
   }
 
@@ -113,7 +113,7 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   }
 
   busy(): boolean {
-    return (this.host.programs.all ?? []).some(isBusy);
+    return (this.host.programs.all ?? []).some((program) => program.isBusy);
   }
 
   stop(): void {
@@ -130,8 +130,8 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   }
 
   private async editProgram(program: Program): Promise<void> {
-    if (isCopy(program)) return this.rows.say(`Edit ${program.toDefinition().name} instead`);
-    const typed = await this.askForAProgram(isServer(program) ? "server" : "job", program.toDefinition());
+    if (program.isCopy) return this.rows.say(`Edit ${program.toDefinition().name} instead`);
+    const typed = await this.askForAProgram(program.kind, program.toDefinition());
     if (typed) this.rows.say(this.host.programs.change(program, typed));
   }
 

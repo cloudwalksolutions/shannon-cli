@@ -21,10 +21,6 @@ type World = {
 
 export const isServer = (program: Program): program is Server => program instanceof Server;
 
-export const isCopy = (program: Program): boolean => isServer(program) && program.isCopy;
-
-const isUp = (program: Program) => (isServer(program) ? program.isOurs : program.isBusy);
-
 export class ProjectPrograms {
   private readonly stoppingAll = new AbortController();
   private servers: Server[] | undefined;
@@ -47,7 +43,7 @@ export class ProjectPrograms {
   }
 
   isAnyRunning(): boolean {
-    return (this.all ?? []).some(isUp);
+    return (this.all ?? []).some((program) => program.isUp);
   }
 
   count(status: Program["status"]): number {
@@ -100,7 +96,7 @@ export class ProjectPrograms {
     this.syncWithFile();
     const current = this.find(program.name);
     if (!current) return `${program.name} is no longer in the file`;
-    if (isCopy(current)) return `Edit ${current.toDefinition().name} instead`;
+    if (current.isCopy) return `Edit ${current.toDefinition().name} instead`;
     const others = (this.all ?? []).filter((other) => other !== current);
     const refusal = this.refuseWhileRunning(current) ?? validateProgram(to, others);
     if (refusal) return refusal;
@@ -148,7 +144,7 @@ export class ProjectPrograms {
 
   private findRunning(program: Program): Program | undefined {
     if (isServer(program) && !program.isCopy) return program.findRunning();
-    return isUp(program) ? program : undefined;
+    return program.isUp ? program : undefined;
   }
 
   private syncWithFile(): string[] {
@@ -160,7 +156,12 @@ export class ProjectPrograms {
       (definition) => this.buildServer(definition),
       (server) => this.findRunning(server) !== undefined,
     );
-    this.jobs = syncWithDefinitions(this.jobs, definitions.jobs, (definition) => this.buildJob(definition), isUp);
+    this.jobs = syncWithDefinitions(
+      this.jobs,
+      definitions.jobs,
+      (definition) => this.buildJob(definition),
+      (job) => job.isUp,
+    );
     return [];
   }
 

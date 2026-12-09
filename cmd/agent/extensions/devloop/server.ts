@@ -24,6 +24,7 @@ type World = {
 const OURS: ServerStatus[] = ["starting", "running", "stopping"];
 
 export class Server {
+  readonly kind = "server";
   private state: Exclude<ServerStatus, "elsewhere"> = "idle";
   private answersElsewhere = false;
   private printed = "";
@@ -83,8 +84,12 @@ export class Server {
     return [this, ...this.copies].find((server) => server.isOurs);
   }
 
-  get isTransitioning(): boolean {
+  get isBusy(): boolean {
     return this.state === "starting" || this.state === "stopping";
+  }
+
+  get isUp(): boolean {
+    return this.isOurs;
   }
 
   findBrowserUrl(): { url: string } | { refusal: string } {
@@ -143,7 +148,7 @@ export class Server {
     this.toldToStop = toldToStop;
     const ending = this.run(this.definition.command, toldToStop.signal);
     if (this.definition.stop) await this.comeUpOnceStartedBy(ending, toldToStop.signal);
-    else this.stayUpUntil(ending, toldToStop.signal);
+    else await this.stayUpUntil(ending, toldToStop.signal);
   }
 
   async stop(): Promise<void> {
@@ -161,13 +166,13 @@ export class Server {
     await this.start();
   }
 
-  private stayUpUntil(ending: Promise<Ending>, toldToStop: AbortSignal): void {
+  private async stayUpUntil(ending: Promise<Ending>, toldToStop: AbortSignal): Promise<void> {
     this.gone = ending.then((ended) => {
       if (toldToStop.aborted) this.become("stopped");
       else this.fail(`stopped by itself: ${this.quoteCommand()}${describeEnding(ended)}`);
     });
     if (this.port === undefined) this.become("running");
-    else void this.becomeRunningOnceItsPortAnswers(this.port, toldToStop);
+    else await this.becomeRunningOnceItsPortAnswers(this.port, toldToStop);
   }
 
   private async comeUpOnceStartedBy(starting: Promise<Ending>, toldToStop: AbortSignal): Promise<void> {

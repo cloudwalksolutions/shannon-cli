@@ -13,6 +13,9 @@ export type RunCommand = (
 const now = () => Math.round(performance.now());
 
 export class Job {
+  readonly kind = "job";
+  readonly port = undefined;
+  readonly isCopy = false;
   protected readonly label: string = "Job";
   private startedAt?: number;
   private result?: Result;
@@ -67,6 +70,10 @@ export class Job {
 
   get isBusy(): boolean {
     return this.startedAt !== undefined || this.stillEnding;
+  }
+
+  get isUp(): boolean {
+    return this.isBusy;
   }
 
   elapsed(): number | undefined {
