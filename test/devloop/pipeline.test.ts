@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Pipeline } from "../../cmd/agent/extensions/devloop/pipeline.ts";
 import type { Provider } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { run, spyExecWithReplies } from "./doubles.ts";
+import { run, spyExec, spyExecWithReplies } from "./doubles.ts";
 
 const provider: Provider = {
   list: ["ci", "runs", "{branch}"],
@@ -29,6 +29,21 @@ describe("Pipeline", () => {
         ["ci", "runs", "feature"],
       ],
     });
+  });
+
+  it("lists the runs on the default branch its provider names when asked for none, and on the checked-out one when that command fails", async () => {
+    const naming = { ...provider, defaultBranch: ["ci", "default-branch"] };
+    const runs = JSON.stringify([{ id: "1", name: "deploy", status: "ok" }]);
+    const answering = (defaultBranch: { stdout: string; code: number }) =>
+      spyExec(async (command, args) => {
+        if (command === "git") return { stdout: "feature\n", stderr: "", code: 0 };
+        return args[0] === "default-branch" ? { ...defaultBranch, stderr: "" } : { stdout: runs, stderr: "", code: 0 };
+      }).exec;
+
+    const named = await new Pipeline(naming, () => answering({ stdout: "trunk\n", code: 0 })).listRuns(undefined);
+    const failing = await new Pipeline(naming, () => answering({ stdout: "", code: 1 })).listRuns(undefined);
+
+    expect([named.branch, failing.branch]).toEqual(["trunk", "feature"]);
   });
 
   it("lists the runs of the branch it is asked for without asking git", async () => {

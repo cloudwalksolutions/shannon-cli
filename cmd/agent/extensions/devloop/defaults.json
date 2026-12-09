@@ -17,6 +17,7 @@
       "list": ["gh", "run", "list", "--branch", "{branch}", "-L", "20", "--json", "databaseId,name,status,conclusion,url,displayTitle,createdAt"],
       "logs": ["gh", "run", "view", "{id}", "--log"],
       "view": ["gh", "run", "view", "{id}", "--json", "databaseId,name,status,conclusion,url,displayTitle,createdAt"],
+      "defaultBranch": ["gh", "repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"],
       "fields": {
         "id": "databaseId",
         "name": "name",

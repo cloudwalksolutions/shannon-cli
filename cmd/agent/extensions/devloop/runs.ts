@@ -14,6 +14,7 @@ export const ProviderSchema = defineStrictObject({
   list: Type.Array(Type.String(), { minItems: 1 }),
   logs: Type.Optional(Type.Array(Type.String(), { minItems: 1 })),
   view: Type.Optional(Type.Array(Type.String(), { minItems: 1 })),
+  defaultBranch: Type.Optional(Type.Array(Type.String(), { minItems: 1 })),
   fields: defineStrictObject({
     id: Type.String(),
     name: Type.String(),

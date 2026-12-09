@@ -1,32 +1,36 @@
 import type { Prompts } from "./ask.ts";
+import { BranchRuns, type BranchRunsHost } from "./branch-runs.ts";
 import type { Paint } from "./frame.ts";
 import { CONFIRM, type Key, type Look, type Panel, RowsPanel } from "./panel.ts";
 import { type Polling, poll } from "./poll.ts";
-import { PrRows } from "./pr-rows.ts";
-import type { Pr, PrsView } from "./prs.ts";
+import { type PrRow, PrRows } from "./pr-rows.ts";
+import type { PrsView } from "./prs.ts";
 import type { PullRequests } from "./pull-requests.ts";
+import type { Run } from "./runs.ts";
 import { parseSearches, type Scopes } from "./scopes.ts";
 
 export const PRS_KEYS = {
-  open: CONFIRM,
+  expand: CONFIRM,
+  open: "o",
+  logs: "f",
+  watch: "w",
   nextScope: "s",
   newScope: "n",
   editScope: "e",
   removeScope: "d",
 } as const;
 
-export type PrsHost = {
+export type PrsHost = BranchRunsHost & {
   pullRequests: Pick<PullRequests, "list" | "open">;
   scopes: Pick<Scopes, "findNext" | "resolveName" | "add" | "change" | "remove" | "listSearches">;
   prompts: Prompts;
-  idleMs: number;
-  showRuns(branch?: string): void;
+  openInBrowser(url: string): Promise<string | undefined>;
   redraw(): void;
 };
 
-export class PrsPanel extends RowsPanel<Pr, PrRows> implements Panel {
+export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
   private shownScope?: string;
-  private hasChosen = false;
+  private readonly runsByPr = new Map<string, BranchRuns>();
   private readonly polling: Polling;
 
   constructor(
@@ -46,43 +50,53 @@ export class PrsPanel extends RowsPanel<Pr, PrRows> implements Panel {
   }
 
   render(width: number, look: Look): string[] {
-    return this.rows.render(width, { ...look, isChosenMarked: this.hasChosen });
-  }
-
-  move(delta: number): boolean {
-    const moved = super.move(delta);
-    if (moved) this.markChosen();
-    return moved;
-  }
-
-  chooseRow(row: number): boolean {
-    const exists = super.chooseRow(row);
-    this.markChosen();
-    return exists;
-  }
-
-  moveToTop(): void {
-    super.moveToTop();
-    this.markChosen();
-  }
-
-  moveToBottom(): void {
-    super.moveToBottom();
-    this.markChosen();
+    return this.rows.render(width, look);
   }
 
   handleDoubleClick(): void {
-    this.openChosen();
+    if (this.rows.chosen()?.run) this.showChosenLogs();
+    else this.toggleChosenRuns();
   }
 
-  private openChosen(): void {
-    const pr = this.rows.chosen();
-    if (pr) void this.host.pullRequests.open(pr);
+  private readonly showChosenLogs = this.actOnChosenRun((runs, run) => runs.showLogs(run));
+
+  private toggleChosenRuns(): void {
+    const chosen = this.rows.chosen();
+    if (!chosen) return;
+    const { pr } = chosen;
+    const runs = this.runsByPr.get(pr.id);
+    if (runs) {
+      runs.close();
+      this.runsByPr.delete(pr.id);
+    } else {
+      this.runsByPr.set(pr.id, new BranchRuns(this.host, pr.branch, () => this.showRuns()));
+    }
+    this.showRuns();
+  }
+
+  private async openChosen(): Promise<void> {
+    const chosen = this.rows.chosen();
+    if (!chosen || chosen.note) return;
+    const { pr, run } = chosen;
+    if (!run) return void (await this.host.pullRequests.open(pr));
+    this.rows.setNote(run.url ? await this.host.openInBrowser(run.url) : `${run.name} has no page to open`);
+    this.host.redraw();
+  }
+
+  private actOnChosenRun(act: (runs: BranchRuns, run: Run) => void): () => void {
+    return () => {
+      const chosen = this.rows.chosen();
+      const runs = chosen && this.runsByPr.get(chosen.pr.id);
+      if (chosen?.run && runs) act(runs, chosen.run);
+    };
   }
 
   keys(): Key[] {
     return [
-      { key: PRS_KEYS.open, hint: "open", act: () => this.openChosen() },
+      { key: PRS_KEYS.expand, hint: "runs", act: () => this.toggleChosenRuns() },
+      { key: PRS_KEYS.open, hint: "open", act: () => void this.openChosen() },
+      { key: PRS_KEYS.logs, hint: "logs", act: this.showChosenLogs },
+      { key: PRS_KEYS.watch, hint: "watch", act: this.actOnChosenRun((runs, run) => runs.toggleWatch(run)) },
       { key: PRS_KEYS.nextScope, hint: "scope", act: () => this.showNextScope() },
       { key: PRS_KEYS.newScope, hint: "new scope", act: () => void this.addScope() },
       { key: PRS_KEYS.editScope, hint: "edit scope", act: () => void this.editScope() },
@@ -121,15 +135,17 @@ export class PrsPanel extends RowsPanel<Pr, PrRows> implements Panel {
   }
 
   isBusy(): boolean {
-    return false;
+    return [...this.runsByPr.values()].some((runs) => runs.hasRunning);
   }
 
   refresh(): void {
     this.polling.restart();
+    for (const runs of this.runsByPr.values()) runs.refresh();
   }
 
   close(): void {
     this.polling.stop();
+    for (const runs of this.runsByPr.values()) runs.close();
   }
 
   private get scope(): string {
@@ -159,17 +175,22 @@ export class PrsPanel extends RowsPanel<Pr, PrRows> implements Panel {
   }
 
   private show(view: PrsView): void {
-    this.rows.show(view);
-    this.showChosenRuns();
+    this.closeRunsOfClosedPrs(view);
+    this.rows.showPrs(view);
     this.host.redraw();
   }
 
-  private markChosen(): void {
-    this.hasChosen = true;
-    this.showChosenRuns();
+  private closeRunsOfClosedPrs({ items }: PrsView): void {
+    if (!items) return;
+    for (const [id, runs] of this.runsByPr) {
+      if (items.some((pr) => pr.id === id)) continue;
+      runs.close();
+      this.runsByPr.delete(id);
+    }
   }
 
-  private showChosenRuns(): void {
-    this.host.showRuns(this.hasChosen ? this.rows.chosen()?.branch : undefined);
+  private showRuns(): void {
+    this.rows.showRuns(this.runsByPr);
+    this.host.redraw();
   }
 }

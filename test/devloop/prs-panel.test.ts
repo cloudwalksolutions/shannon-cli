@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
-import { decliningPrompts, idle, pr, press, pressAndSettle, stubPrompts } from "./doubles.ts";
+import type { RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
+import { decliningPrompts, idle, pr, press, pressAndSettle, run, stubPrompts } from "./doubles.ts";
 import { listPrsOnMain, openPrs } from "./panels.ts";
 
 const rejectingScopes = (reason: string) => ({
@@ -12,43 +13,101 @@ const rejectingScopes = (reason: string) => ({
   listSearches: () => [],
 });
 
-function spyShowRuns() {
-  const chosen: (string | undefined)[] = [];
-  return { chosen, showRuns: (branch?: string) => chosen.push(branch) };
-}
+const runsOf =
+  (byBranch: Record<string, RunsView["items"] | string>) =>
+  async (branch?: string): Promise<RunsView> => {
+    const runs = byBranch[branch ?? ""];
+    return typeof runs === "string" ? { branch: branch ?? "", error: runs } : { branch: branch ?? "", items: runs };
+  };
 
 describe("PrsPanel", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("names no branch until a PR is chosen, then the chosen PR's branch as soon as the choice changes", async () => {
-    const { chosen, showRuns } = spyShowRuns();
-    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")), showRuns });
-
+  it("shows a PR's runs under it once it is expanded, and hides them and stops loading them once it is collapsed", async () => {
+    const asked: (string | undefined)[] = [];
+    const listRuns = async (branch?: string) => {
+      asked.push(branch);
+      return runsOf({ b2: [run("ci", "fail"), run("lint")] })(branch);
+    };
+    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")), listRuns, idleMs: 1000 });
     panel.move(1);
 
-    expect(chosen).toEqual([undefined, "b2"]);
+    await pressAndSettle(panel, PRS_KEYS.expand);
+    const expanded = panel.render(40, idle);
+    await pressAndSettle(panel, PRS_KEYS.expand);
+    const loadsWhenCollapsed = asked.length;
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect({ expanded, collapsed: panel.render(40, idle), loadedAgain: asked.length - loadsWhenCollapsed }).toEqual({
+      expanded: ["  #1 t1", "  #2 t2", "    ✗ ci", "    ✓ lint"],
+      collapsed: ["  #1 t1", "  #2 t2"],
+      loadedAgain: 0,
+    });
   });
 
-  it("marks the PR whose runs are shown once one is chosen, while the keyboard is elsewhere", async () => {
-    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")) });
-    const before = panel.render(40, idle);
+  it("says under a PR why its runs could not be loaded, or that it has none", async () => {
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("1"), pr("2")),
+      listRuns: runsOf({ b1: "gh: timed out", b2: [] }),
+    });
 
-    panel.move(1);
+    await pressAndSettle(panel, PRS_KEYS.expand);
+    panel.render(40, idle);
+    panel.moveToBottom();
+    await pressAndSettle(panel, PRS_KEYS.expand);
 
-    expect([before, panel.render(40, idle)]).toEqual([
-      ["  #1 t1", "  #2 t2"],
-      ["  #1 t1", "› #2 t2"],
-    ]);
+    expect(panel.render(40, idle)).toEqual(["  #1 t1", "    gh: timed out", "  #2 t2", "    No runs for b2"]);
   });
 
-  it("names no branch for a move that goes nowhere", async () => {
-    const { chosen, showRuns } = spyShowRuns();
-    const panel = await openPrs({ list: listPrsOnMain(pr("1")), showRuns });
+  it("opens the PR or the run chosen, and shows a run's logs, never a PR's", async () => {
+    const opened: string[] = [];
+    const logsOf: string[] = [];
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("9")),
+      open: async (chosen) => void opened.push(`pr ${chosen.id}`),
+      openInBrowser: async (url) => void opened.push(url),
+      listRuns: runsOf({ b9: [{ ...run("ci"), url: "https://ci/9" }] }),
+      readLogs: async (chosen) => {
+        logsOf.push(chosen.name);
+        return "";
+      },
+    });
 
+    await pressAndSettle(panel, PRS_KEYS.logs);
+    await pressAndSettle(panel, PRS_KEYS.open);
+    await pressAndSettle(panel, PRS_KEYS.expand);
+    panel.render(40, idle);
+    panel.move(1);
+    await pressAndSettle(panel, PRS_KEYS.open);
+    await pressAndSettle(panel, PRS_KEYS.logs);
+
+    expect({ opened, logsOf }).toEqual({ opened: ["pr 9", "https://ci/9"], logsOf: ["ci"] });
+  });
+
+  it("watches a running run under a PR, marking it, and says how it ended and tells the agent when it failed", async () => {
+    const notes: string[] = [];
+    let status: Status = "running";
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("1")),
+      listRuns: async (branch = "") => ({ branch, items: [{ ...run("ci", status), url: "u/7" }] }),
+      notify: (message) => notes.push(message),
+      watchMs: 1000,
+    });
+    await pressAndSettle(panel, PRS_KEYS.expand);
+    panel.render(40, idle);
     panel.move(1);
 
-    expect(chosen).toEqual([undefined]);
+    await pressAndSettle(panel, PRS_KEYS.watch);
+    const watching = panel.render(40, idle).at(-1);
+    status = "fail";
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect({ watching, notes, busy: panel.isBusy() }).toEqual({
+      watching: "    ⠋ ci · watching",
+      notes: ["Run ci failed on b1"],
+      busy: false,
+    });
   });
 
   it("says whether a move went anywhere", async () => {
@@ -57,33 +116,17 @@ describe("PrsPanel", () => {
     expect([panel.move(-1), panel.move(1), panel.move(1)]).toEqual([false, true, false]);
   });
 
-  it("goes to its first row, naming that PR's branch", async () => {
-    const { chosen, showRuns } = spyShowRuns();
-    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")), showRuns });
-    panel.move(1);
-
-    panel.moveToTop();
-
-    expect({ at: panel.badge(), named: chosen.at(-1) }).toEqual({ at: "1/2", named: "b1" });
-  });
-
-  it("chooses the row clicked, naming that PR's branch", async () => {
-    const { chosen, showRuns } = spyShowRuns();
-    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")), showRuns });
+  it("goes to its first row, its last, and the one clicked", async () => {
+    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")) });
     panel.render(40, idle);
 
+    panel.moveToBottom();
+    const last = panel.badge();
+    panel.moveToTop();
+    const first = panel.badge();
     panel.chooseRow(1);
 
-    expect({ at: panel.badge(), named: chosen.at(-1) }).toEqual({ at: "2/2", named: "b2" });
-  });
-
-  it("goes to its last row, naming that PR's branch", async () => {
-    const { chosen, showRuns } = spyShowRuns();
-    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")), showRuns });
-
-    panel.moveToBottom();
-
-    expect({ at: panel.badge(), named: chosen.at(-1) }).toEqual({ at: "2/2", named: "b2" });
+    expect([last, first, panel.badge()]).toEqual(["2/2", "1/2", "2/2"]);
   });
 
   it("says which PR of how many is chosen, and nothing while there are none", async () => {
@@ -104,13 +147,24 @@ describe("PrsPanel", () => {
     expect(opened).toEqual(["9"]);
   });
 
-  it("opens the chosen PR when it is double-clicked", async () => {
-    const opened: string[] = [];
-    const panel = await openPrs({ list: listPrsOnMain(pr("9")), open: async (chosen) => void opened.push(chosen.id) });
+  it("shows a PR's runs when it is double-clicked, and a run's logs when that is", async () => {
+    const logsOf: string[] = [];
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("9")),
+      listRuns: runsOf({ b9: [run("ci")] }),
+      readLogs: async (chosen) => {
+        logsOf.push(chosen.name);
+        return "";
+      },
+    });
 
     panel.handleDoubleClick();
+    await vi.advanceTimersByTimeAsync(0);
+    panel.move(1);
+    panel.handleDoubleClick();
+    await vi.advanceTimersByTimeAsync(0);
 
-    expect(opened).toEqual(["9"]);
+    expect({ rows: panel.render(40, idle), logsOf }).toEqual({ rows: ["  #9 t9", "    ✓ ci"], logsOf: ["ci"] });
   });
 
   it("switches to the next PR scope, wrapping around, and loads it at once", async () => {
@@ -197,7 +251,7 @@ describe("PrsPanel", () => {
 
     expect({ whenRefused, afterAMove: panel.render(60, idle), title: panel.title() }).toEqual({
       whenRefused: ["  #1 t1", "  #2 t2", "that name is taken"],
-      afterAMove: ["  #1 t1", "› #2 t2"],
+      afterAMove: ["  #1 t1", "  #2 t2"],
       title: "PRs · mine",
     });
   });
@@ -308,21 +362,18 @@ describe("PrsPanel", () => {
     expect(panel.summary()).toBe("PRs !");
   });
 
-  it("keeps its PRs, and the runs of the one chosen, when a later load fails, saying what failed under them", async () => {
-    const { chosen, showRuns } = spyShowRuns();
+  it("keeps its PRs, and the runs of one expanded, when a later load fails, saying what failed under them", async () => {
     let failing = false;
     const list = async () =>
       failing ? { branch: "main", error: "gh: timed out" } : { branch: "main", items: [pr("1"), pr("2")] };
-    const panel = await openPrs({ list, showRuns, idleMs: 1000 });
+    const panel = await openPrs({ list, listRuns: runsOf({ b2: [run("ci")] }), idleMs: 1000 });
     panel.move(1);
+    await pressAndSettle(panel, PRS_KEYS.expand);
 
     failing = true;
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect({ runsOf: chosen.at(-1), rows: panel.render(40, idle) }).toEqual({
-      runsOf: "b2",
-      rows: ["  #1 t1", "› #2 t2", "gh: timed out"],
-    });
+    expect(panel.render(40, idle)).toEqual(["  #1 t1", "  #2 t2", "    ✓ ci", "gh: timed out"]);
   });
 
   it("shows only what failed, not the PRs of the scope it showed before, when the scope it switches to cannot be loaded", async () => {

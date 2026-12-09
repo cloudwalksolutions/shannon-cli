@@ -18,6 +18,16 @@ function formatAge(ms: number): string {
   return unitMs ? `${Math.floor(ms / unitMs)}${unit}` : "now";
 }
 
+export type RunRowLook = { width: number; spin: number; now: number; isWatched: boolean; indent?: string };
+
+export function formatRunRow(theme: Paint, run: Run, { width, spin, now, isWatched, indent = "" }: RunRowLook): string {
+  const mute = (text: string) => theme.fg("muted", text);
+  const title = run.title ? mute(` ${run.title}`) : "";
+  const watchLabel = isWatched ? mute(" · watching") : "";
+  const age = run.started === undefined ? "" : mute(formatAge(now - run.started));
+  return justifyRow(`${indent}${drawStatusIcon(theme, run.status, spin)} ${run.name}${watchLabel}${title}`, age, width);
+}
+
 export class RunRows extends RowList<Run> {
   private branch = "";
 
@@ -44,10 +54,6 @@ export class RunRows extends RowList<Run> {
   }
 
   private renderRow(run: Run, width: number, { spin, isWatched }: Look): string {
-    const mute = (text: string) => this.theme.fg("muted", text);
-    const title = run.title ? mute(` ${run.title}`) : "";
-    const watchLabel = isWatched?.(run) ? mute(" · watching") : "";
-    const age = run.started === undefined ? "" : mute(formatAge(this.now() - run.started));
-    return justifyRow(`${drawStatusIcon(this.theme, run.status, spin)} ${run.name}${watchLabel}${title}`, age, width);
+    return formatRunRow(this.theme, run, { width, spin, now: this.now(), isWatched: isWatched?.(run) ?? false });
   }
 }
