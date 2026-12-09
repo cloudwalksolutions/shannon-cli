@@ -73,8 +73,8 @@ What it looks for:
 | A `Makefile` with a `test` target | `make test` |
 
 For runners it only looks in the folder you run it in, and only for what a file there plainly says.
-Anything else (a monorepo's packages, a custom script) you add to `.shannon/test-runners.yaml`
-yourself.
+Anything else (a monorepo's packages, a custom script) the session it offers next proposes, or you
+add it to `.shannon/test-runners.yaml` yourself.
 
 For programs it lists only what a tool names by its own convention. It looks in that folder and in
 every folder up to two levels below it, skipping hidden folders and `node_modules`, `vendor`,
@@ -92,9 +92,11 @@ ports. Add each server's `port` yourself, so the panel can tell when the server 
 already runs outside Shannon.
 
 Then it offers to start a session that reads the project. That session fills in `AGENTS.md` with
-the fastest ways to see each part of it and with what the code cannot tell. It also reads what the
-project's Makefile, justfile or Taskfile targets and other scripts do, and proposes the servers and
-jobs among them for `.shannon/programs.yaml`, writing them once you agree. Say no, or run it where
+the fastest ways to see each part of it, the services it needs and the ones that depend on it, and
+what is off limits. It also reads what the project's Makefile, justfile or Taskfile targets and
+other scripts do, and proposes the servers and jobs among them for `.shannon/programs.yaml`. And it
+looks in the folders below for each package's tests, linter and type check, and proposes them for
+`.shannon/test-runners.yaml`. It writes each list once you agree. Say no, or run it where
 there is nobody to ask, and it stops after writing the files. To do that part later, type `/init`
 in any session.
 
