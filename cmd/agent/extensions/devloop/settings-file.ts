@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { parseJson } from "./json.ts";
 import { inFile, type Validate } from "./schema.ts";
@@ -38,6 +38,10 @@ export class SettingsFile {
     } catch (error) {
       return { path, unreadable: (error as Error).message };
     }
+  }
+
+  readModifiedAt(): number | undefined {
+    return statSync(this.path, { throwIfNoEntry: false })?.mtimeMs;
   }
 
   load(): { value?: unknown; problem?: string } {

@@ -26,6 +26,12 @@ export class TestRunners {
     return this.list;
   }
 
+  reload(): string[] {
+    const problems = this.reloadFromFile();
+    this.world.redraw();
+    return problems;
+  }
+
   add(definition: Runner): string | undefined {
     this.reloadFromFile();
     const refusal = this.validateAdding(definition);
@@ -50,14 +56,15 @@ export class TestRunners {
     return this.become(this.runners.filter((other) => other !== runner));
   }
 
-  private reloadFromFile(): void {
+  private reloadFromFile(): string[] {
     const { runners: written, problems } = this.world.file.load();
-    if (!written || problems.length > 0) return;
+    if (!written || problems.length > 0) return problems;
     const held = this.runners;
     const findOrBuild = (definition: Runner) =>
       held.find((runner) => runner.runsAsWritten(definition)) ?? new TestRunner(definition, this.world);
     const taken = written.map(findOrBuild);
     this.list = [...taken, ...held.filter((runner) => runner.status === "running" && !taken.includes(runner))];
+    return [];
   }
 
   isAnyRunning(): boolean {

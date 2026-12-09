@@ -20,6 +20,8 @@ const PANELS = ["prs", "runs", "tests", "programs"] as const;
 
 const INSIDE_TMUX = "/tmp/tmux-501/default,1,0";
 
+const FOLLOWS_ITS_FILES_WITHIN_MS = 1000;
+
 type Ctx = Record<string, unknown>;
 
 type Folders = { agentDir: string; cwd: string };
@@ -603,6 +605,57 @@ describe("devloop extension", () => {
     sessionStarts();
 
     expect(notes).toEqual([[`devloop config:\njobs.0: A program needs a command (${file})`, "warning"]]);
+  });
+
+  it("lists a program written to the file while the session is open", async () => {
+    const { pi, where, sessionStarts } = devloopIn();
+    sessionStarts();
+
+    writeFileSync(join(where.cwd, ".shannon", "programs.yaml"), "jobs:\n  - name: seed\n    command: [echo, seeded]\n");
+    await vi.advanceTimersByTimeAsync(FOLLOWS_ITS_FILES_WITHIN_MS);
+
+    expect(await pi.useTool("list_programs")).toBe("seed: job, idle, runs: echo seeded");
+  });
+
+  it("keeps the programs it had and names what is wrong when the file stops being valid while the session is open", async () => {
+    const where = folders();
+    const file = join(where.cwd, ".shannon", "programs.yaml");
+    writeFileSync(file, "jobs:\n  - name: seed\n    command: [echo, seeded]\n");
+    const { pi, notes, sessionStarts } = devloopIn({ where });
+    sessionStarts();
+
+    writeFileSync(file, "jobs:\n  - name: seed\n    command: []\n");
+    await vi.advanceTimersByTimeAsync(3 * FOLLOWS_ITS_FILES_WITHIN_MS);
+
+    expect({ notes, listed: await pi.useTool("list_programs") }).toEqual({
+      notes: [[`devloop config:\njobs.0: A program needs a command (${file})`, "warning"]],
+      listed: "seed: job, idle, runs: echo seeded",
+    });
+  });
+
+  it("names what is wrong with a runners file written while the session is open", async () => {
+    const { where, notes, sessionStarts } = devloopIn();
+    const file = join(where.cwd, ".shannon", "test-runners.yaml");
+    sessionStarts();
+
+    writeFileSync(file, "runners:\n  - name: jest\n    command: []\n");
+    await vi.advanceTimersByTimeAsync(FOLLOWS_ITS_FILES_WITHIN_MS);
+
+    expect(notes).toEqual([[`devloop config:\nrunners.0: A runner needs a command (${file})`, "warning"]]);
+  });
+
+  it("lists a runner written to the file while the tests panel is open", async () => {
+    const { where, sessionStarts, withKeyboardOn } = devloopIn();
+    sessionStarts();
+    const window = await withKeyboardOn("tests");
+
+    writeFileSync(
+      join(where.cwd, ".shannon", "test-runners.yaml"),
+      `runners:\n  - name: ${aRunnerThatFails.name}\n    command: [npx, jest]\n`,
+    );
+    await vi.advanceTimersByTimeAsync(FOLLOWS_ITS_FILES_WITHIN_MS);
+
+    expect(drawn(window, 50).join("\n")).toContain(aRunnerThatFails.name);
   });
 
   it("shows a runner's last output over the session", async () => {
