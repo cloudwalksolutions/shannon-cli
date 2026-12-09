@@ -1,7 +1,7 @@
 ---
-description: Fill in this project's AGENTS.md with how to see the project, and list the programs it runs
+description: Fill in this project's AGENTS.md with how to see the project, and list the programs it runs and its test runners
 ---
-Fill in this project's `AGENTS.md`, then list the programs the project runs. $@
+Fill in this project's `AGENTS.md`, then list the programs the project runs, then its test runners. $@
 
 ## AGENTS.md
 
@@ -48,9 +48,33 @@ jobs:
 
 1. Read the file as it is, and keep every entry in it.
 2. Read what each candidate does, not only its name. A server keeps running until it is stopped. One that starts something in the background and returns is a server with a `stop` command, and with a `logs` command too when the project has one that keeps printing what it logs. A job runs to an end: a migration, a seed, an install, a build.
-3. Leave out tests, linters and type checks, which belong to the tests panel. Leave out anything that deploys, publishes, or deletes data.
+3. Leave out tests, linters and type checks: they are the test runners below. Leave out anything that deploys, publishes, or deletes data.
 4. Give a server a `port` only where the project plainly says which one it listens on. Shannon starts it with that port in `PORT`, so say so when a server ignores `PORT`: copies of it would all land on one port. `cwd` is the folder to run in, from the project's folder, and is left out for the project's folder itself. Every name is used once.
 5. Do not run a program to learn what it does.
 6. Show me the servers and jobs you would add, and write them only after I agree. They appear in the panel from the next session.
 
-Change no file other than `AGENTS.md` and the programs file, and finish by saying what you added and what you proposed to remove.
+## The project's test runners
+
+The tests panel runs what is listed in `.shannon/test-runners.yaml` (or `test-runners.json`, when the project has that instead). `shannon init` has already listed what the project's own folder plainly says: a manifest's test command, a package's `test`, `lint` and `typecheck` scripts. It looks no further down, so in a project that keeps its code in folders below, the file may be missing or nearly empty, and the rest is yours to find.
+
+```yaml
+runners:
+  - name: api
+    command: [go, test, ./...]
+    cwd: src/api
+  - name: web
+    command: [yarn, test]
+    cwd: web
+  - name: web lint
+    command: [yarn, lint]
+    cwd: web
+```
+
+1. Read the file as it is, and keep every entry in it.
+2. Look in each folder that holds a package or service of its own, and at the steps CI runs, for the commands that check the code: its tests, its linter, its type check. Each one is a runner with the `cwd` it runs in, from the project's folder; leave `cwd` out for the project's folder itself. Every name is used once.
+3. Prefer the command the tool itself gives (`go test ./...`, `yarn test`, `pytest`) over a wrapper, unless CI runs the wrapper.
+4. Leave out a suite that needs something deployed, a real account, or data that is not the developer's own, and say that you left it out.
+5. Do not run a runner to learn what it does.
+6. Show me the runners you would add, and write them only after I agree. They appear in the panel from the next session.
+
+Change no file other than `AGENTS.md`, the programs file and the test runners file, and finish by saying what you added and what you proposed to remove.
