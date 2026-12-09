@@ -55,7 +55,7 @@ jobs:
 
 ## The project's test runners
 
-The tests panel runs what is listed in `.shannon/test-runners.yaml` (or `test-runners.json`, when the project has that instead). `shannon init` has already listed what the project's own folder plainly says: a manifest's test command, a package's `test`, `lint` and `typecheck` scripts. It looks no further down, so in a project that keeps its code in folders below, the file may be missing or nearly empty, and the rest is yours to find.
+The tests panel runs what is listed in `.shannon/test-runners.yaml` (or `test-runners.json`, when the project has that instead). `shannon init` has already listed what a file plainly says, in the project's own folder and up to two folders below: a manifest's test command, a package's `test`, `lint` and `typecheck` scripts. Anything deeper, anything under a name a team chose, and anything only CI knows how to run is yours to find.
 
 ```yaml
 runners:

@@ -72,13 +72,15 @@ What it looks for:
 | `Package.swift` | `swift test` |
 | A `Makefile` with a `test` target | `make test` |
 
-For runners it only looks in the folder you run it in, and only for what a file there plainly says.
-Anything else (a monorepo's packages, a custom script) the session it offers next proposes, or you
-add it to `.shannon/test-runners.yaml` yourself.
+For runners and for programs alike it looks in the folder you run it in and in every folder up to
+two levels below it, skipping hidden folders and `node_modules`, `vendor`, `dist`, `build` and
+`target`. What it finds in a folder below is named after that folder and run there: a Go module in
+`src/api` becomes the runner `api go test` with `cwd: src/api`.
 
-For programs it lists only what a tool names by its own convention. It looks in that folder and in
-every folder up to two levels below it, skipping hidden folders and `node_modules`, `vendor`,
-`dist`, `build` and `target`. What it finds in a folder below is named after that folder:
+For runners it lists only what a file plainly says. Anything else (a custom script, a suite only CI
+runs) the session it offers next proposes, or you add it to `.shannon/test-runners.yaml` yourself.
+
+For programs it lists only what a tool names by its own convention:
 
 | The folder has | Program |
 |----------------|---------|

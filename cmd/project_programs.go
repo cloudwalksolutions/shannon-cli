@@ -46,16 +46,16 @@ func (p project) findPrograms() programs {
 		found.Servers = append(found.Servers, its.Servers...)
 		found.Jobs = append(found.Jobs, its.Jobs...)
 	}
-	found.nameByPathWhereNamesClash()
+	nameByPathWhereNamesClash(found.Servers, found.Jobs)
 	return found
 }
 
-func (found programs) nameByPathWhereNamesClash() {
+func nameByPathWhereNamesClash(lists ...[]program) {
 	timesUsed := map[string]int{}
-	for _, each := range slices.Concat(found.Servers, found.Jobs) {
+	for _, each := range slices.Concat(lists...) {
 		timesUsed[each.Name]++
 	}
-	for _, listed := range [][]program{found.Servers, found.Jobs} {
+	for _, listed := range lists {
 		for at, each := range listed {
 			if timesUsed[each.Name] > 1 {
 				listed[at].Name = each.Cwd + strings.TrimPrefix(each.Name, path.Base(each.Cwd))
