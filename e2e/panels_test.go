@@ -166,6 +166,16 @@ var _ = Describe("shannon's panels, floating over a session just started", Order
 		))
 	})
 
+	It("hands the screen to lazygit without printing the session onto the terminal first", func() {
+		dev.installShellScript("lazygit", "printf 'lazygit-started'")
+		output := session.ReadRawAfterTyping(openLazygit)
+		Eventually(output).Should(ContainSubstring("lazygit-started"))
+
+		entering, _, _ := strings.Cut(output(), "lazygit-started")
+		Expect(entering).NotTo(ContainSubstring("\r\n"), "the session was printed on the way to lazygit")
+		Eventually(func() string { return escapeCodes.ReplaceAllString(output(), "") }).Should(showPRsFocused)
+	})
+
 	It("says which signal stopped lazygit, then gives the panels the screen back", func() {
 		dev.installShellScript("lazygit", "kill -KILL $$")
 

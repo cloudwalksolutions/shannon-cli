@@ -53,7 +53,7 @@ export function spawnInTerminal(command: string, args: string[], cwd: string): P
 export function buildScreenPause(ui: Pick<ExtensionUIContext, "custom">): Terminal["pauseScreen"] {
   return (run) =>
     ui.custom<SpawnResult>((tui, _theme, _keybindings, done) => {
-      tui.stop();
+      tui.stop({ preserveScreen: true });
       const resumeScreen = (result: SpawnResult) => {
         tui.start();
         tui.requestRender(true);

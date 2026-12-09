@@ -104,7 +104,17 @@ func (t *terminal) measureOutput() int {
 }
 
 func (t *terminal) readOutputFrom(start int) string {
+	return escapeCodes.ReplaceAllString(t.readRawOutputFrom(start), "")
+}
+
+func (t *terminal) ReadRawAfterTyping(keys ...string) func() string {
+	start := t.measureOutput()
+	t.Type(keys...)
+	return func() string { return t.readRawOutputFrom(start) }
+}
+
+func (t *terminal) readRawOutputFrom(start int) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return escapeCodes.ReplaceAllString(t.output.String()[start:], "")
+	return t.output.String()[start:]
 }
