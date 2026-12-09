@@ -58,7 +58,7 @@ export class ProjectPrograms {
     return (this.all ?? []).filter(isServer);
   }
 
-  async start(program: Program): Promise<void> {
+  async startOrRestart(program: Program): Promise<void> {
     if (isServer(program)) return program.isOurs ? program.restart() : program.start();
     const result = await program.run(this.stoppingAll.signal);
     const failure = result && program.failureReport();

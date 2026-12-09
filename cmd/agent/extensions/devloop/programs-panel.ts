@@ -26,7 +26,7 @@ export type ProgramsHost = {
     ProjectPrograms,
     | "all"
     | "count"
-    | "start"
+    | "startOrRestart"
     | "stop"
     | "stopAll"
     | "check"
@@ -92,7 +92,7 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   keys(): Key[] {
     const { programs, reports } = this.host;
     return [
-      { key: PROGRAMS_KEYS.run, hint: "start", act: this.actOnChosen((program) => programs.start(program)) },
+      { key: PROGRAMS_KEYS.run, hint: "start", act: this.actOnChosen((program) => programs.startOrRestart(program)) },
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: PROGRAMS_KEYS.stop, hint: "stop", act: this.actOnChosen((program) => programs.stop(program)) },
       { key: PROGRAMS_KEYS.tellAgent, hint: "tell agent", act: () => reports.flip() },
@@ -142,7 +142,7 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
     if (typed === undefined) return;
     const copy = programs.addCopy(program, Number(typed));
     if (typeof copy === "string") return this.rows.say(copy);
-    await programs.start(copy);
+    await programs.startOrRestart(copy);
   }
 
   private async openInBrowser(program: Program): Promise<void> {

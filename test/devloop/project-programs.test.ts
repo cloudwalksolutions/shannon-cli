@@ -58,15 +58,15 @@ describe("a project's programs", () => {
 
   it("tell the agent when a server stops by itself and when a job fails, and not when a job passes", async () => {
     const { programs, the, started, told } = programsOf();
-    void programs.start(the("api"));
+    void programs.startOrRestart(the("api"));
     await settle();
-    void programs.start(the("migrate"));
+    void programs.startOrRestart(the("migrate"));
     await settle();
 
     started[0].end({ code: 1 });
     started[1].end({ code: 2, stdout: "relation exists\n" });
     await settle();
-    void programs.start(the("migrate"));
+    void programs.startOrRestart(the("migrate"));
     await settle();
     started[2].end({ code: 0 });
     await settle();
@@ -98,7 +98,7 @@ describe("a project's programs", () => {
     const second = programs.addCopy(the("web"), 2);
     const first = programs.addCopy(the("web"), 1);
     const again = programs.addCopy(the("web #1"), 2);
-    void programs.start(the("web #2"));
+    void programs.startOrRestart(the("web #2"));
     await settle();
 
     expect({ same: again === second, first: typeof first, env: started[0].env, statuses: statuses() }).toEqual({
@@ -112,7 +112,7 @@ describe("a project's programs", () => {
   it("refuse to change or remove a server while a copy of it is up, and drop its copies with it once none is", async () => {
     const { programs, the, started, statuses } = programsOf({ servers: [web], jobs: [] });
     programs.addCopy(the("web"), 1);
-    void programs.start(the("web #1"));
+    void programs.startOrRestart(the("web #1"));
     await settle();
 
     const whileUp = [programs.change(the("web"), { ...web, port: 3000 }), programs.remove(the("web"))];
@@ -131,7 +131,7 @@ describe("a project's programs", () => {
   it("keep a server and its copy that is up when another session has taken the server out of the file since", async () => {
     const { programs, the, file, statuses } = programsOf({ servers: [web], jobs: [] });
     programs.addCopy(the("web"), 1);
-    void programs.start(the("web #1"));
+    void programs.startOrRestart(the("web #1"));
     await settle();
     file.saved.push({ servers: [], jobs: [] });
 
@@ -146,7 +146,7 @@ describe("a project's programs", () => {
     programs.addCopy(the("web"), 2);
     answering.add(5275);
     await programs.check();
-    void programs.start(the("web #1"));
+    void programs.startOrRestart(the("web #1"));
     await settle();
     const before = statuses();
 
@@ -164,7 +164,7 @@ describe("a project's programs", () => {
     const { programs, the, file, statuses } = programsOf({ servers: [web], jobs: [] });
     programs.addCopy(the("web"), 1);
     programs.addCopy(the("web"), 2);
-    void programs.start(the("web #2"));
+    void programs.startOrRestart(the("web #2"));
     await settle();
 
     const refused = [programs.change(the("web #1"), { ...web, port: 3000 }), programs.remove(the("web #2"))];
@@ -181,7 +181,7 @@ describe("a project's programs", () => {
   it("start a server that names a port with that port in PORT", async () => {
     const { programs, the, started } = programsOf({ servers: [{ ...api, port: 8100 }], jobs: [] });
 
-    void programs.start(the("api"));
+    void programs.startOrRestart(the("api"));
     await settle();
 
     expect(started[0].env).toEqual({ PORT: "8100" });
@@ -189,10 +189,10 @@ describe("a project's programs", () => {
 
   it("restart a server that is already up when it is started again", async () => {
     const { programs, the, started, statuses } = programsOf();
-    void programs.start(the("api"));
+    void programs.startOrRestart(the("api"));
     await settle();
 
-    void programs.start(the("api"));
+    void programs.startOrRestart(the("api"));
     await settle();
     const told = started[0].signal?.aborted;
     started[0].end({ code: 143 });
@@ -203,9 +203,9 @@ describe("a project's programs", () => {
 
   it("stop one program, and say whether any is still running", async () => {
     const { programs, the, started } = programsOf();
-    void programs.start(the("api"));
+    void programs.startOrRestart(the("api"));
     await settle();
-    void programs.start(the("migrate"));
+    void programs.startOrRestart(the("migrate"));
     await settle();
     const withBothUp = programs.isAnyRunning();
 
@@ -223,11 +223,11 @@ describe("a project's programs", () => {
 
   it("are all stopped when everything is, each server that has one by its own command, and none is said to have failed", async () => {
     const { programs, the, started, told, statuses } = programsOf();
-    void programs.start(the("api"));
-    void programs.start(the("db"));
+    void programs.startOrRestart(the("api"));
+    void programs.startOrRestart(the("db"));
     await settle();
     started[1].end({ code: 0 });
-    void programs.start(the("migrate"));
+    void programs.startOrRestart(the("migrate"));
     await settle();
 
     const stopped = programs.stopAll();
@@ -263,7 +263,7 @@ describe("a project's programs", () => {
 
   it("take in a new server and a new job, saving each to the file, the ones already up staying up", async () => {
     const { programs, the, file, statuses } = programsOf();
-    void programs.start(the("api"));
+    void programs.startOrRestart(the("api"));
     await settle();
     const seed = { name: "seed", command: ["make", "seed"] };
 
@@ -278,7 +278,7 @@ describe("a project's programs", () => {
 
   it("take in what was written to the file since when they are reloaded, the ones already up staying up, and redraw", async () => {
     const { programs, the, file, statuses, changes } = programsOf();
-    void programs.start(the("api"));
+    void programs.startOrRestart(the("api"));
     await settle();
     file.saved.push({ servers: [web], jobs: [migrate] });
     const before = changes.count;
@@ -306,7 +306,7 @@ describe("a project's programs", () => {
 
   it("refuse to change or remove a program that is running, and do both once it is not", async () => {
     const { programs, the, started, file } = programsOf();
-    void programs.start(the("api"));
+    void programs.startOrRestart(the("api"));
     await settle();
     const quicker = { name: "api", command: ["make", "run"] };
 

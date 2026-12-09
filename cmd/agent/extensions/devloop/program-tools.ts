@@ -34,7 +34,7 @@ export type ProgramTool<Params extends TObject = TObject> = {
   answer(params: Static<Params>): Promise<string>;
 };
 
-type Programs = Pick<ProjectPrograms, "all" | "find" | "start" | "stop" | "check" | "addCopy">;
+type Programs = Pick<ProjectPrograms, "all" | "find" | "startOrRestart" | "stop" | "check" | "addCopy">;
 
 const describeStatus = (program: Program) => (program.status === "elsewhere" ? "runs elsewhere" : program.status);
 
@@ -67,7 +67,7 @@ export function buildProgramTools(programs: Programs): ProgramTool[] {
   const start = async (named: Program, { instance }: Asked) => {
     const program = instance === undefined ? named : programs.addCopy(named, instance);
     if (typeof program === "string") return program;
-    await programs.start(program);
+    await programs.startOrRestart(program);
     if (!isServer(program)) return `${program.name} ${program.status === "pass" ? "passed" : describeFailure(program)}`;
     if (program.status === "elsewhere") return explainLeavingAlone(program);
     return program.status === "running" ? `${program.name} is running` : describeFailure(program);
