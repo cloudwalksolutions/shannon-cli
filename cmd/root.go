@@ -34,17 +34,17 @@ type Env struct {
 	Stdout          io.Writer
 	Stderr          io.Writer
 	Exec            Exec
-	Notify          func(heard chan<- os.Signal, of ...os.Signal)
-	Patience        Patience
+	Notify          func(c chan<- os.Signal, sig ...os.Signal)
+	Timeouts        Timeouts
 }
 
 func (env Env) ollama() ollama {
-	return ollama{at: env.Ollama, patience: env.Patience}
+	return ollama{url: env.Ollama, timeouts: env.Timeouts}
 }
 
 type command func(args []string, env Env) error
 
-func takingNoArguments(run func(Env) error) command {
+func rejectArguments(run func(Env) error) command {
 	return func(args []string, env Env) error {
 		if len(args) > 1 {
 			return fmt.Errorf("shannon %s takes no arguments: %s", args[0], strings.Join(args[1:], " "))
@@ -53,22 +53,22 @@ func takingNoArguments(run func(Env) error) command {
 	}
 }
 
-func commandNamed(name string) (command, bool) {
-	named, found := map[string]command{
-		"login":     takingNoArguments(login),
-		"token":     takingNoArguments(printFreshToken),
-		"update":    takingNoArguments(update),
-		"init":      takingNoArguments(initProject),
-		"--version": takingNoArguments(printVersion),
-		"mcp":       addKnownToolServerOrAskTheAgent,
+func findCommand(name string) (command, bool) {
+	found, ok := map[string]command{
+		"login":     rejectArguments(login),
+		"token":     rejectArguments(printFreshToken),
+		"update":    rejectArguments(update),
+		"init":      rejectArguments(initProject),
+		"--version": rejectArguments(printVersion),
+		"mcp":       runMCP,
 	}[name]
-	return named, found
+	return found, ok
 }
 
 func Run(args []string, env Env) error {
-	env.Patience = env.Patience.fillInDefaults()
+	env.Timeouts = env.Timeouts.applyDefaults()
 	if len(args) > 0 {
-		if run, named := commandNamed(args[0]); named {
+		if run, found := findCommand(args[0]); found {
 			return run(args, env)
 		}
 	}
@@ -81,71 +81,71 @@ func printVersion(env Env) error {
 }
 
 func startSession(args []string, env Env) error {
-	folder := env.shannonHome().agentFolder()
-	ownRules, err := readOwnRules(env)
+	agentDir := env.shannonHome().agentFolder()
+	userRules, err := readUserRules(env)
 	if err != nil {
 		return err
 	}
-	if err := folder.restore(ownRules); err != nil {
+	if err := agentDir.writeAgentFiles(userRules); err != nil {
 		return err
 	}
-	noticeNewerShannon(env)
+	checkForUpdate(env)
 	suggestTars(env)
 	agent, err := ensureAgent(env)
 	if err != nil {
 		return err
 	}
-	if err := folder.keepSettingsAsShannonNeeds(env.Deployment.Model, env.Agent); err != nil {
+	if err := agentDir.updateSettings(env.Deployment.Model, env.Agent); err != nil {
 		return err
 	}
 	cloudflared, err := ensureCloudflared(env)
 	if err != nil {
 		return err
 	}
-	if err := guardClaudeCode(env); err != nil {
+	if err := writeClaudeGuardFiles(env); err != nil {
 		return err
 	}
-	noticeClaudeCodeSignedOut(env)
+	warnIfClaudeSignedOut(env)
 	shannon := buildShannonProvider(env.Deployment, cloudflared)
 	local := prepareLocalModels(env.ollama())
-	makeOffersAtStart(env, offersAtStart(local))
-	leftAlone, err := folder.keepOnlyTheseOfOurProviders(ourProvider{name: "shannon", offered: &shannon}, local.asOurProvider())
+	runStartOffers(env, listStartOffers(local))
+	skipped, err := agentDir.syncProviders(managedProvider{name: "shannon", provider: &shannon}, local.toManagedProvider())
 	if err != nil {
 		return err
 	}
-	if !leftAlone["local"] {
-		args = fallBackToLocalWhenShannonIsUnreachable(env, local, args)
+	if !skipped["local"] {
+		args = fallBackToLocalModel(env, local, args)
 	}
-	return env.Exec(agent, append([]string{"pi"}, args...), buildAgentEnvironment(env, folder))
+	return env.Exec(agent, append([]string{"pi"}, args...), buildAgentEnv(env, agentDir))
 }
 
-func fallBackToLocalWhenShannonIsUnreachable(env Env, local *localModels, args []string) []string {
-	if local.offered == nil || choosesModel(args) || canReach(env.Deployment.URL, env.Patience.Quick) {
+func fallBackToLocalModel(env Env, local *localModels, args []string) []string {
+	if local.provider == nil || hasModelFlag(args) || isReachable(env.Deployment.URL, env.Timeouts.Quick) {
 		return args
 	}
-	fallback := local.offered.firstModelID()
+	fallback := local.provider.firstModelID()
 	fmt.Fprintln(env.Stderr, "Shannon is unreachable; using local model", fallback)
 	return append([]string{"--model", "local/" + fallback}, args...)
 }
 
-func buildAgentEnvironment(env Env, folder agentFolder) []string {
-	return withVariables(os.Environ(),
-		folder.variable(),
+func buildAgentEnv(env Env, agentDir agentFolder) []string {
+	return setEnvVars(os.Environ(),
+		agentDir.envVar(),
 		"PI_SKIP_VERSION_CHECK=1",
-		"PATH="+env.shannonHome().file("bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"PATH="+env.shannonHome().path("bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
 	)
 }
 
-func withVariables(environ []string, set ...string) []string {
-	for _, variable := range set {
+func setEnvVars(environ []string, vars ...string) []string {
+	for _, variable := range vars {
 		name, _, _ := strings.Cut(variable, "=")
-		environ = slices.DeleteFunc(environ, func(held string) bool { return strings.HasPrefix(held, name+"=") })
+		environ = slices.DeleteFunc(environ, func(existing string) bool { return strings.HasPrefix(existing, name+"=") })
 		environ = append(environ, variable)
 	}
 	return environ
 }
 
-func choosesModel(args []string) bool {
+func hasModelFlag(args []string) bool {
 	return slices.ContainsFunc(args, func(arg string) bool {
 		return arg == "--model" || strings.HasPrefix(arg, "--model=")
 	})

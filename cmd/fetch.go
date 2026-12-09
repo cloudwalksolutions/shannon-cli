@@ -12,37 +12,37 @@ import (
 	"time"
 )
 
-type Patience struct {
+type Timeouts struct {
 	Quick     time.Duration
 	Download  time.Duration
 	Installer time.Duration
 }
 
-var defaultPatience = Patience{Quick: 3 * time.Second, Download: 30 * time.Second, Installer: 10 * time.Minute}
+var defaultTimeouts = Timeouts{Quick: 3 * time.Second, Download: 30 * time.Second, Installer: 10 * time.Minute}
 
-func (p Patience) fillInDefaults() Patience {
-	return Patience{
-		Quick:     cmp.Or(p.Quick, defaultPatience.Quick),
-		Download:  cmp.Or(p.Download, defaultPatience.Download),
-		Installer: cmp.Or(p.Installer, defaultPatience.Installer),
+func (t Timeouts) applyDefaults() Timeouts {
+	return Timeouts{
+		Quick:     cmp.Or(t.Quick, defaultTimeouts.Quick),
+		Download:  cmp.Or(t.Download, defaultTimeouts.Download),
+		Installer: cmp.Or(t.Installer, defaultTimeouts.Installer),
 	}
 }
 
-const asLongAsItTakes time.Duration = 0
+const noTimeout time.Duration = 0
 
-func fetch(url string, patience time.Duration) ([]byte, error) {
-	arriving, giveUp := context.WithCancel(context.Background())
-	defer giveUp()
-	stopped := time.AfterFunc(patience, giveUp)
-	data, err := fetchWhile(arriving, url, func() { stopped.Reset(patience) })
-	if arriving.Err() != nil {
-		return nil, fmt.Errorf("%s stopped arriving for %s", url, patience)
+func fetch(url string, idleTimeout time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	idleTimer := time.AfterFunc(idleTimeout, cancel)
+	data, err := fetchWithProgress(ctx, url, func() { idleTimer.Reset(idleTimeout) })
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("%s stopped arriving for %s", url, idleTimeout)
 	}
 	return data, err
 }
 
-func fetchWhile(arriving context.Context, url string, moreArrived func()) ([]byte, error) {
-	request, err := http.NewRequestWithContext(arriving, http.MethodGet, url, nil)
+func fetchWithProgress(ctx context.Context, url string, onRead func()) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -54,22 +54,22 @@ func fetchWhile(arriving context.Context, url string, moreArrived func()) ([]byt
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: %s", url, response.Status)
 	}
-	return io.ReadAll(readerSayingWhenMoreArrives{response.Body, moreArrived})
+	return io.ReadAll(progressReader{response.Body, onRead})
 }
 
-type readerSayingWhenMoreArrives struct {
-	from        io.Reader
-	moreArrived func()
+type progressReader struct {
+	reader io.Reader
+	onRead func()
 }
 
-func (reading readerSayingWhenMoreArrives) Read(into []byte) (int, error) {
-	read, err := reading.from.Read(into)
-	reading.moreArrived()
-	return read, err
+func (r progressReader) Read(p []byte) (int, error) {
+	n, err := r.reader.Read(p)
+	r.onRead()
+	return n, err
 }
 
-func call(within time.Duration, base, path string, body, out any) error {
-	client := http.Client{Timeout: within}
+func callJSON(timeout time.Duration, base, path string, body, out any) error {
+	client := http.Client{Timeout: timeout}
 	var response *http.Response
 	var err error
 	if body == nil {

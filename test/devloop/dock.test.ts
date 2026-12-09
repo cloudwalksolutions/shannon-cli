@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
-import { newDock, openDock, options, waitForTheOverlaysHandle } from "./docks.ts";
+import { buildDock, openDock, options, waitForOverlayHandle } from "./docks.ts";
 import { alt, fakeUi, stubPanel } from "./doubles.ts";
 
 describe("Dock", () => {
@@ -17,7 +17,7 @@ describe("Dock", () => {
 
   it("leaves its panels going once it is closed, for whoever shows them next", () => {
     let stops = 0;
-    const { ui, dock } = openDock("toggle", { panels: [stubPanel("PRs", { stop: () => stops++ })] });
+    const { ui, dock } = openDock("toggle", { panels: [stubPanel("PRs", { close: () => stops++ })] });
 
     dock.toggle();
 
@@ -27,8 +27,8 @@ describe("Dock", () => {
   it("resizes between 20% and 80% of the terminal, reporting each width", () => {
     const widths: number[] = [];
     const { ui, dock } = openDock("toggle", { width: 75, onWidth: (width) => widths.push(width) });
-    dock.wider();
-    dock.wider();
+    dock.widen();
+    dock.widen();
     const widest = ui.overlayWidth();
     dock.setWidth(5);
 
@@ -63,10 +63,10 @@ describe("Dock", () => {
 
   it("shows itself again at the new width, keeping its window and focus", async () => {
     const { ui, dock } = openDock("focus");
-    await waitForTheOverlaysHandle();
+    await waitForOverlayHandle();
 
-    dock.wider();
-    await waitForTheOverlaysHandle();
+    dock.widen();
+    await waitForOverlayHandle();
 
     const [before, after] = ui.opened;
     expect({
@@ -120,7 +120,7 @@ describe("Dock", () => {
 
   it("starts keys typed in a row over when one of its own keys comes between them", () => {
     let tops = 0;
-    const { press } = openDock("focus", { panels: [stubPanel("PRs", { toTop: () => tops++ })] });
+    const { press } = openDock("focus", { panels: [stubPanel("PRs", { moveToTop: () => tops++ })] });
 
     press("g");
     press(alt("."));
@@ -142,7 +142,7 @@ describe("Dock", () => {
   it("on its focus key takes the keyboard back when it gave it away, and hides when it holds it", async () => {
     const { ui, dock, press } = openDock("focus");
     const [shown] = ui.opened;
-    await waitForTheOverlaysHandle();
+    await waitForOverlayHandle();
 
     press(" ");
     const afterSpace = shown.focused;
@@ -161,21 +161,21 @@ describe("Dock", () => {
   it("in horizontal mode shows its panels side by side below the editor, taking the keyboard and handing it back", () => {
     const ui = fakeUi();
     const editor = { name: "the editor" };
-    ui.giveKeyboardTo(editor);
-    const dock = newDock(ui, { mode: "horizontal" });
+    ui.setFocus(editor);
+    const dock = buildDock(ui, { mode: "horizontal" });
 
     dock.focus();
-    const shown = ui.belowTheEditor();
-    const whileFocused = ui.keyboardOwner() === shown;
+    const shown = ui.belowEditorWidget();
+    const whileFocused = ui.focusedComponent() === shown;
     shown?.handleInput(" ");
-    const afterSpace = ui.keyboardOwner();
+    const afterSpace = ui.focusedComponent();
     dock.toggle();
 
     expect({
       top: stripVTControlCharacters(shown?.render(40)[0] ?? ""),
       whileFocused,
       afterSpace,
-      stillShown: ui.belowTheEditor() !== undefined,
+      stillShown: ui.belowEditorWidget() !== undefined,
     }).toEqual({
       top: "╭─ PRs ────────────╮╭─ Runs ───────────╮",
       whileFocused: true,
@@ -188,23 +188,23 @@ describe("Dock", () => {
     const modes: string[] = [];
     const { ui, press } = openDock("focus", { onMode: (mode) => modes.push(mode) });
     const window = ui.opened[0].component;
-    await waitForTheOverlaysHandle();
+    await waitForOverlayHandle();
     const afterTheModeKey = async () => {
       press(alt("m"));
-      await waitForTheOverlaysHandle();
+      await waitForOverlayHandle();
       const floating = ui.opened.find((entry) => !entry.closed);
       return {
         rows: window.render(40).length,
         floating: floating?.component === window,
-        belowTheEditor: ui.belowTheEditor() === window,
-        hasKeyboard: floating?.focused ?? ui.keyboardOwner() === window,
+        belowEditorWidget: ui.belowEditorWidget() === window,
+        hasKeyboard: floating?.focused ?? ui.focusedComponent() === window,
       };
     };
 
     expect([await afterTheModeKey(), await afterTheModeKey(), await afterTheModeKey()]).toEqual([
-      { rows: 40, floating: true, belowTheEditor: false, hasKeyboard: true },
-      { rows: 2, floating: false, belowTheEditor: true, hasKeyboard: true },
-      { rows: 4, floating: true, belowTheEditor: false, hasKeyboard: true },
+      { rows: 40, floating: true, belowEditorWidget: false, hasKeyboard: true },
+      { rows: 2, floating: false, belowEditorWidget: true, hasKeyboard: true },
+      { rows: 4, floating: true, belowEditorWidget: false, hasKeyboard: true },
     ]);
     expect(modes).toEqual(["vertical", "horizontal", "float"]);
   });
@@ -236,30 +236,30 @@ describe("Dock", () => {
   it("hands the keyboard back when it is closed in horizontal mode while holding it", () => {
     const ui = fakeUi();
     const editor = { name: "the editor" };
-    ui.giveKeyboardTo(editor);
-    const dock = newDock(ui, { mode: "horizontal" });
+    ui.setFocus(editor);
+    const dock = buildDock(ui, { mode: "horizontal" });
     dock.focus();
 
     dock.toggle();
 
-    expect({ editorHasTheKeyboard: ui.keyboardOwner() === editor }).toEqual({ editorHasTheKeyboard: true });
+    expect({ editorHasTheKeyboard: ui.focusedComponent() === editor }).toEqual({ editorHasTheKeyboard: true });
   });
 
   it("leaves its width alone in horizontal mode, where the panels span the terminal", () => {
     const widths: number[] = [];
     const ui = fakeUi();
-    const dock = newDock(ui, { mode: "horizontal", onWidth: (width) => widths.push(width) });
+    const dock = buildDock(ui, { mode: "horizontal", onWidth: (width) => widths.push(width) });
     dock.focus();
 
-    dock.wider();
-    dock.narrower();
+    dock.widen();
+    dock.narrow();
 
     expect(widths).toEqual([]);
   });
 
   it("gives the keyboard back to the editor on escape", async () => {
     const { ui, press } = openDock("focus");
-    await waitForTheOverlaysHandle();
+    await waitForOverlayHandle();
 
     const focusedFirst = ui.opened[0].focused;
     press("tui.select.cancel");

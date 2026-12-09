@@ -14,20 +14,20 @@ import (
 var _ = Describe("the Claude Code that Shannon's agent hands edits to", func() {
 	var shannon *machine
 
-	denials := func() []string {
+	readDenials := func() []string {
 		var settings struct{ Permissions struct{ Deny []string } }
-		held, err := os.ReadFile(shannon.shannonsFile("bin", "claude-denials.json"))
+		held, err := os.ReadFile(shannon.shannonPath("bin", "claude-denials.json"))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(json.Unmarshal(held, &settings)).To(Succeed())
 		return settings.Permissions.Deny
 	}
 
-	BeforeEach(func() { shannon = aMachineSetUpForShannon() })
+	BeforeEach(func() { shannon = newMachine() })
 
 	It("is denied reading and editing wherever Shannon's own agent is, at any depth and under the home folder", func() {
 		Expect(shannon.Run()).To(Succeed())
 
-		Expect(denials()).To(ContainElements(
+		Expect(readDenials()).To(ContainElements(
 			"Read(**/*.env)", "Edit(**/*.env)",
 			"Read(**/secrets/**)", "Edit(**/secrets/**)",
 			"Read(~/.ssh/**)", "Edit(~/.ssh/**)",
@@ -45,15 +45,15 @@ var _ = Describe("the Claude Code that Shannon's agent hands edits to", func() {
 		GinkgoT().Setenv("SPY_SCRIPT", calls+".json")
 		Expect(shannon.Run()).To(Succeed())
 
-		Expect(exec.Command(shannon.shannonsFile("bin", "claude-guarded"), "-p", "--tools", "Read,Write").Run()).To(Succeed())
+		Expect(exec.Command(shannon.shannonPath("bin", "claude-guarded"), "-p", "--tools", "Read,Write").Run()).To(Succeed())
 
 		Expect(os.ReadFile(calls)).To(BeEquivalentTo(
-			"-p --tools Read,Write --settings " + shannon.shannonsFile("bin", "claude-denials.json") + "\n",
+			"-p --tools Read,Write --settings " + shannon.shannonPath("bin", "claude-denials.json") + "\n",
 		))
 	})
 
 	It("is not left unguarded: when the denials cannot be written, the session does not start and the file is named", func() {
-		blocked := shannon.shannonsFile("bin", "claude-denials.json")
+		blocked := shannon.shannonPath("bin", "claude-denials.json")
 		Expect(os.MkdirAll(filepath.Join(blocked, "taken"), 0o700)).To(Succeed())
 
 		Expect(shannon.Run()).To(MatchError(ContainSubstring(blocked)))
@@ -67,7 +67,7 @@ var _ = Describe("the Claude Code that Shannon's agent hands edits to", func() {
 		Expect(shannon.Run()).To(Succeed())
 
 		Expect(shannon.launched.env).To(ContainElement(
-			"PATH=" + shannon.shannonsFile("bin") + string(os.PathListSeparator) + "/the/users/own",
+			"PATH=" + shannon.shannonPath("bin") + string(os.PathListSeparator) + "/the/users/own",
 		))
 		Expect(shannon.launched.env).NotTo(ContainElement("PATH=/the/users/own"))
 	})
@@ -79,8 +79,8 @@ var _ = Describe("the Claude Code that Shannon's agent hands edits to", func() {
 
 		Expect(shannon.Run()).To(Succeed())
 
-		Expect(os.ReadFile(shannon.shannonsFile("bin", "claude-guarded.cmd"))).To(BeEquivalentTo(
-			"@claude %* --settings \"" + shannon.shannonsFile("bin", "claude-denials.json") + "\"\r\n",
+		Expect(os.ReadFile(shannon.shannonPath("bin", "claude-guarded.cmd"))).To(BeEquivalentTo(
+			"@claude %* --settings \"" + shannon.shannonPath("bin", "claude-denials.json") + "\"\r\n",
 		))
 	})
 })

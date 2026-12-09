@@ -12,15 +12,15 @@ import (
 var _ = Describe("a question shannon asks once at start", func() {
 	var shannon *machine
 
-	BeforeEach(func() { shannon = aMachineSetUpForShannon(cmd.PlaywrightOffer) })
+	BeforeEach(func() { shannon = newMachine(cmd.PlaywrightOffer) })
 
 	DescribeTable("is taken as a yes",
 		func(typed string) {
-			shannon.atTheTerminalTypes(typed)
+			shannon.typeAtTerminal(typed)
 
 			Expect(shannon.Run()).To(Succeed())
 
-			Expect(shannon.shannonsFile("agent", "mcp.json")).To(BeAnExistingFile())
+			Expect(shannon.shannonPath("agent", "mcp.json")).To(BeAnExistingFile())
 		},
 		Entry("for y", "y\n"),
 		Entry("for yes", "yes\n"),
@@ -29,12 +29,12 @@ var _ = Describe("a question shannon asks once at start", func() {
 
 	DescribeTable("is asked again next time when the answer was neither a yes nor a no",
 		func(typed string) {
-			shannon.atTheTerminalTypes(typed)
+			shannon.typeAtTerminal(typed)
 
 			Expect(shannon.Run()).To(Succeed())
 			Expect(shannon.Run()).To(Succeed())
 
-			Expect(strings.Count(shannon.said.String(), "[y/N]")).To(Equal(2))
+			Expect(strings.Count(shannon.output.String(), "[y/N]")).To(Equal(2))
 		},
 		Entry("the input ended, as with Ctrl-D", ""),
 		Entry("something else was typed", "what is this\n"),
@@ -42,12 +42,12 @@ var _ = Describe("a question shannon asks once at start", func() {
 
 	DescribeTable("is not asked again after a no",
 		func(typed string) {
-			shannon.atTheTerminalTypes(typed)
+			shannon.typeAtTerminal(typed)
 
 			Expect(shannon.Run()).To(Succeed())
 			Expect(shannon.Run()).To(Succeed())
 
-			Expect(strings.Count(shannon.said.String(), "[y/N]")).To(Equal(1))
+			Expect(strings.Count(shannon.output.String(), "[y/N]")).To(Equal(1))
 		},
 		Entry("just Enter", "\n"),
 		Entry("n", "n\n"),

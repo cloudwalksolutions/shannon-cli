@@ -1,4 +1,4 @@
-function showWithoutStopping<T>(onView: (view: T) => void, view: T): void {
+function callIgnoringErrors<T>(onView: (view: T) => void, view: T): void {
   try {
     onView(view);
   } catch {
@@ -11,42 +11,42 @@ export type Polling = { restart(): void; stop(): void };
 export function poll<T>(
   load: (signal: AbortSignal) => Promise<T>,
   onView: (view: T) => void,
-  everyMs: () => number,
+  readIntervalMs: () => number,
 ): Polling {
   let stopped = false;
-  let stopThisRound = pollUntilStopped(load, onView, everyMs);
+  let stopLoop = startPollLoop(load, onView, readIntervalMs);
   return {
     restart() {
       if (stopped) return;
-      stopThisRound();
-      stopThisRound = pollUntilStopped(load, onView, everyMs);
+      stopLoop();
+      stopLoop = startPollLoop(load, onView, readIntervalMs);
     },
     stop() {
       stopped = true;
-      stopThisRound();
+      stopLoop();
     },
   };
 }
 
-function pollUntilStopped<T>(
+function startPollLoop<T>(
   load: (signal: AbortSignal) => Promise<T>,
   onView: (view: T) => void,
-  everyMs: () => number,
+  readIntervalMs: () => number,
 ): () => void {
-  const stopping = new AbortController();
+  const stopController = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const next = async () => {
-    const loaded = await load(stopping.signal).then(
+  const loadOnce = async () => {
+    const loaded = await load(stopController.signal).then(
       (view) => ({ view }),
       () => undefined,
     );
-    if (stopping.signal.aborted) return;
-    if (loaded) showWithoutStopping(onView, loaded.view);
-    if (!stopping.signal.aborted) timer = setTimeout(next, everyMs());
+    if (stopController.signal.aborted) return;
+    if (loaded) callIgnoringErrors(onView, loaded.view);
+    if (!stopController.signal.aborted) timer = setTimeout(loadOnce, readIntervalMs());
   };
-  next();
+  loadOnce();
   return () => {
-    stopping.abort();
+    stopController.abort();
     clearTimeout(timer);
   };
 }

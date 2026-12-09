@@ -1,11 +1,11 @@
-import type { Ask } from "./ask.ts";
+import type { Prompts } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
-import { statusIcon } from "./icons.ts";
+import { drawStatusIcon } from "./icons.ts";
 import { type ShowOutput, streamOutput } from "./output.ts";
-import { CONFIRM, formatCommandHint, type Key, type Look, type Panel, RowsPanel, writeBadge } from "./panel.ts";
+import { CONFIRM, formatBadge, formatCommandHint, type Key, type Look, type Panel, RowsPanel } from "./panel.ts";
 import { ProgramRows } from "./program-rows.ts";
-import { buildProgram, type ServerDefinition, type TypedProgram } from "./programs.ts";
+import { buildProgram, type ProgramInput, type ServerDefinition } from "./programs.ts";
 import { isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
 import { quoteCommand } from "./typed-command.ts";
 
@@ -29,7 +29,7 @@ export type ProgramsHost = {
     | "startOrRestart"
     | "stop"
     | "stopAll"
-    | "check"
+    | "checkPorts"
     | "add"
     | "change"
     | "remove"
@@ -38,11 +38,11 @@ export type ProgramsHost = {
   >;
   reports: FailureReports;
   showOutput: ShowOutput;
-  ask: Ask;
+  prompts: Prompts;
   openInBrowser(url: string): Promise<string | undefined>;
 };
 
-const KINDS: ProgramKind[] = ["server", "job"];
+const PROGRAM_KINDS: ProgramKind[] = ["server", "job"];
 
 export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Panel {
   constructor(
@@ -57,14 +57,14 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   }
 
   badge(): string {
-    return writeBadge(this.rows.position(), this.host.reports);
+    return formatBadge(this.rows.position(), this.host.reports);
   }
 
   render(width: number, look: Look): string[] {
     return this.rows.render(width, { ...look, hint: formatCommandHint(look, this.rows.chosen()) });
   }
 
-  doubleClicked(): void {
+  handleDoubleClick(): void {
     this.showChosenOutput();
   }
 
@@ -72,11 +72,11 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
     const { programs } = this.host;
     if (!programs.all) return undefined;
     const starting = programs.count("starting");
-    if (starting > 0) return `Programs ${statusIcon(this.theme, "running", 0)} ${starting} starting`;
+    if (starting > 0) return `Programs ${drawStatusIcon(this.theme, "running", 0)} ${starting} starting`;
     const up = programs.count("running");
     const failed = programs.count("fail");
-    const counted = [up > 0 && `${up} up`, failed > 0 && `${failed}${statusIcon(this.theme, "fail", 0)}`];
-    return `Programs ${counted.filter(Boolean).join(" ") || statusIcon(this.theme, "idle", 0)}`;
+    const counts = [up > 0 && `${up} up`, failed > 0 && `${failed}${drawStatusIcon(this.theme, "fail", 0)}`];
+    return `Programs ${counts.filter(Boolean).join(" ") || drawStatusIcon(this.theme, "idle", 0)}`;
   }
 
   private showChosenOutput(): void {
@@ -85,8 +85,8 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   }
 
   private async removeIfConfirmed(program: Program): Promise<void> {
-    if (!(await this.host.ask.whether(`Remove the program ${program.name}?`))) return;
-    this.rows.say(this.host.programs.remove(program));
+    if (!(await this.host.prompts.confirm(`Remove the program ${program.name}?`))) return;
+    this.rows.setNote(this.host.programs.remove(program));
   }
 
   keys(): Key[] {
@@ -95,7 +95,7 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
       { key: PROGRAMS_KEYS.run, hint: "start", act: this.actOnChosen((program) => programs.startOrRestart(program)) },
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: PROGRAMS_KEYS.stop, hint: "stop", act: this.actOnChosen((program) => programs.stop(program)) },
-      { key: PROGRAMS_KEYS.tellAgent, hint: "tell agent", act: () => reports.flip() },
+      { key: PROGRAMS_KEYS.tellAgent, hint: "tell agent", act: () => reports.toggle() },
       { key: PROGRAMS_KEYS.add, hint: "new", act: () => void this.addProgram() },
       { key: PROGRAMS_KEYS.edit, hint: "edit", act: this.actOnChosen((program) => this.editProgram(program)) },
       {
@@ -108,82 +108,89 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
     ];
   }
 
-  reload(): void {
-    void this.host.programs.check();
+  refresh(): void {
+    void this.host.programs.checkPorts();
   }
 
-  busy(): boolean {
+  isBusy(): boolean {
     return (this.host.programs.all ?? []).some((program) => program.isBusy);
   }
 
-  stop(): void {
+  close(): void {
     void this.host.programs.stopAll();
   }
 
   private async addProgram(): Promise<void> {
-    const answered = await this.host.ask.for("A server or a job?");
-    if (answered === undefined) return;
-    const kind = KINDS.find((known) => known === answered.trim().toLowerCase());
-    if (!kind) return this.rows.say("Type server or job");
-    const typed = await this.askForAProgram(kind);
-    if (typed) this.rows.say(this.host.programs.add(kind, typed));
+    const answer = await this.host.prompts.askText("A server or a job?");
+    if (answer === undefined) return;
+    const kind = PROGRAM_KINDS.find((known) => known === answer.trim().toLowerCase());
+    if (!kind) return this.rows.setNote("Type server or job");
+    const definition = await this.promptForProgram(kind);
+    if (definition) this.rows.setNote(this.host.programs.add(kind, definition));
   }
 
   private async editProgram(program: Program): Promise<void> {
-    if (program.isCopy) return this.rows.say(`Edit ${program.toDefinition().name} instead`);
-    const typed = await this.askForAProgram(program.kind, program.toDefinition());
-    if (typed) this.rows.say(this.host.programs.change(program, typed));
+    if (program.isCopy) return this.rows.setNote(`Edit ${program.toDefinition().name} instead`);
+    const definition = await this.promptForProgram(program.kind, program.toDefinition());
+    if (definition) this.rows.setNote(this.host.programs.change(program, definition));
   }
 
   private async startCopy(program: Program): Promise<void> {
-    const { ask, programs } = this.host;
-    const unused = String(programs.findUnusedInstance(program));
-    const typed = await ask.for(`Instance number for another ${program.toDefinition().name}`, unused);
-    if (typed === undefined) return;
-    const copy = programs.addCopy(program, Number(typed));
-    if (typeof copy === "string") return this.rows.say(copy);
+    const { prompts, programs } = this.host;
+    const unusedInstance = String(programs.findUnusedInstance(program));
+    const answer = await prompts.askText(`Instance number for another ${program.toDefinition().name}`, unusedInstance);
+    if (answer === undefined) return;
+    const copy = programs.addCopy(program, Number(answer));
+    if (typeof copy === "string") return this.rows.setNote(copy);
     await programs.startOrRestart(copy);
   }
 
   private async openInBrowser(program: Program): Promise<void> {
     const found = isServer(program) ? program.findBrowserUrl() : { refusal: `${program.name} names no port to open` };
-    this.rows.say("refusal" in found ? found.refusal : await this.host.openInBrowser(found.url));
+    this.rows.setNote("refusal" in found ? found.refusal : await this.host.openInBrowser(found.url));
   }
 
-  private async askForAProgram(kind: ProgramKind, now?: ServerDefinition): Promise<ServerDefinition | undefined> {
-    const typed = await this.askWhatItRuns(now);
-    const asAServer = typed && kind === "server" ? await this.askHowItListensAndStops(typed, now) : typed;
-    if (!asAServer) return undefined;
-    const built = buildProgram(asAServer);
+  private async promptForProgram(kind: ProgramKind, current?: ServerDefinition): Promise<ServerDefinition | undefined> {
+    const commandInput = await this.promptForCommand(current);
+    const input =
+      commandInput && kind === "server" ? await this.promptForServerFields(commandInput, current) : commandInput;
+    if (!input) return undefined;
+    const built = buildProgram(input);
     if (typeof built !== "string") return built;
-    this.rows.say(built);
+    this.rows.setNote(built);
     return undefined;
   }
 
-  private async askWhatItRuns(now?: ServerDefinition): Promise<TypedProgram | undefined> {
-    const { ask } = this.host;
-    const name = await ask.for("Program's name", now?.name);
+  private async promptForCommand(current?: ServerDefinition): Promise<ProgramInput | undefined> {
+    const { prompts } = this.host;
+    const name = await prompts.askText("Program's name", current?.name);
     if (name === undefined) return undefined;
-    const command = await ask.for(`Command that ${name} runs`, now && quoteCommand(now.command));
+    const command = await prompts.askText(`Command that ${name} runs`, current && quoteCommand(current.command));
     if (command === undefined) return undefined;
-    const folder = await ask.for("Folder to run it in (empty for the project's)", now && (now.cwd ?? ""));
+    const folder = await prompts.askText(
+      "Folder to run it in (empty for the project's)",
+      current && (current.cwd ?? ""),
+    );
     return folder === undefined ? undefined : { name, command, folder };
   }
 
-  private async askHowItListensAndStops(
-    typed: TypedProgram,
-    now?: ServerDefinition,
-  ): Promise<TypedProgram | undefined> {
-    const { ask } = this.host;
-    const port = await ask.for("Port it listens on (empty for none)", now && String(now.port ?? ""));
+  private async promptForServerFields(
+    input: ProgramInput,
+    current?: ServerDefinition,
+  ): Promise<ProgramInput | undefined> {
+    const { prompts } = this.host;
+    const port = await prompts.askText("Port it listens on (empty for none)", current && String(current.port ?? ""));
     if (port === undefined) return undefined;
-    const stop = await ask.for(
+    const stop = await prompts.askText(
       "Command that stops it (empty to stop its process)",
-      now && quoteCommand(now.stop ?? []),
+      current && quoteCommand(current.stop ?? []),
     );
     if (stop === undefined) return undefined;
-    if (!stop.trim()) return { ...typed, port, stop };
-    const logs = await ask.for("Command that shows its logs (empty for none)", now && quoteCommand(now.logs ?? []));
-    return logs === undefined ? undefined : { ...typed, port, stop, logs };
+    if (!stop.trim()) return { ...input, port, stop };
+    const logs = await prompts.askText(
+      "Command that shows its logs (empty for none)",
+      current && quoteCommand(current.logs ?? []),
+    );
+    return logs === undefined ? undefined : { ...input, port, stop, logs };
   }
 }

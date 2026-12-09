@@ -14,7 +14,7 @@ import (
 type cloudflared string
 
 func locateCloudflared(env Env) cloudflared {
-	return cloudflared(env.shannonHome().file("bin", env.platform().nameProgram("cloudflared", ".exe")))
+	return cloudflared(env.shannonHome().path("bin", env.platform().nameProgram("cloudflared", ".exe")))
 }
 
 func ensureCloudflared(env Env) (cloudflared, error) {
@@ -26,22 +26,22 @@ func ensureCloudflared(env Env) (cloudflared, error) {
 }
 
 func (c cloudflared) signIn(app string, out io.Writer) error {
-	access := exec.Command(string(c), "access", "login", app)
-	access.Stdout, access.Stderr = out, out
-	if err := access.Run(); err != nil {
+	command := exec.Command(string(c), "access", "login", app)
+	command.Stdout, command.Stderr = out, out
+	if err := command.Run(); err != nil {
 		return fmt.Errorf("signing in to Cloudflare Access did not finish: %w", err)
 	}
 	return nil
 }
 
-func (c cloudflared) fetchToken(app string, within time.Duration) (string, error) {
-	waiting, giveUp := context.WithTimeout(context.Background(), within)
-	defer giveUp()
-	asked := exec.CommandContext(waiting, string(c), "access", "token", "-app="+app)
-	asked.WaitDelay = 200 * time.Millisecond
-	token, err := asked.Output()
-	if waiting.Err() != nil {
-		return "", fmt.Errorf("cloudflared did not answer within %s", within)
+func (c cloudflared) fetchToken(app string, timeout time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	command := exec.CommandContext(ctx, string(c), "access", "token", "-app="+app)
+	command.WaitDelay = 200 * time.Millisecond
+	token, err := command.Output()
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("cloudflared did not answer within %s", timeout)
 	}
 	if err != nil {
 		return "", errSignedOut
@@ -49,25 +49,25 @@ func (c cloudflared) fetchToken(app string, within time.Duration) (string, error
 	return strings.TrimSpace(string(token)), nil
 }
 
-func (c cloudflared) writeTokenCommand(app string) string {
+func (c cloudflared) formatTokenCommand(app string) string {
 	return `!"` + filepath.ToSlash(string(c)) + `" access token -app=` + app
 }
 
 func installCloudflared(env Env, path cloudflared) error {
-	latest, err := findLatestRelease(env, "cloudflare/cloudflared", env.Patience.Download)
+	latest, err := findLatestRelease(env, "cloudflare/cloudflared", env.Timeouts.Download)
 	if err != nil {
 		return fmt.Errorf("finding the latest cloudflared: %w", err)
 	}
-	return latest.install(cloudflaredPackagedFor(env.platform()), string(path), env.platform())
+	return latest.install(pickCloudflaredPackage(env.platform()), string(path), env.platform())
 }
 
-func cloudflaredPackagedFor(on platform) packaged {
-	what := fmt.Sprintf("cloudflared for %s", on)
+func pickCloudflaredPackage(p platform) releasePackage {
+	label := fmt.Sprintf("cloudflared for %s", p)
 	switch {
-	case on.os == "darwin":
-		return packaged{what, "cloudflared-darwin-" + on.arch + ".tgz", "cloudflared"}
-	case on.isWindows():
-		return packaged{what, "cloudflared-windows-amd64.exe", ""}
+	case p.os == "darwin":
+		return releasePackage{label, "cloudflared-darwin-" + p.arch + ".tgz", "cloudflared"}
+	case p.isWindows():
+		return releasePackage{label, "cloudflared-windows-amd64.exe", ""}
 	}
-	return packaged{what, "cloudflared-" + on.os + "-" + on.arch, ""}
+	return releasePackage{label, "cloudflared-" + p.os + "-" + p.arch, ""}
 }

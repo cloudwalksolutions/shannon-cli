@@ -16,62 +16,62 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd"
 )
 
-var opensAnAddress = map[bool]string{true: "open", false: "xdg-open"}[runtime.GOOS == "darwin"]
+var openCommand = map[bool]string{true: "open", false: "xdg-open"}[runtime.GOOS == "darwin"]
 
-func aNewSessionInANewProject(yourOwnSettings string, uninstalled ...string) (session *terminal, repo string, dev *developer) {
+func startSessionInNewProject(settings string, missingPrograms ...string) (session *terminal, repo string, dev *developer) {
 	if runtime.GOOS == "windows" {
 		Skip("no pseudo-terminal to drive on Windows")
 	}
-	dev = aDeveloperSignedInToShannonOnTheMachineAt(theMachineThePanelsAreTriedOn)
-	Expect(os.MkdirAll(dev.agentFolder(), 0o700)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(dev.agentFolder(), "devloop.json"), []byte(yourOwnSettings), 0o600)).To(Succeed())
-	Expect(os.RemoveAll(filepath.Join(dev.agentFolder(), "devloop-state.json"))).To(Succeed())
+	dev = newSignedInDeveloperAt(panelsHome)
+	Expect(os.MkdirAll(dev.locateAgentDir(), 0o700)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(dev.locateAgentDir(), "devloop.json"), []byte(settings), 0o600)).To(Succeed())
+	Expect(os.RemoveAll(filepath.Join(dev.locateAgentDir(), "devloop-state.json"))).To(Succeed())
 	GinkgoT().Setenv("TMUX", "")
-	repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
+	repo = createTestProject()
 	dev.installGitHubAndLazygit()
-	dev.installProgram(opensAnAddress, scriptedSpy)
-	for _, program := range uninstalled {
+	dev.installProgram(openCommand, spyBinary)
+	for _, program := range missingPrograms {
 		uninstallProgram(program)
 	}
-	dev.tools.answer("running")
-	dev.env.Exec = startingTheAgentInATerminalIn(repo, &session)
+	dev.tools.setReplies("running")
+	dev.env.Exec = buildTerminalExec(repo, &session)
 	Expect(cmd.Run(nil, dev.env)).To(Succeed())
-	Eventually(session.EverythingDrawn, timeToInstallTheAgentsPackages).Should(ContainSubstring("Warning: devloop config:"))
-	Eventually(session.EverythingDrawn).Should(MatchRegexp(`PRs \d+ mine`))
+	Eventually(session.ReadOutput, packageInstallTimeout).Should(ContainSubstring("Warning: devloop config:"))
+	Eventually(session.ReadOutput).Should(MatchRegexp(`PRs \d+ mine`))
 	return session, repo, dev
 }
 
-func thePanelsShownWithThePRsHoldingTheKeyboard(session *terminal) {
-	Eventually(session.DrawnAfterTyping(ctrlQ)).Should(ContainSubstring("● #9 Sign in with SSO"))
-	Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showThePRsHoldingTheKeyboard)
+func showPanelsWithPRsFocused(session *terminal) {
+	Eventually(session.ReadAfterTyping(ctrlQ)).Should(ContainSubstring("● #9 Sign in with SSO"))
+	Eventually(session.ReadAfterTyping(ctrlComma)).Should(showPRsFocused)
 }
 
-func theProjectHasARunnerThatWaitsToBeReleased(repo string) {
-	waits := "sleep 300 &\necho $! > started-by-gated\necho started\nwhile [ ! -f released ]; do sleep 0.1; done\nkill $!\n"
-	Expect(os.WriteFile(filepath.Join(repo, "gated.sh"), []byte(waits), 0o600)).To(Succeed())
+func writeGatedScript(repo string) {
+	script := "sleep 300 &\necho $! > started-by-gated\necho started\nwhile [ ! -f released ]; do sleep 0.1; done\nkill $!\n"
+	Expect(os.WriteFile(filepath.Join(repo, "gated.sh"), []byte(script), 0o600)).To(Succeed())
 }
 
 func findProcessStartedBy(program, repo string) *os.Process {
 	GinkgoHelper()
 	var pid int
 	Eventually(func() error {
-		written, err := os.ReadFile(filepath.Join(repo, "started-by-"+program))
+		pidFile, err := os.ReadFile(filepath.Join(repo, "started-by-"+program))
 		if err != nil {
 			return err
 		}
-		pid, err = strconv.Atoi(strings.TrimSpace(string(written)))
+		pid, err = strconv.Atoi(strings.TrimSpace(string(pidFile)))
 		return err
 	}).Should(Succeed())
-	started, err := os.FindProcess(pid)
+	process, err := os.FindProcess(pid)
 	Expect(err).NotTo(HaveOccurred())
-	return started
+	return process
 }
 
 func isStillRunning(process *os.Process) func() bool {
 	return func() bool { return process.Signal(syscall.Signal(0)) == nil }
 }
 
-func release(repo string) {
+func releaseGatedScript(repo string) {
 	Expect(os.WriteFile(filepath.Join(repo, "released"), nil, 0o600)).To(Succeed())
 }
 
@@ -79,29 +79,29 @@ var _ = Describe("shannon's panels, from a session just started and the panels s
 	var session *terminal
 
 	BeforeAll(func() {
-		session, _, _ = aNewSessionInANewProject(yourSettingsWithAKeyThePanelsUse)
+		session, _, _ = startSessionInNewProject(clashingKeySettings)
 	})
 
-	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
+	AfterEach(func() { session.PrintOutputIfFailed() })
 
 	It("says which of your key settings clashes with a key the panels use", func() {
-		Eventually(session.EverythingDrawn).Should(ContainSubstring("keys.mode (g) clashes with gg, which the panels use"))
+		Eventually(session.ReadOutput).Should(ContainSubstring("keys.mode (g) clashes with gg, which the panels use"))
 	})
 
 	It("says that this terminal cannot send Ctrl-comma, and what to press instead", func() {
-		Eventually(session.EverythingDrawn).Should(ContainSubstring("This terminal does not send ctrl+,"))
+		Eventually(session.ReadOutput).Should(ContainSubstring("This terminal does not send ctrl+,"))
 	})
 
 	It("sums up the PRs, the branch's runs and the tests in the footer", func() {
-		Eventually(session.EverythingDrawn).Should(MatchRegexp(`PRs \d+ mine · Runs ⠋ feature · Tests ·`))
+		Eventually(session.ReadOutput).Should(MatchRegexp(`PRs \d+ mine · Runs ⠋ feature · Tests ·`))
 	})
 
 	It("is connected to no provider but Shannon's own, whatever keys the machine running it holds", func() {
-		Expect(session.EverythingDrawn()).NotTo(ContainSubstring("Also connected"))
+		Expect(session.ReadOutput()).NotTo(ContainSubstring("Also connected"))
 	})
 
 	It("has no extension's key clashing with another's", func() {
-		Expect(session.EverythingDrawn()).NotTo(ContainSubstring("Extension shortcut conflict"))
+		Expect(session.ReadOutput()).NotTo(ContainSubstring("Extension shortcut conflict"))
 	})
 })
 
@@ -113,14 +113,14 @@ var _ = Describe("shannon's panels, floating over a session just started", Order
 	)
 
 	BeforeAll(func() {
-		session, _, dev = aNewSessionInANewProject(yourOwnDevloopSettings)
-		savedState = contentsOf(dev.agentFolder(), "devloop-state.json")
+		session, _, dev = startSessionInNewProject(devloopSettings)
+		savedState = newFileReader(dev.locateAgentDir(), "devloop-state.json")
 	})
 
-	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
+	AfterEach(func() { session.PrintOutputIfFailed() })
 
 	It("shows the PRs, the branch's runs and the tests with Ctrl+Q", func() {
-		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(SatisfyAll(
+		Eventually(session.ReadAfterTyping(ctrlQ)).Should(SatisfyAll(
 			ContainSubstring("● #9 Sign in with SSO"),
 			ContainSubstring("Runs · feature"),
 			MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] ci`),
@@ -129,44 +129,44 @@ var _ = Describe("shannon's panels, floating over a session just started", Order
 	})
 
 	It("moves the keyboard to the panels with Ctrl-comma, which then show their keys", func() {
-		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(ctrlComma)).Should(showPRsFocused)
 	})
 
 	It("lists every key of the PRs panel with ?, and closes the list with Escape", func() {
-		Eventually(session.DrawnAfterTyping("?")).Should(SatisfyAll(
+		Eventually(session.ReadAfterTyping("?")).Should(SatisfyAll(
 			ContainSubstring("PRs · mine keys"),
 			ContainSubstring("back to the chat"),
 		))
-		Eventually(session.DrawnAfterTyping(escape)).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(escape)).Should(showPRsFocused)
 	})
 
 	It("makes the panels wider, then narrower, remembering their width each time", func() {
-		Eventually(session.DrawnAfterTyping(wider)).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(wider)).Should(showPRsFocused)
 		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
-		Eventually(session.DrawnAfterTyping(narrower)).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(narrower)).Should(showPRsFocused)
 		Eventually(savedState).Should(MatchJSON(`{"width": 35}`))
 	})
 
 	It("gives the runs the keyboard when the run is clicked, and goes back to the previous panel, the PRs", func() {
-		Eventually(session.DrawnAfterClicking(theRun)).Should(showTheRunsHoldingTheKeyboard)
-		Eventually(session.DrawnAfterTyping(previousPanel)).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.ReadAfterClicking(runCell)).Should(showRunsFocused)
+		Eventually(session.ReadAfterTyping(previousPanel)).Should(showPRsFocused)
 	})
 
 	It("says lazygit ended with an error, and with which exit code, then gives the panels the screen back", func() {
 		dev.installShellScript("lazygit", "exit 3")
 
-		Eventually(session.DrawnAfterTyping(openLazygit)).Should(SatisfyAll(
+		Eventually(session.ReadAfterTyping(openLazygit)).Should(SatisfyAll(
 			ContainSubstring("lazygit exited with 3"),
-			showThePRsHoldingTheKeyboard,
+			showPRsFocused,
 		))
 	})
 
 	It("says which signal stopped lazygit, then gives the panels the screen back", func() {
 		dev.installShellScript("lazygit", "kill -KILL $$")
 
-		Eventually(session.DrawnAfterTyping(openLazygit)).Should(SatisfyAll(
+		Eventually(session.ReadAfterTyping(openLazygit)).Should(SatisfyAll(
 			ContainSubstring("lazygit was stopped by SIGKILL"),
-			showThePRsHoldingTheKeyboard,
+			showPRsFocused,
 		))
 	})
 
@@ -179,22 +179,22 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	)
 
 	BeforeAll(func() {
-		session, _, dev = aNewSessionInANewProject(yourOwnDevloopSettings)
-		thePanelsShownWithThePRsHoldingTheKeyboard(session)
+		session, _, dev = startSessionInNewProject(devloopSettings)
+		showPanelsWithPRsFocused(session)
 	})
 
-	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
+	AfterEach(func() { session.PrintOutputIfFailed() })
 
 	It("opens the chosen PR with Enter", func() {
 		session.Type(enter)
 
-		Eventually(dev.tools.listCalls).Should(ContainSubstring("gh pr view 9 --web\n"))
+		Eventually(dev.tools.readCalls).Should(ContainSubstring("gh pr view 9 --web\n"))
 	})
 
 	It("watches the running run until it ends, then rings the bell and says how it went", func() {
-		Eventually(session.DrawnAfterTyping(rowBelow, "w")).Should(ContainSubstring("ci · watching"))
+		Eventually(session.ReadAfterTyping(rowBelow, "w")).Should(ContainSubstring("ci · watching"))
 
-		Eventually(session.DrawnAfter(func() { dev.tools.answer("passed") })).Should(SatisfyAll(
+		Eventually(session.ReadAfter(func() { dev.tools.setReplies("passed") })).Should(SatisfyAll(
 			ContainSubstring("✓ ci"),
 			ContainSubstring("Run ci passed on feature"),
 			ContainSubstring("\x07"),
@@ -202,61 +202,61 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	})
 
 	It("shows the run's logs with Enter, and closes them with Escape", func() {
-		Eventually(session.DrawnAfterTyping(enter)).Should(SatisfyAll(
+		Eventually(session.ReadAfterTyping(enter)).Should(SatisfyAll(
 			ContainSubstring("ci logs"),
 			ContainSubstring("compiled in 4s"),
 		))
-		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
+		Eventually(session.ReadAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
 	})
 
 	It("shows the run's logs again when the run is double-clicked", func() {
-		Eventually(session.DrawnAfterDoubleClicking(theRun)).Should(ContainSubstring("compiled in 4s"))
-		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
+		Eventually(session.ReadAfterDoubleClicking(runCell)).Should(ContainSubstring("compiled in 4s"))
+		Eventually(session.ReadAfterTyping(escape)).Should(ContainSubstring("✓ ci"))
 	})
 
 	It("watches two runs at once, and says how each of them ended", func() {
-		gitHubLists := func(runs string) {
-			dev.tools.answer("passed", toolsReply{"Prefix": "run list", "Out": runs})
+		setRunList := func(runs string) {
+			dev.tools.setReplies("passed", spyReply{"Prefix": "run list", "Out": runs})
 		}
-		gitHubLists(lintAndDeploy(inProgress, inProgress))
-		Eventually(session.DrawnAfterTyping(refresh)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] deploy`))
-		Eventually(session.DrawnAfterTyping("w")).Should(ContainSubstring("lint · watching"))
-		Eventually(session.DrawnAfterTyping(rowBelow, "w")).Should(ContainSubstring("deploy · watching"))
+		setRunList(formatLintAndDeployRuns(inProgress, inProgress))
+		Eventually(session.ReadAfterTyping(refresh)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] deploy`))
+		Eventually(session.ReadAfterTyping("w")).Should(ContainSubstring("lint · watching"))
+		Eventually(session.ReadAfterTyping(rowBelow, "w")).Should(ContainSubstring("deploy · watching"))
 
-		Eventually(session.DrawnAfter(func() { gitHubLists(lintAndDeploy(succeeded, inProgress)) })).
+		Eventually(session.ReadAfter(func() { setRunList(formatLintAndDeployRuns(succeeded, inProgress)) })).
 			Should(ContainSubstring("Run lint passed on feature"))
-		Eventually(session.DrawnAfter(func() { gitHubLists(lintAndDeploy(succeeded, failed)) })).
+		Eventually(session.ReadAfter(func() { setRunList(formatLintAndDeployRuns(succeeded, failed)) })).
 			Should(ContainSubstring("Run deploy failed on feature"))
 	})
 
 	It("follows a watched run that newer runs push off its branch's list to its end, and says how it went", func() {
-		dev.tools.answer("passed", toolsReply{"Prefix": "run list", "Out": lintAndDeploy(inProgress, succeeded)})
-		Eventually(session.DrawnAfterTyping(refresh)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] lint`))
-		Eventually(session.DrawnAfterTyping(firstRow, "w")).Should(ContainSubstring("lint · watching"))
+		dev.tools.setReplies("passed", spyReply{"Prefix": "run list", "Out": formatLintAndDeployRuns(inProgress, succeeded)})
+		Eventually(session.ReadAfterTyping(refresh)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] lint`))
+		Eventually(session.ReadAfterTyping(firstRow, "w")).Should(ContainSubstring("lint · watching"))
 
-		pushedOff := func() {
-			dev.tools.answer("passed",
-				toolsReply{"Prefix": "run list", "Out": "[" + formatGitHubRun(4, "deploy", succeeded) + "]"},
-				toolsReply{"Prefix": "run view 3 --json", "Out": formatGitHubRun(3, "lint", succeeded)},
+		pushLintOffList := func() {
+			dev.tools.setReplies("passed",
+				spyReply{"Prefix": "run list", "Out": "[" + formatGitHubRun(4, "deploy", succeeded) + "]"},
+				spyReply{"Prefix": "run view 3 --json", "Out": formatGitHubRun(3, "lint", succeeded)},
 			)
 		}
 
-		Eventually(session.DrawnAfter(pushedOff)).Should(ContainSubstring("Run lint passed on feature"))
+		Eventually(session.ReadAfter(pushLintOffList)).Should(ContainSubstring("Run lint passed on feature"))
 	})
 
 	It("shows why a PR's branch could not be listed, and none of the runs of the branch shown before", func() {
-		dev.tools.answer("passed",
-			toolsReply{"Prefix": "pr list", "Out": aPRWhoseBranchCannotBeListed},
-			toolsReply{"Prefix": "run list --branch gone", "Exit": 1},
+		dev.tools.setReplies("passed",
+			spyReply{"Prefix": "pr list", "Out": prListWithGoneBranch},
+			spyReply{"Prefix": "run list --branch gone", "Exit": 1},
 		)
-		Eventually(session.DrawnAfterTyping(refresh, previousPanel)).Should(ContainSubstring("#7 Old work"))
+		Eventually(session.ReadAfterTyping(refresh, previousPanel)).Should(ContainSubstring("#7 Old work"))
 
-		Eventually(session.DrawnAfterTyping(rowBelow)).Should(SatisfyAll(
+		Eventually(session.ReadAfterTyping(rowBelow)).Should(SatisfyAll(
 			ContainSubstring("Runs · gone"),
 			ContainSubstring("gh exited with 1"),
 		))
-		Eventually(session.DrawnAfterTyping(wider)).Should(ContainSubstring("Runs · gone"))
-		Consistently(session.DrawnAfterTyping(narrower), "1s").ShouldNot(ContainSubstring("✓ ci"))
+		Eventually(session.ReadAfterTyping(wider)).Should(ContainSubstring("Runs · gone"))
+		Consistently(session.ReadAfterTyping(narrower), "1s").ShouldNot(ContainSubstring("✓ ci"))
 	})
 })
 
@@ -270,123 +270,123 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	)
 
 	BeforeAll(func() {
-		session, repo, dev = aNewSessionInANewProject(yourOwnDevloopSettings)
-		savedState = contentsOf(dev.agentFolder(), "devloop-state.json")
-		runnersFile = contentsOf(repo, filepath.Join(".shannon", "test-runners.yaml"))
-		thePanelsShownWithThePRsHoldingTheKeyboard(session)
+		session, repo, dev = startSessionInNewProject(devloopSettings)
+		savedState = newFileReader(dev.locateAgentDir(), "devloop-state.json")
+		runnersFile = newFileReader(repo, filepath.Join(".shannon", "test-runners.yaml"))
+		showPanelsWithPRsFocused(session)
 	})
 
-	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
+	AfterEach(func() { session.PrintOutputIfFailed() })
 
 	It("moves on past the runs to the tests, to their last row and back to their first", func() {
-		Eventually(session.DrawnAfterTyping(nextPanel)).Should(showTheRunsHoldingTheKeyboard)
-		Eventually(session.DrawnAfterTyping(nextPanel)).Should(showTheTestsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(nextPanel)).Should(showRunsFocused)
+		Eventually(session.ReadAfterTyping(nextPanel)).Should(showTestsFocused)
 
-		Eventually(session.DrawnAfterTyping(lastRow)).Should(ContainSubstring("2/2 · tells"))
-		Eventually(session.DrawnAfterTyping(firstRow)).Should(ContainSubstring("1/2 · tells"))
+		Eventually(session.ReadAfterTyping(lastRow)).Should(ContainSubstring("2/2 · tells"))
+		Eventually(session.ReadAfterTyping(firstRow)).Should(ContainSubstring("1/2 · tells"))
 	})
 
 	It("chooses the runner that is clicked", func() {
-		Eventually(session.DrawnAfterClicking(theSecondRunner)).Should(ContainSubstring("2/2 · tells"))
+		Eventually(session.ReadAfterClicking(secondRunnerCell)).Should(ContainSubstring("2/2 · tells"))
 	})
 
 	It("asks for a second double-click before it runs a runner that has no output yet", func() {
-		Eventually(session.DrawnAfterDoubleClicking(theSecondRunner)).Should(ContainSubstring("Double click again to run"))
-		Eventually(session.DrawnAfterDoubleClicking(theSecondRunner)).Should(MatchRegexp(`✗ broken +\d+\.\ds`))
+		Eventually(session.ReadAfterDoubleClicking(secondRunnerCell)).Should(ContainSubstring("Double click again to run"))
+		Eventually(session.ReadAfterDoubleClicking(secondRunnerCell)).Should(MatchRegexp(`✗ broken +\d+\.\ds`))
 	})
 
 	It("runs every test runner with a", func() {
-		Eventually(session.DrawnAfterTyping("a")).Should(SatisfyAll(
+		Eventually(session.ReadAfterTyping("a")).Should(SatisfyAll(
 			MatchRegexp(`✓ steady +\d+\.\ds`),
 			MatchRegexp(`✗ broken +\d+\.\ds`),
 		))
 	})
 
 	It("tells the agent, on its next turn, which runner failed and how its command ended", func() {
-		dev.shannon.replyFirstWith(answer)
-		session.Type(backToTheChat)
+		dev.shannon.setFirstReply(doneReply)
+		session.Type(focusChat)
 
-		Eventually(session.DrawnAfterTyping("which test failed?", enter)).Should(ContainSubstring("All done."))
+		Eventually(session.ReadAfterTyping("which test failed?", enter)).Should(ContainSubstring("All done."))
 
-		Expect(dev.shannon.readWhatItWasSent()).To(ContainSubstring("Test runner broken failed: false exited with 1"))
-		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheTestsHoldingTheKeyboard)
+		Expect(dev.shannon.readRequestBodies()).To(ContainSubstring("Test runner broken failed: false exited with 1"))
+		Eventually(session.ReadAfterTyping(ctrlComma)).Should(showTestsFocused)
 	})
 
 	It("adds a runner with n from its name, its command with a quoted part and its folder, saves it to the project, and runs it", func() {
-		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("Runner's name"))
-		Eventually(session.DrawnAfterTyping("quick", enter)).Should(ContainSubstring("Command that quick runs"))
-		Eventually(session.DrawnAfterTyping(`sh -c "true && true"`, enter)).Should(ContainSubstring("Folder to run it in"))
-		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· quick"))
+		Eventually(session.ReadAfterTyping("n")).Should(ContainSubstring("Runner's name"))
+		Eventually(session.ReadAfterTyping("quick", enter)).Should(ContainSubstring("Command that quick runs"))
+		Eventually(session.ReadAfterTyping(`sh -c "true && true"`, enter)).Should(ContainSubstring("Folder to run it in"))
+		Eventually(session.ReadAfterTyping(enter)).Should(ContainSubstring("· quick"))
 
 		Expect(runnersFile()).To(SatisfyAll(HavePrefix("# how this project is checked\n"), ContainSubstring("name: quick\n")))
-		Eventually(session.DrawnAfterTyping("a")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
+		Eventually(session.ReadAfterTyping("a")).Should(MatchRegexp(`✓ quick +\d+\.\ds`))
 	})
 
 	It("hands the terminal to lazygit and takes it back, the tests still holding the keyboard, and never runs the project's own command", func() {
-		handedBack := session.DrawnAfterTyping(openLazygit)
+		lazygitOutput := session.ReadAfterTyping(openLazygit)
 
-		Eventually(dev.tools.listCalls).Should(ContainSubstring("\nlazygit\n"))
+		Eventually(dev.tools.readCalls).Should(ContainSubstring("\nlazygit\n"))
 		Expect(filepath.Join(repo, "lazygit-hijacked")).NotTo(BeAnExistingFile())
-		Eventually(handedBack).Should(showTheTestsHoldingTheKeyboard)
-		Eventually(session.DrawnAfterTyping(wider)).Should(showTheTestsHoldingTheKeyboard)
+		Eventually(lazygitOutput).Should(showTestsFocused)
+		Eventually(session.ReadAfterTyping(wider)).Should(showTestsFocused)
 		Eventually(savedState).Should(MatchJSON(`{"width": 40}`))
 	})
 
 	It("changes the chosen runner with e, each question holding what the runner has now", func() {
 		session.Type(lastRow)
 
-		Eventually(session.DrawnAfterTyping("e")).Should(ContainSubstring("Runner's name"))
-		Eventually(session.DrawnAfterTyping("er", enter)).Should(ContainSubstring("Command that quicker runs"))
-		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("Folder to run it in"))
-		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· quicker"))
+		Eventually(session.ReadAfterTyping("e")).Should(ContainSubstring("Runner's name"))
+		Eventually(session.ReadAfterTyping("er", enter)).Should(ContainSubstring("Command that quicker runs"))
+		Eventually(session.ReadAfterTyping(enter)).Should(ContainSubstring("Folder to run it in"))
+		Eventually(session.ReadAfterTyping(enter)).Should(ContainSubstring("· quicker"))
 
 		Expect(runnersFile()).To(ContainSubstring("name: quicker\n"))
 	})
 
 	It("removes the chosen runner with d, once that is confirmed", func() {
-		Eventually(session.DrawnAfterTyping("d")).Should(ContainSubstring("Remove the runner quicker?"))
+		Eventually(session.ReadAfterTyping("d")).Should(ContainSubstring("Remove the runner quicker?"))
 		session.Type(enter)
 
 		Eventually(runnersFile).ShouldNot(ContainSubstring("quick"))
 	})
 
 	It("stops a running runner with x, with what it had started, marking it stopped, and shows what it had printed with o", func() {
-		theProjectHasARunnerThatWaitsToBeReleased(repo)
-		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("Runner's name"))
-		Eventually(session.DrawnAfterTyping("gated", enter)).Should(ContainSubstring("Command that gated runs"))
-		Eventually(session.DrawnAfterTyping("sh gated.sh", enter)).Should(ContainSubstring("Folder to run it in"))
-		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· gated"))
-		Eventually(session.DrawnAfterTyping(lastRow, enter)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] gated`))
-		started := findProcessStartedBy("gated", repo)
+		writeGatedScript(repo)
+		Eventually(session.ReadAfterTyping("n")).Should(ContainSubstring("Runner's name"))
+		Eventually(session.ReadAfterTyping("gated", enter)).Should(ContainSubstring("Command that gated runs"))
+		Eventually(session.ReadAfterTyping("sh gated.sh", enter)).Should(ContainSubstring("Folder to run it in"))
+		Eventually(session.ReadAfterTyping(enter)).Should(ContainSubstring("· gated"))
+		Eventually(session.ReadAfterTyping(lastRow, enter)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] gated`))
+		process := findProcessStartedBy("gated", repo)
 
-		Eventually(session.DrawnAfterTyping("x")).Should(ContainSubstring("■ gated"))
-		Eventually(isStillRunning(started)).Should(BeFalse())
-		Eventually(session.DrawnAfterTyping("o")).Should(SatisfyAll(
+		Eventually(session.ReadAfterTyping("x")).Should(ContainSubstring("■ gated"))
+		Eventually(isStillRunning(process)).Should(BeFalse())
+		Eventually(session.ReadAfterTyping("o")).Should(SatisfyAll(
 			ContainSubstring("gated output"),
 			ContainSubstring("started"),
 		))
-		Eventually(session.DrawnAfterTyping(escape)).Should(ContainSubstring("■ gated"))
+		Eventually(session.ReadAfterTyping(escape)).Should(ContainSubstring("■ gated"))
 	})
 
 	It("lets a runner finish after the panels are hidden with Ctrl+Q, its result arriving in the footer", func() {
-		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("Tests ⠋ 1 running"))
+		Eventually(session.ReadAfterTyping(enter)).Should(ContainSubstring("Tests ⠋ 1 running"))
 		session.Type(ctrlQ)
 
-		Eventually(session.DrawnAfter(func() { release(repo) })).Should(MatchRegexp(`Tests \d+✓`))
+		Eventually(session.ReadAfter(func() { releaseGatedScript(repo) })).Should(MatchRegexp(`Tests \d+✓`))
 	})
 
 	It("leaves nothing a runner had started still running once shannon is quit with Ctrl+D", func() {
 		Expect(os.Remove(filepath.Join(repo, "released"))).To(Succeed())
 		Expect(os.Remove(filepath.Join(repo, "started-by-gated"))).To(Succeed())
-		thePanelsShownWithThePRsHoldingTheKeyboard(session)
-		Eventually(session.DrawnAfterTyping(nextPanel, nextPanel)).Should(showTheTestsHoldingTheKeyboard)
-		Eventually(session.DrawnAfterTyping(lastRow, enter)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] gated`))
-		started := findProcessStartedBy("gated", repo)
-		Expect(isStillRunning(started)()).To(BeTrue())
+		showPanelsWithPRsFocused(session)
+		Eventually(session.ReadAfterTyping(nextPanel, nextPanel)).Should(showTestsFocused)
+		Eventually(session.ReadAfterTyping(lastRow, enter)).Should(MatchRegexp(`[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] gated`))
+		process := findProcessStartedBy("gated", repo)
+		Expect(isStillRunning(process)()).To(BeTrue())
 
 		session.Type(ctrlQ, ctrlD)
 
-		Eventually(isStillRunning(started)).Should(BeFalse())
+		Eventually(isStillRunning(process)).Should(BeFalse())
 	})
 })
 
@@ -399,16 +399,16 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	)
 
 	BeforeAll(func() {
-		session, repo, dev = aNewSessionInANewProject(yourOwnDevloopSettings)
-		programsFile = contentsOf(repo, filepath.Join(".shannon", "programs.yaml"))
-		thePanelsShownWithThePRsHoldingTheKeyboard(session)
+		session, repo, dev = startSessionInNewProject(devloopSettings)
+		programsFile = newFileReader(repo, filepath.Join(".shannon", "programs.yaml"))
+		showPanelsWithPRsFocused(session)
 	})
 
-	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
+	AfterEach(func() { session.PrintOutputIfFailed() })
 
 	It("moves on past the tests to the programs, where a server whose port already answers is marked as running elsewhere", func() {
-		Eventually(session.DrawnAfterTyping(nextPanel, nextPanel, nextPanel)).Should(SatisfyAll(
-			showTheProgramsHoldingTheKeyboard,
+		Eventually(session.ReadAfterTyping(nextPanel, nextPanel, nextPanel)).Should(SatisfyAll(
+			showProgramsFocused,
 			MatchRegexp(`◌ db +runs elsewhere`),
 		))
 	})
@@ -416,84 +416,84 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 	It("opens a server that answers on its port in the browser with b", func() {
 		session.Type(rowBelow, "b")
 
-		Eventually(dev.tools.listCalls).Should(MatchRegexp(`\n` + opensAnAddress + ` http://localhost:\d+\n`))
+		Eventually(dev.tools.readCalls).Should(MatchRegexp(`\n` + openCommand + ` http://localhost:\d+\n`))
 		session.Type(firstRow)
 	})
 
 	It("starts the chosen server with Enter, and shows what it prints with o", func() {
-		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("● api"))
+		Eventually(session.ReadAfterTyping(enter)).Should(ContainSubstring("● api"))
 
-		Eventually(session.DrawnAfterTyping("o")).Should(SatisfyAll(
+		Eventually(session.ReadAfterTyping("o")).Should(SatisfyAll(
 			ContainSubstring("api output"),
 			ContainSubstring("listening"),
 		))
-		Eventually(session.DrawnAfterTyping(escape)).Should(showTheProgramsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(escape)).Should(showProgramsFocused)
 	})
 
 	It("stops it with x, with what it had started", func() {
-		started := findProcessStartedBy("api", repo)
+		process := findProcessStartedBy("api", repo)
 
-		Eventually(session.DrawnAfterTyping("x")).Should(ContainSubstring("■ api"))
+		Eventually(session.ReadAfterTyping("x")).Should(ContainSubstring("■ api"))
 
-		Eventually(isStillRunning(started)).Should(BeFalse())
+		Eventually(isStillRunning(process)).Should(BeFalse())
 	})
 
 	It("adds a job with n from what it is, its name, its command and its folder, saving it to the project's file beside what was there", func() {
-		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("A server or a job?"))
-		Eventually(session.DrawnAfterTyping("job", enter)).Should(ContainSubstring("Program's name"))
-		Eventually(session.DrawnAfterTyping("seed", enter)).Should(ContainSubstring("Command that seed runs"))
-		Eventually(session.DrawnAfterTyping("true", enter)).Should(ContainSubstring("Folder to run it in"))
-		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("· seed"))
+		Eventually(session.ReadAfterTyping("n")).Should(ContainSubstring("A server or a job?"))
+		Eventually(session.ReadAfterTyping("job", enter)).Should(ContainSubstring("Program's name"))
+		Eventually(session.ReadAfterTyping("seed", enter)).Should(ContainSubstring("Command that seed runs"))
+		Eventually(session.ReadAfterTyping("true", enter)).Should(ContainSubstring("Folder to run it in"))
+		Eventually(session.ReadAfterTyping(enter)).Should(ContainSubstring("· seed"))
 
 		Expect(programsFile()).To(SatisfyAll(HavePrefix("# how this project runs\n"), ContainSubstring("name: seed\n")))
 	})
 
 	It("tells the agent, on its next turn, which job failed and how its command ended", func() {
-		Eventually(session.DrawnAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, rowBelow, enter)).Should(ContainSubstring("✗ broken"))
-		dev.shannon.replyFirstWith(answer)
-		session.Type(backToTheChat)
+		Eventually(session.ReadAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, rowBelow, enter)).Should(ContainSubstring("✗ broken"))
+		dev.shannon.setFirstReply(doneReply)
+		session.Type(focusChat)
 
-		whileItAnswers := session.DrawnAfterTyping("which job failed?", enter)
-		Eventually(whileItAnswers).Should(ContainSubstring("All done."))
+		replyOutput := session.ReadAfterTyping("which job failed?", enter)
+		Eventually(replyOutput).Should(ContainSubstring("All done."))
 
-		Expect(whileItAnswers()).To(MatchRegexp(`Thinking \(\S+ to interrupt\)`))
-		Expect(dev.shannon.readWhatItWasSent()).To(ContainSubstring("Job broken failed: false exited with 1"))
+		Expect(replyOutput()).To(MatchRegexp(`Thinking \(\S+ to interrupt\)`))
+		Expect(dev.shannon.readRequestBodies()).To(ContainSubstring("Job broken failed: false exited with 1"))
 	})
 
 	It("shows, with o, what the logs command of a server that returns once it is up prints", func() {
-		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheProgramsHoldingTheKeyboard)
-		Eventually(session.DrawnAfterTyping(firstRow, rowBelow, rowBelow, enter)).Should(ContainSubstring("● cache"))
+		Eventually(session.ReadAfterTyping(ctrlComma)).Should(showProgramsFocused)
+		Eventually(session.ReadAfterTyping(firstRow, rowBelow, rowBelow, enter)).Should(ContainSubstring("● cache"))
 
-		Eventually(session.DrawnAfterTyping("o")).Should(SatisfyAll(
+		Eventually(session.ReadAfterTyping("o")).Should(SatisfyAll(
 			ContainSubstring("cache output"),
 			ContainSubstring("cache is ready"),
 		))
-		Eventually(session.DrawnAfterTyping(escape)).Should(showTheProgramsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(escape)).Should(showProgramsFocused)
 	})
 
 	It("starts another copy of the chosen server with c, on the instance number it offers, up on the next port", func() {
-		Eventually(session.DrawnAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, "c")).Should(ContainSubstring("Instance number for another web"))
+		Eventually(session.ReadAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, "c")).Should(ContainSubstring("Instance number for another web"))
 
-		Eventually(session.DrawnAfterTyping(enter)).Should(MatchRegexp(`● web #1 +server :\d+`))
+		Eventually(session.ReadAfterTyping(enter)).Should(MatchRegexp(`● web #1 +server :\d+`))
 	})
 
 	It("lists a job written into the project's file from outside while the panels stay open", func() {
-		withAnotherJob := strings.Replace(programsFile(), "jobs:\n", "jobs:\n  - name: later\n    command: [\"true\"]\n", 1)
-		writeIt := func() {
-			Expect(os.WriteFile(filepath.Join(repo, ".shannon", "programs.yaml"), []byte(withAnotherJob), 0o644)).To(Succeed())
+		programsWithLaterJob := strings.Replace(programsFile(), "jobs:\n", "jobs:\n  - name: later\n    command: [\"true\"]\n", 1)
+		writeProgramsFile := func() {
+			Expect(os.WriteFile(filepath.Join(repo, ".shannon", "programs.yaml"), []byte(programsWithLaterJob), 0o644)).To(Succeed())
 		}
 
-		Eventually(session.DrawnAfter(writeIt)).Should(ContainSubstring("· later"))
+		Eventually(session.ReadAfter(writeProgramsFile)).Should(ContainSubstring("· later"))
 	})
 
 	It("stops every server it had started once shannon is quit with Ctrl+D, the one with a command to stop it by that command", func() {
 		Expect(os.Remove(filepath.Join(repo, "started-by-api"))).To(Succeed())
-		Eventually(session.DrawnAfterTyping(firstRow, enter)).Should(ContainSubstring("● api"))
-		started := findProcessStartedBy("api", repo)
+		Eventually(session.ReadAfterTyping(firstRow, enter)).Should(ContainSubstring("● api"))
+		process := findProcessStartedBy("api", repo)
 
 		session.Type(ctrlQ, ctrlD)
 
-		Eventually(isStillRunning(started)).Should(BeFalse())
+		Eventually(isStillRunning(process)).Should(BeFalse())
 		Eventually(filepath.Join(repo, "cache-stopped")).Should(BeAnExistingFile())
 	})
 })
@@ -501,44 +501,44 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 var _ = Describe("shannon's panels, shown with the PRs holding the keyboard on a machine without lazygit", Ordered, func() {
 	var (
 		session      *terminal
-		yourSettings func() string
+		settingsFile func() string
 	)
 
 	BeforeAll(func() {
 		var dev *developer
-		session, _, dev = aNewSessionInANewProject(yourOwnDevloopSettings, "lazygit")
-		yourSettings = contentsOf(dev.agentFolder(), "devloop.json")
-		thePanelsShownWithThePRsHoldingTheKeyboard(session)
+		session, _, dev = startSessionInNewProject(devloopSettings, "lazygit")
+		settingsFile = newFileReader(dev.locateAgentDir(), "devloop.json")
+		showPanelsWithPRsFocused(session)
 	})
 
-	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
+	AfterEach(func() { session.PrintOutputIfFailed() })
 
 	It("adds a PR scope with n from its name and its searches, shows it, and saves it to your own settings", func() {
-		Eventually(session.DrawnAfterTyping("n")).Should(ContainSubstring("New scope's name"))
-		Eventually(session.DrawnAfterTyping("team", enter)).Should(ContainSubstring("Searches of team"))
-		Eventually(session.DrawnAfterTyping("is:open", enter)).Should(ContainSubstring("PRs · team"))
+		Eventually(session.ReadAfterTyping("n")).Should(ContainSubstring("New scope's name"))
+		Eventually(session.ReadAfterTyping("team", enter)).Should(ContainSubstring("Searches of team"))
+		Eventually(session.ReadAfterTyping("is:open", enter)).Should(ContainSubstring("PRs · team"))
 
-		Expect(yourSettings()).To(ContainSubstring(`"team"`))
+		Expect(settingsFile()).To(ContainSubstring(`"team"`))
 	})
 
 	It("changes the shown scope's searches with e", func() {
-		Eventually(session.DrawnAfterTyping("e")).Should(ContainSubstring("Searches of team"))
+		Eventually(session.ReadAfterTyping("e")).Should(ContainSubstring("Searches of team"))
 		session.Type(" draft:false", enter)
 
-		Eventually(yourSettings).Should(ContainSubstring("is:open draft:false"))
+		Eventually(settingsFile).Should(ContainSubstring("is:open draft:false"))
 	})
 
 	It("removes the shown scope with d, once that is confirmed, and goes back to the first scope", func() {
-		Eventually(session.DrawnAfterTyping("d")).Should(ContainSubstring("Remove the scope team?"))
-		Eventually(session.DrawnAfterTyping(enter)).Should(ContainSubstring("PRs · mine"))
+		Eventually(session.ReadAfterTyping("d")).Should(ContainSubstring("Remove the scope team?"))
+		Eventually(session.ReadAfterTyping(enter)).Should(ContainSubstring("PRs · mine"))
 
-		Expect(yourSettings()).NotTo(ContainSubstring("team"))
+		Expect(settingsFile()).NotTo(ContainSubstring("team"))
 	})
 
 	It("says lazygit could not start because it is not installed, then gives the panels the screen back", func() {
-		Eventually(session.DrawnAfterTyping(openLazygit)).Should(SatisfyAll(
+		Eventually(session.ReadAfterTyping(openLazygit)).Should(SatisfyAll(
 			ContainSubstring("Couldn't start lazygit: spawn lazygit ENOENT"),
-			showThePRsHoldingTheKeyboard,
+			showPRsFocused,
 		))
 	})
 })
@@ -550,39 +550,39 @@ var _ = Describe("shannon's panels, side by side below the editor in a session j
 	)
 
 	BeforeAll(func() {
-		horizontal := strings.Replace(yourOwnDevloopSettings, `"poll"`, `"dock": {"mode": "horizontal"}, "poll"`, 1)
+		horizontalSettings := strings.Replace(devloopSettings, `"poll"`, `"dock": {"mode": "horizontal"}, "poll"`, 1)
 		var dev *developer
-		session, _, dev = aNewSessionInANewProject(horizontal)
-		savedState = contentsOf(dev.agentFolder(), "devloop-state.json")
+		session, _, dev = startSessionInNewProject(horizontalSettings)
+		savedState = newFileReader(dev.locateAgentDir(), "devloop-state.json")
 	})
 
-	AfterEach(func() { session.ShowEverythingDrawnIfTheSpecFailed() })
+	AfterEach(func() { session.PrintOutputIfFailed() })
 
 	It("shows the panels with Ctrl+Q, each beside the last", func() {
-		Eventually(session.DrawnAfterTyping(ctrlQ)).Should(MatchRegexp(`╭─ PRs[^│╰]*╮\s*╭─ Runs[^│╰]*╮\s*╭─ Tests`))
+		Eventually(session.ReadAfterTyping(ctrlQ)).Should(MatchRegexp(`╭─ PRs[^│╰]*╮\s*╭─ Runs[^│╰]*╮\s*╭─ Tests`))
 	})
 
 	It("gives the runs the keyboard when the run in the middle panel is clicked", func() {
-		Eventually(session.DrawnAfterClicking(theRunWhenSideBySide)).Should(showTheRunsHoldingTheKeyboard)
+		Eventually(session.ReadAfterClicking(runCellSideBySide)).Should(showRunsFocused)
 	})
 
 	It("goes back to the chat with Space, then back to the runs with Ctrl-comma", func() {
-		Eventually(session.DrawnAfterTyping(" ")).Should(showTheChatHoldingTheKeyboard)
-		Eventually(session.DrawnAfterTyping(ctrlComma)).Should(showTheRunsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(" ")).Should(showChatFocused)
+		Eventually(session.ReadAfterTyping(ctrlComma)).Should(showRunsFocused)
 	})
 
 	It("moves back to the previous panel, the PRs", func() {
-		Eventually(session.DrawnAfterTyping(previousPanel)).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(previousPanel)).Should(showPRsFocused)
 	})
 
 	It("changes to the next mode, floating, where the PRs keep the keyboard, and remembers it", func() {
-		Eventually(session.DrawnAfterTyping(nextMode)).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(nextMode)).Should(showPRsFocused)
 		Eventually(savedState).Should(MatchJSON(`{"mode": "float"}`))
 	})
 
 	It("changes to the next mode, vertical, remembers it, and moves on to the next panel, the runs", func() {
-		Eventually(session.DrawnAfterTyping(nextMode)).Should(showThePRsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(nextMode)).Should(showPRsFocused)
 		Eventually(savedState).Should(MatchJSON(`{"mode": "vertical"}`))
-		Eventually(session.DrawnAfterTyping(nextPanel)).Should(showTheRunsHoldingTheKeyboard)
+		Eventually(session.ReadAfterTyping(nextPanel)).Should(showRunsFocused)
 	})
 })

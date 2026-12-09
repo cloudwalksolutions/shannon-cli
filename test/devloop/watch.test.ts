@@ -5,30 +5,30 @@ import { run } from "./doubles.ts";
 describe("Watch", () => {
   it("goes on while its run is running, and ends saying how the run ended or that it is no longer listed", () => {
     const watch = new Watch(run("ci", "running"), "main");
-    const outcomeAmong = (...listed: ReturnType<typeof run>[]) => watch.outcomeAmong(listed);
+    const findOutcome = (...listed: ReturnType<typeof run>[]) => watch.findOutcome(listed);
 
     expect([
-      outcomeAmong(run("lint"), run("ci", "running")),
-      outcomeAmong(run("ci", "pass")),
-      outcomeAmong(run("ci", "fail", "https://ci/1")),
-      outcomeAmong(run("ci", "skipped")),
-      outcomeAmong(run("lint")),
+      findOutcome(run("lint"), run("ci", "running")),
+      findOutcome(run("ci", "pass")),
+      findOutcome(run("ci", "fail", "https://ci/1")),
+      findOutcome(run("ci", "skipped")),
+      findOutcome(run("lint")),
     ]).toEqual([
       undefined,
-      { said: "Run ci passed on main", level: "info" },
+      { message: "Run ci passed on main", level: "info" },
       {
-        said: "Run ci failed on main",
+        message: "Run ci failed on main",
         level: "error",
         failure: "Pipeline run ci failed on main: https://ci/1",
       },
-      { said: "Run ci was skipped on main", level: "info" },
-      { said: "Stopped watching ci: it is no longer listed on main", level: "info" },
+      { message: "Run ci was skipped on main", level: "info" },
+      { message: "Stopped watching ci: it is no longer listed on main", level: "info" },
     ]);
   });
 
   it("reports a failed run without a page to read by its name and branch alone", () => {
     const watch = new Watch(run("ci", "running"), "main");
 
-    expect(watch.outcomeAmong([run("ci", "fail")])?.failure).toBe("Pipeline run ci failed on main");
+    expect(watch.findOutcome([run("ci", "fail")])?.failure).toBe("Pipeline run ci failed on main");
   });
 });

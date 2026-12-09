@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { runCommandOf } from "../../cmd/agent/extensions/devloop/runners.ts";
+import { runDefinition } from "../../cmd/agent/extensions/devloop/runners.ts";
 
-describe("runCommandOf", () => {
+describe("runDefinition", () => {
   it("fails a runner whose command exits non-zero, keeping what it printed", async () => {
     const exec = async () => ({ stdout: "1 failed\n", stderr: "expected 2 to be 3\n", code: 1 });
 
-    const result = await runCommandOf(exec, { name: "jest", command: ["npx", "jest"] });
+    const result = await runDefinition(exec, { name: "jest", command: ["npx", "jest"] });
 
     expect({ status: result.status, output: result.output }).toEqual({
       status: "fail",
@@ -15,7 +15,7 @@ describe("runCommandOf", () => {
 
   it("says how the command ended: with which exit code, and by which signal when it was stopped from outside", async () => {
     const endedBy = async (ended: { code: number; signal?: string }) => {
-      const { code, signal } = await runCommandOf(async () => ({ stdout: "", stderr: "", ...ended }), {
+      const { code, signal } = await runDefinition(async () => ({ stdout: "", stderr: "", ...ended }), {
         name: "jest",
         command: ["npx", "jest"],
       });
@@ -33,7 +33,7 @@ describe("runCommandOf", () => {
       throw new Error("spawn npx ENOENT");
     };
 
-    const result = await runCommandOf(exec, { name: "jest", command: ["npx", "jest"] });
+    const result = await runDefinition(exec, { name: "jest", command: ["npx", "jest"] });
 
     expect([result.status, result.output]).toEqual(["fail", "spawn npx ENOENT"]);
   });
@@ -41,7 +41,7 @@ describe("runCommandOf", () => {
   it("keeps only the last 64 KiB of a long output", async () => {
     const exec = async () => ({ stdout: `start${"x".repeat(70 * 1024)}end`, stderr: "", code: 0 });
 
-    const { output } = await runCommandOf(exec, { name: "go", command: ["go", "test"] });
+    const { output } = await runDefinition(exec, { name: "go", command: ["go", "test"] });
 
     expect([output.length, output.startsWith("start"), output.endsWith("end")]).toEqual([64 * 1024, false, true]);
   });
@@ -54,7 +54,7 @@ describe("runCommandOf", () => {
       return { stdout: "", stderr: "", code: 0 };
     };
 
-    await runCommandOf(exec, { name: "go", command: ["go", "test"] }, stopping.signal);
+    await runDefinition(exec, { name: "go", command: ["go", "test"] }, stopping.signal);
     stopping.abort();
 
     expect(stopped).toEqual([true]);
@@ -62,13 +62,13 @@ describe("runCommandOf", () => {
 
   it("passes on what the command has printed so far, each time it prints", async () => {
     const printed: string[] = [];
-    const exec = async (_command: string, _args: string[], options?: { onOutput?(soFar: string): void }) => {
+    const exec = async (_command: string, _args: string[], options?: { onOutput?(output: string): void }) => {
       options?.onOutput?.("1 of 2\n");
       options?.onOutput?.("1 of 2\n2 of 2\n");
       return { stdout: "", stderr: "", code: 0 };
     };
 
-    await runCommandOf(exec, { name: "go", command: ["go", "test"] }, undefined, (soFar) => printed.push(soFar));
+    await runDefinition(exec, { name: "go", command: ["go", "test"] }, undefined, (output) => printed.push(output));
 
     expect(printed).toEqual(["1 of 2\n", "1 of 2\n2 of 2\n"]);
   });
@@ -80,7 +80,7 @@ describe("runCommandOf", () => {
       return { stdout: "", stderr: "", code: 0 };
     };
 
-    const running = runCommandOf(exec, { name: "jest", command: ["npx", "jest"] });
+    const running = runDefinition(exec, { name: "jest", command: ["npx", "jest"] });
     vi.setSystemTime(0);
     await vi.advanceTimersByTimeAsync(1500);
     const { ms } = await running;
@@ -98,7 +98,7 @@ describe("runCommandOf", () => {
       return { stdout: "ok\n", stderr: "", code: 0 };
     };
 
-    const running = runCommandOf(exec, { name: "jest", command: ["npx", "jest", "pass"], cwd: "test/fixtures" });
+    const running = runDefinition(exec, { name: "jest", command: ["npx", "jest", "pass"], cwd: "test/fixtures" });
     await vi.advanceTimersByTimeAsync(1500);
     const result = await running;
     vi.useRealTimers();

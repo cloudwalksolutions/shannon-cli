@@ -1,14 +1,14 @@
-export function followFile(
+export function watchFile(
   readModifiedAt: () => number | undefined,
   onChange: () => void,
-  everyMs: number,
+  intervalMs: number,
 ): () => void {
-  let seen = readModifiedAt();
-  const asking = setInterval(() => {
-    const now = readModifiedAt();
-    if (now === seen) return;
-    seen = now;
+  let lastModifiedAt = readModifiedAt();
+  const timer = setInterval(() => {
+    const modifiedAt = readModifiedAt();
+    if (modifiedAt === lastModifiedAt) return;
+    lastModifiedAt = modifiedAt;
     onChange();
-  }, everyMs);
-  return () => clearInterval(asking);
+  }, intervalMs);
+  return () => clearInterval(timer);
 }

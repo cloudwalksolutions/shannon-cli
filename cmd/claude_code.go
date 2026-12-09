@@ -7,16 +7,16 @@ import (
 	"os/exec"
 )
 
-func noticeClaudeCodeSignedOut(env Env) {
+func warnIfClaudeSignedOut(env Env) {
 	claude, err := exec.LookPath("claude")
 	if env.ClaudeInstaller == "" || !env.Interactive || err != nil {
 		return
 	}
 	var status struct{ LoggedIn *bool }
-	waiting, giveUp := context.WithTimeout(context.Background(), env.Patience.Quick)
-	defer giveUp()
-	said, _ := exec.CommandContext(waiting, claude, "auth", "status", "--json").Output()
-	if json.Unmarshal(said, &status) == nil && status.LoggedIn != nil && !*status.LoggedIn {
+	ctx, cancel := context.WithTimeout(context.Background(), env.Timeouts.Quick)
+	defer cancel()
+	output, _ := exec.CommandContext(ctx, claude, "auth", "status", "--json").Output()
+	if json.Unmarshal(output, &status) == nil && status.LoggedIn != nil && !*status.LoggedIn {
 		fmt.Fprintln(env.Stderr, "Claude Code is signed out; run: claude auth login")
 	}
 }
@@ -25,15 +25,15 @@ type claudeCodeOffer struct{}
 
 func (claudeCodeOffer) name() string { return "claude" }
 
-func (claudeCodeOffer) question(env Env) (string, error) {
+func (claudeCodeOffer) buildQuestion(env Env) (string, error) {
 	if _, err := exec.LookPath("claude"); env.ClaudeInstaller == "" || err == nil {
 		return "", nil
 	}
 	return "Install Claude Code so Shannon can hand tasks to it?", nil
 }
 
-func (claudeCodeOffer) installs() string { return "Claude Code" }
+func (claudeCodeOffer) displayName() string { return "Claude Code" }
 
-func (claudeCodeOffer) take(env Env) error {
+func (claudeCodeOffer) install(env Env) error {
 	return installer{env.ClaudeInstaller, "Claude Code's"}.run(env)
 }

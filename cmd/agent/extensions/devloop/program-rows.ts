@@ -4,7 +4,7 @@ import { RowList } from "./row-list.ts";
 import type { Server } from "./server.ts";
 import { drawStatusRow, formatSeconds, type StatusRow } from "./status-row.ts";
 
-const WORDS = { loading: "No programs: add .shannon/programs.yaml" };
+const MESSAGES = { loading: "No programs: add .shannon/programs.yaml" };
 
 function pickIconStatus({ status }: Server): StatusRow["status"] {
   if (status === "starting") return "running";
@@ -16,9 +16,9 @@ function formatDetail(program: Program): string {
     if (program.status === "elsewhere") return "runs elsewhere";
     return program.port === undefined ? "server" : `server :${program.port}`;
   }
-  const ms = program.elapsed();
-  if (ms !== undefined) return `job ${formatSeconds(ms, 0)}`;
-  const lastMs = program.lastMs();
+  const elapsedMs = program.readElapsedMs();
+  if (elapsedMs !== undefined) return `job ${formatSeconds(elapsedMs, 0)}`;
+  const lastMs = program.readLastMs();
   return lastMs === undefined ? "job" : `job ${formatSeconds(lastMs, 1)}`;
 }
 
@@ -37,6 +37,6 @@ export class ProgramRows extends RowList<Program> {
       const status = isServer(program) ? pickIconStatus(program) : program.status;
       return drawStatusRow(this.theme, { status, name: program.name, detail: formatDetail(program) }, width, look.spin);
     };
-    return this.renderEach(width, look, WORDS, drawRow, look.hint);
+    return this.renderRows(width, look, MESSAGES, drawRow, look.hint);
   }
 }

@@ -7,20 +7,20 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func settingsDocument(settings any) []byte {
-	var written bytes.Buffer
-	encoder := yaml.NewEncoder(&written)
+func encodeYAML(settings any) []byte {
+	var buffer bytes.Buffer
+	encoder := yaml.NewEncoder(&buffer)
 	encoder.SetIndent(2)
 	_ = encoder.Encode(settings)
-	return written.Bytes()
+	return buffer.Bytes()
 }
 
-const factsOpening = `# %s
+const agentsFileTemplate = `# %s
 
 How to see this project for yourself, and what its code cannot tell you.
 Nothing here repeats what the code already answers.
 `
 
-func factsDocument(name string) []byte {
-	return fmt.Appendf(nil, factsOpening, name)
+func formatAgentsFile(projectName string) []byte {
+	return fmt.Appendf(nil, agentsFileTemplate, projectName)
 }

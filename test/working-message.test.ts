@@ -1,48 +1,48 @@
 import { describe, expect, it } from "vitest";
 import workingMessage from "../cmd/agent/extensions/working-message.ts";
-import { pluggedIn } from "./extension.ts";
+import { loadExtension } from "./extension.ts";
 
 type Step = (event: { toolCallId?: string; toolName?: string; args?: object; isError?: boolean }, ctx: unknown) => void;
 
 const INTERRUPTS = "escape";
 
-function anAgentAtWork() {
-  const pi = pluggedIn((api) => workingMessage(api, () => INTERRUPTS));
+function buildAgent() {
+  const pi = loadExtension((api) => workingMessage(api, () => INTERRUPTS));
   const shown: (string | undefined)[] = [];
   const said: (string | undefined)[] = [];
-  const show = (message?: string) => {
+  const setWorkingMessage = (message?: string) => {
     shown.push(message);
     said.push(message?.replace(` (${INTERRUPTS} to interrupt)`, ""));
   };
-  const ctx = { ui: { setWorkingMessage: show } };
+  const ctx = { ui: { setWorkingMessage } };
   let calls = 0;
-  const does = (toolName: string, args: object, isError = false) => {
+  const runTool = (toolName: string, args: object, isError = false) => {
     const toolCallId = `call-${calls++}`;
     pi.handlerOf<Step>("tool_execution_start")({ toolCallId, toolName, args }, ctx);
-    const whileItRan = said.at(-1);
+    const messageWhileRunning = said.at(-1);
     pi.handlerOf<Step>("tool_execution_end")({ toolCallId, toolName, isError }, ctx);
-    return whileItRan;
+    return messageWhileRunning;
   };
   return {
     said,
     shown,
-    turnStarts: () => pi.handlerOf<Step>("turn_start")({}, ctx),
-    agentEnds: () => pi.handlerOf<Step>("agent_end")({}, ctx),
-    sessionStarts: () => pi.handlerOf<Step>("session_start")({}, ctx),
-    reads: (path: string) => does("read", { path }),
-    searches: (pattern: string) => does("grep", { pattern }),
-    edits: (path: string) => does("edit", { path }),
-    writes: (path: string) => does("write", { path }),
-    runs: (command: string, { failing = false } = {}) => does("bash", { command }, failing),
-    uses: (tool: string) => does(tool, {}),
+    startTurn: () => pi.handlerOf<Step>("turn_start")({}, ctx),
+    endAgent: () => pi.handlerOf<Step>("agent_end")({}, ctx),
+    startSession: () => pi.handlerOf<Step>("session_start")({}, ctx),
+    read: (path: string) => runTool("read", { path }),
+    search: (pattern: string) => runTool("grep", { pattern }),
+    edit: (path: string) => runTool("edit", { path }),
+    write: (path: string) => runTool("write", { path }),
+    run: (command: string, { failing = false } = {}) => runTool("bash", { command }, failing),
+    use: (tool: string) => runTool(tool, {}),
   };
 }
 
 describe("the line that says where the agent is in its work", () => {
   it("says it is exploring while it reads and searches, and working while it uses a tool it knows nothing of", () => {
-    const agent = anAgentAtWork();
+    const agent = buildAgent();
 
-    expect([agent.reads("cmd/root.go"), agent.searches("func main"), agent.uses("list_programs")]).toEqual([
+    expect([agent.read("cmd/root.go"), agent.search("func main"), agent.use("list_programs")]).toEqual([
       "Exploring",
       "Exploring",
       "Working",
@@ -50,9 +50,9 @@ describe("the line that says where the agent is in its work", () => {
   });
 
   it("says it is only changing things while it edits code with no test written or run", () => {
-    const agent = anAgentAtWork();
+    const agent = buildAgent();
 
-    expect([agent.edits("cmd/root.go"), agent.writes("README.md"), agent.runs("git status")]).toEqual([
+    expect([agent.edit("cmd/root.go"), agent.write("README.md"), agent.run("git status")]).toEqual([
       "Changing things",
       "Changing things",
       "Working",
@@ -67,26 +67,26 @@ describe("the line that says where the agent is in its work", () => {
     "e2e/panels.ts",
     "src/__tests__/App.tsx",
   ])("says it is in red, writing a failing test, while it edits the test file %s", (path) => {
-    expect(anAgentAtWork().edits(path)).toBe("Red: writing a failing test");
+    expect(buildAgent().edit(path)).toBe("Red: writing a failing test");
   });
 
   it.each(["src/latest.ts", "cmd/contest.go", "docs/inspect.md"])(
     "takes %s for code, not for a test, though its name has test or spec in it",
     (path) => {
-      expect(anAgentAtWork().edits(path)).toBe("Changing things");
+      expect(buildAgent().edit(path)).toBe("Changing things");
     },
   );
 
   it("goes round the loop: sees the new test fail, makes it pass, runs the tests, then cleans up under green", () => {
-    const agent = anAgentAtWork();
+    const agent = buildAgent();
 
     expect([
-      agent.edits("test/server.test.ts"),
-      agent.runs("npx vitest run test/server.test.ts", { failing: true }),
-      agent.edits("src/server.ts"),
-      agent.runs("npm test"),
-      agent.edits("src/server.ts"),
-      agent.runs("go test ./..."),
+      agent.edit("test/server.test.ts"),
+      agent.run("npx vitest run test/server.test.ts", { failing: true }),
+      agent.edit("src/server.ts"),
+      agent.run("npm test"),
+      agent.edit("src/server.ts"),
+      agent.run("go test ./..."),
     ]).toEqual([
       "Red: writing a failing test",
       "Red: seeing it fail",
@@ -98,14 +98,14 @@ describe("the line that says where the agent is in its work", () => {
   });
 
   it("says it is getting back to green when a clean-up breaks the tests, and takes tests that fail with none written as red", () => {
-    const [cleaningUp, fixing] = [anAgentAtWork(), anAgentAtWork()];
-    cleaningUp.runs("yarn test");
-    cleaningUp.edits("src/server.ts");
-    cleaningUp.runs("yarn test", { failing: true });
+    const [cleaningUp, fixing] = [buildAgent(), buildAgent()];
+    cleaningUp.run("yarn test");
+    cleaningUp.edit("src/server.ts");
+    cleaningUp.run("yarn test", { failing: true });
 
-    const beforeAnyTest = fixing.runs("make test", { failing: true });
+    const beforeAnyTest = fixing.run("make test", { failing: true });
 
-    expect([cleaningUp.edits("src/server.ts"), beforeAnyTest, fixing.edits("src/server.ts")]).toEqual([
+    expect([cleaningUp.edit("src/server.ts"), beforeAnyTest, fixing.edit("src/server.ts")]).toEqual([
       "Refactor: getting back to green",
       "Running the tests",
       "Green: making it pass",
@@ -113,21 +113,21 @@ describe("the line that says where the agent is in its work", () => {
   });
 
   it("takes a command that only names a test file for no test run", () => {
-    const agent = anAgentAtWork();
-    agent.edits("test/server.test.ts");
+    const agent = buildAgent();
+    agent.edit("test/server.test.ts");
 
-    expect(agent.runs("cat test/server.test.ts", { failing: true })).toBe("Working");
+    expect(agent.run("cat test/server.test.ts", { failing: true })).toBe("Working");
   });
 
   it("stays where it was in the loop when the next request comes, and is outside it again in a new session", () => {
-    const agent = anAgentAtWork();
-    agent.runs("npm test");
-    agent.agentEnds();
+    const agent = buildAgent();
+    agent.run("npm test");
+    agent.endAgent();
 
-    const onTheNextRequest = agent.edits("src/server.ts");
-    agent.sessionStarts();
+    const onTheNextRequest = agent.edit("src/server.ts");
+    agent.startSession();
 
-    expect([onTheNextRequest, agent.edits("src/server.ts")]).toEqual([
+    expect([onTheNextRequest, agent.edit("src/server.ts")]).toEqual([
       "Refactor: cleaning up under green",
       "Changing things",
     ]);
@@ -141,29 +141,29 @@ describe("the line that says where the agent is in its work", () => {
     "go build ./...",
     "go vet ./...",
   ])("says it is checking while it runs the gate %s, wherever it is in the loop", (gate) => {
-    const agent = anAgentAtWork();
-    agent.edits("test/server.test.ts");
+    const agent = buildAgent();
+    agent.edit("test/server.test.ts");
 
-    expect([agent.runs(gate, { failing: true }), agent.edits("src/server.ts")]).toEqual([
+    expect([agent.run(gate, { failing: true }), agent.edit("src/server.ts")]).toEqual([
       "Checking: running the gates",
       "Green: making it pass",
     ]);
   });
 
   it("says it is thinking when a turn starts and between steps, and hands the line back when the agent is done", () => {
-    const agent = anAgentAtWork();
+    const agent = buildAgent();
 
-    agent.turnStarts();
-    agent.reads("cmd/root.go");
-    agent.agentEnds();
+    agent.startTurn();
+    agent.read("cmd/root.go");
+    agent.endAgent();
 
     expect(agent.said).toEqual(["Thinking", "Exploring", "Thinking", undefined]);
   });
 
   it("ends what it says with the key that interrupts the agent", () => {
-    const agent = anAgentAtWork();
+    const agent = buildAgent();
 
-    agent.turnStarts();
+    agent.startTurn();
 
     expect(agent.shown).toEqual([`Thinking (${INTERRUPTS} to interrupt)`]);
   });

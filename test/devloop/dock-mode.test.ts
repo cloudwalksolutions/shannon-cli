@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DOCK_MODES, dockModeAfter, dockModeNamed } from "../../cmd/agent/extensions/devloop/dock-mode.ts";
+import { DOCK_MODES, findDockMode, findNextDockMode } from "../../cmd/agent/extensions/devloop/dock-mode.ts";
 
 describe("a dock mode", () => {
   it("is found by the name the settings give it", () => {
-    expect(["float", "vertical", "horizontal"].map((name) => dockModeNamed(name as "float").name)).toEqual([
+    expect(["float", "vertical", "horizontal"].map((name) => findDockMode(name as "float").name)).toEqual([
       "float",
       "vertical",
       "horizontal",
@@ -11,7 +11,7 @@ describe("a dock mode", () => {
   });
 
   it("is followed by the next one, the last by the first", () => {
-    const followed = DOCK_MODES.map((mode) => [mode.name, dockModeAfter(mode).name]);
+    const followed = DOCK_MODES.map((mode) => [mode.name, findNextDockMode(mode).name]);
 
     expect(followed).toEqual([
       ["float", "vertical"],

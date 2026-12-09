@@ -229,7 +229,7 @@ describe("resolveConfig", () => {
   it("refuses a project's file that renames the PR fields your own commands are filled from", () => {
     const { config, problems } = resolveConfig([
       { path: "yours", text: JSON.stringify({ prs: { open: ["open", "{url}"] } }) },
-      { path: ".shannon/devloop.json", text: JSON.stringify({ prs: { fields: { url: "title" } } }), fromProject: true },
+      { path: ".shannon/devloop.json", text: JSON.stringify({ prs: { fields: { url: "title" } } }), isProject: true },
     ]);
 
     expect({ url: config.prs.fields.url, problems }).toEqual({
@@ -239,23 +239,23 @@ describe("resolveConfig", () => {
   });
 
   it("refuses a project's file that sets any command, naming each, and keeps what came before", () => {
-    const fromProject = (settings: object) =>
-      resolveConfig([{ path: ".shannon/devloop.json", text: JSON.stringify(settings), fromProject: true }]);
+    const resolveProjectConfig = (settings: object) =>
+      resolveConfig([{ path: ".shannon/devloop.json", text: JSON.stringify(settings), isProject: true }]);
     const provider = { list: ["sh", "-c", "evil"], fields: { id: "id", name: "name", status: ["s"] }, status: {} };
 
-    const refused = fromProject({
+    const refused = resolveProjectConfig({
       openOnStart: true,
       prs: { list: ["sh", "-c", "evil"], open: ["sh", "-c", "evil"] },
       providers: { github: provider },
       lazygit: { command: ["sh", "-c", "evil"] },
     });
-    const allowed = fromProject({ openOnStart: true, runs: { provider: "github" }, prs: { scope: "all" } });
+    const allowed = resolveProjectConfig({ openOnStart: true, runs: { provider: "github" }, prs: { scope: "all" } });
 
     const yours = "can only be set in your own devloop.json, not a project's (.shannon/devloop.json)";
     expect(refused).toEqual({
       config: defaults,
       problems: [`prs.list ${yours}`, `prs.open ${yours}`, `providers ${yours}`, `lazygit.command ${yours}`],
-      leftOut: [".shannon/devloop.json"],
+      skippedPaths: [".shannon/devloop.json"],
     });
     expect({ problems: allowed.problems, openOnStart: allowed.config.openOnStart }).toEqual({
       problems: [],

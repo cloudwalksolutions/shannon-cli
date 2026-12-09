@@ -5,9 +5,9 @@ import { isPlainObject } from "./json.ts";
 
 type Yaml = typeof import("yaml");
 
-const fromTheRunningAgent = createRequire(realpathSync(process.argv[1]));
+const requireFromAgent = createRequire(realpathSync(process.argv[1]));
 
-const yaml: Yaml = fromTheRunningAgent("yaml");
+const yaml: Yaml = requireFromAgent("yaml");
 
 type Document = InstanceType<Yaml["Document"]>;
 
@@ -18,32 +18,32 @@ export function parseYaml(text: string): unknown {
 
 export function rewriteYaml(text: string, value: unknown): string {
   const document: Document = yaml.parseDocument(text);
-  document.contents = changeToHold(document, document.contents, value) as Document["contents"];
+  document.contents = updateNode(document, document.contents, value) as Document["contents"];
   return document.toString({ flowCollectionPadding: false });
 }
 
-function changeToHold(document: Document, written: unknown, value: unknown): unknown {
-  if (yaml.isMap(written) && isPlainObject(value)) {
-    for (const { key } of [...written.items]) if (!Object.hasOwn(value, String(key))) written.delete(key);
+function updateNode(document: Document, node: unknown, value: unknown): unknown {
+  if (yaml.isMap(node) && isPlainObject(value)) {
+    for (const { key } of [...node.items]) if (!Object.hasOwn(value, String(key))) node.delete(key);
     for (const [key, inner] of Object.entries(value)) {
-      written.set(key, changeToHold(document, written.get(key, true), inner));
+      node.set(key, updateNode(document, node.get(key, true), inner));
     }
-    return written;
+    return node;
   }
-  if (yaml.isSeq(written) && Array.isArray(value)) {
-    const kept = [...written.items];
-    written.items = value.map((item) => {
-      const unchanged = kept.findIndex((node) => isDeepStrictEqual(convertToPlain(document, node), item));
-      return unchanged < 0 ? writeNew(document, item) : kept.splice(unchanged, 1)[0];
+  if (yaml.isSeq(node) && Array.isArray(value)) {
+    const unused = [...node.items];
+    node.items = value.map((item) => {
+      const unchanged = unused.findIndex((existing) => isDeepStrictEqual(convertToPlain(document, existing), item));
+      return unchanged < 0 ? createNode(document, item) : unused.splice(unchanged, 1)[0];
     });
-    return written;
+    return node;
   }
-  return isDeepStrictEqual(convertToPlain(document, written), value) ? written : writeNew(document, value);
+  return isDeepStrictEqual(convertToPlain(document, node), value) ? node : createNode(document, value);
 }
 
 const convertToPlain = (document: Document, node: unknown) => (yaml.isNode(node) ? node.toJS(document) : node);
 
-function writeNew(document: Document, value: unknown): unknown {
+function createNode(document: Document, value: unknown): unknown {
   const node = document.createNode(value);
   yaml.visit(node, {
     Seq(_key, list) {

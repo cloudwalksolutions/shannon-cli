@@ -1,16 +1,20 @@
 import { type Static, Type } from "typebox";
-import { closed } from "./schema.ts";
+import { defineStrictObject } from "./schema.ts";
 import { validateName } from "./text.ts";
 import { splitTypedCommand } from "./typed-command.ts";
 
 export const HIGHEST_PORT = 65535;
 
-const runsACommand = { name: Type.String(), command: Type.Array(Type.String()), cwd: Type.Optional(Type.String()) };
+const commandProperties = {
+  name: Type.String(),
+  command: Type.Array(Type.String()),
+  cwd: Type.Optional(Type.String()),
+};
 
-export const JobSchema = closed(runsACommand);
+export const JobSchema = defineStrictObject(commandProperties);
 
-export const ServerSchema = closed({
-  ...runsACommand,
+export const ServerSchema = defineStrictObject({
+  ...commandProperties,
   port: Type.Optional(Type.Integer({ minimum: 1, maximum: HIGHEST_PORT })),
   stop: Type.Optional(Type.Array(Type.String())),
   logs: Type.Optional(Type.Array(Type.String())),
@@ -22,19 +26,19 @@ export type ServerDefinition = Static<typeof ServerSchema>;
 
 export type ProgramDefinitions = { servers: ServerDefinition[]; jobs: JobDefinition[] };
 
-const runsSomething = (command: string[] | undefined) => Boolean(command?.[0]?.trim());
+const hasCommand = (command: string[] | undefined) => Boolean(command?.[0]?.trim());
 
 export function validateProgram(program: ServerDefinition, others: { name: string }[]): string | undefined {
   const isTaken = (named: string) => others.some((other) => other.name === named);
   const invalidName = validateName("program", program.name, isTaken);
   if (invalidName) return invalidName;
-  if (!runsSomething(program.command)) return "A program needs a command";
-  if (program.stop && !runsSomething(program.stop)) return "Its stop needs a command";
+  if (!hasCommand(program.command)) return "A program needs a command";
+  if (program.stop && !hasCommand(program.stop)) return "Its stop needs a command";
   if (program.logs && !program.stop) return "A logs command is only for a server with a stop command";
-  return program.logs && !runsSomething(program.logs) ? "Its logs needs a command" : undefined;
+  return program.logs && !hasCommand(program.logs) ? "Its logs needs a command" : undefined;
 }
 
-export type TypedProgram = {
+export type ProgramInput = {
   name: string;
   command: string;
   folder: string;
@@ -43,18 +47,18 @@ export type TypedProgram = {
   logs?: string;
 };
 
-const isAPort = (port: number) => Number.isInteger(port) && port >= 1 && port <= HIGHEST_PORT;
+const isValidPort = (port: number) => Number.isInteger(port) && port >= 1 && port <= HIGHEST_PORT;
 
-export function buildProgram(typed: TypedProgram): ServerDefinition | string {
-  const command = splitTypedCommand(typed.command);
-  const stop = splitTypedCommand(typed.stop ?? "");
-  const logs = splitTypedCommand(typed.logs ?? "");
+export function buildProgram(input: ProgramInput): ServerDefinition | string {
+  const command = splitTypedCommand(input.command);
+  const stop = splitTypedCommand(input.stop ?? "");
+  const logs = splitTypedCommand(input.logs ?? "");
   if (!command || !stop || !logs) return "The command has a quote that is never closed";
-  const port = typed.port?.trim() ? Number(typed.port) : undefined;
-  if (port !== undefined && !isAPort(port)) return `The port must be a number from 1 to ${HIGHEST_PORT}`;
-  const cwd = typed.folder.trim();
+  const port = input.port?.trim() ? Number(input.port) : undefined;
+  if (port !== undefined && !isValidPort(port)) return `The port must be a number from 1 to ${HIGHEST_PORT}`;
+  const cwd = input.folder.trim();
   return {
-    name: typed.name.trim(),
+    name: input.name.trim(),
     command,
     ...(cwd && { cwd }),
     ...(port !== undefined && { port }),
@@ -64,13 +68,13 @@ export function buildProgram(typed: TypedProgram): ServerDefinition | string {
 }
 
 export function validatePrograms({ servers, jobs }: ProgramDefinitions): string[] {
-  const listed = [
-    ...servers.map((server, at) => ({ program: server, where: `servers.${at}` })),
-    ...jobs.map((job, at) => ({ program: job, where: `jobs.${at}` })),
+  const entries = [
+    ...servers.map((server, index) => ({ program: server, path: `servers.${index}` })),
+    ...jobs.map((job, index) => ({ program: job, path: `jobs.${index}` })),
   ];
-  return listed.flatMap(({ program, where }, at) => {
-    const earlier = listed.slice(0, at).map((other) => other.program);
-    const invalid = validateProgram(program, earlier);
-    return invalid ? [`${where}: ${invalid}`] : [];
+  return entries.flatMap(({ program, path }, index) => {
+    const earlier = entries.slice(0, index).map((other) => other.program);
+    const problem = validateProgram(program, earlier);
+    return problem ? [`${path}: ${problem}`] : [];
   });
 }

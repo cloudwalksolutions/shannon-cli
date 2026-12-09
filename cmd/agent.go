@@ -12,48 +12,48 @@ import (
 )
 
 //go:embed all:agent
-var content embed.FS
+var agentFiles embed.FS
 
-var setAsideOnceWhenReplaced = []string{"extensions/pi-permission-system/config.json"}
+var backedUpFiles = []string{"extensions/pi-permission-system/config.json"}
 
-func setAsideWhatIsReplaced(shannons string, shipped []byte) {
-	held, err := os.ReadFile(shannons)
-	if err != nil || bytes.Equal(held, shipped) {
+func backUpIfChanged(path string, shipped []byte) {
+	current, err := os.ReadFile(path)
+	if err != nil || bytes.Equal(current, shipped) {
 		return
 	}
-	aside := shannons + ".replaced"
-	if _, err := os.Stat(aside); errors.Is(err, os.ErrNotExist) {
-		_ = os.Rename(shannons, aside)
+	backup := path + ".replaced"
+	if _, err := os.Stat(backup); errors.Is(err, os.ErrNotExist) {
+		_ = os.Rename(path, backup)
 	}
 }
 
 const rulesFile = "AGENTS.md"
 
-func readOwnRules(env Env) ([]byte, error) {
-	own, err := os.ReadFile(env.shannonHome().file(rulesFile))
+func readUserRules(env Env) ([]byte, error) {
+	rules, err := os.ReadFile(env.shannonHome().path(rulesFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	return append([]byte("\n# Your own rules\n\n"), own...), err
+	return append([]byte("\n# Your own rules\n\n"), rules...), err
 }
 
-func (folder agentFolder) restore(ownRules []byte) error {
-	return fs.WalkDir(content, "agent", func(path string, entry fs.DirEntry, err error) error {
+func (a agentFolder) writeAgentFiles(userRules []byte) error {
+	return fs.WalkDir(agentFiles, "agent", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
-		data, _ := content.ReadFile(path)
+		data, _ := agentFiles.ReadFile(path)
 		name := strings.TrimPrefix(path, "agent/")
 		if name == rulesFile {
-			data = slices.Concat(data, ownRules)
+			data = slices.Concat(data, userRules)
 		}
-		target := folder.file(name)
-		if slices.Contains(setAsideOnceWhenReplaced, name) {
-			setAsideWhatIsReplaced(target, data)
+		target := a.path(name)
+		if slices.Contains(backedUpFiles, name) {
+			backUpIfChanged(target, data)
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
-		return replaceWhole(target, data, 0o600)
+		return writeFileAtomic(target, data, 0o600)
 	})
 }

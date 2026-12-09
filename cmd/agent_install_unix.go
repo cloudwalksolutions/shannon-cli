@@ -13,52 +13,52 @@ import (
 	"time"
 )
 
-var nodeIsTooOld = regexp.MustCompile(`Node\.js \S+ or newer is required`)
+var nodeTooOldPattern = regexp.MustCompile(`Node\.js \S+ or newer is required`)
 
-func runCutOffFromTheTerminal(env Env, installer *exec.Cmd) error {
+func runDetached(env Env, installer *exec.Cmd) error {
 	fmt.Fprintln(env.Stderr, "Setting up Shannon's agent…")
-	printing, err := os.CreateTemp("", "shannon-installer-output-*")
+	output, err := os.CreateTemp("", "shannon-installer-output-*")
 	if err != nil {
 		return err
 	}
 	defer func() {
-		_ = printing.Close()
-		_ = os.Remove(printing.Name())
+		_ = output.Close()
+		_ = os.Remove(output.Name())
 	}()
-	installer.Stdin, installer.Stdout, installer.Stderr = nil, printing, printing
+	installer.Stdin, installer.Stdout, installer.Stderr = nil, output, output
 	installer.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := installer.Start(); err != nil {
 		return err
 	}
-	interrupted := make(chan os.Signal, 1)
+	signals := make(chan os.Signal, 1)
 	if env.Notify != nil {
-		env.Notify(interrupted, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-		defer signal.Stop(interrupted)
+		env.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		defer signal.Stop(signals)
 	}
-	finished := make(chan struct{})
+	done := make(chan struct{})
 	go func() {
 		err = installer.Wait()
-		close(finished)
+		close(done)
 	}()
-	stopEverythingItStarted := func() {
+	killProcessGroup := func() {
 		_ = syscall.Kill(-installer.Process.Pid, syscall.SIGKILL)
-		<-finished
+		<-done
 	}
 	select {
-	case <-finished:
-	case <-interrupted:
-		stopEverythingItStarted()
+	case <-done:
+	case <-signals:
+		killProcessGroup()
 		return errors.New("setting up Shannon's agent was interrupted")
-	case <-time.After(env.Patience.Installer):
-		stopEverythingItStarted()
-		return fmt.Errorf("the agent's installer was stopped after %s", env.Patience.Installer)
+	case <-time.After(env.Timeouts.Installer):
+		killProcessGroup()
+		return fmt.Errorf("the agent's installer was stopped after %s", env.Timeouts.Installer)
 	}
 	if err == nil {
 		return nil
 	}
-	printed, _ := os.ReadFile(printing.Name())
+	printed, _ := os.ReadFile(output.Name())
 	_, _ = env.Stderr.Write(printed)
-	if nodeIsTooOld.Match(printed) {
+	if nodeTooOldPattern.Match(printed) {
 		return errors.New("install Node.js 22.19 or newer and npm, then run shannon again")
 	}
 	return err

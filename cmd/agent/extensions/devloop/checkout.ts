@@ -3,30 +3,30 @@ import type { Listing } from "./row-list.ts";
 
 export type Branch = { name: string } | { error: string };
 
-const ON_NO_BRANCH = "HEAD";
+const DETACHED_HEAD = "HEAD";
 
-const branchNamed = (name: string): Branch =>
-  name === ON_NO_BRANCH ? { error: "No branch is checked out" } : { name };
+const parseBranch = (name: string): Branch =>
+  name === DETACHED_HEAD ? { error: "No branch is checked out" } : { name };
 
 export class Checkout {
   constructor(private readonly exec: Exec) {}
 
-  async currentBranch(): Promise<Branch> {
+  async readCurrentBranch(): Promise<Branch> {
     try {
       const git = await this.exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
-      if (git.code === 0) return branchNamed(git.stdout.trim());
+      if (git.code === 0) return parseBranch(git.stdout.trim());
       return { error: /not a git repository/i.test(git.stderr) ? "Not a git repository" : describeFailure("git", git) };
     } catch (error) {
       return { error: (error as Error).message };
     }
   }
 
-  async listOnCurrentBranch<T>(list: (name: string) => Promise<T[]>): Promise<{ branch: string } & Listing<T>> {
-    return listOn(await this.currentBranch(), list);
+  async listForCurrentBranch<T>(list: (name: string) => Promise<T[]>): Promise<{ branch: string } & Listing<T>> {
+    return listForBranch(await this.readCurrentBranch(), list);
   }
 }
 
-export async function listOn<T>(
+export async function listForBranch<T>(
   branch: Branch,
   list: (name: string) => Promise<T[]>,
 ): Promise<{ branch: string } & Listing<T>> {

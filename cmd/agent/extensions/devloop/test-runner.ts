@@ -1,5 +1,5 @@
 import { Job, type JobStatus } from "./job.ts";
-import type { Result } from "./runners.ts";
+import type { RunResult } from "./runners.ts";
 
 export type RunnerStatus = JobStatus;
 
@@ -15,9 +15,9 @@ export class TestRunner extends Job {
     return this.queued;
   }
 
-  async run(everythingStops?: AbortSignal): Promise<Result | undefined> {
+  async run(stopAllSignal?: AbortSignal): Promise<RunResult | undefined> {
     if (!this.isBusy) this.queued = false;
-    return super.run(everythingStops);
+    return super.run(stopAllSignal);
   }
 
   stop(): void {

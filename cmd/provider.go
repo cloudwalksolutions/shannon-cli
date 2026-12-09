@@ -25,7 +25,7 @@ func buildShannonProvider(deployment Deployment, access cloudflared) provider {
 		BaseURL: deployment.URL + "/openai",
 		API:     "openai-completions",
 		APIKey:  "!shannon token",
-		Headers: map[string]string{"cf-access-token": access.writeTokenCommand(deployment.URL)},
+		Headers: map[string]string{"cf-access-token": access.formatTokenCommand(deployment.URL)},
 		Compat:  map[string]string{"thinkingFormat": deployment.Model.ThinkingFormat},
 		Models: []model{{
 			ID:            deployment.Model.ID,
@@ -40,35 +40,35 @@ func (p provider) firstModelID() string {
 	return p.Models[0].ID
 }
 
-type ourProvider struct {
-	name    string
-	offered *provider
-	heldAt  string
+type managedProvider struct {
+	name     string
+	provider *provider
+	baseURL  string
 }
 
-func (our ourProvider) isHeldIn(held map[string]any) bool {
-	return our.heldAt == "" || held["baseUrl"] == our.heldAt
+func (m managedProvider) isManagedEntry(entry map[string]any) bool {
+	return m.baseURL == "" || entry["baseUrl"] == m.baseURL
 }
 
-func (folder agentFolder) keepOnlyTheseOfOurProviders(ours ...ourProvider) (leftAlone map[string]bool, err error) {
-	leftAlone = map[string]bool{}
-	err = changeJSONFile(folder.file("models.json"), func(file map[string]any) error {
-		providers, err := openSection(file, "providers")
+func (a agentFolder) syncProviders(managed ...managedProvider) (skipped map[string]bool, err error) {
+	skipped = map[string]bool{}
+	err = updateJSONFile(a.path("models.json"), func(file map[string]any) error {
+		providers, err := readOrCreateSection(file, "providers")
 		if err != nil {
 			return err
 		}
-		for _, our := range ours {
-			held, _ := providers[our.name].(map[string]any)
+		for _, m := range managed {
+			entry, _ := providers[m.name].(map[string]any)
 			switch {
-			case held != nil && !our.isHeldIn(held):
-				leftAlone[our.name] = true
-			case our.offered == nil:
-				delete(providers, our.name)
+			case entry != nil && !m.isManagedEntry(entry):
+				skipped[m.name] = true
+			case m.provider == nil:
+				delete(providers, m.name)
 			default:
-				providers[our.name] = our.offered
+				providers[m.name] = m.provider
 			}
 		}
 		return nil
 	})
-	return leftAlone, err
+	return skipped, err
 }

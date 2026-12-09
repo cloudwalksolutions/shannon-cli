@@ -58,7 +58,7 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
   };
 }
 
-export function pluggedIn(extension: (pi: ExtensionAPI) => void) {
+export function loadExtension(extension: (pi: ExtensionAPI) => void) {
   const pi = spyPi();
   extension(pi.api);
   return pi;

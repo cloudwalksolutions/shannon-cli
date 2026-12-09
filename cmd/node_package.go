@@ -13,7 +13,7 @@ var lockfiles = []struct{ name, manager string }{
 	{"bun.lock", "bun"},
 }
 
-func (n nodePackage) manager() string {
+func (n nodePackage) detectManager() string {
 	for _, lockfile := range lockfiles {
 		if n.folder.has(lockfile.name) {
 			return lockfile.manager
@@ -22,24 +22,24 @@ func (n nodePackage) manager() string {
 	return "npm"
 }
 
-func (n nodePackage) scripts() []string {
+func (n nodePackage) listScripts() []string {
 	var manifest struct{ Scripts json.RawMessage }
 	if json.Unmarshal([]byte(n.folder.readOrEmpty("package.json")), &manifest) != nil {
 		return nil
 	}
-	return keysInOrder(manifest.Scripts)
+	return listKeys(manifest.Scripts)
 }
 
-func keysInOrder(object json.RawMessage) []string {
-	entries := json.NewDecoder(bytes.NewReader(object))
-	if opening, _ := entries.Token(); opening != json.Delim('{') {
+func listKeys(object json.RawMessage) []string {
+	decoder := json.NewDecoder(bytes.NewReader(object))
+	if first, _ := decoder.Token(); first != json.Delim('{') {
 		return nil
 	}
 	var keys []string
-	for entries.More() {
-		key, _ := entries.Token()
+	for decoder.More() {
+		key, _ := decoder.Token()
 		var value json.RawMessage
-		_ = entries.Decode(&value)
+		_ = decoder.Decode(&value)
 		keys = append(keys, key.(string))
 	}
 	return keys

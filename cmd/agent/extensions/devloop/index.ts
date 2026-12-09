@@ -1,51 +1,51 @@
 import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
-import { askThrough } from "./ask.ts";
+import { buildPrompts } from "./ask.ts";
 import { describeFailure, type Exec } from "./command.ts";
-import { resolveConfig, SHIPPED_SCOPES } from "./config.ts";
+import { DEFAULT_SCOPES, resolveConfig } from "./config.ts";
 import { DOCK_ACTIONS, Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
-import { followFile } from "./file-follow.ts";
+import { watchFile } from "./file-follow.ts";
 import type { Paint } from "./frame.ts";
-import { findClash, typesNothingInTheChat } from "./key.ts";
-import { warnOfKeysThatCannotArrive } from "./key-support.ts";
+import { findClash, isNonPrintingKey } from "./key.ts";
+import { warnOfUnsentKeys } from "./key-support.ts";
 import { showOutput } from "./output.ts";
-import { runInItsOwnGroup } from "./own-process.ts";
+import { runInProcessGroup } from "./own-process.ts";
 import { CONFIRM, type Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
-import { answersOn } from "./port.ts";
-import { Preferences, type ToldPanel } from "./preferences.ts";
+import { isPortOpen } from "./port.ts";
+import { Preferences, type ReportingPanel } from "./preferences.ts";
 import { buildProgramTools } from "./program-tools.ts";
 import { ProgramsFile } from "./programs-file.ts";
 import { PROGRAMS_KEYS, ProgramsPanel } from "./programs-panel.ts";
 import { ProjectPrograms } from "./project-programs.ts";
 import { PRS_KEYS, PrsPanel } from "./prs-panel.ts";
 import { PullRequests } from "./pull-requests.ts";
-import { runCommandOf } from "./runners.ts";
+import { runDefinition } from "./runners.ts";
 import { RunnersFile } from "./runners-file.ts";
 import { RUNS_KEYS, RunsPanel } from "./runs-panel.ts";
 import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
 import { SettingsFile } from "./settings-file.ts";
-import { holdTheTerminalWith, openInTerminal, pauseScreen } from "./terminal.ts";
+import { buildScreenPause, openInTerminal, spawnInTerminal } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TESTS_KEYS, TestsPanel } from "./tests-panel.ts";
 import { WINDOW_KEYS } from "./window.ts";
 
-const QUICK_COMMAND_MS = 30_000;
+const QUICK_COMMAND_TIMEOUT_MS = 30_000;
 
-const OPENS_AN_ADDRESS = process.platform === "darwin" ? "open" : "xdg-open";
+const BROWSER_COMMAND = process.platform === "darwin" ? "open" : "xdg-open";
 
-const FOLLOW_FILES_EVERY_MS = 1000;
+const FILE_POLL_MS = 1000;
 
-const SEEN_THROUGH_A_PIPE = { FORCE_COLOR: "1", CLICOLOR_FORCE: "1", PYTHONUNBUFFERED: "1" };
+const PIPED_OUTPUT_ENV = { FORCE_COLOR: "1", CLICOLOR_FORCE: "1", PYTHONUNBUFFERED: "1" };
 
-type OwnGroupOptions = NonNullable<Parameters<typeof runInItsOwnGroup>[2]>;
+type ProcessGroupOptions = NonNullable<Parameters<typeof runInProcessGroup>[2]>;
 
 type Folders = { agentDir: string; cwd: string };
 
-const OVERVIEW = "devloop";
+const STATUS_KEY = "devloop";
 
 type Ui = Pick<
   ExtensionUIContext,
@@ -53,31 +53,31 @@ type Ui = Pick<
 >;
 
 export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
-  const projectsOwn = join(folders.cwd, ".shannon");
+  const projectSettingsDir = join(folders.cwd, ".shannon");
   const files = {
-    yours: SettingsFile.find(folders.agentDir, "devloop"),
-    projects: SettingsFile.find(projectsOwn, "devloop"),
-    runners: SettingsFile.find(projectsOwn, "test-runners"),
-    programs: SettingsFile.find(projectsOwn, "programs"),
+    user: SettingsFile.find(folders.agentDir, "devloop"),
+    project: SettingsFile.find(projectSettingsDir, "devloop"),
+    runners: SettingsFile.find(projectSettingsDir, "test-runners"),
+    programs: SettingsFile.find(projectSettingsDir, "programs"),
   };
-  const yourSettings = files.yours.read();
-  const projectsSettings = files.projects.read();
+  const userSettings = files.user.read();
+  const projectSettings = files.project.read();
   const {
     config,
     problems: configProblems,
-    leftOut,
-  } = resolveConfig([yourSettings, { ...projectsSettings, fromProject: true }]);
+    skippedPaths,
+  } = resolveConfig([userSettings, { ...projectSettings, isProject: true }]);
   const scopes = new Scopes(config.prs.scope, {
-    shipped: SHIPPED_SCOPES,
-    yours: new ScopesFile(yourSettings.path),
-    projects: leftOut.includes(projectsSettings.path) ? {} : new ScopesFile(projectsSettings.path).scopes(),
+    defaults: DEFAULT_SCOPES,
+    user: new ScopesFile(userSettings.path),
+    project: skippedPaths.includes(projectSettings.path) ? {} : new ScopesFile(projectSettings.path).readScopes(),
   });
   const runnersFile = new RunnersFile(files.runners);
   const { definitions: runners, problems: runnerProblems } = runnersFile.load();
   const programsFile = new ProgramsFile(files.programs);
   const { definitions: programDefinitions, problems: programProblems } = programsFile.load();
   const problems = [
-    ...Object.values(files).flatMap((file) => file.describeIgnoredTwin() ?? []),
+    ...Object.values(files).flatMap((file) => file.describeIgnoredFile() ?? []),
     ...configProblems,
     ...runnerProblems,
     ...programProblems,
@@ -85,59 +85,59 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   ];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
-  const runSeenThroughAPipe = (command: string, args: string[], given: OwnGroupOptions = {}) =>
-    runInItsOwnGroup(command, args, {
-      ...given,
-      cwd: resolve(folders.cwd, given.cwd ?? "."),
-      env: { ...SEEN_THROUGH_A_PIPE, ...given.env },
+  const runPiped = (command: string, args: string[], options: ProcessGroupOptions = {}) =>
+    runInProcessGroup(command, args, {
+      ...options,
+      cwd: resolve(folders.cwd, options.cwd ?? "."),
+      env: { ...PIPED_OUTPUT_ENV, ...options.env },
     });
-  const quickly = (signal?: AbortSignal): Exec => {
-    return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
+  const buildQuickExec = (signal?: AbortSignal): Exec => {
+    return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_TIMEOUT_MS });
   };
-  const pipeline = new Pipeline(config.providers[config.runs.provider], quickly);
+  const pipeline = new Pipeline(config.providers[config.runs.provider], buildQuickExec);
   const preferences = new Preferences(join(folders.agentDir, "devloop-state.json"), config);
   const idleMs = config.poll.idleSeconds * 1000;
-  const tell = (content: string) =>
+  const sendToAgent = (content: string) =>
     pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
-  const reportsOf = (panel: ToldPanel) => {
-    const remember = (on: boolean) => preferences.rememberTelling(panel, on);
-    return new FailureReports(preferences.tellsAgentAbout(panel), { send: tell, remember });
+  const buildReports = (panel: ReportingPanel) => {
+    const saveEnabled = (enabled: boolean) => preferences.saveTellAgent(panel, enabled);
+    return new FailureReports(preferences.isTellingAgent(panel), { send: sendToAgent, saveEnabled });
   };
-  const reports = { tests: reportsOf("tests"), runs: reportsOf("runs"), programs: reportsOf("programs") };
+  const reports = { tests: buildReports("tests"), runs: buildReports("runs"), programs: buildReports("programs") };
   let dock: Dock | undefined;
   let redrawPanels = () => {};
   const programs = new ProjectPrograms(programDefinitions, {
-    exec: runSeenThroughAPipe,
-    answersOn,
+    exec: runPiped,
+    isPortOpen,
     reports: reports.programs,
     redraw: () => redrawPanels(),
     file: programsFile,
   });
   const openInBrowser = async (url: string) => {
-    const opened = await quickly()(OPENS_AN_ADDRESS, [url]);
-    return opened.code === 0 ? undefined : `Couldn't open the browser: ${describeFailure(OPENS_AN_ADDRESS, opened)}`;
+    const result = await buildQuickExec()(BROWSER_COMMAND, [url]);
+    return result.code === 0 ? undefined : `Couldn't open the browser: ${describeFailure(BROWSER_COMMAND, result)}`;
   };
   const testRunners = new TestRunners(runners, {
-    run: (runner, signal, onOutput) => runCommandOf(runSeenThroughAPipe, runner, signal, onOutput),
+    run: (runner, signal, onOutput) => runDefinition(runPiped, runner, signal, onOutput),
     reports: reports.tests,
     redraw: () => redrawPanels(),
     file: runnersFile,
   });
-  let sessionsPanels: Panel[] | undefined;
-  const panelsIn = (ui: Ui) => (sessionsPanels ??= panelsShownThrough(ui));
-  const panelsShownThrough = (ui: Ui): Panel[] => {
+  let sessionPanels: Panel[] | undefined;
+  const getPanels = (ui: Ui) => (sessionPanels ??= initPanels(ui));
+  const initPanels = (ui: Ui): Panel[] => {
     const theme: Paint = { fg: (...text) => ui.theme.fg(...text), bg: (...text) => ui.theme.bg(...text) };
     const panels: Panel[] = [];
     const redraw = () => {
-      ui.setStatus(OVERVIEW, panels.flatMap((panel) => panel.summary() ?? []).join(" · "));
+      ui.setStatus(STATUS_KEY, panels.flatMap((panel) => panel.summary() ?? []).join(" · "));
       dock?.redraw();
     };
     redrawPanels = redraw;
-    panels.push(...panelsDrawnWith(ui, theme, redraw));
+    panels.push(...buildPanels(ui, theme, redraw));
     redraw();
     return panels;
   };
-  const panelsDrawnWith = (ui: Ui, theme: Paint, redraw: () => void): Panel[] => {
+  const buildPanels = (ui: Ui, theme: Paint, redraw: () => void): Panel[] => {
     const runsPanel = new RunsPanel(theme, {
       pipeline,
       notify: (message, level) => {
@@ -151,98 +151,98 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       redraw,
     });
     const prsPanel = new PrsPanel(theme, {
-      pullRequests: new PullRequests(config.prs, scopes, quickly, (why) => ui.notify(why, "error")),
+      pullRequests: new PullRequests(config.prs, scopes, buildQuickExec, (message) => ui.notify(message, "error")),
       scopes,
-      ask: askThrough(ui),
+      prompts: buildPrompts(ui),
       idleMs,
-      showRunsOf: (branch) => runsPanel.follow(branch),
+      showRuns: (branch) => runsPanel.follow(branch),
       redraw,
     });
     const testsPanel = new TestsPanel(theme, {
       runners: testRunners,
       reports: reports.tests,
       showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
-      ask: askThrough(ui),
+      prompts: buildPrompts(ui),
     });
     const programsPanel = new ProgramsPanel(theme, {
       programs,
       reports: reports.programs,
       showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
-      ask: askThrough(ui),
+      prompts: buildPrompts(ui),
       openInBrowser,
     });
-    programsPanel.reload();
+    programsPanel.refresh();
     return [prsPanel, runsPanel, testsPanel, programsPanel];
   };
-  const lazygitIn = (ui: Ui) =>
+  const openLazygit = (ui: Ui) =>
     openInTerminal(
       { name: "lazygit", ...config.lazygit },
       {
-        inTmux: Boolean(process.env.TMUX),
+        isInTmux: Boolean(process.env.TMUX),
         cwd: folders.cwd,
         exec,
-        has: async (program) => (await exec("sh", ["-c", 'command -v "$1"', "sh", program])).code === 0,
-        pause: pauseScreen(ui),
-        spawn: (command, args) => holdTheTerminalWith(command, args, folders.cwd),
+        hasProgram: async (program) => (await exec("sh", ["-c", 'command -v "$1"', "sh", program])).code === 0,
+        pauseScreen: buildScreenPause(ui),
+        spawn: (command, args) => spawnInTerminal(command, args, folders.cwd),
         notify: (message) => ui.notify(message, "error"),
       },
     );
   const toolCommands = [
-    { key: config.keys.lazygit, does: "lazygit", fromAnywhere: "Open lazygit in this project", act: lazygitIn },
+    { key: config.keys.lazygit, label: "lazygit", description: "Open lazygit in this project", act: openLazygit },
   ];
-  const dockIn = (ui: Ui) =>
+  const getDock = (ui: Ui) =>
     (dock ??= new Dock(ui, {
       mode: preferences.mode,
-      onMode: (mode) => preferences.rememberMode(mode),
+      onMode: (mode) => preferences.saveMode(mode),
       showKeys: (title, text) => void showOutput(ui, title, text),
       width: preferences.width,
-      onWidth: (width) => preferences.rememberWidth(width),
+      onWidth: (width) => preferences.saveWidth(width),
       keys: config.keys,
-      commands: toolCommands.map(({ key, does, act }) => ({ keys: key, does, act: () => void act(ui) })),
-      panels: panelsIn(ui),
+      commands: toolCommands.map(({ key, label, act }) => ({ keys: key, label, act: () => void act(ui) })),
+      panels: getPanels(ui),
     }));
 
-  for (const { name, does, parameters, answer } of buildProgramTools(programs)) {
+  for (const { name, description, parameters, execute } of buildProgramTools(programs)) {
     pi.registerTool({
       name,
       label: name,
-      description: does,
-      promptSnippet: does,
+      description,
+      promptSnippet: description,
       parameters,
-      execute: async (_callId, params) => ({ content: [{ type: "text", text: await answer(params) }], details: {} }),
+      execute: async (_callId, params) => ({ content: [{ type: "text", text: await execute(params) }], details: {} }),
     });
   }
 
-  let stopFollowingFiles = () => {};
+  let stopFileWatchers = () => {};
 
   pi.on("session_start", async (_event, ctx) => {
-    const warn = (found: string[]) => {
+    const warnOfProblems = (found: string[]) => {
       if (found.length) ctx.ui.notify(["devloop config:", ...found].join("\n"), "warning");
     };
-    warn(problems);
-    const reloadOnChange = (file: SettingsFile, written: { reload(): string[] }) => {
-      const reload = () => warn(written.reload());
-      return followFile(() => file.readModifiedAt(), reload, FOLLOW_FILES_EVERY_MS);
+    warnOfProblems(problems);
+    const reloadOnChange = (file: SettingsFile, collection: { reload(): string[] }) => {
+      const reload = () => warnOfProblems(collection.reload());
+      return watchFile(() => file.readModifiedAt(), reload, FILE_POLL_MS);
     };
-    const following = [reloadOnChange(files.programs, programs), reloadOnChange(files.runners, testRunners)];
-    stopFollowingFiles = () => {
-      for (const stop of following) stop();
+    const stopWatchers = [reloadOnChange(files.programs, programs), reloadOnChange(files.runners, testRunners)];
+    stopFileWatchers = () => {
+      for (const stop of stopWatchers) stop();
     };
     if (ctx.mode !== "tui") return;
-    panelsIn(ctx.ui);
-    if (config.openOnStart) dockIn(ctx.ui).toggle();
-    await warnOfKeysThatCannotArrive(ctx.ui, config.keys, process.env.TMUX ? quickly() : undefined);
+    getPanels(ctx.ui);
+    if (config.openOnStart) getDock(ctx.ui).toggle();
+    await warnOfUnsentKeys(ctx.ui, config.keys, process.env.TMUX ? buildQuickExec() : undefined);
   });
 
   pi.on("session_shutdown", async () => {
-    stopFollowingFiles();
+    stopFileWatchers();
     dock?.close();
-    for (const panel of sessionsPanels ?? []) panel.stop();
+    for (const panel of sessionPanels ?? []) panel.close();
     await programs.stopAll();
   });
 
-  const fromAnywhere = (key: KeyId, description: string, act: (ui: Ui) => unknown) => {
-    if (!typesNothingInTheChat(key)) return;
+  const registerGlobalShortcut = (key: KeyId, description: string, act: (ui: Ui) => unknown) => {
+    if (!isNonPrintingKey(key)) return;
     pi.registerShortcut(key, {
       description,
       handler: async (ctx) => {
@@ -253,18 +253,18 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const { keys } = config;
 
   for (const action of DOCK_ACTIONS) {
-    fromAnywhere(keys[action.key], action.fromAnywhere, (ui) => action.act(dockIn(ui)));
+    registerGlobalShortcut(keys[action.key], action.description, (ui) => action.act(getDock(ui)));
   }
-  for (const tool of toolCommands) fromAnywhere(tool.key, tool.fromAnywhere, tool.act);
+  for (const tool of toolCommands) registerGlobalShortcut(tool.key, tool.description, tool.act);
 }
 
-const KEYS_THE_PANELS_USE = [WINDOW_KEYS, PRS_KEYS, RUNS_KEYS, TESTS_KEYS, PROGRAMS_KEYS]
+const PANEL_KEYS = [WINDOW_KEYS, PRS_KEYS, RUNS_KEYS, TESTS_KEYS, PROGRAMS_KEYS]
   .flatMap((keys) => Object.values(keys))
   .filter((key) => key !== CONFIRM);
 
 function findClashesWithPanelKeys(settings: Record<string, string>): string[] {
   return Object.entries(settings).flatMap(([action, key]) => {
-    const clash = findClash(key, KEYS_THE_PANELS_USE);
+    const clash = findClash(key, PANEL_KEYS);
     return clash ? [`keys.${action} (${key}) clashes with ${clash}, which the panels use`] : [];
   });
 }

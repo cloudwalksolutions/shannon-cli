@@ -13,7 +13,7 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd"
 )
 
-const ollama = "http://localhost:11434"
+const ollamaURL = "http://localhost:11434"
 
 var version = "dev"
 
@@ -34,7 +34,7 @@ func main() {
 			ClaudeInstaller: claudeInstaller,
 			Shell:           installerShell,
 			Deployment:      cloudwalk,
-			Ollama:          ollama,
+			Ollama:          ollamaURL,
 			OllamaInstaller: ollamaInstaller,
 			OllamaStartup:   time.Minute,
 			UpdateOllama:    runtime.GOOS == "linux",
@@ -43,7 +43,7 @@ func main() {
 			Stdin:           os.Stdin,
 			Stdout:          os.Stdout,
 			Stderr:          os.Stderr,
-			Exec:            handOver,
+			Exec:            execAgent,
 			Notify:          signal.Notify,
 		})
 	}

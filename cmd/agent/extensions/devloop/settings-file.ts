@@ -1,49 +1,49 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { parseJson } from "./json.ts";
-import { inFile, type Validate } from "./schema.ts";
+import { appendFilePath, type Validator } from "./schema.ts";
 import { parseYaml, rewriteYaml } from "./yaml.ts";
 
-export type SettingsText = { path: string; text?: string; unreadable?: string };
+export type SettingsText = { path: string; text?: string; readError?: string };
 
 const isYaml = (path: string) => extname(path) === ".yaml";
 
-export const nameFormat = (path: string) => (isYaml(path) ? "YAML" : "JSON");
+export const detectFormat = (path: string) => (isYaml(path) ? "YAML" : "JSON");
 
 export function parseSettings(path: string, text: string): unknown {
   return isYaml(path) ? parseYaml(text) : parseJson(text);
 }
 
-type Chosen = { path: string; ignored?: string };
+type ChosenPath = { path: string; ignoredPath?: string };
 
-function chooseAmongFormats(folder: string, name: string): Chosen {
-  const [asYaml, asJson] = [join(folder, `${name}.yaml`), join(folder, `${name}.json`)];
-  if (!existsSync(asJson)) return { path: asYaml };
-  return existsSync(asYaml) ? { path: asYaml, ignored: asJson } : { path: asJson };
+function choosePath(folder: string, name: string): ChosenPath {
+  const [yamlPath, jsonPath] = [join(folder, `${name}.yaml`), join(folder, `${name}.json`)];
+  if (!existsSync(jsonPath)) return { path: yamlPath };
+  return existsSync(yamlPath) ? { path: yamlPath, ignoredPath: jsonPath } : { path: jsonPath };
 }
 
 export class SettingsFile {
-  private readonly choose: () => Chosen;
+  private readonly choosePath: () => ChosenPath;
 
-  constructor(at: string | (() => Chosen)) {
-    this.choose = typeof at === "string" ? () => ({ path: at }) : at;
+  constructor(path: string | (() => ChosenPath)) {
+    this.choosePath = typeof path === "string" ? () => ({ path }) : path;
   }
 
   get path(): string {
-    return this.choose().path;
+    return this.choosePath().path;
   }
 
-  get ignored(): string | undefined {
-    return this.choose().ignored;
+  get ignoredPath(): string | undefined {
+    return this.choosePath().ignoredPath;
   }
 
-  describeIgnoredTwin(): string | undefined {
-    const { path, ignored } = this.choose();
-    return ignored && `${ignored} is ignored: ${basename(path)} is beside it`;
+  describeIgnoredFile(): string | undefined {
+    const { path, ignoredPath } = this.choosePath();
+    return ignoredPath && `${ignoredPath} is ignored: ${basename(path)} is beside it`;
   }
 
   static find(folder: string, name: string): SettingsFile {
-    return new SettingsFile(() => chooseAmongFormats(folder, name));
+    return new SettingsFile(() => choosePath(folder, name));
   }
 
   read(): SettingsText {
@@ -52,7 +52,7 @@ export class SettingsFile {
     try {
       return { path, text: readFileSync(path, "utf8") };
     } catch (error) {
-      return { path, unreadable: (error as Error).message };
+      return { path, readError: (error as Error).message };
     }
   }
 
@@ -61,28 +61,28 @@ export class SettingsFile {
   }
 
   load(): { value?: unknown; problem?: string } {
-    const { text, unreadable } = this.read();
-    if (unreadable !== undefined) return { problem: `The file could not be read: ${unreadable}` };
+    const { text, readError } = this.read();
+    if (readError !== undefined) return { problem: `The file could not be read: ${readError}` };
     if (text === undefined) return {};
     const value = parseSettings(this.path, text);
     return value === undefined ? { problem: `The file is not valid ${this.format}` } : { value };
   }
 
-  validate<Held>(rules: Validate<Held>): { held?: Held; problems: string[] } {
+  validate<Loaded>(validate: Validator<Loaded>): { loaded?: Loaded; problems: string[] } {
     const { value, problem } = this.load();
     if (value === undefined && problem === undefined) return { problems: [] };
-    const validated = problem ? { problems: [problem] } : rules(value);
-    if ("held" in validated) return { held: validated.held, problems: [] };
-    return { problems: validated.problems.map(inFile(this.path)) };
+    const validated = problem ? { problems: [problem] } : validate(value);
+    if ("loaded" in validated) return { loaded: validated.loaded, problems: [] };
+    return { problems: validated.problems.map(appendFilePath(this.path)) };
   }
 
-  replace<Held>(rules: Validate<Held>, value: unknown): string | undefined {
-    if (this.validate(rules).problems.length > 0) return `${basename(this.path)} could not be read; fix it first`;
+  replace<Loaded>(validate: Validator<Loaded>, value: unknown): string | undefined {
+    if (this.validate(validate).problems.length > 0) return `${basename(this.path)} could not be read; fix it first`;
     return this.write(value);
   }
 
   get format(): "YAML" | "JSON" {
-    return nameFormat(this.path);
+    return detectFormat(this.path);
   }
 
   readValue(): unknown {

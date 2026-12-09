@@ -1,7 +1,7 @@
 import { parseJson } from "./json.ts";
-import { visibleText } from "./text.ts";
+import { sanitizeText } from "./text.ts";
 
-type Ended = { stdout: string; stderr: string; code: number; killed?: boolean; signal?: string };
+type ExecResult = { stdout: string; stderr: string; code: number; killed?: boolean; signal?: string };
 
 export type Exec = (
   command: string,
@@ -11,46 +11,46 @@ export type Exec = (
     env?: Record<string, string>;
     signal?: AbortSignal;
     timeout?: number;
-    onOutput?(soFar: string): void;
+    onOutput?(output: string): void;
   },
-) => Promise<Ended>;
+) => Promise<ExecResult>;
 
-export type Commands = (signal?: AbortSignal) => Exec;
+export type ExecFactory = (signal?: AbortSignal) => Exec;
 
 export type Row = Record<string, unknown>;
 
 const MAX_OUTPUT = 64 * 1024;
 
-export const newest = (output: string) => output.slice(-MAX_OUTPUT);
+export const truncateOutput = (output: string) => output.slice(-MAX_OUTPUT);
 
 export function readField(row: Row, field: string): string {
-  return visibleText(row[field] ?? "");
+  return sanitizeText(row[field] ?? "");
 }
 
-export function readRequiredField(row: Row, field: string, printed: { by: string; a: string }): string {
+export function readRequiredField(row: Row, field: string, source: { command: string; item: string }): string {
   const value = readField(row, field);
-  if (!value.trim()) throw new Error(`${printed.by} printed ${printed.a} with no ${field}`);
+  if (!value.trim()) throw new Error(`${source.command} printed ${source.item} with no ${field}`);
   return value;
 }
 
-export async function runList(exec: Exec, argv: string[], vars: Record<string, string>): Promise<Row[]> {
-  const rows = parseJson(await runFilled(exec, argv, vars));
+export async function runJsonList(exec: Exec, argv: string[], vars: Record<string, string>): Promise<Row[]> {
+  const rows = parseJson(await runWithVars(exec, argv, vars));
   if (!Array.isArray(rows)) throw new Error(`${argv[0]} did not print a JSON list`);
   return rows;
 }
 
-export async function runFilled(exec: Exec, argv: string[], vars: Record<string, string>): Promise<string> {
-  const [command, ...args] = fill(argv, vars);
+export async function runWithVars(exec: Exec, argv: string[], vars: Record<string, string>): Promise<string> {
+  const [command, ...args] = fillPlaceholders(argv, vars);
   const result = await exec(command, args);
   if (result.code !== 0) throw new Error(describeFailure(command, result));
   return result.stdout;
 }
 
-export function describeFailure(command: string, { stderr, code, killed }: Ended): string {
+export function describeFailure(command: string, { stderr, code, killed }: ExecResult): string {
   if (killed) return `${command} took too long and was stopped`;
-  return visibleText(stderr).trim() || `${command} exited with ${code}`;
+  return sanitizeText(stderr).trim() || `${command} exited with ${code}`;
 }
 
-function fill(argv: string[], vars: Record<string, string>): string[] {
+function fillPlaceholders(argv: string[], vars: Record<string, string>): string[] {
   return argv.map((part) => part.replace(/\{(\w+)\}/g, (placeholder, name: string) => vars[name] ?? placeholder));
 }

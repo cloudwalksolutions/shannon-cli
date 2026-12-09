@@ -24,15 +24,15 @@ var _ = Describe("shannon login", func() {
 		url      string
 		stdout   *bytes.Buffer
 		launched bool
-		patience cmd.Patience
+		timeouts cmd.Timeouts
 	)
 
 	run := func(args ...string) error {
 		return cmd.Run(args, cmd.Env{
-			Patience:   patience,
+			Timeouts:   timeouts,
 			Home:       home,
 			OS:         runtime.GOOS,
-			Deployment: deployTo(url),
+			Deployment: buildDeployment(url),
 			Stdout:     stdout,
 			Stderr:     GinkgoWriter,
 			Exec: func(string, []string, []string) error {
@@ -43,7 +43,7 @@ var _ = Describe("shannon login", func() {
 	}
 
 	BeforeEach(func() {
-		home, patience = GinkgoT().TempDir(), cmd.Patience{}
+		home, timeouts = GinkgoT().TempDir(), cmd.Timeouts{}
 		launched = false
 		url = "http://shannon.invalid"
 		stdout = &bytes.Buffer{}
@@ -182,26 +182,26 @@ var _ = Describe("shannon login", func() {
 		)
 
 		DescribeTable("gives up, hands out no token and says who did not answer, when",
-			func(arrange func(), whoDidNotAnswer string) {
+			func(arrange func(), wantError string) {
 				arrange()
-				patience.Download = 400 * time.Millisecond
+				timeouts.Download = 400 * time.Millisecond
 				started := time.Now()
 
-				Expect(run("token")).To(MatchError(ContainSubstring(whoDidNotAnswer)))
+				Expect(run("token")).To(MatchError(ContainSubstring(wantError)))
 
 				Expect(time.Since(started)).To(BeNumerically("<", 4*time.Second))
 				Expect(stdout.String()).To(BeEmpty())
 			},
 			Entry("Shannon accepts the sign-in and never answers", func() {
-				letGo := make(chan struct{})
+				unblock := make(chan struct{})
 				shannon := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 					select {
-					case <-letGo:
+					case <-unblock:
 					case <-time.After(5 * time.Second):
 					}
 				}))
 				DeferCleanup(shannon.Close)
-				DeferCleanup(func() { close(letGo) })
+				DeferCleanup(func() { close(unblock) })
 				url = shannon.URL
 			}, "/api/v1/auths/signin"),
 			Entry("cloudflared never says who the user is", func() {

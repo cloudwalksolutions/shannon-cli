@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import editGuard, { denialReason, loadRules, USE_TOOLS } from "../cmd/agent/extensions/block-unreviewable-edits.ts";
-import { pluggedIn } from "./extension.ts";
+import { loadExtension } from "./extension.ts";
 
 const agentDir = resolve(import.meta.dirname, "../cmd/agent");
 const shipped = loadRules(resolve(agentDir, "edit-guard.json"));
@@ -12,7 +12,7 @@ type ToolCall = { toolName: string; input: object };
 
 function onToolCall(call: ToolCall, installedIn = agentDir) {
   vi.stubEnv("PI_CODING_AGENT_DIR", installedIn);
-  return pluggedIn(editGuard).handlerOf<(event: ToolCall) => Promise<unknown>>("tool_call")(call);
+  return loadExtension(editGuard).handlerOf<(event: ToolCall) => Promise<unknown>>("tool_call")(call);
 }
 
 describe("the shipped edit guard rules", () => {
