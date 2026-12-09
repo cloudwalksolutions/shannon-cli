@@ -12,7 +12,7 @@ import {
 import type { ProgramsFile } from "./programs-file.ts";
 import { runCommandOf } from "./runners.ts";
 import { Server } from "./server.ts";
-import { TestRunner as Job } from "./test-runner.ts";
+import { Job } from "./job.ts";
 
 export type Program = Server | Job;
 
@@ -184,6 +184,6 @@ export class ProjectPrograms {
   private buildJob(definition: JobDefinition): Job {
     const run = (job: JobDefinition, signal: AbortSignal, onOutput: (soFar: string) => void) =>
       runCommandOf(this.world.exec, job, signal, onOutput);
-    return new Job(definition, { run }, "Job");
+    return new Job(definition, run);
   }
 }

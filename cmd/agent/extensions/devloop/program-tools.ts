@@ -50,7 +50,7 @@ function describeProgram(program: Program): string {
   return `${program.name}: ${facts.filter(Boolean).join(", ")}`;
 }
 
-const readOutput = (program: Program) => (isServer(program) ? program.readOutput() : (program.lastOutput() ?? ""));
+const readOutput = (program: Program) => program.readOutput() ?? "";
 
 const takeLastLines = (output: string, count: number) =>
   output.trimEnd().split(/\r?\n/).slice(-count).map(visibleText).join("\n");

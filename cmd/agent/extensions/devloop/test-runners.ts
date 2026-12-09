@@ -24,8 +24,8 @@ export class TestRunners {
       file: world.file,
       list: (written) => written,
       write: (runners) => runners.map((runner) => runner.toDefinition()),
-      build: (definition) => new TestRunner(definition, world),
-      isAsWritten: (runner, definition) => runner.runsAsWritten(definition),
+      build: (definition) => new TestRunner(definition, world.run),
+      isAsWritten: (runner, definition) => runner.isAsWritten(definition),
       findUp: (runner) => (runner.status === "running" ? runner : undefined),
       validate: (definition, others) =>
         validateRunner(

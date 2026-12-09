@@ -75,7 +75,7 @@ export class ProgramsPanel extends KeptListPanel<Program> {
   }
 
   protected readOutputOf(program: Program): string | undefined {
-    return isServer(program) ? program.readOutput() : program.lastOutput();
+    return program.readOutput();
   }
 
   keys(): Key[] {

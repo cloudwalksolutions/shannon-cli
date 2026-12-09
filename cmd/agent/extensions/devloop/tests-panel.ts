@@ -63,7 +63,7 @@ export class TestsPanel extends KeptListPanel<TestRunner> {
   }
 
   protected readOutputOf(runner: TestRunner): string | undefined {
-    return runner.lastOutput();
+    return runner.readOutput();
   }
 
   doubleClicked(): void {
@@ -71,7 +71,7 @@ export class TestsPanel extends KeptListPanel<TestRunner> {
     if (!runner) return;
     const asked = this.askedToRun === runner.name;
     this.askedToRun = undefined;
-    if (runner.lastOutput() !== undefined) this.showChosenOutput();
+    if (runner.readOutput() !== undefined) this.showChosenOutput();
     else if (asked) void this.host.runners.run(runner);
     else {
       this.askedToRun = runner.name;
