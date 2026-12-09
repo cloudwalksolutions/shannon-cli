@@ -1,5 +1,8 @@
 import type { KeyId } from "@earendil-works/pi-tui";
 import type { FailureReports } from "./failure-reports.ts";
+import type { Paint } from "./frame.ts";
+import type { RowList } from "./row-list.ts";
+import { visibleText } from "./text.ts";
 
 export const CONFIRM = "tui.select.confirm";
 
@@ -25,3 +28,42 @@ export type Panel = {
   busy(): boolean;
   stop(): void;
 };
+
+export abstract class RowsPanel<Row, Rows extends RowList<Row> = RowList<Row>> {
+  constructor(
+    protected readonly theme: Paint,
+    protected readonly rows: Rows,
+  ) {}
+
+  badge(): string {
+    return this.rows.position();
+  }
+
+  move(delta: number): boolean {
+    return this.rows.move(delta);
+  }
+
+  chooseRow(row: number): boolean {
+    return this.rows.chooseRow(row);
+  }
+
+  toTop(): void {
+    this.rows.toTop();
+  }
+
+  toBottom(): void {
+    this.rows.toBottom();
+  }
+
+  protected actOnChosen(act: (row: Row) => unknown): () => void {
+    return () => {
+      const chosen = this.rows.chosen();
+      if (chosen) void act(chosen);
+    };
+  }
+}
+
+type Runnable = { quoteCommand(): string };
+
+export const formatCommandHint = ({ focused }: Look, chosen: Runnable | undefined) =>
+  focused && chosen ? visibleText(chosen.quoteCommand()).trim() : undefined;

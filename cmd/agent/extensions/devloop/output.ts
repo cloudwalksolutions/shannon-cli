@@ -14,6 +14,21 @@ const SCROLL = "scroll";
 
 export type Output = { setText(text: string): void };
 
+export type ShowOutput = (title: string, text: string, onClose: () => void) => Output;
+
+type OutputSource = {
+  name: string;
+  readOutput(): string | undefined;
+  watchOutput(watch: (soFar: string) => void): () => void;
+};
+
+export function streamOutput(showOutput: ShowOutput, source: OutputSource): void {
+  const output = source.readOutput();
+  if (output === undefined) return;
+  const shown = showOutput(`${source.name} output`, output, () => stopWatching());
+  const stopWatching = source.watchOutput((soFar) => shown.setText(soFar));
+}
+
 export function showOutput(
   ui: Pick<ExtensionUIContext, "custom">,
   title: string,

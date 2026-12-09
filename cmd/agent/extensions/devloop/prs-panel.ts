@@ -1,9 +1,9 @@
 import type { Ask } from "./ask.ts";
 import type { Paint } from "./frame.ts";
-import { CONFIRM, type Key, type Look, type Panel } from "./panel.ts";
+import { CONFIRM, type Key, type Look, type Panel, RowsPanel } from "./panel.ts";
 import { type Polling, poll } from "./poll.ts";
 import { PrRows } from "./pr-rows.ts";
-import type { PrsView } from "./prs.ts";
+import type { Pr, PrsView } from "./prs.ts";
 import type { PullRequests } from "./pull-requests.ts";
 import { type Scopes, searchesTyped } from "./scopes.ts";
 
@@ -24,8 +24,7 @@ export type PrsHost = {
   redraw(): void;
 };
 
-export class PrsPanel implements Panel {
-  private readonly rows: PrRows;
+export class PrsPanel extends RowsPanel<Pr, PrRows> implements Panel {
   private shown?: string;
   private chose = false;
   private readonly polling: Polling;
@@ -34,16 +33,12 @@ export class PrsPanel implements Panel {
     theme: Paint,
     private readonly host: PrsHost,
   ) {
-    this.rows = new PrRows(theme);
+    super(theme, new PrRows(theme));
     this.polling = this.poll();
   }
 
   title(): string {
     return `PRs · ${this.scope}`;
-  }
-
-  badge(): string {
-    return this.rows.position();
   }
 
   summary(): string {
@@ -55,24 +50,24 @@ export class PrsPanel implements Panel {
   }
 
   move(delta: number): boolean {
-    const moved = this.rows.move(delta);
+    const moved = super.move(delta);
     if (moved) this.choose();
     return moved;
   }
 
   chooseRow(row: number): boolean {
-    const there = this.rows.chooseRow(row);
+    const there = super.chooseRow(row);
     this.choose();
     return there;
   }
 
   toTop(): void {
-    this.rows.toTop();
+    super.toTop();
     this.choose();
   }
 
   toBottom(): void {
-    this.rows.toBottom();
+    super.toBottom();
     this.choose();
   }
 

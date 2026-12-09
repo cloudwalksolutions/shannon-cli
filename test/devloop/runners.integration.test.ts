@@ -20,7 +20,9 @@ const exec: Exec = (command, args, { cwd = "." } = {}) =>
   });
 
 const thisReposRunners = new RunnersFile(new SettingsFile(resolve(repo, ".shannon/test-runners.json")));
-const fixtures = (thisReposRunners.load().definitions ?? []).filter((runner) => runner.cwd?.startsWith("test/fixtures"));
+const fixtures = (thisReposRunners.load().definitions ?? []).filter((runner) =>
+  runner.cwd?.startsWith("test/fixtures"),
+);
 
 describe("this repo's fixture runners", () => {
   it("lists a passing and a failing runner for each fixture suite", () => {

@@ -2,9 +2,8 @@ import type { Ask } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
-import { KeptListPanel } from "./kept-list-panel.ts";
-import type { Output } from "./output.ts";
-import { CONFIRM, type Key } from "./panel.ts";
+import { type ShowOutput, streamOutput } from "./output.ts";
+import { CONFIRM, formatCommandHint, type Key, type Look, type Panel, RowsPanel, writeBadge } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
 import { buildRunner, type Runner } from "./runners.ts";
 import type { TestRunner } from "./test-runner.ts";
@@ -28,22 +27,33 @@ export type TestsHost = {
     "all" | "count" | "run" | "runAll" | "add" | "change" | "remove" | "isAnyRunning" | "stopAll"
   >;
   reports: FailureReports;
-  showOutput(title: string, text: string, onClose: () => void): Output;
+  showOutput: ShowOutput;
   ask: Ask;
 };
 
-export class TestsPanel extends KeptListPanel<TestRunner> {
+export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Panel {
   private askedToRun?: string;
 
   constructor(
     theme: Paint,
     private readonly host: TestsHost,
   ) {
-    super(theme, new RunnerRows(theme, host.runners), host);
+    super(theme, new RunnerRows(theme, host.runners));
   }
 
   title(): string {
     return "Tests";
+  }
+
+  badge(): string {
+    return writeBadge(this.rows.position(), this.host.reports);
+  }
+
+  render(width: number, look: Look): string[] {
+    const chosen = this.rows.chosen();
+    const asking = this.askedToRun !== undefined && this.askedToRun === chosen?.name;
+    const hint = asking ? "Double click again to run" : formatCommandHint(look, chosen);
+    return this.rows.render(width, { ...look, hint });
   }
 
   summary(): string | undefined {
@@ -57,13 +67,14 @@ export class TestsPanel extends KeptListPanel<TestRunner> {
     return `Tests ${counted.join(" ") || statusIcon(this.theme, "idle", 0)}`;
   }
 
-  protected hintInsteadFor(chosen: TestRunner | undefined): string | undefined {
-    const asking = this.askedToRun !== undefined && this.askedToRun === chosen?.name;
-    return asking ? "Double click again to run" : undefined;
+  private showChosenOutput(): void {
+    const runner = this.rows.chosen();
+    if (runner) streamOutput(this.host.showOutput, runner);
   }
 
-  protected readOutputOf(runner: TestRunner): string | undefined {
-    return runner.readOutput();
+  private async removeIfConfirmed(runner: TestRunner): Promise<void> {
+    if (!(await this.host.ask.whether(`Remove the runner ${runner.name}?`))) return;
+    this.rows.say(this.host.runners.remove(runner));
   }
 
   doubleClicked(): void {
@@ -81,7 +92,7 @@ export class TestsPanel extends KeptListPanel<TestRunner> {
 
   keys(): Key[] {
     const { runners, reports } = this.host;
-    const remove = (runner: TestRunner) => this.removeOnceConfirmed("runner", runner, (it) => runners.remove(it));
+    const remove = (runner: TestRunner) => this.removeIfConfirmed(runner);
     return [
       { key: TESTS_KEYS.run, hint: "run", act: this.actOnChosen((runner) => runners.run(runner)) },
       { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },

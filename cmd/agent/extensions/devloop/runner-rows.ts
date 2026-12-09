@@ -1,26 +1,33 @@
 import type { Paint } from "./frame.ts";
-import { type Described, formatSeconds, ItemRows } from "./item-rows.ts";
+import { RowList } from "./row-list.ts";
+import { drawStatusRow, formatSeconds } from "./status-row.ts";
 import type { TestRunner } from "./test-runner.ts";
 
 const WORDS = { loading: "No runners: add .shannon/test-runners.yaml" };
 
-type Shown = Pick<TestRunner, "name" | "status" | "elapsed" | "isQueued" | "lastMs">;
+type RunnerRow = Pick<TestRunner, "name" | "status" | "elapsed" | "isQueued" | "lastMs">;
 
-function describeTiming(runner: Shown, theme: Paint): string {
-  const elapsed = runner.elapsed();
-  if (elapsed !== undefined) return formatSeconds(elapsed, 0);
-  if (runner.isQueued) return theme.fg("muted", "queued");
-  const lastMs = runner.lastMs();
-  return lastMs === undefined ? "" : formatSeconds(lastMs, 1);
-}
+export class RunnerRows<Runner extends RunnerRow = TestRunner> extends RowList<Runner> {
+  constructor(
+    theme: Paint,
+    private readonly runners: { all: Runner[] | undefined },
+  ) {
+    super(theme, (runner) => runner.name);
+    this.show({ items: runners.all });
+  }
 
-const describe = (runner: Shown, theme: Paint): Described => ({
-  icon: runner.status,
-  beside: describeTiming(runner, theme),
-});
+  render(width: number, look: { focused: boolean; spin: number; rows: number; hint?: string }): string[] {
+    this.show({ items: this.runners.all });
+    const drawRow = ({ status, name }: Runner, detail: string) =>
+      drawStatusRow(this.theme, { status, name, detail }, width, look.spin);
+    return this.renderEach(width, look, WORDS, (runner) => drawRow(runner, this.formatTiming(runner)), look.hint);
+  }
 
-export class RunnerRows<Runner extends Shown = TestRunner> extends ItemRows<Runner> {
-  constructor(theme: Paint, runners: { all: Runner[] | undefined }) {
-    super(theme, runners, WORDS, describe);
+  private formatTiming(runner: Runner): string {
+    const elapsed = runner.elapsed();
+    if (elapsed !== undefined) return formatSeconds(elapsed, 0);
+    if (runner.isQueued) return this.theme.fg("muted", "queued");
+    const lastMs = runner.lastMs();
+    return lastMs === undefined ? "" : formatSeconds(lastMs, 1);
   }
 }

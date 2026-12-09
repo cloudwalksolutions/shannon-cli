@@ -1,16 +1,17 @@
 import type { Paint } from "./frame.ts";
-import { type Described, formatSeconds, ItemRows } from "./item-rows.ts";
 import { isServer, type Program } from "./project-programs.ts";
+import { RowList } from "./row-list.ts";
 import type { Server } from "./server.ts";
+import { drawStatusRow, formatSeconds, type StatusRow } from "./status-row.ts";
 
 const WORDS = { loading: "No programs: add .shannon/programs.yaml" };
 
-function pickIconStatus({ status }: Server) {
+function pickIconStatus({ status }: Server): StatusRow["status"] {
   if (status === "starting") return "running";
   return status === "running" ? "up" : status;
 }
 
-function describeBeside(program: Program): string {
+function formatDetail(program: Program): string {
   if (isServer(program)) {
     if (program.status === "elsewhere") return "runs elsewhere";
     return program.port === undefined ? "server" : `server :${program.port}`;
@@ -21,13 +22,21 @@ function describeBeside(program: Program): string {
   return lastMs === undefined ? "job" : `job ${formatSeconds(lastMs, 1)}`;
 }
 
-const describe = (program: Program): Described => ({
-  icon: isServer(program) ? pickIconStatus(program) : program.status,
-  beside: describeBeside(program),
-});
+export class ProgramRows extends RowList<Program> {
+  constructor(
+    theme: Paint,
+    private readonly programs: { all: Program[] | undefined },
+  ) {
+    super(theme, (program) => program.name);
+    this.show({ items: programs.all });
+  }
 
-export class ProgramRows extends ItemRows<Program> {
-  constructor(theme: Paint, programs: { all: Program[] | undefined }) {
-    super(theme, programs, WORDS, describe);
+  render(width: number, look: { focused: boolean; spin: number; rows: number; hint?: string }): string[] {
+    this.show({ items: this.programs.all });
+    const drawRow = (program: Program) => {
+      const status = isServer(program) ? pickIconStatus(program) : program.status;
+      return drawStatusRow(this.theme, { status, name: program.name, detail: formatDetail(program) }, width, look.spin);
+    };
+    return this.renderEach(width, look, WORDS, drawRow, look.hint);
   }
 }

@@ -2,9 +2,8 @@ import type { Ask } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
-import { KeptListPanel } from "./kept-list-panel.ts";
-import type { Output } from "./output.ts";
-import { CONFIRM, type Key } from "./panel.ts";
+import { type ShowOutput, streamOutput } from "./output.ts";
+import { CONFIRM, formatCommandHint, type Key, type Look, type Panel, RowsPanel, writeBadge } from "./panel.ts";
 import { ProgramRows } from "./program-rows.ts";
 import { buildProgram, type ServerDefinition, type TypedProgram } from "./programs.ts";
 import { isCopy, isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
@@ -39,7 +38,7 @@ export type ProgramsHost = {
     | "findUnusedInstance"
   >;
   reports: FailureReports;
-  showOutput(title: string, text: string, onClose: () => void): Output;
+  showOutput: ShowOutput;
   ask: Ask;
   openInBrowser(url: string): Promise<string | undefined>;
 };
@@ -51,16 +50,28 @@ const ANSWERING: ServerStatus[] = ["running", "elsewhere"];
 const isOnItsWay = (program: Program) =>
   isServer(program) ? program.status === "starting" || program.status === "stopping" : program.isBusy;
 
-export class ProgramsPanel extends KeptListPanel<Program> {
+export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Panel {
   constructor(
     theme: Paint,
     private readonly host: ProgramsHost,
   ) {
-    super(theme, new ProgramRows(theme, host.programs), host);
+    super(theme, new ProgramRows(theme, host.programs));
   }
 
   title(): string {
     return "Programs";
+  }
+
+  badge(): string {
+    return writeBadge(this.rows.position(), this.host.reports);
+  }
+
+  render(width: number, look: Look): string[] {
+    return this.rows.render(width, { ...look, hint: formatCommandHint(look, this.rows.chosen()) });
+  }
+
+  doubleClicked(): void {
+    this.showChosenOutput();
   }
 
   summary(): string | undefined {
@@ -74,14 +85,20 @@ export class ProgramsPanel extends KeptListPanel<Program> {
     return `Programs ${counted.filter(Boolean).join(" ") || statusIcon(this.theme, "idle", 0)}`;
   }
 
-  protected readOutputOf(program: Program): string | undefined {
-    return program.readOutput();
+  private showChosenOutput(): void {
+    const program = this.rows.chosen();
+    if (program) streamOutput(this.host.showOutput, program);
+  }
+
+  private async removeIfConfirmed(program: Program): Promise<void> {
+    if (!(await this.host.ask.whether(`Remove the program ${program.name}?`))) return;
+    this.rows.say(this.host.programs.remove(program));
   }
 
   keys(): Key[] {
     const { programs, reports } = this.host;
     const actOnChosen = (act: (program: Program) => unknown) => this.actOnChosen(act);
-    const remove = (program: Program) => this.removeOnceConfirmed("program", program, (it) => programs.remove(it));
+    const remove = (program: Program) => this.removeIfConfirmed(program);
     return [
       { key: PROGRAMS_KEYS.run, hint: "start", act: actOnChosen((program) => programs.start(program)) },
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
