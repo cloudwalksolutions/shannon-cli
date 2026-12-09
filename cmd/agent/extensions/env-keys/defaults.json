@@ -1,0 +1,9 @@
+{
+  "files": [".env", ".env.*", "*.env"],
+  "ignoredFiles": [".env.example", ".env.sample", ".env.template"],
+  "skippedFolders": [".*", "node_modules", "vendor", "dist", "build", "target"],
+  "maxFolderDepth": 2,
+  "showValuePrefix": true,
+  "prefixLength": 4,
+  "shortestValueWithPrefix": 12
+}

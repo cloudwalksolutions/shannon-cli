@@ -264,6 +264,8 @@ var _ = Describe("shannon", func() {
 				"edit-guard.json",
 				"extensions/pi-permission-system/config.json",
 				"extensions/block-unreviewable-edits.ts",
+				"extensions/env-keys/index.ts",
+				"extensions/env-keys/defaults.json",
 				"extensions/devloop/index.ts",
 				"extensions/devloop/defaults.json",
 				"agents/shannon.md",
