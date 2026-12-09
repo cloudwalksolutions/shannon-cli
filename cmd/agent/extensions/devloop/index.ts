@@ -2,7 +2,7 @@ import { join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { askThrough } from "./ask.ts";
-import type { Exec } from "./command.ts";
+import { describeFailure, type Exec } from "./command.ts";
 import { resolveConfig, SHIPPED_SCOPES } from "./config.ts";
 import { DOCK_ACTIONS, Dock } from "./dock.ts";
 import { FailureReports } from "./failure-reports.ts";
@@ -34,6 +34,8 @@ import { TESTS_KEYS, TestsPanel } from "./tests-panel.ts";
 import { WINDOW_KEYS } from "./window.ts";
 
 const QUICK_COMMAND_MS = 30_000;
+
+const OPENS_AN_ADDRESS = process.platform === "darwin" ? "open" : "xdg-open";
 
 const FOLLOW_FILES_EVERY_MS = 1000;
 
@@ -108,6 +110,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     redraw: () => redrawPanels(),
     file: programsFile,
   });
+  const openInBrowser = async (url: string) => {
+    const opened = await quickly()(OPENS_AN_ADDRESS, [url]);
+    return opened.code === 0 ? undefined : `Couldn't open the browser: ${describeFailure(OPENS_AN_ADDRESS, opened)}`;
+  };
   const testRunners = new TestRunners(runners, {
     run: (runner, signal, onOutput) => runCommandOf(runInTheProject, runner, signal, onOutput),
     reports: reports.tests,
@@ -160,6 +166,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       reports: reports.programs,
       showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
       ask: askThrough(ui),
+      openInBrowser,
     });
     programsPanel.reload();
     return [prsPanel, runsPanel, testsPanel, programsPanel];

@@ -16,6 +16,8 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd"
 )
 
+var opensAnAddress = map[bool]string{true: "open", false: "xdg-open"}[runtime.GOOS == "darwin"]
+
 func aNewSessionInANewProject(yourOwnSettings string, uninstalled ...string) (session *terminal, repo string, dev *developer) {
 	if runtime.GOOS == "windows" {
 		Skip("no pseudo-terminal to drive on Windows")
@@ -27,6 +29,7 @@ func aNewSessionInANewProject(yourOwnSettings string, uninstalled ...string) (se
 	GinkgoT().Setenv("TMUX", "")
 	repo = projectWithTwoRunnersAndASettingsFileThatSetsACommand()
 	dev.installGitHubAndLazygit()
+	dev.installProgram(opensAnAddress, scriptedSpy)
 	for _, program := range uninstalled {
 		uninstallProgram(program)
 	}
@@ -408,6 +411,13 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 			showTheProgramsHoldingTheKeyboard,
 			MatchRegexp(`◌ db +runs elsewhere`),
 		))
+	})
+
+	It("opens a server that answers on its port in the browser with b", func() {
+		session.Type(rowBelow, "b")
+
+		Eventually(dev.tools.listCalls).Should(MatchRegexp(`\n` + opensAnAddress + ` http://localhost:\d+\n`))
+		session.Type(firstRow)
 	})
 
 	It("starts the chosen server with Enter, and shows what it prints with o", func() {

@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -6,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
 import { MOVE_KEYS, REFRESH_KEY } from "../../cmd/agent/extensions/devloop/key.ts";
+import { PROGRAMS_KEYS } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
@@ -580,6 +582,35 @@ describe("devloop extension", () => {
       ran: "seed passed",
       printed: "seeded",
     });
+  });
+
+  it("opens a server that answers on its port in the browser, with the command this system opens addresses with, and says why when that fails", async () => {
+    const listening = createServer().listen(0, "127.0.0.1");
+    await vi.waitFor(() => expect(listening.listening).toBe(true));
+    const { port } = listening.address() as AddressInfo;
+    const where = folders();
+    writeFileSync(
+      join(where.cwd, ".shannon", "programs.yaml"),
+      `servers:\n  - name: api\n    command: [sleep, "300"]\n    port: ${port}\n`,
+    );
+    const ran: string[][] = [];
+    const opener = process.platform === "darwin" ? "open" : "xdg-open";
+    const exec: PiExec = async (command, args) => {
+      ran.push([command, ...args]);
+      return command === opener && ran.filter(([asked]) => asked === opener).length > 1
+        ? failingWith("no display")
+        : printing();
+    };
+    const { withKeyboardOn } = devloopIn({ where, exec });
+    const window = await withKeyboardOn("programs");
+    await vi.waitFor(() => expect(drawn(window, 60).join("\n")).toContain("runs elsewhere"));
+
+    window.handleInput(PROGRAMS_KEYS.open);
+    await vi.waitFor(() => expect(ran).toContainEqual([opener, `http://localhost:${port}`]));
+    window.handleInput(PROGRAMS_KEYS.open);
+
+    await vi.waitFor(() => expect(drawn(window, 60).join("\n")).toContain("Couldn't open the browser: no display"));
+    listening.close();
   });
 
   it("runs a program told to print in colour, in both ways tools ask to be told", async () => {

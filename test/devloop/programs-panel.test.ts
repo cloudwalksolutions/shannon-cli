@@ -170,6 +170,40 @@ describe("the programs panel", () => {
     expect({ said: panel.render(60, idle).at(-1), started }).toEqual({ said, started: [] });
   });
 
+  it.each([
+    ["a server that names no port", 1, "db names no port to open"],
+    ["a job", 2, "migrate names no port to open"],
+    ["a server that is not up", 0, "Start api first"],
+  ])("says why it opens no browser on %s", async (_what, row, said) => {
+    const { panel, opened } = openPrograms({ programs: all });
+    panel.move(row);
+
+    await pressAndSettle(panel, PROGRAMS_KEYS.open);
+
+    expect({ said: panel.render(60, idle).at(-1), opened }).toEqual({ said, opened: [] });
+  });
+
+  it("opens a copy that is up in the browser on its own port, and one that runs elsewhere on its own, saying why when the browser will not open", async () => {
+    const browserFails = "Couldn't open the browser: no display";
+    const { panel, opened, answering: ports } = openPrograms({ programs: all, ask: answering("1"), browserFails });
+    ports.add(8100);
+    panel.reload();
+    await settle();
+    await pressAndSettle(panel, PROGRAMS_KEYS.open);
+    await pressAndSettle(panel, PROGRAMS_KEYS.copy);
+    ports.add(8101);
+    await vi.advanceTimersByTimeAsync(1000);
+    panel.render(60, idle);
+    panel.move(1);
+
+    await pressAndSettle(panel, PROGRAMS_KEYS.open);
+
+    expect({ opened, said: panel.render(60, idle).at(-1) }).toEqual({
+      opened: ["http://localhost:8100", "http://localhost:8101"],
+      said: browserFails,
+    });
+  });
+
   it("starts another copy of the chosen server on the number typed, offering the lowest one not yet used", async () => {
     const offered: (string | undefined)[] = [];
     const takingTheOffer = {

@@ -263,6 +263,7 @@ runner with no output yet asks for a second double-click, then runs.
 | Programs | `e` | Edits the chosen program. |
 | Programs | `d` | Removes the chosen program, once you confirm. On a copy, takes it off the list. |
 | Programs | `c` | Starts another copy of the chosen server: asks for its instance number, offering the lowest one not yet used. |
+| Programs | `b` | Opens the chosen server in your browser at `http://localhost:` and its port, once it is up or runs elsewhere. |
 | Runs, Tests, Programs | `t` | Turns telling the agent about failures off or on. The panel's title says `tells` or `quiet`. |
 
 Logs and output open over the session: `j`/`k`, `PgUp`/`PgDn`, `Home`/`End` or the mouse wheel

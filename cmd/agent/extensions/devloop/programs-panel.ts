@@ -7,6 +7,7 @@ import { CONFIRM, type Key, type Look, type Panel, writeBadge } from "./panel.ts
 import { ProgramRows } from "./program-rows.ts";
 import { buildProgram, type ServerDefinition, type TypedProgram } from "./programs.ts";
 import { isCopy, isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
+import type { ServerStatus } from "./server.ts";
 import { visibleText } from "./text.ts";
 import { quoteCommand } from "./typed-command.ts";
 
@@ -19,6 +20,7 @@ export const PROGRAMS_KEYS = {
   edit: "e",
   remove: "d",
   copy: "c",
+  open: "b",
 } as const;
 
 export type ProgramsHost = {
@@ -39,9 +41,12 @@ export type ProgramsHost = {
   reports: FailureReports;
   showOutput(title: string, text: string, onClose: () => void): Output;
   ask: Ask;
+  openInBrowser(url: string): Promise<string | undefined>;
 };
 
 const KINDS: ProgramKind[] = ["server", "job"];
+
+const ANSWERING: ServerStatus[] = ["running", "elsewhere"];
 
 const isOnItsWay = (program: Program) =>
   isServer(program) ? program.status === "starting" || program.status === "stopping" : program.isBusy;
@@ -116,6 +121,7 @@ export class ProgramsPanel implements Panel {
       { key: PROGRAMS_KEYS.edit, hint: "edit", act: actOnChosen((program) => this.editProgram(program)) },
       { key: PROGRAMS_KEYS.remove, hint: "delete", act: actOnChosen((program) => this.removeProgram(program)) },
       { key: PROGRAMS_KEYS.copy, hint: "copy", act: actOnChosen((program) => this.startCopy(program)) },
+      { key: PROGRAMS_KEYS.open, hint: "browser", act: actOnChosen((program) => this.openInBrowser(program)) },
     ];
   }
 
@@ -167,6 +173,13 @@ export class ProgramsPanel implements Panel {
     const copy = programs.addCopy(program, Number(typed));
     if (typeof copy === "string") return this.rows.say(copy);
     await programs.start(copy);
+  }
+
+  private async openInBrowser(program: Program): Promise<void> {
+    const port = isServer(program) ? program.port : undefined;
+    if (!isServer(program) || port === undefined) return this.rows.say(`${program.name} names no port to open`);
+    if (!ANSWERING.includes(program.status)) return this.rows.say(`Start ${program.name} first`);
+    this.rows.say(await this.host.openInBrowser(`http://localhost:${port}`));
   }
 
   private async askForAProgram(kind: ProgramKind, now?: ServerDefinition): Promise<ServerDefinition | undefined> {
