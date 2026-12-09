@@ -14,20 +14,36 @@ export function parseSettings(path: string, text: string): unknown {
   return isYaml(path) ? parseYaml(text) : parseJson(text);
 }
 
+type Chosen = { path: string; ignored?: string };
+
+function chooseAmongFormats(folder: string, name: string): Chosen {
+  const [asYaml, asJson] = [join(folder, `${name}.yaml`), join(folder, `${name}.json`)];
+  if (!existsSync(asJson)) return { path: asYaml };
+  return existsSync(asYaml) ? { path: asYaml, ignored: asJson } : { path: asJson };
+}
+
 export class SettingsFile {
-  constructor(
-    readonly path: string,
-    readonly ignored?: string,
-  ) {}
+  private readonly choose: () => Chosen;
+
+  constructor(at: string | (() => Chosen)) {
+    this.choose = typeof at === "string" ? () => ({ path: at }) : at;
+  }
+
+  get path(): string {
+    return this.choose().path;
+  }
+
+  get ignored(): string | undefined {
+    return this.choose().ignored;
+  }
 
   describeIgnoredTwin(): string | undefined {
-    return this.ignored && `${this.ignored} is ignored: ${basename(this.path)} is beside it`;
+    const { path, ignored } = this.choose();
+    return ignored && `${ignored} is ignored: ${basename(path)} is beside it`;
   }
 
   static find(folder: string, name: string): SettingsFile {
-    const [asYaml, asJson] = [join(folder, `${name}.yaml`), join(folder, `${name}.json`)];
-    if (!existsSync(asJson)) return new SettingsFile(asYaml);
-    return existsSync(asYaml) ? new SettingsFile(asYaml, asJson) : new SettingsFile(asJson);
+    return new SettingsFile(() => chooseAmongFormats(folder, name));
   }
 
   read(): SettingsText {

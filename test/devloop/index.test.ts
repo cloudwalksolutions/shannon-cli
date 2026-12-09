@@ -648,6 +648,19 @@ describe("devloop extension", () => {
     expect(await pi.useTool("list_programs")).toBe("seed: job, idle, runs: echo seeded");
   });
 
+  it("lists a program written as JSON while the session is open, in a project that had neither file", async () => {
+    const { pi, where, sessionStarts } = devloopIn();
+    sessionStarts();
+
+    writeFileSync(
+      join(where.cwd, ".shannon", "programs.json"),
+      JSON.stringify({ jobs: [{ name: "seed", command: ["echo", "seeded"] }] }),
+    );
+    await vi.advanceTimersByTimeAsync(FOLLOWS_ITS_FILES_WITHIN_MS);
+
+    expect(await pi.useTool("list_programs")).toBe("seed: job, idle, runs: echo seeded");
+  });
+
   it("keeps the programs it had and names what is wrong when the file stops being valid while the session is open", async () => {
     const where = folders();
     const file = join(where.cwd, ".shannon", "programs.yaml");

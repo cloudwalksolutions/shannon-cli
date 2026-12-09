@@ -19,8 +19,8 @@ function validateWrittenPrograms(written: unknown): Validated<ProgramDefinitions
 export class ProgramsFile {
   private readonly file: SettingsFile;
 
-  constructor(path: string) {
-    this.file = new SettingsFile(path);
+  constructor(at: string | SettingsFile) {
+    this.file = typeof at === "string" ? new SettingsFile(at) : at;
   }
 
   load(): { programs?: ProgramDefinitions; problems: string[] } {

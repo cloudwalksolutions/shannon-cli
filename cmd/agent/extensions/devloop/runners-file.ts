@@ -22,8 +22,8 @@ function validateWrittenRunners(written: unknown): Validated<Runner[]> {
 export class RunnersFile {
   private readonly file: SettingsFile;
 
-  constructor(path: string) {
-    this.file = new SettingsFile(path);
+  constructor(at: string | SettingsFile) {
+    this.file = typeof at === "string" ? new SettingsFile(at) : at;
   }
 
   load(): { runners?: Runner[]; problems: string[] } {
