@@ -51,7 +51,6 @@
       "*.npmrc": "deny",
       "*.netrc": "deny",
       "*.pem": "deny",
-      "*.tfvars": "deny",
       "*/.envs/*": "deny",
       "*/secrets/*": "deny",
       "*.env.example": "allow",

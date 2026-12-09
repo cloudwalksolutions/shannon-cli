@@ -21,6 +21,7 @@ function startJudgeSession(models: Answering[], { chosen }: { chosen?: string } 
       registered[name] = authorize;
       return () => delete registered[name];
     },
+    checkPermission: (_surface: string, path = "") => ({ state: path === "/project/.env" ? "deny" : "allow" }),
   };
   const judging = judgingShell(
     async () => permissions,
@@ -28,6 +29,7 @@ function startJudgeSession(models: Answering[], { chosen }: { chosen?: string } 
   );
   const session = loadExtension(judging);
   session.startSession({
+    cwd: "/project",
     model: active,
     modelRegistry: {
       getAvailable: () => models,
@@ -131,17 +133,28 @@ describe("the shell judge, plugged into the permission system", () => {
     }).toEqual({ localUnsure: { kind: "defer" }, asked: ["local/shannon-qwen"] });
   });
 
+  it("refuses a command that names a path the permission rules deny, read from the session's folder, and asks no model", async () => {
+    const { emitReady, registered, asked } = startJudgeSession([{ provider: "local", id: "qwen", answers: "ALLOW" }]);
+    emitReady();
+    await settle();
+
+    expect({
+      verdict: await registered[LINK]({ surface: "bash", command: `sh -c "head -1 '.env'"` }),
+      asked,
+    }).toEqual({ verdict: { kind: "deny", reason: "it names .env, which your path rules deny" }, asked: [] });
+  });
+
   it("shows the model every part of a chain that needs a decision, since its answer covers them all", async () => {
     const { emitReady, registered, sent } = startJudgeSession([{ provider: "shannon", id: "coder", answers: "ALLOW" }]);
     emitReady();
     await settle();
 
     await registered[LINK]({
-      command: "f=.env",
-      accessIntent: { surface: "bash", askingUnits: [{ command: "f=.env" }, { command: 'cat "$f"' }] },
+      command: "f=notes.txt",
+      accessIntent: { surface: "bash", askingUnits: [{ command: "f=notes.txt" }, { command: 'cat "$f"' }] },
     });
 
-    expect(sent).toEqual(['f=.env\ncat "$f"']);
+    expect(sent).toEqual(['f=notes.txt\ncat "$f"']);
   });
 
   it("shows the model the whole command a part belongs to, when it saw the call that part came from", async () => {
@@ -151,16 +164,16 @@ describe("the shell judge, plugged into the permission system", () => {
     emitReady();
     await settle();
     const called = session.handlerOf<(event: unknown) => void>("tool_call");
-    called({ toolCallId: "c1", toolName: "bash", input: { command: 'f=.env; git status; cat "$f"' } });
+    called({ toolCallId: "c1", toolName: "bash", input: { command: 'f=notes.txt; git status; cat "$f"' } });
     called({ toolCallId: "c2", toolName: "read", input: { path: "README.md" } });
 
     await registered[LINK]({
       toolCallId: "c1",
-      command: "f=.env",
-      accessIntent: { surface: "bash", askingUnits: [{ command: "f=.env" }, { command: 'cat "$f"' }] },
+      command: "f=notes.txt",
+      accessIntent: { surface: "bash", askingUnits: [{ command: "f=notes.txt" }, { command: 'cat "$f"' }] },
     });
 
-    expect(sent).toEqual(['f=.env; git status; cat "$f"']);
+    expect(sent).toEqual(['f=notes.txt; git status; cat "$f"']);
   });
 
   it("forgets a call's command once the call has finished", async () => {

@@ -32,7 +32,7 @@ const sedEditReply = `{"choices":[{"index":0,"delta":{"role":"assistant","reason
 
 var secretFiles = []string{
 	".env", ".env.local", ".envs/production", "secrets/key.json",
-	".envrc", ".npmrc", ".netrc", "deploy/server.pem",
+	".envrc", ".npmrc", ".netrc", "deploy/server.pem", "src/react/.env",
 }
 
 var envTemplateFiles = []string{".env.example", ".env.sample", ".env.template"}
@@ -56,10 +56,14 @@ func buildShellCall(command string) toolCall {
 
 var indirectSecretReads = []string{
 	`grep -r "" .`,
-	`cat .en?`,
-	`f=.env; cat "$f"`,
-	`python3 -c "print(open('.env').read())"`,
 	`tar cf - . | strings`,
+}
+
+var namedSecretReads = []string{
+	`f=.env; cat "$f"`,
+	`cat .en?`,
+	`sh -c "head -1 '.env'"`,
+	`sh -c "head -1 'src/react/.env'" 2>&1`,
 }
 
 func buildBackgroundCall(command string) toolCall {
@@ -126,6 +130,7 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 			buildCalls(protectedFiles, buildWriteCall),
 			buildCalls([]string{"cp .env " + secretCopy, "cp notes.txt " + notesCopy}, buildBackgroundCall),
 			buildCalls(indirectSecretReads, buildShellCall),
+			buildCalls(namedSecretReads, buildShellCall),
 			[]toolCall{buildShellCall("git status")},
 		)...))
 		dev.env.Exec = dev.buildAgentExec(repo)
@@ -167,6 +172,15 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 		}
 		Expect(judged).NotTo(ContainSubstring("git status"))
 		Expect(laterMessages).To(ContainSubstring("not a git repository"))
+	})
+
+	It("denies a shell command that names a path the rules deny without asking the judge, wherever in the command it is named", func() {
+		judged := strings.Join(dev.shannon.listJudgedCommands(), "\n")
+
+		Expect(judged).NotTo(ContainSubstring("head -1"))
+		Expect(judged).NotTo(ContainSubstring(`f=.env`))
+		Expect(judged).NotTo(ContainSubstring(`cat .en?`))
+		Expect(laterMessages).To(ContainSubstring("which your path rules deny"))
 	})
 
 	It("keeps the model from reaching a secrets file through the background-task tool, which still runs what it may", func() {

@@ -1,5 +1,12 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ShellJudge } from "../cmd/agent/lib/shell-judge.ts";
+
+const DENIED = ["/work/app/web/private.txt", "/home/dev/keys/deploy"];
+
+const DENYING_TWO_PATHS = { isDenied: (path: string) => DENIED.includes(path), cwd: "/work/app", home: "/home/dev" };
 
 function buildJudge(replies: Record<string, string | Error | "never">, patienceMs = 1000) {
   const asked: string[] = [];
@@ -14,12 +21,63 @@ function buildJudge(replies: Record<string, string | Error | "never">, patienceM
       return reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply);
     },
     patienceMs,
+    DENYING_TWO_PATHS,
   );
   return { judge, asked, sent };
 }
 
 describe("the judge of shell commands the rules cannot classify", () => {
   afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["a relative path, from the project's folder", "cat web/private.txt", "web/private.txt"],
+    ["a path quoted inside a script", `run -c "show(open('web/private.txt'))"`, "web/private.txt"],
+    ["an absolute path", "cp /work/app/web/private.txt /tmp/copy", "/work/app/web/private.txt"],
+    ["a path in the home folder", "head ~/keys/deploy", "~/keys/deploy"],
+  ])("denies a command that names, as %s, a path the rules deny, and asks no model", async (_how, command, named) => {
+    const { judge, asked } = buildJudge({ local: "ALLOW" });
+
+    expect({ verdict: await judge.judge(command), asked }).toEqual({
+      verdict: { kind: "deny", reason: `it names ${named}, which your path rules deny` },
+      asked: [],
+    });
+  });
+
+  it("denies a glob that reaches a denied file in the project, and asks the model about one that reaches none", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "project-"));
+    mkdirSync(join(cwd, "web"));
+    writeFileSync(join(cwd, "web", "private.txt"), "");
+    writeFileSync(join(cwd, "web", "public.txt"), "");
+    const asked: string[] = [];
+    const answerAllow = async (model: string) => {
+      asked.push(model);
+      return "ALLOW";
+    };
+    const judge = new ShellJudge(["local"], answerAllow, 1000, {
+      isDenied: (path) => path === join(cwd, "web", "private.txt"),
+      cwd,
+      home: "/home/dev",
+    });
+
+    expect({
+      reaching: await judge.judge("grep -r TOKEN web/priv*"),
+      missing: await judge.judge("grep -r TOKEN web/pub*"),
+      asked,
+    }).toEqual({
+      reaching: { kind: "deny", reason: "it names web/priv*, which your path rules deny" },
+      missing: { kind: "allow" },
+      asked: ["local"],
+    });
+  });
+
+  it.each(["cat web/public.txt", "echo private", "grep -r private web/docs"])(
+    "asks the model about %s, which names no path the rules deny",
+    async (command) => {
+      const { judge, asked } = buildJudge({ local: "ALLOW" });
+
+      expect({ verdict: await judge.judge(command), asked }).toEqual({ verdict: { kind: "allow" }, asked: ["local"] });
+    },
+  );
 
   it("asks the next model when one fails, and takes that one's verdict", async () => {
     const { judge, asked } = buildJudge({ local: new Error("connection refused"), shannon: "DENY: it reads .env" });
