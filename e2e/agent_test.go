@@ -226,11 +226,13 @@ const doneReply = `{"choices":[{"index":0,"delta":{"role":"assistant","content":
 {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`
 
 const (
-	ctrlQ     = "\x11"
-	ctrlD     = "\x04"
-	ctrlComma = "\x1b[44;5u"
-	enter     = "\r"
-	escape    = "\x1b"
+	ctrlQ      = "\x11"
+	ctrlD      = "\x04"
+	ctrlComma  = "\x1b[44;5u"
+	enter      = "\r"
+	escape     = "\x1b"
+	leftArrow  = "\x1b[D"
+	rightArrow = "\x1b[C"
 )
 
 const (

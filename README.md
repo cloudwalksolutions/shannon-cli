@@ -233,7 +233,7 @@ Moving around while the panels have the keyboard:
 | Key | What it does |
 |-----|--------------|
 | `j` `k` or the arrow keys | Choose the row below or above. Past the last row, `j` goes into the panel below; past the first, `k` goes into the panel above. |
-| `h` `l` | Move to the previous or the next panel, as in lazygit. |
+| `h` `l` or `←` `→` | Move to the previous or the next panel, as in lazygit. |
 | `gg` `G` | Go to the first or the last row of the panel. |
 | `r` | Lists the PRs and the runs again now, from any panel. |
 | `Space` or `Esc` | Gives the keyboard back to the chat. |

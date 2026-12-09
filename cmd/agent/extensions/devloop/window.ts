@@ -166,26 +166,28 @@ export class DevloopWindow implements Component {
   }
 
   private buildMoveShortcuts(panel: Panel): Shortcut[] {
-    const matchSelect = (binding: "tui.select.down" | "tui.select.up") => matchBinding(this.keybindings, binding);
+    const matchArrow = (
+      binding: "tui.select.down" | "tui.select.up" | "tui.editor.cursorLeft" | "tui.editor.cursorRight",
+    ) => matchBinding(this.keybindings, binding);
     const unfocus = () => this.keyboard.unfocus();
     return [
       {
-        triggers: [matchKeys(MOVE_KEYS.rowBelow), matchSelect("tui.select.down")],
+        triggers: [matchKeys(MOVE_KEYS.rowBelow), matchArrow("tui.select.down")],
         label: MOVE_ROW_LABEL,
         act: () => this.moveRow(1),
       },
       {
-        triggers: [matchKeys(MOVE_KEYS.rowAbove), matchSelect("tui.select.up")],
+        triggers: [matchKeys(MOVE_KEYS.rowAbove), matchArrow("tui.select.up")],
         label: MOVE_ROW_LABEL,
         act: () => this.moveRow(-1),
       },
       {
-        triggers: [matchKeys(MOVE_KEYS.previousPanel)],
+        triggers: [matchKeys(MOVE_KEYS.previousPanel), matchArrow("tui.editor.cursorLeft")],
         label: MOVE_PANEL_LABEL,
         act: () => this.focusPanel(this.panelIndex - 1),
       },
       {
-        triggers: [matchKeys(MOVE_KEYS.nextPanel)],
+        triggers: [matchKeys(MOVE_KEYS.nextPanel), matchArrow("tui.editor.cursorRight")],
         label: MOVE_PANEL_LABEL,
         act: () => this.focusPanel(this.panelIndex + 1),
       },

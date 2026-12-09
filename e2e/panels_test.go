@@ -571,8 +571,8 @@ var _ = Describe("shannon's panels, side by side below the editor in a session j
 		Eventually(session.ReadAfterTyping(ctrlComma)).Should(showRunsFocused)
 	})
 
-	It("moves back to the previous panel, the PRs", func() {
-		Eventually(session.ReadAfterTyping(previousPanel)).Should(showPRsFocused)
+	It("moves back to the previous panel, the PRs, with the left arrow", func() {
+		Eventually(session.ReadAfterTyping(leftArrow)).Should(showPRsFocused)
 	})
 
 	It("changes to the next mode, floating, where the PRs keep the keyboard, and remembers it", func() {
@@ -580,9 +580,9 @@ var _ = Describe("shannon's panels, side by side below the editor in a session j
 		Eventually(savedState).Should(MatchJSON(`{"mode": "float"}`))
 	})
 
-	It("changes to the next mode, vertical, remembers it, and moves on to the next panel, the runs", func() {
+	It("changes to the next mode, vertical, remembers it, and moves on to the next panel, the runs, with the right arrow", func() {
 		Eventually(session.ReadAfterTyping(nextMode)).Should(showPRsFocused)
 		Eventually(savedState).Should(MatchJSON(`{"mode": "vertical"}`))
-		Eventually(session.ReadAfterTyping(nextPanel)).Should(showRunsFocused)
+		Eventually(session.ReadAfterTyping(rightArrow)).Should(showRunsFocused)
 	})
 })
