@@ -137,11 +137,11 @@ describe("the shell judge, plugged into the permission system", () => {
     await settle();
 
     await registered[LINK]({
-      command: "f=.env",
-      accessIntent: { surface: "bash", askingUnits: [{ command: "f=.env" }, { command: 'cat "$f"' }] },
+      command: "f=notes.txt",
+      accessIntent: { surface: "bash", askingUnits: [{ command: "f=notes.txt" }, { command: 'cat "$f"' }] },
     });
 
-    expect(sent).toEqual(['f=.env\ncat "$f"']);
+    expect(sent).toEqual(['f=notes.txt\ncat "$f"']);
   });
 
   it("shows the model the whole command a part belongs to, when it saw the call that part came from", async () => {
@@ -151,16 +151,16 @@ describe("the shell judge, plugged into the permission system", () => {
     emitReady();
     await settle();
     const called = session.handlerOf<(event: unknown) => void>("tool_call");
-    called({ toolCallId: "c1", toolName: "bash", input: { command: 'f=.env; git status; cat "$f"' } });
+    called({ toolCallId: "c1", toolName: "bash", input: { command: 'f=notes.txt; git status; cat "$f"' } });
     called({ toolCallId: "c2", toolName: "read", input: { path: "README.md" } });
 
     await registered[LINK]({
       toolCallId: "c1",
-      command: "f=.env",
-      accessIntent: { surface: "bash", askingUnits: [{ command: "f=.env" }, { command: 'cat "$f"' }] },
+      command: "f=notes.txt",
+      accessIntent: { surface: "bash", askingUnits: [{ command: "f=notes.txt" }, { command: 'cat "$f"' }] },
     });
 
-    expect(sent).toEqual(['f=.env; git status; cat "$f"']);
+    expect(sent).toEqual(['f=notes.txt; git status; cat "$f"']);
   });
 
   it("forgets a call's command once the call has finished", async () => {

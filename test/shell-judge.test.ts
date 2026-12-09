@@ -21,6 +21,43 @@ function buildJudge(replies: Record<string, string | Error | "never">, patienceM
 describe("the judge of shell commands the rules cannot classify", () => {
   afterEach(() => vi.useRealTimers());
 
+  it.each([
+    [`python3 -c "print(open('/Users/dev/app/src/react/.env').read())" 2>&1`, ".env"],
+    [`python3 -c "print(open('src/react/.env.development').read())"`, ".env.development"],
+    [`node -e "console.log(require('fs').readFileSync('api/.env.local','utf8'))"`, ".env.local"],
+    ["cat src/react/.env.development", ".env.development"],
+    ["grep -r KEY .env*", ".env*"],
+    ["cp .env /tmp/leak", ".env"],
+    ["cat ~/.ssh/id_ed25519", "~/.ssh/"],
+    ["head deploy/secrets/prod.json", "secrets/"],
+    ["cat .envrc", ".envrc"],
+    ["less key.pem", "key.pem"],
+  ])("denies %s without asking any model, because it names a secrets file", async (command, named) => {
+    const { judge, asked } = buildJudge({ local: "ALLOW" });
+
+    expect({ verdict: await judge.judge(command), asked }).toEqual({
+      verdict: {
+        kind: "deny",
+        reason: `it reads a secrets file (${named}); use list_env_keys for what an env file holds`,
+      },
+      asked: [],
+    });
+  });
+
+  it.each([
+    "cat .env.example",
+    "cp .env.sample src/.env.sample",
+    "cat src/.env.template",
+    "echo $ENVIRONMENT",
+    "envsubst < config.tmpl",
+    "grep -r environment src",
+    "cat docs/secrets.md",
+  ])("asks the model about %s, which names no secrets file", async (command) => {
+    const { judge, asked } = buildJudge({ local: "ALLOW" });
+
+    expect({ verdict: await judge.judge(command), asked }).toEqual({ verdict: { kind: "allow" }, asked: ["local"] });
+  });
+
   it("asks the next model when one fails, and takes that one's verdict", async () => {
     const { judge, asked } = buildJudge({ local: new Error("connection refused"), shannon: "DENY: it reads .env" });
 

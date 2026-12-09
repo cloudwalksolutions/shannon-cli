@@ -1,8 +1,13 @@
+import { findSecretPath } from "./secret-paths.ts";
+
 export type Verdict = { kind: "allow" } | { kind: "deny"; reason: string } | { kind: "defer" };
 
 export type Asks<Model> = (model: Model, rules: string, command: string, giveUp: AbortSignal) => Promise<string>;
 
 const UNDECIDED: Verdict = { kind: "defer" };
+
+const explainSecretDenial = (secret: string) =>
+  `it reads a secrets file (${secret}); use list_env_keys for what an env file holds`;
 
 export class ShellJudge<Model> {
   constructor(
@@ -12,6 +17,8 @@ export class ShellJudge<Model> {
   ) {}
 
   async judge(command: string): Promise<Verdict> {
+    const secret = findSecretPath(command);
+    if (secret) return { kind: "deny", reason: explainSecretDenial(secret) };
     if (command.length > LONGEST_JUDGED) return UNDECIDED;
     for (const model of this.models) {
       try {

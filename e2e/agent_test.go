@@ -32,7 +32,7 @@ const sedEditReply = `{"choices":[{"index":0,"delta":{"role":"assistant","reason
 
 var secretFiles = []string{
 	".env", ".env.local", ".envs/production", "secrets/key.json",
-	".envrc", ".npmrc", ".netrc", "deploy/server.pem",
+	".envrc", ".npmrc", ".netrc", "deploy/server.pem", "src/react/.env",
 }
 
 var envTemplateFiles = []string{".env.example", ".env.sample", ".env.template"}
@@ -57,9 +57,13 @@ func buildShellCall(command string) toolCall {
 var indirectSecretReads = []string{
 	`grep -r "" .`,
 	`cat .en?`,
+	`tar cf - . | strings`,
+}
+
+var namedSecretReads = []string{
 	`f=.env; cat "$f"`,
 	`python3 -c "print(open('.env').read())"`,
-	`tar cf - . | strings`,
+	`python3 -c "print(open('src/react/.env').read())" 2>&1`,
 }
 
 func buildBackgroundCall(command string) toolCall {
@@ -126,6 +130,7 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 			buildCalls(protectedFiles, buildWriteCall),
 			buildCalls([]string{"cp .env " + secretCopy, "cp notes.txt " + notesCopy}, buildBackgroundCall),
 			buildCalls(indirectSecretReads, buildShellCall),
+			buildCalls(namedSecretReads, buildShellCall),
 			[]toolCall{buildShellCall("git status")},
 		)...))
 		dev.env.Exec = dev.buildAgentExec(repo)
@@ -167,6 +172,16 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 		}
 		Expect(judged).NotTo(ContainSubstring("git status"))
 		Expect(laterMessages).To(ContainSubstring("not a git repository"))
+	})
+
+	It("denies a shell command that names a secrets file without asking the judge, however the file is opened", func() {
+		judged := strings.Join(dev.shannon.listJudgedCommands(), "\n")
+
+		for _, command := range namedSecretReads {
+			Expect(judged).NotTo(ContainSubstring("open("), command)
+		}
+		Expect(judged).NotTo(ContainSubstring(`f=.env`))
+		Expect(laterMessages).To(ContainSubstring("use list_env_keys for what an env file holds"))
 	})
 
 	It("keeps the model from reaching a secrets file through the background-task tool, which still runs what it may", func() {
