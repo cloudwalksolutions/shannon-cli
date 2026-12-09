@@ -1,15 +1,13 @@
-import { type Paint, spread } from "./frame.ts";
-import { statusIcon } from "./icons.ts";
+import type { Paint } from "./frame.ts";
 import { RowList } from "./row-list.ts";
+import { drawStatusRow, formatSeconds } from "./status-row.ts";
 import type { TestRunner } from "./test-runner.ts";
 
 const WORDS = { loading: "No runners: add .shannon/test-runners.yaml" };
 
-const formatSeconds = (ms: number, digits: number) => `${(ms / 1000).toFixed(digits)}s`;
+type RunnerRow = Pick<TestRunner, "name" | "status" | "elapsed" | "isQueued" | "lastMs">;
 
-type Shown = Pick<TestRunner, "name" | "status" | "elapsed" | "isQueued" | "lastMs">;
-
-export class RunnerRows<Runner extends Shown = TestRunner> extends RowList<Runner> {
+export class RunnerRows<Runner extends RunnerRow = TestRunner> extends RowList<Runner> {
   constructor(
     theme: Paint,
     private readonly runners: { all: Runner[] | undefined },
@@ -20,14 +18,12 @@ export class RunnerRows<Runner extends Shown = TestRunner> extends RowList<Runne
 
   render(width: number, look: { focused: boolean; spin: number; rows: number; hint?: string }): string[] {
     this.show({ items: this.runners.all });
-    return this.renderEach(width, look, WORDS, (runner) => this.renderRow(runner, width, look.spin), look.hint);
+    const drawRow = ({ status, name }: Runner, detail: string) =>
+      drawStatusRow(this.theme, { status, name, detail }, width, look.spin);
+    return this.renderEach(width, look, WORDS, (runner) => drawRow(runner, this.formatTiming(runner)), look.hint);
   }
 
-  private renderRow(runner: Runner, width: number, spin: number): string {
-    return spread(`${statusIcon(this.theme, runner.status, spin)} ${runner.name}`, this.timing(runner), width);
-  }
-
-  private timing(runner: Runner): string {
+  private formatTiming(runner: Runner): string {
     const elapsed = runner.elapsed();
     if (elapsed !== undefined) return formatSeconds(elapsed, 0);
     if (runner.isQueued) return this.theme.fg("muted", "queued");

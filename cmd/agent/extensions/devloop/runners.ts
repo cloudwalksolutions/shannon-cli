@@ -1,10 +1,8 @@
 import { type Static, Type } from "typebox";
 import { type Exec, newest } from "./command.ts";
 import { closed } from "./schema.ts";
-import { NameRules } from "./text.ts";
+import { validateName } from "./text.ts";
 import { splitTypedCommand } from "./typed-command.ts";
-
-const RUNNER_NAMES = new NameRules("runner");
 
 export const RunnerSchema = closed({
   name: Type.String(),
@@ -16,7 +14,7 @@ export type Runner = Static<typeof RunnerSchema>;
 
 export function validateRunner({ name, command }: Runner, others: Runner[]): string | undefined {
   const isTaken = (named: string) => others.some((other) => other.name === named);
-  const invalidName = RUNNER_NAMES.validate(name, isTaken);
+  const invalidName = validateName("runner", name, isTaken);
   if (invalidName) return invalidName;
   return command[0]?.trim() ? undefined : "A runner needs a command";
 }

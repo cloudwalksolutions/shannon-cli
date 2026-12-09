@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Job } from "../../cmd/agent/extensions/devloop/job.ts";
 import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { TestRunner } from "../../cmd/agent/extensions/devloop/test-runner.ts";
 
@@ -10,7 +11,7 @@ const resultIn = (ms: number, result: Result) =>
   new Promise<Result>((resolve) => setTimeout(() => resolve(result), ms));
 
 const runnerThat = (run: (signal: AbortSignal) => Promise<Result>) =>
-  new TestRunner(jest, { run: (_definition, signal) => run(signal) });
+  new TestRunner(jest, (_definition, signal) => run(signal));
 
 describe("TestRunner", () => {
   beforeEach(() => vi.useFakeTimers({ now: 5000 }));
@@ -61,20 +62,18 @@ describe("TestRunner", () => {
 
   it("holds what its command has printed so far while it runs, and not the run before's", async () => {
     const printing: ((soFar: string) => void)[] = [];
-    const runner = new TestRunner(jest, {
-      run: (_definition, _signal, onOutput) => {
-        printing.push(onOutput);
-        return resultIn(1000, { ...passed, output: "9 of 9 specs\n" });
-      },
+    const runner = new TestRunner(jest, (_definition, _signal, onOutput) => {
+      printing.push(onOutput);
+      return resultIn(1000, { ...passed, output: "9 of 9 specs\n" });
     });
     void runner.run();
     await vi.advanceTimersByTimeAsync(1000);
     void runner.run();
-    const asItStartsAgain = runner.lastOutput();
+    const asItStartsAgain = runner.readOutput();
 
     printing[1]("3 of 9 specs\n");
 
-    expect({ asItStartsAgain, whileItRuns: runner.lastOutput() }).toEqual({
+    expect({ asItStartsAgain, whileItRuns: runner.readOutput() }).toEqual({
       asItStartsAgain: "",
       whileItRuns: "3 of 9 specs\n",
     });
@@ -82,11 +81,9 @@ describe("TestRunner", () => {
 
   it("tells whoever watches its output each time more is printed, until they stop watching", async () => {
     const printing: ((soFar: string) => void)[] = [];
-    const runner = new TestRunner(jest, {
-      run: (_definition, _signal, onOutput) => {
-        printing.push(onOutput);
-        return resultIn(1000, passed);
-      },
+    const runner = new TestRunner(jest, (_definition, _signal, onOutput) => {
+      printing.push(onOutput);
+      return resultIn(1000, passed);
     });
     const seen: string[] = [];
     void runner.run();
@@ -113,7 +110,7 @@ describe("TestRunner", () => {
     runner.stop();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect({ status: runner.status, output: runner.lastOutput(), ms: runner.lastMs() }).toEqual({
+    expect({ status: runner.status, output: runner.readOutput(), ms: runner.lastMs() }).toEqual({
       status: "stopped",
       output: "3 of 9 specs\n",
       ms: 300,
@@ -182,7 +179,7 @@ describe("TestRunner", () => {
     everything.abort();
     await vi.advanceTimersByTimeAsync(100);
 
-    expect({ commandStopped: signals[0].aborted, ran: await running, kept: runner.lastOutput() }).toEqual({
+    expect({ commandStopped: signals[0].aborted, ran: await running, kept: runner.readOutput() }).toEqual({
       commandStopped: true,
       ran: undefined,
       kept: undefined,
@@ -200,10 +197,12 @@ describe("TestRunner", () => {
   });
 
   it("quotes a part of its command that holds spaces when it describes its failure, as the panel shows it", async () => {
-    const inAShell = new TestRunner(
-      { name: "all", command: ["sh", "-c", "npm test"] },
-      { run: async () => ({ status: "fail", output: "", ms: 10, code: 1 }) },
-    );
+    const inAShell = new TestRunner({ name: "all", command: ["sh", "-c", "npm test"] }, async () => ({
+      status: "fail",
+      output: "",
+      ms: 10,
+      code: 1,
+    }));
 
     await inAShell.run();
 
@@ -211,11 +210,12 @@ describe("TestRunner", () => {
   });
 
   it("describes its failure as a job's when it runs one of the project's jobs", async () => {
-    const migrate = new TestRunner(
-      { name: "migrate", command: ["make", "migrate"] },
-      { run: async () => ({ status: "fail", output: "", ms: 10, code: 2 }) },
-      "Job",
-    );
+    const migrate = new Job({ name: "migrate", command: ["make", "migrate"] }, async () => ({
+      status: "fail",
+      output: "",
+      ms: 10,
+      code: 2,
+    }));
 
     await migrate.run();
 

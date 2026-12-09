@@ -416,7 +416,7 @@ written to the file, and a server cannot be edited or removed while one of its c
 
 The agent has four tools for these programs: `list_programs`, `start_program`, `stop_program` and
 `read_program_logs`. The session follows `.shannon/programs.yaml` and `.shannon/test-runners.yaml`
-while it is open: what you, the agent or another session writes to them shows in the panels and in
+(or their `.json` twins, also when one is first written mid-session) while it is open: what you, the agent or another session writes to them shows in the panels and in
 these tools within a second, and whatever is running keeps running. A file that stops being valid
 is reported and the last valid list is kept. `start_program` takes an `instance` number to start a copy of a server.
 

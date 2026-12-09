@@ -1,12 +1,26 @@
-import { type Paint, spread } from "./frame.ts";
-import { statusIcon } from "./icons.ts";
+import type { Paint } from "./frame.ts";
 import { isServer, type Program } from "./project-programs.ts";
 import { RowList } from "./row-list.ts";
 import type { Server } from "./server.ts";
+import { drawStatusRow, formatSeconds, type StatusRow } from "./status-row.ts";
 
 const WORDS = { loading: "No programs: add .shannon/programs.yaml" };
 
-const formatSeconds = (ms: number, digits: number) => `${(ms / 1000).toFixed(digits)}s`;
+function pickIconStatus({ status }: Server): StatusRow["status"] {
+  if (status === "starting") return "running";
+  return status === "running" ? "up" : status;
+}
+
+function formatDetail(program: Program): string {
+  if (isServer(program)) {
+    if (program.status === "elsewhere") return "runs elsewhere";
+    return program.port === undefined ? "server" : `server :${program.port}`;
+  }
+  const ms = program.elapsed();
+  if (ms !== undefined) return `job ${formatSeconds(ms, 0)}`;
+  const lastMs = program.lastMs();
+  return lastMs === undefined ? "job" : `job ${formatSeconds(lastMs, 1)}`;
+}
 
 export class ProgramRows extends RowList<Program> {
   constructor(
@@ -19,27 +33,10 @@ export class ProgramRows extends RowList<Program> {
 
   render(width: number, look: { focused: boolean; spin: number; rows: number; hint?: string }): string[] {
     this.show({ items: this.programs.all });
-    return this.renderEach(width, look, WORDS, (program) => this.renderRow(program, width, look.spin), look.hint);
+    const drawRow = (program: Program) => {
+      const status = isServer(program) ? pickIconStatus(program) : program.status;
+      return drawStatusRow(this.theme, { status, name: program.name, detail: formatDetail(program) }, width, look.spin);
+    };
+    return this.renderEach(width, look, WORDS, drawRow, look.hint);
   }
-
-  private renderRow(program: Program, width: number, spin: number): string {
-    const icon = statusIcon(this.theme, isServer(program) ? pickIconStatus(program) : program.status, spin);
-    return spread(`${icon} ${program.name}`, describe(program), width);
-  }
-}
-
-function pickIconStatus({ status }: Server) {
-  if (status === "starting") return "running";
-  return status === "running" ? "up" : status;
-}
-
-function describe(program: Program): string {
-  if (isServer(program)) {
-    if (program.status === "elsewhere") return "runs elsewhere";
-    return program.port === undefined ? "server" : `server :${program.port}`;
-  }
-  const ms = program.elapsed();
-  if (ms !== undefined) return `job ${formatSeconds(ms, 0)}`;
-  const lastMs = program.lastMs();
-  return lastMs === undefined ? "job" : `job ${formatSeconds(lastMs, 1)}`;
 }

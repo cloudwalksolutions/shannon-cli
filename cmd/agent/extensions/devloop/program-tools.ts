@@ -5,8 +5,6 @@ import { visibleText } from "./text.ts";
 
 const LINES_READ = 100;
 
-const ASK_AGAIN_EVERY_MS = 200;
-
 const Named = Type.Object({ name: Type.String({ description: "The program's name, as list_programs gives it" }) });
 
 const Logs = Type.Object({
@@ -36,31 +34,25 @@ export type ProgramTool<Params extends TObject = TObject> = {
   answer(params: Static<Params>): Promise<string>;
 };
 
-type Programs = Pick<ProjectPrograms, "all" | "find" | "start" | "stop" | "check" | "addCopy">;
+type Programs = Pick<ProjectPrograms, "all" | "find" | "startOrRestart" | "stop" | "check" | "addCopy">;
 
 const describeStatus = (program: Program) => (program.status === "elsewhere" ? "runs elsewhere" : program.status);
 
 function describeProgram(program: Program): string {
   const facts = [
-    isServer(program) ? "server" : "job",
+    program.kind,
     describeStatus(program),
-    isServer(program) && program.port !== undefined && `port ${program.port}`,
+    program.port !== undefined && `port ${program.port}`,
     `runs: ${program.quoteCommand()}`,
   ];
   return `${program.name}: ${facts.filter(Boolean).join(", ")}`;
 }
-
-const readOutput = (program: Program) => (isServer(program) ? program.readOutput() : (program.lastOutput() ?? ""));
 
 const takeLastLines = (output: string, count: number) =>
   output.trimEnd().split(/\r?\n/).slice(-count).map(visibleText).join("\n");
 
 const explainLeavingAlone = (server: Server) =>
   `${server.name} already runs outside Shannon: its port ${server.port} answers. It is the user's, so it was left alone.`;
-
-async function waitUntilStarted(server: Server): Promise<void> {
-  while (server.status === "starting") await new Promise((later) => setTimeout(later, ASK_AGAIN_EVERY_MS));
-}
 
 export function buildProgramTools(programs: Programs): ProgramTool[] {
   const answerAboutNamedProgram = (act: (program: Program, params: Asked) => Promise<string> | string) => {
@@ -75,16 +67,14 @@ export function buildProgramTools(programs: Programs): ProgramTool[] {
   const start = async (named: Program, { instance }: Asked) => {
     const program = instance === undefined ? named : programs.addCopy(named, instance);
     if (typeof program === "string") return program;
-    await programs.start(program);
+    await programs.startOrRestart(program);
     if (!isServer(program)) return `${program.name} ${program.status === "pass" ? "passed" : describeFailure(program)}`;
     if (program.status === "elsewhere") return explainLeavingAlone(program);
-    await waitUntilStarted(program);
     return program.status === "running" ? `${program.name} is running` : describeFailure(program);
   };
   const stop = async (program: Program) => {
     if (program.status === "elsewhere") return explainLeavingAlone(program as Server);
-    const up = isServer(program) ? program.isOurs : program.isBusy;
-    if (!up) return `${program.name} is not running`;
+    if (!program.isUp) return `${program.name} is not running`;
     await programs.stop(program);
     return `${program.name} is ${program.status === "fail" ? "still up: stopping it failed" : "stopped"}`;
   };
@@ -104,7 +94,7 @@ export function buildProgramTools(programs: Programs): ProgramTool[] {
       does: "Read the last lines one of the project's programs has printed since Shannon started it.",
       parameters: Logs,
       answer: answerAboutNamedProgram((program, { lines = LINES_READ }) => {
-        return takeLastLines(readOutput(program), lines) || `${program.name} has printed nothing`;
+        return takeLastLines(program.readOutput() ?? "", lines) || `${program.name} has printed nothing`;
       }),
     },
     {
@@ -124,6 +114,6 @@ export function buildProgramTools(programs: Programs): ProgramTool[] {
 }
 
 function describeFailure(program: Program): string {
-  const printed = takeLastLines(readOutput(program), LINES_READ);
+  const printed = takeLastLines(program.readOutput() ?? "", LINES_READ);
   return `${program.name} has failed. What it printed last:\n${printed}`;
 }

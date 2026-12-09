@@ -2,7 +2,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { JobSchema, type ProgramDefinitions, ServerSchema, validatePrograms } from "./programs.ts";
 import { closed, problemsIn, type Validated } from "./schema.ts";
-import { SettingsFile } from "./settings-file.ts";
+import type { SettingsFile } from "./settings-file.ts";
 
 const Schema = closed({
   servers: Type.Optional(Type.Array(ServerSchema)),
@@ -17,20 +17,16 @@ function validateWrittenPrograms(written: unknown): Validated<ProgramDefinitions
 }
 
 export class ProgramsFile {
-  private readonly file: SettingsFile;
+  constructor(private readonly file: SettingsFile) {}
 
-  constructor(path: string) {
-    this.file = new SettingsFile(path);
-  }
-
-  load(): { programs?: ProgramDefinitions; problems: string[] } {
+  load(): { definitions?: ProgramDefinitions; problems: string[] } {
     const { held, problems } = this.file.validate(validateWrittenPrograms);
-    if (problems.length) return { programs: { servers: [], jobs: [] }, problems };
-    return { programs: held, problems };
+    if (problems.length) return { definitions: { servers: [], jobs: [] }, problems };
+    return { definitions: held, problems };
   }
 
   save({ servers, jobs }: ProgramDefinitions): string | undefined {
-    const written = { ...(servers.length && { servers }), ...(jobs.length && { jobs }) };
-    return this.file.replace(validateWrittenPrograms, written);
+    const nonEmptyLists = { ...(servers.length && { servers }), ...(jobs.length && { jobs }) };
+    return this.file.replace(validateWrittenPrograms, nonEmptyLists);
   }
 }

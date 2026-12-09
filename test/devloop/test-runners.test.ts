@@ -25,7 +25,7 @@ function testRunners(run: (runner: Runner, signal: AbortSignal) => Promise<Resul
   const file = {
     holds: definitions as Runner[] | undefined,
     problems: [] as string[],
-    load: () => ({ runners: file.holds, problems: file.problems }),
+    load: () => ({ definitions: file.holds, problems: file.problems }),
     save: (list: Runner[]) => {
       if (file.problems.length > 0) return "test-runners.json could not be read; fix it first";
       kept.push(list);
@@ -39,7 +39,7 @@ function testRunners(run: (runner: Runner, signal: AbortSignal) => Promise<Resul
     redraw: () => changes.count++,
     file,
   });
-  const the = (name: string) => runners.all?.find((runner) => runner.isNamed(name)) as TestRunner;
+  const the = (name: string) => runners.all?.find((runner) => runner.name === name) as TestRunner;
   const listed = () => runners.all?.map((runner) => runner.toDefinition());
   return { runners, the, listed, told, changes, kept, file };
 }
@@ -333,7 +333,7 @@ describe("TestRunners", () => {
       stopped: signals[0].aborted,
       told,
       changes: changes.count - changesBefore,
-      kept: the("jest").lastOutput(),
+      kept: the("jest").readOutput(),
     }).toEqual({ starts: ["jest"], stopped: true, told: [], changes: 0, kept: undefined });
   });
 });

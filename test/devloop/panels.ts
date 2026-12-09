@@ -128,7 +128,7 @@ export function fakeRunnersFile(held: Runner[] | undefined) {
   const saved: Runner[][] = [];
   return {
     saved,
-    load: () => ({ runners: saved.at(-1) ?? held, problems: [] }),
+    load: () => ({ definitions: saved.at(-1) ?? held, problems: [] }),
     save: (list: Runner[]) => {
       saved.push(list);
       return undefined;
@@ -140,7 +140,7 @@ export function fakeProgramsFile(held: ProgramDefinitions | undefined) {
   const saved: ProgramDefinitions[] = [];
   return {
     saved,
-    load: () => ({ programs: saved.at(-1) ?? held, problems: [] }),
+    load: () => ({ definitions: saved.at(-1) ?? held, problems: [] }),
     save: (programs: ProgramDefinitions) => {
       saved.push(programs);
       return undefined;
@@ -163,7 +163,7 @@ export function openPrograms(given: Partial<ProgramsGiven> = {}) {
   const { reports, told, remembered } = spyReports();
   const { shown, showOutput, close } = spyOutput();
   const file = fakeProgramsFile("programs" in given ? given.programs : { servers: [], jobs: [] });
-  const programs = new ProjectPrograms(file.load().programs, {
+  const programs = new ProjectPrograms(file.load().definitions, {
     exec: (command, args, { signal, onOutput = () => {} } = {}) =>
       new Promise((ended) =>
         started.push({
@@ -197,6 +197,6 @@ export function openTests(given: Partial<TestsGiven> = {}) {
     reports = spyReports().reports,
   } = given;
   const file = given.file ?? fakeRunnersFile("runners" in given ? given.runners : [JEST]);
-  const runners = new TestRunners(file.load().runners, { run: runTest, reports, redraw, file });
+  const runners = new TestRunners(file.load().definitions, { run: runTest, reports, redraw, file });
   return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
 }

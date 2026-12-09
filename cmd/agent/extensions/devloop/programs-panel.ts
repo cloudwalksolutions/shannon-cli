@@ -2,13 +2,11 @@ import type { Ask } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
-import type { Output } from "./output.ts";
-import { CONFIRM, type Key, type Look, type Panel, writeBadge } from "./panel.ts";
+import { type ShowOutput, streamOutput } from "./output.ts";
+import { CONFIRM, formatCommandHint, type Key, type Look, type Panel, RowsPanel, writeBadge } from "./panel.ts";
 import { ProgramRows } from "./program-rows.ts";
 import { buildProgram, type ServerDefinition, type TypedProgram } from "./programs.ts";
-import { isCopy, isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
-import type { ServerStatus } from "./server.ts";
-import { visibleText } from "./text.ts";
+import { isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
 import { quoteCommand } from "./typed-command.ts";
 
 export const PROGRAMS_KEYS = {
@@ -28,7 +26,7 @@ export type ProgramsHost = {
     ProjectPrograms,
     | "all"
     | "count"
-    | "start"
+    | "startOrRestart"
     | "stop"
     | "stopAll"
     | "check"
@@ -39,26 +37,19 @@ export type ProgramsHost = {
     | "findUnusedInstance"
   >;
   reports: FailureReports;
-  showOutput(title: string, text: string, onClose: () => void): Output;
+  showOutput: ShowOutput;
   ask: Ask;
   openInBrowser(url: string): Promise<string | undefined>;
 };
 
 const KINDS: ProgramKind[] = ["server", "job"];
 
-const ANSWERING: ServerStatus[] = ["running", "elsewhere"];
-
-const isOnItsWay = (program: Program) =>
-  isServer(program) ? program.status === "starting" || program.status === "stopping" : program.isBusy;
-
-export class ProgramsPanel implements Panel {
-  private readonly rows: ProgramRows;
-
+export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Panel {
   constructor(
-    private readonly theme: Paint,
+    theme: Paint,
     private readonly host: ProgramsHost,
   ) {
-    this.rows = new ProgramRows(theme, host.programs);
+    super(theme, new ProgramRows(theme, host.programs));
   }
 
   title(): string {
@@ -67,6 +58,14 @@ export class ProgramsPanel implements Panel {
 
   badge(): string {
     return writeBadge(this.rows.position(), this.host.reports);
+  }
+
+  render(width: number, look: Look): string[] {
+    return this.rows.render(width, { ...look, hint: formatCommandHint(look, this.rows.chosen()) });
+  }
+
+  doubleClicked(): void {
+    this.showChosenOutput();
   }
 
   summary(): string | undefined {
@@ -80,48 +79,32 @@ export class ProgramsPanel implements Panel {
     return `Programs ${counted.filter(Boolean).join(" ") || statusIcon(this.theme, "idle", 0)}`;
   }
 
-  render(width: number, look: Look): string[] {
-    const chosen = this.rows.chosen();
-    const wouldRun = look.focused && chosen ? visibleText(chosen.quoteCommand()).trim() : undefined;
-    return this.rows.render(width, { ...look, hint: wouldRun });
+  private showChosenOutput(): void {
+    const program = this.rows.chosen();
+    if (program) streamOutput(this.host.showOutput, program);
   }
 
-  move(delta: number): boolean {
-    return this.rows.move(delta);
-  }
-
-  chooseRow(row: number): boolean {
-    return this.rows.chooseRow(row);
-  }
-
-  toTop(): void {
-    this.rows.toTop();
-  }
-
-  toBottom(): void {
-    this.rows.toBottom();
-  }
-
-  doubleClicked(): void {
-    this.showChosenOutput();
+  private async removeIfConfirmed(program: Program): Promise<void> {
+    if (!(await this.host.ask.whether(`Remove the program ${program.name}?`))) return;
+    this.rows.say(this.host.programs.remove(program));
   }
 
   keys(): Key[] {
     const { programs, reports } = this.host;
-    const actOnChosen = (act: (program: Program) => unknown) => () => {
-      const chosen = this.rows.chosen();
-      if (chosen) void act(chosen);
-    };
     return [
-      { key: PROGRAMS_KEYS.run, hint: "start", act: actOnChosen((program) => programs.start(program)) },
+      { key: PROGRAMS_KEYS.run, hint: "start", act: this.actOnChosen((program) => programs.startOrRestart(program)) },
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
-      { key: PROGRAMS_KEYS.stop, hint: "stop", act: actOnChosen((program) => programs.stop(program)) },
+      { key: PROGRAMS_KEYS.stop, hint: "stop", act: this.actOnChosen((program) => programs.stop(program)) },
       { key: PROGRAMS_KEYS.tellAgent, hint: "tell agent", act: () => reports.flip() },
       { key: PROGRAMS_KEYS.add, hint: "new", act: () => void this.addProgram() },
-      { key: PROGRAMS_KEYS.edit, hint: "edit", act: actOnChosen((program) => this.editProgram(program)) },
-      { key: PROGRAMS_KEYS.remove, hint: "delete", act: actOnChosen((program) => this.removeProgram(program)) },
-      { key: PROGRAMS_KEYS.copy, hint: "copy", act: actOnChosen((program) => this.startCopy(program)) },
-      { key: PROGRAMS_KEYS.open, hint: "browser", act: actOnChosen((program) => this.openInBrowser(program)) },
+      { key: PROGRAMS_KEYS.edit, hint: "edit", act: this.actOnChosen((program) => this.editProgram(program)) },
+      {
+        key: PROGRAMS_KEYS.remove,
+        hint: "delete",
+        act: this.actOnChosen((program) => this.removeIfConfirmed(program)),
+      },
+      { key: PROGRAMS_KEYS.copy, hint: "copy", act: this.actOnChosen((program) => this.startCopy(program)) },
+      { key: PROGRAMS_KEYS.open, hint: "browser", act: this.actOnChosen((program) => this.openInBrowser(program)) },
     ];
   }
 
@@ -130,19 +113,11 @@ export class ProgramsPanel implements Panel {
   }
 
   busy(): boolean {
-    return (this.host.programs.all ?? []).some(isOnItsWay);
+    return (this.host.programs.all ?? []).some((program) => program.isBusy);
   }
 
   stop(): void {
     void this.host.programs.stopAll();
-  }
-
-  private showChosenOutput(): void {
-    const program = this.rows.chosen();
-    const output = program && (isServer(program) ? program.readOutput() : program.lastOutput());
-    if (!program || output === undefined) return;
-    const shown = this.host.showOutput(`${program.name} output`, output, () => stopWatching());
-    const stopWatching = program.watchOutput((soFar) => shown.setText(soFar));
   }
 
   private async addProgram(): Promise<void> {
@@ -155,14 +130,9 @@ export class ProgramsPanel implements Panel {
   }
 
   private async editProgram(program: Program): Promise<void> {
-    if (isCopy(program)) return this.rows.say(`Edit ${program.toDefinition().name} instead`);
-    const typed = await this.askForAProgram(isServer(program) ? "server" : "job", program.toDefinition());
+    if (program.isCopy) return this.rows.say(`Edit ${program.toDefinition().name} instead`);
+    const typed = await this.askForAProgram(program.kind, program.toDefinition());
     if (typed) this.rows.say(this.host.programs.change(program, typed));
-  }
-
-  private async removeProgram(program: Program): Promise<void> {
-    if (!(await this.host.ask.whether(`Remove the program ${program.name}?`))) return;
-    this.rows.say(this.host.programs.remove(program));
   }
 
   private async startCopy(program: Program): Promise<void> {
@@ -172,14 +142,12 @@ export class ProgramsPanel implements Panel {
     if (typed === undefined) return;
     const copy = programs.addCopy(program, Number(typed));
     if (typeof copy === "string") return this.rows.say(copy);
-    await programs.start(copy);
+    await programs.startOrRestart(copy);
   }
 
   private async openInBrowser(program: Program): Promise<void> {
-    const port = isServer(program) ? program.port : undefined;
-    if (!isServer(program) || port === undefined) return this.rows.say(`${program.name} names no port to open`);
-    if (!ANSWERING.includes(program.status)) return this.rows.say(`Start ${program.name} first`);
-    this.rows.say(await this.host.openInBrowser(`http://localhost:${port}`));
+    const found = isServer(program) ? program.findBrowserUrl() : { refusal: `${program.name} names no port to open` };
+    this.rows.say("refusal" in found ? found.refusal : await this.host.openInBrowser(found.url));
   }
 
   private async askForAProgram(kind: ProgramKind, now?: ServerDefinition): Promise<ServerDefinition | undefined> {

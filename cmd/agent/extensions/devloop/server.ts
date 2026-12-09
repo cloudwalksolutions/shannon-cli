@@ -1,5 +1,6 @@
+import { isDeepStrictEqual } from "node:util";
 import { describeEnding, type Ending, reportWithItsLastOutput } from "./ending.ts";
-import type { ServerDefinition } from "./programs.ts";
+import { HIGHEST_PORT, type ServerDefinition } from "./programs.ts";
 import { quoteCommand } from "./typed-command.ts";
 
 const ASK_ITS_PORT_EVERY_MS = 500;
@@ -23,6 +24,7 @@ type World = {
 const OURS: ServerStatus[] = ["starting", "running", "stopping"];
 
 export class Server {
+  readonly kind = "server";
   private state: Exclude<ServerStatus, "elsewhere"> = "idle";
   private answersElsewhere = false;
   private printed = "";
@@ -30,6 +32,7 @@ export class Server {
   private toldToStop?: AbortController;
   private gone: Promise<void> = Promise.resolve();
   private stopFollowingItsLogs: () => Promise<void> = async () => {};
+  private copyList: Server[] = [];
 
   constructor(
     private readonly definition: ServerDefinition,
@@ -45,6 +48,56 @@ export class Server {
     return this.definition.port === undefined ? undefined : this.definition.port + this.instance;
   }
 
+  get isCopy(): boolean {
+    return this.instance > 0;
+  }
+
+  get copies(): Server[] {
+    return this.copyList.toSorted((one, other) => one.instance - other.instance);
+  }
+
+  copy(instance: number): Server | string {
+    const { name, port } = this.definition;
+    if (port === undefined) return `${name} names no port, so a copy would be the same program`;
+    if (!Number.isInteger(instance) || instance < 1) return "The instance number must be a whole number from 1 up";
+    if (port + instance > HIGHEST_PORT) {
+      return `Instance ${instance} of ${name} would be past the highest port, ${HIGHEST_PORT}`;
+    }
+    const existing = this.copyList.find((copy) => copy.instance === instance);
+    if (existing) return existing;
+    const copy = new Server(this.definition, this.world, instance);
+    this.copyList.push(copy);
+    this.world.changed();
+    return copy;
+  }
+
+  findUnusedInstance(): number {
+    for (let instance = 1; ; instance++) if (!this.copyList.some((copy) => copy.instance === instance)) return instance;
+  }
+
+  forgetCopy(copy: Server): void {
+    this.copyList = this.copyList.filter((other) => other !== copy);
+    this.world.changed();
+  }
+
+  findRunning(): Server | undefined {
+    return [this, ...this.copies].find((server) => server.isOurs);
+  }
+
+  get isBusy(): boolean {
+    return this.state === "starting" || this.state === "stopping";
+  }
+
+  get isUp(): boolean {
+    return this.isOurs;
+  }
+
+  findBrowserUrl(): { url: string } | { refusal: string } {
+    if (this.port === undefined) return { refusal: `${this.name} names no port to open` };
+    const isListening = this.status === "running" || this.status === "elsewhere";
+    return isListening ? { url: `http://localhost:${this.port}` } : { refusal: `Start ${this.name} first` };
+  }
+
   get status(): ServerStatus {
     return !this.isOurs && this.answersElsewhere ? "elsewhere" : this.state;
   }
@@ -55,6 +108,10 @@ export class Server {
 
   quoteCommand(): string {
     return quoteCommand(this.definition.command);
+  }
+
+  isAsWritten(definition: ServerDefinition): boolean {
+    return isDeepStrictEqual(this.definition, definition);
   }
 
   toDefinition(): ServerDefinition {
@@ -91,7 +148,7 @@ export class Server {
     this.toldToStop = toldToStop;
     const ending = this.run(this.definition.command, toldToStop.signal);
     if (this.definition.stop) await this.comeUpOnceStartedBy(ending, toldToStop.signal);
-    else this.stayUpUntil(ending, toldToStop.signal);
+    else await this.stayUpUntil(ending, toldToStop.signal);
   }
 
   async stop(): Promise<void> {
@@ -109,13 +166,13 @@ export class Server {
     await this.start();
   }
 
-  private stayUpUntil(ending: Promise<Ending>, toldToStop: AbortSignal): void {
+  private async stayUpUntil(ending: Promise<Ending>, toldToStop: AbortSignal): Promise<void> {
     this.gone = ending.then((ended) => {
       if (toldToStop.aborted) this.become("stopped");
       else this.fail(`stopped by itself: ${this.quoteCommand()}${describeEnding(ended)}`);
     });
     if (this.port === undefined) this.become("running");
-    else void this.becomeRunningOnceItsPortAnswers(this.port, toldToStop);
+    else await this.becomeRunningOnceItsPortAnswers(this.port, toldToStop);
   }
 
   private async comeUpOnceStartedBy(starting: Promise<Ending>, toldToStop: AbortSignal): Promise<void> {

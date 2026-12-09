@@ -3,11 +3,11 @@ import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { LogView } from "./log-view.ts";
 import type { Output } from "./output.ts";
-import { CONFIRM, type Key, type Look, type Panel, writeBadge } from "./panel.ts";
+import { CONFIRM, type Key, type Look, type Panel, RowsPanel, writeBadge } from "./panel.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { type Polling, poll } from "./poll.ts";
 import { RunRows } from "./run-rows.ts";
-import { isRunning, type RunsView } from "./runs.ts";
+import { isRunning, type Run, type RunsView } from "./runs.ts";
 import { type Outcome, WatchedRuns } from "./watch.ts";
 
 const SETTLE_MS = 250;
@@ -24,8 +24,7 @@ export type RunsHost = {
   redraw(): void;
 };
 
-export class RunsPanel implements Panel {
-  private readonly rows: RunRows;
+export class RunsPanel extends RowsPanel<Run, RunRows> implements Panel {
   private branch = "";
   private running = new Set<string>();
   private readonly following = new BranchFollow(SETTLE_MS, () => this.restartPoll());
@@ -37,7 +36,7 @@ export class RunsPanel implements Panel {
     theme: Paint,
     private readonly host: RunsHost,
   ) {
-    this.rows = new RunRows(theme);
+    super(theme, new RunRows(theme));
     this.watched = new WatchedRuns(host.pipeline);
     this.polling = this.poll();
   }
@@ -56,22 +55,6 @@ export class RunsPanel implements Panel {
 
   render(width: number, look: Look): string[] {
     return this.rows.render(width, { ...look, isWatched: (run) => this.watched.includes(run, this.branch) });
-  }
-
-  move(delta: number): boolean {
-    return this.rows.move(delta);
-  }
-
-  chooseRow(row: number): boolean {
-    return this.rows.chooseRow(row);
-  }
-
-  toTop(): void {
-    this.rows.toTop();
-  }
-
-  toBottom(): void {
-    this.rows.toBottom();
   }
 
   keys(): Key[] {
