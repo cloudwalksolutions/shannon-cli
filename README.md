@@ -204,7 +204,7 @@ These two keys work from anywhere in a session:
 | `Ctrl+Q` | `keys.toggle` | Shows or hides the panels without moving the keyboard. Every terminal sends this one, so it is the way in when yours does not send `Ctrl+,`. |
 
 `Ctrl+,` (Ctrl and the comma key) only arrives from a terminal that sends extended keys. When yours
-does not, the session says so at start. In tmux, add `set -g extended-keys on` to `~/.tmux.conf` and
+does not, the session says so at start. In tmux, add `set -g extended-keys on` and `set -g extended-keys-format csi-u` to `~/.tmux.conf` and
 restart tmux. Until then `Ctrl+Q` shows the panels and a click gives them the keyboard, or set
 `keys.focus` to a key every terminal sends, such as `"ctrl+space"` or `"f2"`.
 

@@ -23,7 +23,7 @@ export function formatUnsentKeysAdvice(
 ): string {
   const named = unsent.map(([action, key]) => `${key} (keys.${action})`).join(", ");
   const fix = isInTmux
-    ? "Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux"
+    ? "Add `set -g extended-keys on` and `set -g extended-keys-format csi-u` to ~/.tmux.conf and restart tmux"
     : "Turn on extended keys in the terminal";
   return `This terminal does not send ${named}. ${fix}, or set another key in your devloop.json. Meanwhile ${toggleKey} shows the panels and a click gives them the keyboard.`;
 }
