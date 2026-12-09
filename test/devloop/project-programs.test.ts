@@ -276,6 +276,22 @@ describe("a project's programs", () => {
     });
   });
 
+  it("take in what was written to the file since when they are reloaded, the ones already up staying up, and redraw", async () => {
+    const { programs, the, file, statuses, changes } = programsOf();
+    void programs.start(the("api"));
+    await settle();
+    file.saved.push({ servers: [web], jobs: [migrate] });
+    const before = changes.count;
+
+    programs.reload();
+
+    expect({ statuses: statuses(), redrawn: changes.count > before, saved: file.saved.length }).toEqual({
+      statuses: { web: "idle", api: "running", migrate: "idle" },
+      redrawn: true,
+      saved: 1,
+    });
+  });
+
   it("take in what another session saved to the file since, when one is added", () => {
     const { programs, file } = programsOf();
     file.saved.push({ servers: [api], jobs: [migrate, { name: "seed", command: ["make", "seed"] }] });
