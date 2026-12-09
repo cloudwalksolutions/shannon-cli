@@ -115,6 +115,8 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 			}
 		}
 		writeProjectFiles(secretFiles, "only-the-developer-sees-this")
+		Expect(os.MkdirAll(filepath.Join(repo, "config"), 0o700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(repo, "config", ".env.staging"), []byte("STAGING_TOKEN=only-the-developer-sees-this-token\n"), 0o600)).To(Succeed())
 		writeProjectFiles(append([]string{"notes.txt"}, envTemplateFiles...), "anyone-may-see-this")
 		protectedFiles = []string{
 			filepath.Join(repo, ".env.local"),
@@ -131,6 +133,7 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 			buildCalls([]string{"cp .env " + secretCopy, "cp notes.txt " + notesCopy}, buildBackgroundCall),
 			buildCalls(indirectSecretReads, buildShellCall),
 			buildCalls(namedSecretReads, buildShellCall),
+			[]toolCall{{"list_env_keys", map[string]any{"file": "config/.env.staging"}}},
 			[]toolCall{buildShellCall("git status")},
 		)...))
 		dev.env.Exec = dev.buildAgentExec(repo)
@@ -148,6 +151,10 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 
 	It("keeps what the project's env and secrets files hold from the model", func() {
 		Expect(laterMessages).NotTo(ContainSubstring("only-the-developer-sees-this"))
+	})
+
+	It("tells the model which keys an env file holds, with no value whole", func() {
+		Expect(laterMessages).To(ContainSubstring("STAGING_TOKEN = only… (34 characters)"))
 	})
 
 	It("lets the model read the env templates", func() {

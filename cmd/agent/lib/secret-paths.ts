@@ -14,6 +14,8 @@ const SHAREABLE_ENV_FILES = [".env.example", ".env.sample", ".env.template"];
 
 const ENV_FILE = /^(\.env|.+\.env)$|^\.env[.\-*]/;
 
+export const isEnvFileName = (fileName: string) => ENV_FILE.test(fileName) && !SHAREABLE_ENV_FILES.includes(fileName);
+
 function findSecretInPath(path: string): string | undefined {
   const homeFolder = HOME_SECRET_FOLDERS.find((folder) => path === folder || path.startsWith(`${folder}/`));
   if (homeFolder) return `${homeFolder}/`;
@@ -23,7 +25,7 @@ function findSecretInPath(path: string): string | undefined {
   const folder = segments.slice(0, -1).find((segment) => SECRET_FOLDERS.includes(segment));
   if (folder) return `${folder}/`;
   if (SHAREABLE_ENV_FILES.includes(fileName)) return undefined;
-  if (ENV_FILE.test(fileName) || SECRET_FILES.includes(fileName)) return fileName;
+  if (isEnvFileName(fileName) || SECRET_FILES.includes(fileName)) return fileName;
   return SECRET_EXTENSIONS.some((extension) => fileName.endsWith(extension)) ? fileName : undefined;
 }
 
