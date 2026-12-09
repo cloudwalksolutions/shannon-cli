@@ -38,7 +38,11 @@ export type ProgramTool<Params extends TObject = TObject> = {
 
 type Programs = Pick<ProjectPrograms, "all" | "find" | "startOrRestart" | "stop" | "checkPorts" | "addCopy">;
 
-const describeStatus = (program: Program) => (program.status === "elsewhere" ? "runs elsewhere" : program.status);
+function describeStatus(program: Program): string {
+  if (program.status === "elsewhere") return "runs elsewhere";
+  if (program.isOnOlderDefinition) return `${program.status} an older definition (restart it to use the file's)`;
+  return program.status;
+}
 
 function describeProgram(program: Program): string {
   const facts = [

@@ -33,9 +33,10 @@ export class Server {
   private exited: Promise<void> = Promise.resolve();
   private stopLogStream: () => Promise<void> = async () => {};
   private copyList: Server[] = [];
+  private nextDefinition?: ServerDefinition;
 
   constructor(
-    private readonly definition: ServerDefinition,
+    private definition: ServerDefinition,
     private readonly world: World,
     readonly instance = 0,
   ) {}
@@ -111,11 +112,20 @@ export class Server {
   }
 
   hasDefinition(definition: ServerDefinition): boolean {
-    return isDeepStrictEqual(this.definition, definition);
+    return isDeepStrictEqual(this.toDefinition(), definition);
   }
 
   toDefinition(): ServerDefinition {
-    return this.definition;
+    return this.nextDefinition ?? this.definition;
+  }
+
+  get isOnOlderDefinition(): boolean {
+    return this.nextDefinition !== undefined;
+  }
+
+  redefine(definition: ServerDefinition): void {
+    if (this.isOwned) this.nextDefinition = definition;
+    else this.definition = definition;
   }
 
   readOutput(): string {
@@ -140,6 +150,8 @@ export class Server {
 
   async start(): Promise<void> {
     if (this.isOwned) return;
+    this.definition = this.toDefinition();
+    this.nextDefinition = undefined;
     await this.checkPort();
     if (this.isPortOpenElsewhere) return;
     this.output = "";

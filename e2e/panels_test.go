@@ -496,6 +496,18 @@ var _ = Describe("shannon's panels, shown with the tests holding the keyboard: t
 		Eventually(session.ReadAfter(writeProgramsFile)).Should(ContainSubstring("· later"))
 	})
 
+	It("keeps one row for a running server changed in the project's file from outside, marked as running an older definition", func() {
+		changedCache := strings.Replace(programsFile(), "echo cache is ready", "echo cache is ready again", 1)
+		writeProgramsFile := func() {
+			Expect(os.WriteFile(filepath.Join(repo, ".shannon", "programs.yaml"), []byte(changedCache), 0o644)).To(Succeed())
+		}
+
+		Eventually(session.ReadAfter(writeProgramsFile)).Should(SatisfyAll(
+			MatchRegexp(`● cache +server · older`),
+			Not(ContainSubstring("· cache")),
+		))
+	})
+
 	It("stops every server it had started once shannon is quit with Ctrl+D, the one with a command to stop it by that command", func() {
 		Expect(os.Remove(filepath.Join(repo, "started-by-api"))).To(Succeed())
 		Eventually(session.ReadAfterTyping(firstRow, enter)).Should(ContainSubstring("● api"))

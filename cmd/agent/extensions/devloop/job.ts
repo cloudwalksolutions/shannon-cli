@@ -24,8 +24,10 @@ export class Job {
   private isStopping = false;
   private stopController?: AbortController;
 
+  private nextDefinition?: RunnerDefinition;
+
   constructor(
-    private readonly definition: RunnerDefinition,
+    private definition: RunnerDefinition,
     private readonly runCommand: RunCommand,
   ) {}
 
@@ -33,8 +35,17 @@ export class Job {
     return this.definition.name;
   }
 
+  get isOnOlderDefinition(): boolean {
+    return this.nextDefinition !== undefined;
+  }
+
+  redefine(definition: RunnerDefinition): void {
+    if (this.isBusy) this.nextDefinition = definition;
+    else this.definition = definition;
+  }
+
   hasDefinition({ name, command, cwd }: RunnerDefinition): boolean {
-    const own = this.definition;
+    const own = this.toDefinition();
     const isSameCommand =
       own.command.length === command.length && own.command.every((part, index) => part === command[index]);
     return own.name === name && isSameCommand && own.cwd === cwd;
@@ -45,7 +56,7 @@ export class Job {
   }
 
   toDefinition(): RunnerDefinition {
-    return this.definition;
+    return this.nextDefinition ?? this.definition;
   }
 
   readOutput(): string | undefined {
@@ -82,6 +93,8 @@ export class Job {
 
   async run(stopAllSignal = new AbortController().signal): Promise<RunResult | undefined> {
     if (this.isBusy) return undefined;
+    this.definition = this.toDefinition();
+    this.nextDefinition = undefined;
     const stopController = new AbortController();
     this.stopController = stopController;
     this.startedAt = readClockMs();

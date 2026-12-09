@@ -279,6 +279,65 @@ describe("a project's programs", () => {
     });
   });
 
+  async function changeWhileRunning() {
+    const built = buildPrograms({ servers: [web], jobs: [] });
+    void built.programs.startOrRestart(built.findProgram("web"));
+    await settle();
+    built.file.saved.push({ servers: [{ ...web, port: 10000 }], jobs: [] });
+    built.programs.reload();
+    return built;
+  }
+
+  it("keep one row for a server running when its definition changed in the file, marked as running an older one", async () => {
+    const { programs } = await changeWhileRunning();
+
+    const rows = (programs.all ?? []).map(({ name, port, status, isOnOlderDefinition }) => ({
+      name,
+      port,
+      status,
+      isOnOlderDefinition,
+    }));
+
+    expect(rows).toEqual([{ name: "web", port: 5273, status: "starting", isOnOlderDefinition: true }]);
+  });
+
+  it("keep one row for a job running when its command changed in the file, and run the new command next time", async () => {
+    const { programs, findProgram, file, started } = buildPrograms({ servers: [], jobs: [migrate] });
+    void programs.startOrRestart(findProgram("migrate"));
+    await settle();
+    file.saved.push({ servers: [], jobs: [{ ...migrate, command: ["make", "migrate-all"] }] });
+
+    programs.reload();
+    const whileRunning = (programs.all ?? []).map(({ name, isOnOlderDefinition }) => ({ name, isOnOlderDefinition }));
+    started[0].end({ code: 0 });
+    await settle();
+    void programs.startOrRestart(findProgram("migrate"));
+    await settle();
+
+    expect({
+      whileRunning,
+      ranNext: started[1]?.command,
+      isOnOlderDefinition: findProgram("migrate").isOnOlderDefinition,
+    }).toEqual({
+      whileRunning: [{ name: "migrate", isOnOlderDefinition: true }],
+      ranNext: ["make", "migrate-all"],
+      isOnOlderDefinition: false,
+    });
+  });
+
+  it("restart a server running an older definition on the one in the file", async () => {
+    const { programs, findProgram, started } = await changeWhileRunning();
+
+    void programs.startOrRestart(findProgram("web"));
+    started[0].end({ code: 143 });
+    await settle();
+
+    expect({ port: findProgram("web").port, isOnOlderDefinition: findProgram("web").isOnOlderDefinition }).toEqual({
+      port: 10000,
+      isOnOlderDefinition: false,
+    });
+  });
+
   it("take in what was written to the file since when they are reloaded, the ones already up staying up, and redraw", async () => {
     const { programs, findProgram, file, statuses, changes } = buildPrograms();
     void programs.startOrRestart(findProgram("api"));

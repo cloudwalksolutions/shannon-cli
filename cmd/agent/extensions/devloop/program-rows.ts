@@ -12,6 +12,11 @@ function pickIconStatus({ status }: Server): StatusRow["status"] {
 }
 
 function formatDetail(program: Program): string {
+  const detail = formatKindDetail(program);
+  return program.isOnOlderDefinition ? `${detail} · older` : detail;
+}
+
+function formatKindDetail(program: Program): string {
   if (isServer(program)) {
     if (program.status === "elsewhere") return "runs elsewhere";
     return program.port === undefined ? "server" : `server :${program.port}`;
