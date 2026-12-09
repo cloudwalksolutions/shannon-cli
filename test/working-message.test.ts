@@ -4,10 +4,17 @@ import { pluggedIn } from "./extension.ts";
 
 type Step = (event: { toolCallId?: string; toolName?: string; args?: object; isError?: boolean }, ctx: unknown) => void;
 
+const INTERRUPTS = "escape";
+
 function anAgentAtWork() {
-  const pi = pluggedIn(workingMessage);
+  const pi = pluggedIn((api) => workingMessage(api, () => INTERRUPTS));
+  const shown: (string | undefined)[] = [];
   const said: (string | undefined)[] = [];
-  const ctx = { ui: { setWorkingMessage: (message?: string) => said.push(message) } };
+  const show = (message?: string) => {
+    shown.push(message);
+    said.push(message?.replace(` (${INTERRUPTS} to interrupt)`, ""));
+  };
+  const ctx = { ui: { setWorkingMessage: show } };
   let calls = 0;
   const does = (toolName: string, args: object, isError = false) => {
     const toolCallId = `call-${calls++}`;
@@ -18,8 +25,10 @@ function anAgentAtWork() {
   };
   return {
     said,
+    shown,
     turnStarts: () => pi.handlerOf<Step>("turn_start")({}, ctx),
     agentEnds: () => pi.handlerOf<Step>("agent_end")({}, ctx),
+    sessionStarts: () => pi.handlerOf<Step>("session_start")({}, ctx),
     reads: (path: string) => does("read", { path }),
     searches: (pattern: string) => does("grep", { pattern }),
     edits: (path: string) => does("edit", { path }),
@@ -103,14 +112,25 @@ describe("the line that says where the agent is in its work", () => {
     ]);
   });
 
-  it("takes a command that only names a test file for no test run, and is outside the loop again once the agent is done", () => {
+  it("takes a command that only names a test file for no test run", () => {
     const agent = anAgentAtWork();
     agent.edits("test/server.test.ts");
 
-    const reading = agent.runs("cat test/server.test.ts", { failing: true });
+    expect(agent.runs("cat test/server.test.ts", { failing: true })).toBe("Working");
+  });
+
+  it("stays where it was in the loop when the next request comes, and is outside it again in a new session", () => {
+    const agent = anAgentAtWork();
+    agent.runs("npm test");
     agent.agentEnds();
 
-    expect([reading, agent.edits("src/server.ts")]).toEqual(["Working", "Changing things"]);
+    const onTheNextRequest = agent.edits("src/server.ts");
+    agent.sessionStarts();
+
+    expect([onTheNextRequest, agent.edits("src/server.ts")]).toEqual([
+      "Refactor: cleaning up under green",
+      "Changing things",
+    ]);
   });
 
   it.each([
@@ -138,5 +158,13 @@ describe("the line that says where the agent is in its work", () => {
     agent.agentEnds();
 
     expect(agent.said).toEqual(["Thinking", "Exploring", "Thinking", undefined]);
+  });
+
+  it("ends what it says with the key that interrupts the agent", () => {
+    const agent = anAgentAtWork();
+
+    agent.turnStarts();
+
+    expect(agent.shown).toEqual([`Thinking (${INTERRUPTS} to interrupt)`]);
   });
 });
