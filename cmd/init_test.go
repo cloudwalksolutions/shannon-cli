@@ -162,14 +162,14 @@ var _ = Describe("shannon init", func() {
 		Expect(readFile("CLAUDE.md")).To(Equal("@AGENTS.md\n"))
 	})
 
-	It("offers to fill in AGENTS.md and the project's programs, and on a yes starts a session on its init prompt", func() {
+	It("offers to fill in AGENTS.md, the project's programs and its test runners, and on a yes starts a session on its init prompt", func() {
 		agent := installSpyAgent(home)
 		installSpyCloudflared(home)
 		Expect(cmd.DeclineOffersExcept(home)).To(Succeed())
 
 		Expect(runInitWithInput("\n", true)).To(Succeed())
 
-		Expect(stdout.String()).To(HaveSuffix("Fill in AGENTS.md and the project's programs with Shannon now? [Y/n] "))
+		Expect(stdout.String()).To(HaveSuffix("Fill in AGENTS.md, the project's programs and its test runners with Shannon now? [Y/n] "))
 		Expect(launched).NotTo(BeNil())
 		Expect(launched.argv0).To(Equal(agent))
 		Expect(launched.argv).To(Equal([]string{"pi", "/init"}))
