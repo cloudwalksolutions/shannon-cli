@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { describeEnding, type Ending, reportWithItsLastOutput } from "./ending.ts";
 import type { ServerDefinition } from "./programs.ts";
 import { quoteCommand } from "./typed-command.ts";
@@ -55,6 +56,10 @@ export class Server {
 
   quoteCommand(): string {
     return quoteCommand(this.definition.command);
+  }
+
+  isAsWritten(definition: ServerDefinition): boolean {
+    return isDeepStrictEqual(this.definition, definition);
   }
 
   toDefinition(): ServerDefinition {

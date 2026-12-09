@@ -1,7 +1,6 @@
-import { isDeepStrictEqual } from "node:util";
 import type { Exec } from "./command.ts";
 import type { FailureReports } from "./failure-reports.ts";
-import { KeptList } from "./kept-list.ts";
+import { Job } from "./job.ts";
 import {
   HIGHEST_PORT,
   type JobDefinition,
@@ -12,7 +11,7 @@ import {
 import type { ProgramsFile } from "./programs-file.ts";
 import { runCommandOf } from "./runners.ts";
 import { Server } from "./server.ts";
-import { Job } from "./job.ts";
+import { syncWithDefinitions } from "./sync-with-definitions.ts";
 
 export type Program = Server | Job;
 
@@ -32,49 +31,22 @@ export const isCopy = (program: Program): boolean => isServer(program) && progra
 
 const isUp = (program: Program) => (isServer(program) ? program.isOurs : program.isBusy);
 
-type Written = { kind: ProgramKind; definition: ServerDefinition };
-
-const listWritten = ({ servers, jobs }: ProgramDefinitions): Written[] => [
-  ...servers.map((definition) => ({ kind: "server" as const, definition })),
-  ...jobs.map((definition) => ({ kind: "job" as const, definition })),
-];
-
-const isOfKind = (program: Program, kind: ProgramKind) => isServer(program) === (kind === "server");
-
 export class ProjectPrograms {
   private readonly stoppingAll = new AbortController();
-  private readonly kept: KeptList<Program, Written, ProgramDefinitions>;
+  private servers: Server[] | undefined;
+  private jobs: Job[];
   private copies: Server[] = [];
 
   constructor(
     definitions: ProgramDefinitions | undefined,
     private readonly world: World,
   ) {
-    this.kept = new KeptList(definitions, {
-      file: world.file,
-      list: listWritten,
-      write: (programs) => ({
-        servers: programs.filter(isServer).map((server) => server.toDefinition()),
-        jobs: programs.filter((program) => !isServer(program)).map((job) => job.toDefinition()),
-      }),
-      build: ({ kind, definition }) => (kind === "server" ? this.buildServer(definition) : this.buildJob(definition)),
-      isAsWritten: (program, { kind, definition }) =>
-        isOfKind(program, kind) && isDeepStrictEqual(program.toDefinition(), definition),
-      findUp: (program) => this.findUp(program),
-      validate: ({ definition }, others) => validateProgram(definition, [...others, ...this.copies]),
-      redraw: world.redraw,
-    });
+    this.servers = definitions?.servers.map((definition) => this.buildServer(definition));
+    this.jobs = (definitions?.jobs ?? []).map((definition) => this.buildJob(definition));
   }
 
   get all(): Program[] | undefined {
-    const written = this.kept.all;
-    if (!written) return undefined;
-    const servers = written.filter(isServer).flatMap((server) => [server, ...this.copiesOf(server)]);
-    return [...servers, ...this.jobs];
-  }
-
-  private get jobs(): Job[] {
-    return (this.kept.all ?? []).filter((program): program is Job => !isServer(program));
+    return this.servers && [...this.servers.flatMap((server) => [server, ...this.copiesOf(server)]), ...this.jobs];
   }
 
   find(name: string): Program | undefined {
@@ -117,21 +89,44 @@ export class ProjectPrograms {
   }
 
   reload(): string[] {
-    return this.kept.reload();
+    const problems = this.syncWithFile();
+    this.world.redraw();
+    return problems;
   }
 
   add(kind: ProgramKind, definition: ServerDefinition): string | undefined {
-    return this.kept.add({ kind, definition });
+    this.syncWithFile();
+    const refusal = validateProgram(definition, this.all ?? []);
+    if (refusal) return refusal;
+    return kind === "server"
+      ? this.save([...(this.servers ?? []), this.buildServer(definition)], this.jobs)
+      : this.save(this.servers ?? [], [...this.jobs, this.buildJob(definition)]);
   }
 
   change(program: Program, to: ServerDefinition): string | undefined {
-    if (isCopy(program)) return `Edit ${program.toDefinition().name} instead`;
-    return this.kept.change(program, { kind: isServer(program) ? "server" : "job", definition: to });
+    this.syncWithFile();
+    const current = this.find(program.name);
+    if (!current) return `${program.name} is no longer in the file`;
+    if (isCopy(current)) return `Edit ${current.toDefinition().name} instead`;
+    const others = (this.all ?? []).filter((other) => other !== current);
+    const refusal = this.refuseWhileRunning(current) ?? validateProgram(to, others);
+    if (refusal) return refusal;
+    return this.save(
+      (this.servers ?? []).map((server) => (server === current ? this.buildServer(to) : server)),
+      this.jobs.map((job) => (job === current ? this.buildJob(to) : job)),
+    );
   }
 
   remove(program: Program): string | undefined {
-    if (!isCopy(program)) return this.kept.remove(program);
-    return isUp(program) ? `Stop ${program.name} first` : this.forgetCopy(program);
+    this.syncWithFile();
+    const current = this.find(program.name);
+    const refusal = current && this.refuseWhileRunning(current);
+    if (refusal) return refusal;
+    if (current && isCopy(current)) return this.forgetCopy(current);
+    return this.save(
+      (this.servers ?? []).filter((server) => server !== current),
+      this.jobs.filter((job) => job !== current),
+    );
   }
 
   addCopy(program: Program, instance: number): Server | string {
@@ -165,9 +160,39 @@ export class ProjectPrograms {
     return itsCopies.sort((one, other) => one.instance - other.instance);
   }
 
-  private findUp(program: Program): Program | undefined {
+  private refuseWhileRunning(program: Program): string | undefined {
+    const running = this.findRunning(program);
+    return running && `Stop ${running.name} first`;
+  }
+
+  private findRunning(program: Program): Program | undefined {
     const withItsCopies = isServer(program) && !isCopy(program) ? [program, ...this.copiesOf(program)] : [program];
     return withItsCopies.find(isUp);
+  }
+
+  private syncWithFile(): string[] {
+    const { held: definitions, problems } = this.world.file.load();
+    if (!definitions || problems.length > 0) return problems;
+    this.servers = syncWithDefinitions(
+      this.servers ?? [],
+      definitions.servers,
+      (definition) => this.buildServer(definition),
+      (server) => this.findRunning(server) !== undefined,
+    );
+    this.jobs = syncWithDefinitions(this.jobs, definitions.jobs, (definition) => this.buildJob(definition), isUp);
+    return [];
+  }
+
+  private save(servers: Server[], jobs: Job[]): string | undefined {
+    const refused = this.world.file.save({
+      servers: servers.map((server) => server.toDefinition()),
+      jobs: jobs.map((job) => job.toDefinition()),
+    });
+    if (refused) return refused;
+    this.servers = servers;
+    this.jobs = jobs;
+    this.world.redraw();
+    return undefined;
   }
 
   private buildServer(definition: ServerDefinition, instance = 0): Server {

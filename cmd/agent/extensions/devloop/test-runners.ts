@@ -1,7 +1,7 @@
 import type { FailureReports } from "./failure-reports.ts";
-import { KeptList } from "./kept-list.ts";
 import { type Result, type Runner, validateRunner } from "./runners.ts";
 import type { RunnersFile } from "./runners-file.ts";
+import { syncWithDefinitions } from "./sync-with-definitions.ts";
 import { type RunnerStatus, TestRunner } from "./test-runner.ts";
 
 type World = {
@@ -11,49 +11,78 @@ type World = {
   file: Pick<RunnersFile, "load" | "save">;
 };
 
+const isRunning = (runner: TestRunner) => runner.status === "running";
+
+const refuseWhileRunning = (runner: TestRunner) => (isRunning(runner) ? `Stop ${runner.name} first` : undefined);
+
 export class TestRunners {
   private readonly stoppingAll = new AbortController();
-  private readonly kept: KeptList<TestRunner, Runner, Runner[]>;
+  private list: TestRunner[] | undefined;
   private draining?: Promise<void>;
 
   constructor(
     definitions: Runner[] | undefined,
     private readonly world: World,
   ) {
-    this.kept = new KeptList(definitions, {
-      file: world.file,
-      list: (written) => written,
-      write: (runners) => runners.map((runner) => runner.toDefinition()),
-      build: (definition) => new TestRunner(definition, world.run),
-      isAsWritten: (runner, definition) => runner.isAsWritten(definition),
-      findUp: (runner) => (runner.status === "running" ? runner : undefined),
-      validate: (definition, others) =>
-        validateRunner(
-          definition,
-          others.map((other) => other.toDefinition()),
-        ),
-      redraw: world.redraw,
-    });
+    this.list = definitions?.map((definition) => this.buildRunner(definition));
   }
 
   get all(): TestRunner[] | undefined {
-    return this.kept.all;
+    return this.list;
   }
 
   reload(): string[] {
-    return this.kept.reload();
+    const problems = this.syncWithFile();
+    this.world.redraw();
+    return problems;
   }
 
   add(definition: Runner): string | undefined {
-    return this.kept.add(definition);
+    this.syncWithFile();
+    const refusal = validateRunner(definition, this.listDefinitions(this.runners));
+    if (refusal) return refusal;
+    return this.save([...this.runners, this.buildRunner(definition)]);
   }
 
-  change(runner: TestRunner, to: Runner): string | undefined {
-    return this.kept.change(runner, to);
+  change({ name }: TestRunner, to: Runner): string | undefined {
+    this.syncWithFile();
+    const current = this.runners.find((runner) => runner.name === name);
+    if (!current) return `${name} is no longer in the file`;
+    const others = this.runners.filter((other) => other !== current);
+    const refusal = refuseWhileRunning(current) ?? validateRunner(to, this.listDefinitions(others));
+    if (refusal) return refusal;
+    return this.save(this.runners.map((other) => (other === current ? this.buildRunner(to) : other)));
   }
 
-  remove(runner: TestRunner): string | undefined {
-    return this.kept.remove(runner);
+  remove({ name }: TestRunner): string | undefined {
+    this.syncWithFile();
+    const current = this.runners.find((runner) => runner.name === name);
+    const refusal = current && refuseWhileRunning(current);
+    if (refusal) return refusal;
+    return this.save(this.runners.filter((other) => other !== current));
+  }
+
+  private buildRunner(definition: Runner): TestRunner {
+    return new TestRunner(definition, this.world.run);
+  }
+
+  private listDefinitions(runners: TestRunner[]): Runner[] {
+    return runners.map((runner) => runner.toDefinition());
+  }
+
+  private syncWithFile(): string[] {
+    const { held: definitions, problems } = this.world.file.load();
+    if (!definitions || problems.length > 0) return problems;
+    this.list = syncWithDefinitions(this.runners, definitions, (definition) => this.buildRunner(definition), isRunning);
+    return [];
+  }
+
+  private save(runners: TestRunner[]): string | undefined {
+    const refused = this.world.file.save(this.listDefinitions(runners));
+    if (refused) return refused;
+    this.list = runners;
+    this.world.redraw();
+    return undefined;
   }
 
   isAnyRunning(): boolean {
@@ -99,6 +128,6 @@ export class TestRunners {
   }
 
   private get runners(): TestRunner[] {
-    return this.kept.all ?? [];
+    return this.list ?? [];
   }
 }
