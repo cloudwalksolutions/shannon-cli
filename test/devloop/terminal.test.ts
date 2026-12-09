@@ -1,8 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { buildScreenPause, openInTerminal, type Terminal } from "../../cmd/agent/extensions/devloop/terminal.ts";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import {
+  buildScreenPause,
+  launchInBackground,
+  openInTerminal,
+  type Terminal,
+} from "../../cmd/agent/extensions/devloop/terminal.ts";
 import { spyExec } from "./doubles.ts";
 
-const lazygit = { name: "lazygit", command: ["lazygit"], tmux: "split" as const };
+const lazygit = { name: "lazygit", command: ["lazygit"], tmux: "split" as const, runsIn: "terminal" as const };
 
 function spyTerminal(overrides: Partial<Terminal> = {}) {
   const notes: string[] = [];
@@ -13,11 +21,50 @@ function spyTerminal(overrides: Partial<Terminal> = {}) {
     hasProgram: async () => true,
     pauseScreen: (run) => run(),
     spawn: async () => ({ code: 0 }),
+    launch: async () => ({}),
     notify: (message) => notes.push(message),
     ...overrides,
   };
   return { terminal, notes };
 }
+
+describe("openInTerminal, for an app that opens its own window", () => {
+  const smerge = { name: "smerge", command: ["smerge", "."], tmux: "split" as const, runsIn: "window" as const };
+
+  it.each([
+    ["outside tmux", false],
+    ["inside tmux", true],
+  ])("starts it in the background, never pausing the screen nor using tmux, %s", async (_where, isInTmux) => {
+    const steps: string[] = [];
+    const { terminal, notes } = spyTerminal({
+      isInTmux,
+      pauseScreen: async (run) => {
+        steps.push("pause");
+        return run();
+      },
+      exec: async (command) => {
+        steps.push(command);
+        return { stdout: "", stderr: "", code: 0 };
+      },
+      launch: async (command, args) => {
+        steps.push([command, ...args].join(" "));
+        return {};
+      },
+    });
+
+    await openInTerminal(smerge, terminal);
+
+    expect({ steps, notes }).toEqual({ steps: ["smerge ."], notes: [] });
+  });
+
+  it("says why it could not start", async () => {
+    const { terminal, notes } = spyTerminal({ launch: async () => ({ error: new Error("spawn smerge ENOENT") }) });
+
+    await openInTerminal(smerge, terminal);
+
+    expect(notes).toEqual(["Couldn't start smerge: spawn smerge ENOENT"]);
+  });
+});
 
 describe("openInTerminal", () => {
   it.each([
@@ -153,5 +200,23 @@ describe("buildScreenPause", () => {
       steps: ["stop", "start", "redraw all"],
       why: "the command holds a character it may not",
     });
+  });
+});
+
+describe("launchInBackground", () => {
+  it("says why a program could not start", async () => {
+    const started = await launchInBackground("no-such-program-anywhere", [], tmpdir());
+
+    expect(started.error?.message).toContain("ENOENT");
+  });
+
+  it("starts a program in the given folder and answers without waiting for it to end", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "git-app-"));
+
+    const started = await launchInBackground("sh", ["-c", "sleep 0.2; pwd > opened-in"], folder);
+
+    expect(started).toEqual({});
+    expect(existsSync(join(folder, "opened-in"))).toBe(false);
+    await vi.waitFor(() => expect(readFileSync(join(folder, "opened-in"), "utf8")).toContain("git-app-"));
   });
 });

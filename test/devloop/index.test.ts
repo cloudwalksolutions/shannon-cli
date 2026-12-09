@@ -820,6 +820,18 @@ describe("devloop extension", () => {
     ]);
   });
 
+  it("starts a git app that opens its own window, and says by its name when it cannot", async () => {
+    const where = buildFolders(
+      { keys: { gitApp: "alt+l" } },
+      { gitApp: { command: ["/no/such/smerge", "."], runsIn: "window" } },
+    );
+    const { notes, press } = openDevloop({ where });
+
+    await press("alt+l");
+
+    await vi.waitFor(() => expect(notes).toEqual([["Couldn't start smerge: spawn /no/such/smerge ENOENT", "error"]]));
+  });
+
   it.each([
     ["tells", {}],
     ["quiet", { runs: { tellAgent: false } }],

@@ -223,6 +223,17 @@ describe("resolveConfig", () => {
     expect(problems[0]).toMatch(/^gitApp\.tmux /);
   });
 
+  it("runs the git app in the terminal unless told it opens a window, and names anything else", () => {
+    const resolveRunsIn = (runsIn: string) =>
+      resolveConfig([{ path: "p", text: JSON.stringify({ gitApp: { runsIn } }) }]);
+
+    expect({
+      shipped: resolveConfig([]).config.gitApp.runsIn,
+      window: resolveRunsIn("window").config.gitApp.runsIn,
+      wrong: resolveRunsIn("tab").problems[0],
+    }).toEqual({ shipped: "terminal", window: "window", wrong: expect.stringMatching(/^gitApp\.runsIn /) });
+  });
+
   it.each([
     ["an escape sequence", "\u001b[2Jteam"],
     ["a line break", "team\nrest"],
