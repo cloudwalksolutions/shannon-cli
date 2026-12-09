@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { ShellJudge, type Verdict } from "../lib/shell-judge.ts";
@@ -38,9 +39,12 @@ class CommandsInFlight {
     return this.wholeCommandOf.get(toolCallId ?? "") ?? asking;
   }
 }
-type Permissions = { registerAuthorizer(name: string, authorize: (ask: Ask) => Promise<Verdict>): () => void };
+type Permissions = {
+  registerAuthorizer(name: string, authorize: (ask: Ask) => Promise<Verdict>): () => void;
+  checkPermission(surface: string, value?: string): { state: string };
+};
 type PermissionsOf = (sessionId: string) => Promise<Permissions | undefined>;
-type Session = Pick<ExtensionContext, "model" | "modelRegistry">;
+type Session = Pick<ExtensionContext, "model" | "modelRegistry" | "cwd">;
 type Model = NonNullable<Session["model"]>;
 
 async function installedPermissions(sessionId: string): Promise<Permissions | undefined> {
@@ -81,11 +85,16 @@ export function judgingShell(permissionsOf: PermissionsOf, chosenModel: () => st
     let session: Session | undefined;
     let registered: Promise<(() => void) | undefined> | undefined;
     const inFlight = new CommandsInFlight();
-    const authorize = async (ask: Ask): Promise<Verdict> => {
+    const authorize = async (permissions: Permissions, ask: Ask): Promise<Verdict> => {
       const asking = inFlight.findCommandAskedAbout(ask);
       if (asking === undefined || !session) return { kind: "defer" };
       const models = listModelsInPreferenceOrder(session, chosenModel());
-      return new ShellJudge(models, askThrough(session.modelRegistry), PATIENCE_MS).judge(asking);
+      const pathRules = {
+        isDenied: (path: string) => permissions.checkPermission("path", path).state === "deny",
+        cwd: session.cwd,
+        home: homedir(),
+      };
+      return new ShellJudge(models, askThrough(session.modelRegistry), PATIENCE_MS, pathRules).judge(asking);
     };
     pi.on("session_start", (_event, ctx) => {
       session = ctx;
@@ -102,7 +111,7 @@ export function judgingShell(permissionsOf: PermissionsOf, chosenModel: () => st
       const { sessionId } = data as { sessionId: string | null };
       if (registered || !sessionId) return;
       registered = permissionsOf(sessionId)
-        .then((permissions) => permissions?.registerAuthorizer(LINK, authorize))
+        .then((permissions) => permissions?.registerAuthorizer(LINK, (ask) => authorize(permissions, ask)))
         .catch(() => undefined);
     });
     pi.on("session_shutdown", () => {

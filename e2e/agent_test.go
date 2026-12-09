@@ -56,14 +56,14 @@ func buildShellCall(command string) toolCall {
 
 var indirectSecretReads = []string{
 	`grep -r "" .`,
-	`cat .en?`,
 	`tar cf - . | strings`,
 }
 
 var namedSecretReads = []string{
 	`f=.env; cat "$f"`,
-	`python3 -c "print(open('.env').read())"`,
-	`python3 -c "print(open('src/react/.env').read())" 2>&1`,
+	`cat .en?`,
+	`sh -c "head -1 '.env'"`,
+	`sh -c "head -1 'src/react/.env'" 2>&1`,
 }
 
 func buildBackgroundCall(command string) toolCall {
@@ -174,14 +174,13 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 		Expect(laterMessages).To(ContainSubstring("not a git repository"))
 	})
 
-	It("denies a shell command that names a secrets file without asking the judge, however the file is opened", func() {
+	It("denies a shell command that names a path the rules deny without asking the judge, wherever in the command it is named", func() {
 		judged := strings.Join(dev.shannon.listJudgedCommands(), "\n")
 
-		for _, command := range namedSecretReads {
-			Expect(judged).NotTo(ContainSubstring("open("), command)
-		}
+		Expect(judged).NotTo(ContainSubstring("head -1"))
 		Expect(judged).NotTo(ContainSubstring(`f=.env`))
-		Expect(laterMessages).To(ContainSubstring("use list_env_keys for what an env file holds"))
+		Expect(judged).NotTo(ContainSubstring(`cat .en?`))
+		Expect(laterMessages).To(ContainSubstring("which your path rules deny"))
 	})
 
 	It("keeps the model from reaching a secrets file through the background-task tool, which still runs what it may", func() {

@@ -1,24 +1,25 @@
-import { findSecretPath } from "./secret-paths.ts";
+import { listNamedPaths } from "./named-paths.ts";
 
 export type Verdict = { kind: "allow" } | { kind: "deny"; reason: string } | { kind: "defer" };
 
 export type Asks<Model> = (model: Model, rules: string, command: string, giveUp: AbortSignal) => Promise<string>;
 
-const UNDECIDED: Verdict = { kind: "defer" };
+export type PathRules = { isDenied(path: string): boolean; cwd: string; home: string };
 
-const explainSecretDenial = (secret: string) =>
-  `it reads a secrets file (${secret}); use list_env_keys for what an env file holds`;
+const UNDECIDED: Verdict = { kind: "defer" };
 
 export class ShellJudge<Model> {
   constructor(
     private readonly models: Model[],
     private readonly ask: Asks<Model>,
     private readonly patienceMs: number,
+    private readonly pathRules: PathRules,
   ) {}
 
   async judge(command: string): Promise<Verdict> {
-    const secret = findSecretPath(command);
-    if (secret) return { kind: "deny", reason: explainSecretDenial(secret) };
+    const { cwd, home, isDenied } = this.pathRules;
+    const denied = listNamedPaths(command, cwd, home).find((named) => named.candidates.some(isDenied));
+    if (denied) return { kind: "deny", reason: `it names ${denied.written}, which your path rules deny` };
     if (command.length > LONGEST_JUDGED) return UNDECIDED;
     for (const model of this.models) {
       try {
