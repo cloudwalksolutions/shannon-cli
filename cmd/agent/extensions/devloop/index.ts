@@ -34,7 +34,7 @@ import { WINDOW_KEYS } from "./window.ts";
 
 const QUICK_COMMAND_MS = 30_000;
 
-const SEEN_THROUGH_A_PIPE = { FORCE_COLOR: "1", PYTHONUNBUFFERED: "1" };
+const SEEN_THROUGH_A_PIPE = { FORCE_COLOR: "1", CLICOLOR_FORCE: "1", PYTHONUNBUFFERED: "1" };
 
 type OwnGroupOptions = NonNullable<Parameters<typeof runInItsOwnGroup>[2]>;
 
