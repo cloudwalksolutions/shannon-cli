@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 )
 
-type nodePackage struct{ in project }
+type nodePackage struct{ folder folder }
 
 var lockfiles = []struct{ name, manager string }{
 	{"pnpm-lock.yaml", "pnpm"},
@@ -15,7 +15,7 @@ var lockfiles = []struct{ name, manager string }{
 
 func (n nodePackage) manager() string {
 	for _, lockfile := range lockfiles {
-		if n.in.has(lockfile.name) {
+		if n.folder.has(lockfile.name) {
 			return lockfile.manager
 		}
 	}
@@ -24,7 +24,7 @@ func (n nodePackage) manager() string {
 
 func (n nodePackage) scripts() []string {
 	var manifest struct{ Scripts json.RawMessage }
-	if json.Unmarshal([]byte(n.in.readWhatItCan("package.json")), &manifest) != nil {
+	if json.Unmarshal([]byte(n.folder.readOrEmpty("package.json")), &manifest) != nil {
 		return nil
 	}
 	return keysInOrder(manifest.Scripts)

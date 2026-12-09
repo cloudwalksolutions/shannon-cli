@@ -5,76 +5,77 @@ import (
 	"slices"
 )
 
-type runner struct {
-	Name    string   `yaml:"name"`
-	Command []string `yaml:"command,flow"`
+func (p project) findRunners() []program {
+	var found []program
+	for _, each := range p.listFolders() {
+		found = append(found, each.findRunners()...)
+	}
+	prefixDuplicateNames(found)
+	return found
 }
 
-func (p project) runners() []runner {
-	var found []runner
-	names := map[string]bool{}
-	for _, each := range slices.Concat(p.runnersOfItsScripts(), p.runnersItsFilesMark(), p.runnersItsFilesDeclare()) {
-		if !names[each.Name] {
-			found = append(found, each)
-		}
-		names[each.Name] = true
+func (f folder) findRunners() []program {
+	listed := slices.Concat(f.listScriptRunners(), f.listMarkerFileRunners(), f.listDeclaredRunners())
+	var found []program
+	for _, each := range dropRepeatedNames(map[string]bool{}, listed) {
+		found = append(found, f.prefixWithFolder(each))
 	}
 	return found
 }
 
-var scriptsThatCheck = regexp.MustCompile(`^(test(:.+)?|lint|typecheck)$`)
+var runnerScriptName = regexp.MustCompile(`^(test(:.+)?|lint|typecheck)$`)
 
-func (p project) runnersOfItsScripts() []runner {
-	node := nodePackage{p}
-	var found []runner
+func (f folder) listScriptRunners() []program {
+	node := nodePackage{f}
+	var found []program
 	for _, script := range node.scripts() {
-		if scriptsThatCheck.MatchString(script) {
-			found = append(found, runner{script, []string{node.manager(), "run", script}})
+		if runnerScriptName.MatchString(script) {
+			found = append(found, program{Name: script, Command: []string{node.manager(), "run", script}})
 		}
 	}
 	return found
 }
 
-var markedByAFile = []struct {
+var runnersByMarkerFile = []struct {
 	files  []string
-	runner runner
+	runner program
 }{
-	{[]string{"go.mod"}, runner{"go test", []string{"go", "test", "./..."}}},
-	{[]string{"Cargo.toml"}, runner{"cargo test", []string{"cargo", "test"}}},
-	{[]string{"pytest.ini", "conftest.py"}, runner{"pytest", []string{"pytest"}}},
-	{[]string{"deno.json", "deno.jsonc"}, runner{"deno test", []string{"deno", "test"}}},
-	{[]string{"pom.xml"}, runner{"mvn test", []string{"mvn", "test"}}},
-	{[]string{"gradlew"}, runner{"gradle test", []string{"./gradlew", "test"}}},
-	{[]string{"*.sln", "*.csproj"}, runner{"dotnet test", []string{"dotnet", "test"}}},
-	{[]string{".rspec"}, runner{"rspec", []string{"bundle", "exec", "rspec"}}},
-	{[]string{"phpunit.xml", "phpunit.xml.dist"}, runner{"phpunit", []string{"vendor/bin/phpunit"}}},
-	{[]string{"mix.exs"}, runner{"mix test", []string{"mix", "test"}}},
-	{[]string{"Package.swift"}, runner{"swift test", []string{"swift", "test"}}},
+	{[]string{"go.mod"}, program{Name: "go test", Command: []string{"go", "test", "./..."}}},
+	{[]string{"Cargo.toml"}, program{Name: "cargo test", Command: []string{"cargo", "test"}}},
+	{[]string{"pytest.ini", "conftest.py"}, program{Name: "pytest", Command: []string{"pytest"}}},
+	{[]string{"deno.json", "deno.jsonc"}, program{Name: "deno test", Command: []string{"deno", "test"}}},
+	{[]string{"pom.xml"}, program{Name: "mvn test", Command: []string{"mvn", "test"}}},
+	{[]string{"gradlew"}, program{Name: "gradle test", Command: []string{"./gradlew", "test"}}},
+	{[]string{"*.sln", "*.csproj"}, program{Name: "dotnet test", Command: []string{"dotnet", "test"}}},
+	{[]string{".rspec"}, program{Name: "rspec", Command: []string{"bundle", "exec", "rspec"}}},
+	{[]string{"phpunit.xml", "phpunit.xml.dist"}, program{Name: "phpunit", Command: []string{"vendor/bin/phpunit"}}},
+	{[]string{"mix.exs"}, program{Name: "mix test", Command: []string{"mix", "test"}}},
+	{[]string{"Package.swift"}, program{Name: "swift test", Command: []string{"swift", "test"}}},
 }
 
-func (p project) runnersItsFilesMark() []runner {
-	var found []runner
-	for _, marked := range markedByAFile {
-		if slices.ContainsFunc(marked.files, p.has) {
+func (f folder) listMarkerFileRunners() []program {
+	var found []program
+	for _, marked := range runnersByMarkerFile {
+		if slices.ContainsFunc(marked.files, f.has) {
 			found = append(found, marked.runner)
 		}
 	}
 	return found
 }
 
-var declaredInAFile = []struct {
-	file   string
-	saying *regexp.Regexp
-	runner runner
+var runnersDeclaredInFile = []struct {
+	file    string
+	pattern *regexp.Regexp
+	runner  program
 }{
-	{"pyproject.toml", regexp.MustCompile(`(?m)^\[tool\.pytest`), runner{"pytest", []string{"pytest"}}},
-	{"Makefile", regexp.MustCompile(`(?m)^test:`), runner{"make test", []string{"make", "test"}}},
+	{"pyproject.toml", regexp.MustCompile(`(?m)^\[tool\.pytest`), program{Name: "pytest", Command: []string{"pytest"}}},
+	{"Makefile", regexp.MustCompile(`(?m)^test:`), program{Name: "make test", Command: []string{"make", "test"}}},
 }
 
-func (p project) runnersItsFilesDeclare() []runner {
-	var found []runner
-	for _, declared := range declaredInAFile {
-		if declared.saying.MatchString(p.readWhatItCan(declared.file)) {
+func (f folder) listDeclaredRunners() []program {
+	var found []program
+	for _, declared := range runnersDeclaredInFile {
+		if declared.pattern.MatchString(f.readOrEmpty(declared.file)) {
 			found = append(found, declared.runner)
 		}
 	}

@@ -290,6 +290,39 @@ var _ = Describe("shannon init", func() {
 				{"name": "make test", "command": ["make", "test"]}
 			]`,
 		),
+		Entry("nothing from hidden folders, from folders that hold what was installed or built, or from more than two folders down",
+			map[string]string{
+				"go.mod":                             "module example.test/app\n",
+				"node_modules/left-pad/package.json": `{"scripts": {"test": "tape"}}`,
+				".cache/app/go.mod":                  "module example.test/cached\n",
+				"vendor/tool/Cargo.toml":             "",
+				"dist/package.json":                  `{"scripts": {"lint": "eslint"}}`,
+				"apps/web/examples/package.json":     `{"scripts": {"test": "vitest"}}`,
+			},
+			`[{"name": "go test", "command": ["go", "test", "./..."]}]`,
+		),
+		Entry("each part of the project up to two folders down, named after its folder and run there",
+			map[string]string{
+				"src/api/go.mod":         "module example.test/api\n",
+				"src/react/package.json": `{"scripts": {"test": "vitest", "lint": "eslint ."}}`,
+				"src/react/yarn.lock":    "",
+			},
+			`[
+				{"name": "api go test", "command": ["go", "test", "./..."], "cwd": "src/api"},
+				{"name": "react test", "command": ["yarn", "run", "test"], "cwd": "src/react"},
+				{"name": "react lint", "command": ["yarn", "run", "lint"], "cwd": "src/react"}
+			]`,
+		),
+		Entry("parts whose folders share a name, each named by its whole path so no two runners share one",
+			map[string]string{
+				"apps/api/go.mod":     "module example.test/app\n",
+				"services/api/go.mod": "module example.test/service\n",
+			},
+			`[
+				{"name": "apps/api go test", "command": ["go", "test", "./..."], "cwd": "apps/api"},
+				{"name": "services/api go test", "command": ["go", "test", "./..."], "cwd": "services/api"}
+			]`,
+		),
 	)
 
 	It("gives a project without one an AGENTS.md, and says so", func() {

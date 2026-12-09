@@ -39,7 +39,7 @@ func (p project) holdsAsOneFile(one, other string) bool {
 	return err == nil && os.SameFile(first, second)
 }
 
-func (p project) readWhatItCan(file string) string {
+func (p project) readOrEmpty(file string) string {
 	contents, _ := p.read(file)
 	return contents
 }

@@ -7,8 +7,7 @@ type outcome int
 const (
 	wrote outcome = iota
 	kept
-	foundNothingFor
-	foundNoProgramsFor
+	foundNothing
 	moved
 )
 
@@ -39,27 +38,27 @@ func (p project) setUp() ([]step, error) {
 }
 
 func (p project) setUpRunners() ([]step, error) {
-	runners := p.runners()
-	return p.setUpSettings(runnersFile, map[string]any{"runners": runners}, len(runners) == 0, foundNothingFor)
+	runners := p.findRunners()
+	return p.writeSettingsIfMissing(runnersFile, map[string]any{"runners": runners}, len(runners) == 0)
 }
 
 func (p project) setUpPrograms() ([]step, error) {
 	found := p.findPrograms()
-	return p.setUpSettings(programsFile, found, len(found.Servers)+len(found.Jobs) == 0, foundNoProgramsFor)
+	return p.writeSettingsIfMissing(programsFile, found, found.isEmpty())
 }
 
-func (p project) setUpSettings(named string, found any, nothing bool, ifNothing outcome) ([]step, error) {
+func (p project) writeSettingsIfMissing(named string, found any, isEmpty bool) ([]step, error) {
 	file, written := p.settingsFile(named)
 	switch {
 	case written:
 		return []step{{file, kept}}, nil
-	case nothing:
-		return []step{{file, ifNothing}}, nil
+	case isEmpty:
+		return []step{{file, foundNothing}}, nil
 	}
-	return reportOnceDone(step{file, wrote}, p.write(file, settingsDocument(found)))
+	return stepUnlessFailed(step{file, wrote}, p.write(file, settingsDocument(found)))
 }
 
-func reportOnceDone(taken step, err error) ([]step, error) {
+func stepUnlessFailed(taken step, err error) ([]step, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +69,7 @@ func (p project) setUpFacts() ([]step, error) {
 	if p.has(factsFile) {
 		return []step{{factsFile, kept}}, nil
 	}
-	return reportOnceDone(step{factsFile, wrote}, p.write(factsFile, factsDocument(p.name())))
+	return stepUnlessFailed(step{factsFile, wrote}, p.write(factsFile, factsDocument(p.name())))
 }
 
 func (p project) setUpClaude() ([]step, error) {
@@ -85,12 +84,12 @@ func (p project) setUpClaude() ([]step, error) {
 	case alreadyLinked || !usesClaude || p.holdsAsOneFile(claudeFile, factsFile):
 		return nil, nil
 	case claudeSays == "":
-		return reportOnceDone(step{claudeFile, wrote}, p.linkClaudeToFacts())
+		return stepUnlessFailed(step{claudeFile, wrote}, p.linkClaudeToFacts())
 	}
 	if err := p.addToFacts(claudeSays); err != nil {
 		return nil, err
 	}
-	return reportOnceDone(step{claudeFile, moved}, p.linkClaudeToFacts())
+	return stepUnlessFailed(step{claudeFile, moved}, p.linkClaudeToFacts())
 }
 
 func (p project) addToFacts(more string) error {
