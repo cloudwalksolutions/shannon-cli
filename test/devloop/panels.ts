@@ -5,66 +5,66 @@ import { type ProgramsHost, ProgramsPanel } from "../../cmd/agent/extensions/dev
 import { ProjectPrograms } from "../../cmd/agent/extensions/devloop/project-programs.ts";
 import type { Pr, PrsView } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
-import type { Result, Runner } from "../../cmd/agent/extensions/devloop/runners.ts";
+import type { RunnerDefinition, RunResult } from "../../cmd/agent/extensions/devloop/runners.ts";
 import type { RunnersFile } from "../../cmd/agent/extensions/devloop/runners-file.ts";
 import type { Run, RunsView } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { type RunsHost, RunsPanel } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { Scopes, type ScopesByName } from "../../cmd/agent/extensions/devloop/scopes.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
 import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
-import { declining, fakeScopesFile, stubPaint } from "./doubles.ts";
+import { decliningPrompts, fakeScopesFile, stubPaint } from "./doubles.ts";
 
 export type PrsGiven = Omit<PrsHost, "pullRequests"> &
   PrsHost["pullRequests"] & {
-    keepScopes(yours: ScopesByName): void;
+    saveScopes(user: ScopesByName): void;
     scopeNames: string[];
-    yourScopes: ScopesByName;
+    userScopes: ScopesByName;
   };
 
-export const prsOnMain =
+export const listPrsOnMain =
   (...items: Pr[]) =>
   async (): Promise<PrsView> => ({ branch: "main", items });
 
-export const runsOnMain =
+export const listRunsOnMain =
   (...items: Run[]) =>
   async (): Promise<RunsView> => ({ branch: "main", items });
 
 export type RunsGiven = Omit<RunsHost, "pipeline"> & RunsHost["pipeline"];
 
-export type TestsGiven = Pick<TestsHost, "showOutput" | "ask" | "reports"> & {
+export type TestsGiven = Pick<TestsHost, "showOutput" | "prompts" | "reports"> & {
   file: Pick<RunnersFile, "load" | "save">;
-  runTest(runner: Runner, signal: AbortSignal, onOutput: (soFar: string) => void): Promise<Result>;
-  runners?: Runner[];
+  runTest(definition: RunnerDefinition, signal: AbortSignal, onOutput: (output: string) => void): Promise<RunResult>;
+  runners?: RunnerDefinition[];
   redraw(): void;
 };
 
 export async function openPrs({
-  list = prsOnMain(),
+  list = listPrsOnMain(),
   open = async () => {},
   scopeNames: names = ["mine", "all"],
-  yourScopes = {},
-  keepScopes = () => {},
-  ask = declining,
+  userScopes = {},
+  saveScopes = () => {},
+  prompts = decliningPrompts,
   ...given
 }: Partial<PrsGiven> = {}) {
-  const shipped = Object.fromEntries(names.map((name) => [name, [name]]));
-  const held = fakeScopesFile(yourScopes);
-  const keeping = (refused: string | undefined) => {
-    keepScopes(held.scopes());
-    return refused;
+  const defaults = Object.fromEntries(names.map((name) => [name, [name]]));
+  const file = fakeScopesFile(userScopes);
+  const saveAll = (saveError: string | undefined) => {
+    saveScopes(file.readScopes());
+    return saveError;
   };
-  const yours = {
-    scopes: held.scopes,
-    set: (name: string, searches: string[]) => keeping(held.set(name, searches)),
-    remove: (name: string) => keeping(held.remove(name)),
+  const user = {
+    readScopes: file.readScopes,
+    set: (name: string, searches: string[]) => saveAll(file.set(name, searches)),
+    remove: (name: string) => saveAll(file.remove(name)),
   };
-  const scopes = new Scopes(names[0], { shipped, yours, projects: {} });
+  const scopes = new Scopes(names[0], { defaults, user, project: {} });
   const panel = new PrsPanel(stubPaint, {
     pullRequests: { list, open },
     scopes,
-    ask,
+    prompts,
     idleMs: 60_000,
-    showRunsOf: () => {},
+    showRuns: () => {},
     redraw: () => {},
     ...given,
   });
@@ -73,13 +73,13 @@ export async function openPrs({
 }
 
 export async function openRuns({
-  runsOn = runsOnMain(),
-  logsOf = async () => "",
+  listRuns = listRunsOnMain(),
+  readLogs = async () => "",
   lookUp = async () => undefined,
   ...given
 }: Partial<RunsGiven> = {}) {
   const panel = new RunsPanel(stubPaint, {
-    pipeline: { runsOn, logsOf, lookUp },
+    pipeline: { listRuns, readLogs, lookUp },
     notify: () => {},
     idleMs: 60_000,
     watchMs: 1000,
@@ -99,8 +99,8 @@ export function spyReports() {
     send: (failure) => {
       told.push(failure);
     },
-    remember: (on) => {
-      remembered.push(on);
+    saveEnabled: (enabled) => {
+      remembered.push(enabled);
     },
   });
   return { reports, told, remembered };
@@ -114,8 +114,8 @@ export function spyOutput() {
     shown.push(view);
     closings.push(onClose);
     return {
-      setText: (newer: string) => {
-        view[1] = newer;
+      setText: (newText: string) => {
+        view[1] = newText;
       },
     };
   };
@@ -124,23 +124,23 @@ export function spyOutput() {
 
 export const JEST = { name: "jest", command: ["npx", "jest"] };
 
-export function fakeRunnersFile(held: Runner[] | undefined) {
-  const saved: Runner[][] = [];
+export function fakeRunnersFile(loaded: RunnerDefinition[] | undefined) {
+  const saved: RunnerDefinition[][] = [];
   return {
     saved,
-    load: () => ({ definitions: saved.at(-1) ?? held, problems: [] }),
-    save: (list: Runner[]) => {
+    load: () => ({ definitions: saved.at(-1) ?? loaded, problems: [] }),
+    save: (list: RunnerDefinition[]) => {
       saved.push(list);
       return undefined;
     },
   };
 }
 
-export function fakeProgramsFile(held: ProgramDefinitions | undefined) {
+export function fakeProgramsFile(loaded: ProgramDefinitions | undefined) {
   const saved: ProgramDefinitions[] = [];
   return {
     saved,
-    load: () => ({ definitions: saved.at(-1) ?? held, problems: [] }),
+    load: () => ({ definitions: saved.at(-1) ?? loaded, problems: [] }),
     save: (programs: ProgramDefinitions) => {
       saved.push(programs);
       return undefined;
@@ -151,29 +151,29 @@ export function fakeProgramsFile(held: ProgramDefinitions | undefined) {
 type StartedCommand = {
   command: string[];
   signal?: AbortSignal;
-  print(soFar: string): void;
+  print(output: string): void;
   end(code: number): void;
 };
 
-export type ProgramsGiven = Pick<ProgramsHost, "ask"> & { programs?: ProgramDefinitions; browserFails?: string };
+export type ProgramsGiven = Pick<ProgramsHost, "prompts"> & { programs?: ProgramDefinitions; browserFails?: string };
 
 export function openPrograms(given: Partial<ProgramsGiven> = {}) {
   const started: StartedCommand[] = [];
-  const answering = new Set<number>();
+  const openPorts = new Set<number>();
   const { reports, told, remembered } = spyReports();
   const { shown, showOutput, close } = spyOutput();
   const file = fakeProgramsFile("programs" in given ? given.programs : { servers: [], jobs: [] });
   const programs = new ProjectPrograms(file.load().definitions, {
     exec: (command, args, { signal, onOutput = () => {} } = {}) =>
-      new Promise((ended) =>
+      new Promise((resolve) =>
         started.push({
           command: [command, ...args],
           signal,
           print: onOutput,
-          end: (code) => ended({ stdout: "", stderr: "", code }),
+          end: (code) => resolve({ stdout: "", stderr: "", code }),
         }),
       ),
-    answersOn: async (port) => answering.has(port),
+    isPortOpen: async (port) => openPorts.has(port),
     reports,
     redraw: () => {},
     file,
@@ -183,9 +183,9 @@ export function openPrograms(given: Partial<ProgramsGiven> = {}) {
     opened.push(url);
     return given.browserFails;
   };
-  const ask = given.ask ?? declining;
-  const panel = new ProgramsPanel(stubPaint, { programs, reports, showOutput, ask, openInBrowser });
-  return { panel, programs, started, answering, told, remembered, shown, closeOutput: close, file, opened };
+  const prompts = given.prompts ?? decliningPrompts;
+  const panel = new ProgramsPanel(stubPaint, { programs, reports, showOutput, prompts, openInBrowser });
+  return { panel, programs, started, openPorts, told, remembered, shown, closeOutput: close, file, opened };
 }
 
 export function openTests(given: Partial<TestsGiven> = {}) {
@@ -193,10 +193,10 @@ export function openTests(given: Partial<TestsGiven> = {}) {
     runTest = async () => ({ status: "pass", output: "", ms: 0 }),
     redraw = () => {},
     showOutput = spyOutput().showOutput,
-    ask = declining,
+    prompts = decliningPrompts,
     reports = spyReports().reports,
   } = given;
   const file = given.file ?? fakeRunnersFile("runners" in given ? given.runners : [JEST]);
   const runners = new TestRunners(file.load().definitions, { run: runTest, reports, redraw, file });
-  return new TestsPanel(stubPaint, { runners, reports, showOutput, ask });
+  return new TestsPanel(stubPaint, { runners, reports, showOutput, prompts });
 }

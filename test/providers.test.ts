@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import providers from "../cmd/agent/extensions/providers.ts";
-import { pluggedIn } from "./extension.ts";
+import { loadExtension } from "./extension.ts";
 
-function notesAtStartWith(connected: string[], mode = "tui") {
+function readStartNotes(connected: string[], mode = "tui") {
   const notes: string[] = [];
-  pluggedIn(providers).startSession({
+  loadExtension(providers).startSession({
     mode,
     modelRegistry: { getAvailable: () => connected.map((provider) => ({ provider })) },
     ui: { notify: (note: string) => notes.push(note) },
@@ -14,16 +14,16 @@ function notesAtStartWith(connected: string[], mode = "tui") {
 
 describe("providers", () => {
   it("names the providers connected beyond Shannon's own, each once, when a session starts", () => {
-    const notes = notesAtStartWith(["shannon", "local", "anthropic", "anthropic", "openai"]);
+    const notes = readStartNotes(["shannon", "local", "anthropic", "anthropic", "openai"]);
 
     expect(notes).toEqual([expect.stringContaining("anthropic, openai")]);
   });
 
   it("says nothing when only Shannon's own and the local models are connected", () => {
-    expect(notesAtStartWith(["shannon", "local"])).toEqual([]);
+    expect(readStartNotes(["shannon", "local"])).toEqual([]);
   });
 
   it("says nothing outside the interactive UI", () => {
-    expect(notesAtStartWith(["anthropic"], "rpc")).toEqual([]);
+    expect(readStartNotes(["anthropic"], "rpc")).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PROGRAMS_KEYS } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
-import { answering, idle, press, pressAndSettle } from "./doubles.ts";
+import { idle, press, pressAndSettle, stubPrompts } from "./doubles.ts";
 import { openPrograms } from "./panels.ts";
 
 const api = { name: "api", command: ["make", "watch"], port: 8100 };
@@ -35,10 +35,10 @@ describe("the programs panel", () => {
   });
 
   it("marks a server whose port already answers as running elsewhere, and neither starts nor stops it", async () => {
-    const { panel, started, answering: ports } = openPrograms({ programs: all });
+    const { panel, started, openPorts: ports } = openPrograms({ programs: all });
     ports.add(8100);
 
-    panel.reload();
+    panel.refresh();
     await settle();
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
     await pressAndSettle(panel, PROGRAMS_KEYS.stop);
@@ -47,8 +47,8 @@ describe("the programs panel", () => {
   });
 
   it("starts the chosen server, spinning until its port answers, then up, and counts it in its summary", async () => {
-    const { panel, answering: ports } = openPrograms({ programs: all });
-    const seen = () => ({ row: panel.render(24, idle)[0], busy: panel.busy(), summary: panel.summary() });
+    const { panel, openPorts: ports } = openPrograms({ programs: all });
+    const seen = () => ({ row: panel.render(24, idle)[0], busy: panel.isBusy(), summary: panel.summary() });
     const before = seen();
 
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
@@ -151,7 +151,7 @@ describe("the programs panel", () => {
     ],
     ["a name already taken", ["job", "api", "make api", ""], "There is already a program called api"],
   ])("says why it adds nothing when what is typed is %s", async (_what, typed, said) => {
-    const { panel, file } = openPrograms({ programs: all, ask: answering(...typed) });
+    const { panel, file } = openPrograms({ programs: all, prompts: stubPrompts(...typed) });
 
     await pressAndSettle(panel, PROGRAMS_KEYS.add);
 
@@ -162,7 +162,7 @@ describe("the programs panel", () => {
     ["a server that names no port", 1, "1", "db names no port, so a copy would be the same program"],
     ["a number that is no number", 0, "two", "The instance number must be a whole number from 1 up"],
   ])("says why it starts no copy of %s", async (_what, row, typed, said) => {
-    const { panel, started } = openPrograms({ programs: all, ask: answering(typed) });
+    const { panel, started } = openPrograms({ programs: all, prompts: stubPrompts(typed) });
     panel.move(row);
 
     await pressAndSettle(panel, PROGRAMS_KEYS.copy);
@@ -185,9 +185,13 @@ describe("the programs panel", () => {
 
   it("opens a copy that is up in the browser on its own port, and one that runs elsewhere on its own, saying why when the browser will not open", async () => {
     const browserFails = "Couldn't open the browser: no display";
-    const { panel, opened, answering: ports } = openPrograms({ programs: all, ask: answering("1"), browserFails });
+    const {
+      panel,
+      opened,
+      openPorts: ports,
+    } = openPrograms({ programs: all, prompts: stubPrompts("1"), browserFails });
     ports.add(8100);
-    panel.reload();
+    panel.refresh();
     await settle();
     await pressAndSettle(panel, PROGRAMS_KEYS.open);
     await pressAndSettle(panel, PROGRAMS_KEYS.copy);
@@ -206,14 +210,14 @@ describe("the programs panel", () => {
 
   it("starts another copy of the chosen server on the number typed, offering the lowest one not yet used", async () => {
     const offered: (string | undefined)[] = [];
-    const takingTheOffer = {
-      for: async (_question: string, filledIn?: string) => {
-        offered.push(filledIn);
-        return filledIn;
+    const acceptingPrompts = {
+      askText: async (_question: string, initialText?: string) => {
+        offered.push(initialText);
+        return initialText;
       },
-      whether: async () => true,
+      confirm: async () => true,
     };
-    const { panel, started } = openPrograms({ programs: all, ask: takingTheOffer });
+    const { panel, started } = openPrograms({ programs: all, prompts: acceptingPrompts });
 
     await pressAndSettle(panel, PROGRAMS_KEYS.copy);
     await pressAndSettle(panel, PROGRAMS_KEYS.copy);
@@ -227,14 +231,14 @@ describe("the programs panel", () => {
 
   it("sends an edit of a copy to its server without asking anything, and takes a stopped copy off the list when it is removed", async () => {
     const asked: string[] = [];
-    const ask = {
-      for: async (question: string, filledIn?: string) => {
+    const prompts = {
+      askText: async (question: string, initialText?: string) => {
         asked.push(question);
-        return filledIn;
+        return initialText;
       },
-      whether: async () => true,
+      confirm: async () => true,
     };
-    const { panel, started, file } = openPrograms({ programs: all, ask });
+    const { panel, started, file } = openPrograms({ programs: all, prompts });
     await pressAndSettle(panel, PROGRAMS_KEYS.copy);
     panel.render(24, idle);
     panel.move(1);
@@ -258,8 +262,8 @@ describe("the programs panel", () => {
     const stoppedByACommand = ["server", "cache", "make up", "src/api", "6479", "make down", "make logs"];
     const stoppedWithItsProcess = ["server", "web", "yarn dev", "", "5273", ""];
     const aJob = ["job", "seed", "make seed", ""];
-    const ask = answering(...stoppedByACommand, ...stoppedWithItsProcess, ...aJob);
-    const { panel, file } = openPrograms({ programs: { servers: [], jobs: [] }, ask });
+    const prompts = stubPrompts(...stoppedByACommand, ...stoppedWithItsProcess, ...aJob);
+    const { panel, file } = openPrograms({ programs: { servers: [], jobs: [] }, prompts });
 
     await pressAndSettle(panel, PROGRAMS_KEYS.add);
     await pressAndSettle(panel, PROGRAMS_KEYS.add);
@@ -284,14 +288,14 @@ describe("the programs panel", () => {
   it("changes the chosen server from what is typed over what it has now, and removes the chosen job once that is confirmed", async () => {
     const filledIn: (string | undefined)[] = [];
     const typed = ["api", "make run", "src/api", "", ""];
-    const ask = {
-      for: async (_question: string, now?: string) => {
-        filledIn.push(now);
+    const prompts = {
+      askText: async (_question: string, initialText?: string) => {
+        filledIn.push(initialText);
         return typed.shift();
       },
-      whether: async () => true,
+      confirm: async () => true,
     };
-    const { panel, file } = openPrograms({ programs: { servers: [api], jobs: [migrate] }, ask });
+    const { panel, file } = openPrograms({ programs: { servers: [api], jobs: [migrate] }, prompts });
 
     await pressAndSettle(panel, PROGRAMS_KEYS.edit);
     panel.move(1);
@@ -307,7 +311,7 @@ describe("the programs panel", () => {
     const { panel, started } = openPrograms({ programs: { servers: [{ ...api, port: undefined }], jobs: [] } });
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
 
-    panel.stop();
+    panel.close();
 
     expect(started[0].signal?.aborted).toBe(true);
   });

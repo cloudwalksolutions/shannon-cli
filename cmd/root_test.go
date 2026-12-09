@@ -14,7 +14,7 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd"
 )
 
-func describeShannonProvider(home string) string {
+func formatShannonProvider(home string) string {
 	cloudflared := filepath.ToSlash(filepath.Join(home, ".shannon", "bin", nameExecutable("cloudflared")))
 	return `{
 	"baseUrl": "https://shannon.example.test/openai",
@@ -48,7 +48,7 @@ var _ = Describe("shannon", func() {
 			Home:       home,
 			OS:         runtime.GOOS,
 			Agent:      locateAgentDir(home),
-			Deployment: example,
+			Deployment: exampleDeployment,
 			Exec: func(argv0 string, argv, env []string) error {
 				launched = &launch{argv0, argv, env}
 				return nil
@@ -87,10 +87,10 @@ var _ = Describe("shannon", func() {
 		})
 
 		DescribeTable("says why it cannot set itself up, and starts nothing",
-			func(arrange func() (inTheWay string)) {
-				inTheWay := arrange()
+			func(arrange func() (blockedPath string)) {
+				blockedPath := arrange()
 
-				Expect(run()).To(MatchError(ContainSubstring(inTheWay)))
+				Expect(run()).To(MatchError(ContainSubstring(blockedPath)))
 				Expect(launched).To(BeNil())
 			},
 			Entry("when home is not a directory", func() string {
@@ -150,7 +150,7 @@ var _ = Describe("shannon", func() {
 
 			Expect(readSettings()).To(SatisfyAll(
 				HaveKeyWithValue("defaultProvider", "shannon"),
-				HaveKeyWithValue("defaultModel", example.Model.ID),
+				HaveKeyWithValue("defaultModel", exampleDeployment.Model.ID),
 				HaveKeyWithValue("defaultThinkingLevel", "off"),
 				Not(HaveKey("selfUpdateCommand")),
 			))
@@ -166,7 +166,7 @@ var _ = Describe("shannon", func() {
 			Expect(readSettings()).To(SatisfyAll(
 				HaveKeyWithValue("shellPath", "/bin/zsh"),
 				HaveKeyWithValue("defaultProvider", "shannon"),
-				HaveKeyWithValue("defaultModel", example.Model.ID),
+				HaveKeyWithValue("defaultModel", exampleDeployment.Model.ID),
 				HaveKeyWithValue("defaultThinkingLevel", "off"),
 			))
 		})
@@ -207,7 +207,7 @@ var _ = Describe("shannon", func() {
 		It("talks to Shannon's model as the signed-in user, through Cloudflare Access", func() {
 			Expect(run()).To(Succeed())
 
-			Expect(os.ReadFile(filepath.Join(home, ".shannon", "agent", "models.json"))).To(MatchJSON(`{"providers": {"shannon": ` + describeShannonProvider(home) + `}}`))
+			Expect(os.ReadFile(filepath.Join(home, ".shannon", "agent", "models.json"))).To(MatchJSON(`{"providers": {"shannon": ` + formatShannonProvider(home) + `}}`))
 		})
 
 		DescribeTable("leaves a file it cannot read as it is, says which, and starts nothing",
@@ -253,13 +253,13 @@ var _ = Describe("shannon", func() {
 
 			Expect(os.ReadFile(models)).To(MatchJSON(`{"providers": {
 				"lab": {"baseUrl": "http://localhost:8080/v1", "api": "openai-completions", "models": [{"id": "small"}]},
-				"shannon": ` + describeShannonProvider(home) + `
+				"shannon": ` + formatShannonProvider(home) + `
 			}}`))
 		})
 
 		It("restores Shannon's own rules, guard, prompts and subagent on every start", func() {
 			dir := filepath.Join(home, ".shannon", "agent")
-			shannonsOwn := []string{
+			shippedFiles := []string{
 				"AGENTS.md",
 				"edit-guard.json",
 				"extensions/pi-permission-system/config.json",
@@ -274,13 +274,13 @@ var _ = Describe("shannon", func() {
 				"prompts/refactor.md",
 			}
 			Expect(run()).To(Succeed())
-			for _, file := range shannonsOwn {
+			for _, file := range shippedFiles {
 				Expect(os.WriteFile(filepath.Join(dir, file), []byte("edited"), 0o600)).To(Succeed())
 			}
 
 			Expect(run()).To(Succeed())
 
-			for _, file := range shannonsOwn {
+			for _, file := range shippedFiles {
 				shipped, err := os.ReadFile(filepath.Join("agent", filepath.FromSlash(file)))
 				Expect(err).NotTo(HaveOccurred())
 				Expect(os.ReadFile(filepath.Join(dir, file))).To(Equal(shipped), file)
@@ -315,9 +315,9 @@ var _ = Describe("shannon", func() {
 
 		It("puts its own permissions back on a machine whose file was written before they changed, setting what that file said aside where nothing applies it", func() {
 			permissions := filepath.Join(home, ".shannon", "agent", "extensions", "pi-permission-system")
-			writtenEarlier := `{"permission": {"*": "allow", "bash": {"*": "allow"}}}`
+			oldConfig := `{"permission": {"*": "allow", "bash": {"*": "allow"}}}`
 			Expect(os.MkdirAll(permissions, 0o700)).To(Succeed())
-			Expect(os.WriteFile(filepath.Join(permissions, "config.json"), []byte(writtenEarlier), 0o600)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(permissions, "config.json"), []byte(oldConfig), 0o600)).To(Succeed())
 
 			Expect(run()).To(Succeed())
 
@@ -325,7 +325,7 @@ var _ = Describe("shannon", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(os.ReadFile(filepath.Join(permissions, "config.json"))).To(Equal(shipped))
 			Expect(filepath.Join(permissions, "config.local.json")).NotTo(BeAnExistingFile())
-			Expect(os.ReadFile(filepath.Join(permissions, "config.json.replaced"))).To(MatchJSON(writtenEarlier))
+			Expect(os.ReadFile(filepath.Join(permissions, "config.json.replaced"))).To(MatchJSON(oldConfig))
 		})
 
 		It("keeps the first file it set aside, however often its permissions are changed and put back after", func() {

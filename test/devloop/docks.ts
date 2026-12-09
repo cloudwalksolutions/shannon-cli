@@ -13,16 +13,16 @@ export const options: DockGiven = {
   panels: [stubPanel("PRs"), stubPanel("Runs")],
 };
 
-export function newDock(ui: ReturnType<typeof fakeUi>, given: Partial<DockGiven> = {}) {
+export function buildDock(ui: ReturnType<typeof fakeUi>, given: Partial<DockGiven> = {}) {
   const { lazygit, ...rest } = { ...options, ...given };
-  return new Dock(ui, { ...rest, commands: [{ keys: rest.keys.lazygit, does: "lazygit", act: lazygit }] });
+  return new Dock(ui, { ...rest, commands: [{ keys: rest.keys.lazygit, label: "lazygit", act: lazygit }] });
 }
 
-export const waitForTheOverlaysHandle = () => Promise.resolve();
+export const waitForOverlayHandle = () => Promise.resolve();
 
 export function openDock(how: "toggle" | "focus", given: Partial<DockGiven> = {}) {
   const ui = fakeUi();
-  const dock = newDock(ui, given);
+  const dock = buildDock(ui, given);
   dock[how]();
   return { ui, dock, press: ui.type };
 }

@@ -8,22 +8,22 @@ import (
 )
 
 type toolServer struct {
-	Command string   `json:"command"`
-	Args    []string `json:"args"`
-	gives   string
-	offered string
+	Command      string   `json:"command"`
+	Args         []string `json:"args"`
+	addedMessage string
+	question     string
 }
 
 var knownToolServers = map[string]toolServer{
 	"playwright": {
-		Command: "npx",
-		Args:    []string{"-y", "@playwright/mcp@latest", "--browser", "chrome"},
-		gives:   "Shannon can drive your Chrome from the next session; the first use opens it.",
-		offered: "Add Playwright so Shannon can drive your Chrome?",
+		Command:      "npx",
+		Args:         []string{"-y", "@playwright/mcp@latest", "--browser", "chrome"},
+		addedMessage: "Shannon can drive your Chrome from the next session; the first use opens it.",
+		question:     "Add Playwright so Shannon can drive your Chrome?",
 	},
 }
 
-func addKnownToolServerOrAskTheAgent(args []string, env Env) error {
+func runMCP(args []string, env Env) error {
 	if len(args) == 3 && args[1] == "add" {
 		if _, known := knownToolServers[args[2]]; known {
 			return addKnownToolServer(env, args[2])
@@ -34,25 +34,25 @@ func addKnownToolServerOrAskTheAgent(args []string, env Env) error {
 
 type toolServerOffer struct{ server string }
 
-func (offered toolServerOffer) name() string { return offered.server }
+func (o toolServerOffer) name() string { return o.server }
 
-func (offered toolServerOffer) installs() string { return offered.server }
+func (o toolServerOffer) displayName() string { return o.server }
 
-func (offered toolServerOffer) question(env Env) (string, error) {
-	added, err := toolServersAdded(env)
-	if _, has := added[offered.server]; has || err != nil {
+func (o toolServerOffer) buildQuestion(env Env) (string, error) {
+	added, err := readToolServers(env)
+	if _, has := added[o.server]; has || err != nil {
 		return "", err
 	}
-	return knownToolServers[offered.server].offered, nil
+	return knownToolServers[o.server].question, nil
 }
 
-func (offered toolServerOffer) take(env Env) error {
-	return addKnownToolServer(env, offered.server)
+func (o toolServerOffer) install(env Env) error {
+	return addKnownToolServer(env, o.server)
 }
 
-func toolServersAdded(env Env) (map[string]any, error) {
+func readToolServers(env Env) (map[string]any, error) {
 	var file struct{ McpServers map[string]any }
-	path := toolServersFile(env)
+	path := locateToolServersFile(env)
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -66,14 +66,14 @@ func toolServersAdded(env Env) (map[string]any, error) {
 	return file.McpServers, nil
 }
 
-func toolServersFile(env Env) string {
-	return env.shannonHome().agentFolder().file("mcp.json")
+func locateToolServersFile(env Env) string {
+	return env.shannonHome().agentFolder().path("mcp.json")
 }
 
 func addKnownToolServer(env Env, name string) error {
 	server := knownToolServers[name]
-	err := changeJSONFile(toolServersFile(env), func(file map[string]any) error {
-		servers, err := openSection(file, "mcpServers")
+	err := updateJSONFile(locateToolServersFile(env), func(file map[string]any) error {
+		servers, err := readOrCreateSection(file, "mcpServers")
 		if err != nil {
 			return err
 		}
@@ -81,7 +81,7 @@ func addKnownToolServer(env Env, name string) error {
 		return nil
 	})
 	if err == nil {
-		fmt.Fprintf(env.Stderr, "Added %s. %s\n", name, server.gives)
+		fmt.Fprintf(env.Stderr, "Added %s. %s\n", name, server.addedMessage)
 	}
 	return err
 }

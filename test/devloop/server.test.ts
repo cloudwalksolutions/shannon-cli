@@ -7,7 +7,7 @@ type Running = {
   cwd?: string;
   env?: Record<string, string>;
   signal: AbortSignal;
-  print(soFar: string): void;
+  print(output: string): void;
   end(ended: { code: number; signal?: string }): void;
 };
 
@@ -15,7 +15,7 @@ const api = { name: "api", command: ["make", "watch"], cwd: "src/api", port: 810
 const worker = { name: "worker", command: ["make", "work"] };
 const db = { name: "db", command: ["make", "db-up"], stop: ["make", "db-down"], port: 5532 };
 
-function aServer(definition: ServerDefinition, port = { answers: false }, instance = 0) {
+function buildServer(definition: ServerDefinition, port = { isOpen: false }, instance = 0) {
   const started: Running[] = [];
   const crashes: string[] = [];
   const asked: number[] = [];
@@ -24,12 +24,12 @@ function aServer(definition: ServerDefinition, port = { answers: false }, instan
     {
       run: (command, { cwd, env, signal, onOutput }) =>
         new Promise((end) => started.push({ command, cwd, env, signal, print: onOutput, end })),
-      answersOn: async (asksOn) => {
-        asked.push(asksOn);
-        return port.answers;
+      isPortOpen: async (checkedPort) => {
+        asked.push(checkedPort);
+        return port.isOpen;
       },
-      changed: () => {},
-      crashed: (report) => crashes.push(report),
+      onChange: () => {},
+      onCrash: (report) => crashes.push(report),
     },
     instance,
   );
@@ -38,11 +38,11 @@ function aServer(definition: ServerDefinition, port = { answers: false }, instan
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
-async function aServerUpAndAnswering(definition: ServerDefinition = api) {
-  const given = aServer(definition);
+async function startServer(definition: ServerDefinition = api) {
+  const given = buildServer(definition);
   void given.server.start();
   await settle();
-  given.port.answers = true;
+  given.port.isOpen = true;
   await vi.advanceTimersByTimeAsync(1000);
   return given;
 }
@@ -52,7 +52,7 @@ describe("a server", () => {
   afterEach(() => vi.useRealTimers());
 
   it("is not started when its port already answers: it is running elsewhere, and is not ours to stop", async () => {
-    const { server, started } = aServer(api, { answers: true });
+    const { server, started } = buildServer(api, { isOpen: true });
 
     await server.start();
     const afterStart = server.status;
@@ -66,7 +66,7 @@ describe("a server", () => {
   });
 
   it("has failed, and says how, when its command ends before its port ever answers", async () => {
-    const { server, started, crashes } = aServer(api);
+    const { server, started, crashes } = buildServer(api);
     void server.start();
     await settle();
     started[0].print("Traceback\nImportError: no module named app\n");
@@ -83,7 +83,7 @@ describe("a server", () => {
   });
 
   it("has failed when its command ends by itself once up, even with no error", async () => {
-    const { server, started, crashes } = await aServerUpAndAnswering();
+    const { server, started, crashes } = await startServer();
 
     started[0].end({ code: 0 });
     await settle();
@@ -95,12 +95,12 @@ describe("a server", () => {
   });
 
   it("is starting, in its folder, until its port answers, and running from then", async () => {
-    const { server, started, port } = aServer(api);
+    const { server, started, port } = buildServer(api);
 
     void server.start();
     await vi.advanceTimersByTimeAsync(2000);
     const beforeItAnswers = server.status;
-    port.answers = true;
+    port.isOpen = true;
     await vi.advanceTimersByTimeAsync(1000);
 
     expect({ beforeItAnswers, onceItAnswers: server.status, ran: [started[0].command, started[0].cwd] }).toEqual({
@@ -111,7 +111,7 @@ describe("a server", () => {
   });
 
   it("is started with its port in PORT, and with no PORT when it names no port", async () => {
-    const [withAPort, withNone] = [aServer(api), aServer(worker)];
+    const [withAPort, withNone] = [buildServer(api), buildServer(worker)];
 
     void withAPort.server.start();
     void withNone.server.start();
@@ -121,7 +121,7 @@ describe("a server", () => {
   });
 
   it("is, as copy 1, named after its number and on the port one above the written one, the definition staying as written", async () => {
-    const { server: copy, started, asked } = aServer(api, { answers: false }, 1);
+    const { server: copy, started, asked } = buildServer(api, { isOpen: false }, 1);
 
     void copy.start();
     await settle();
@@ -136,7 +136,7 @@ describe("a server", () => {
   });
 
   it("is running as soon as it is started when it names no port", async () => {
-    const { server } = aServer(worker);
+    const { server } = buildServer(worker);
 
     void server.start();
     await settle();
@@ -145,7 +145,7 @@ describe("a server", () => {
   });
 
   it("starts its command once however often it is started while it is up", async () => {
-    const { server, started } = await aServerUpAndAnswering();
+    const { server, started } = await startServer();
 
     await server.start();
 
@@ -153,7 +153,7 @@ describe("a server", () => {
   });
 
   it("is stopping, its command told to stop, until that command has ended, and stopped from then with no failure said", async () => {
-    const { server, started, crashes } = await aServerUpAndAnswering();
+    const { server, started, crashes } = await startServer();
 
     void server.stop();
     const whileItEnds = { status: server.status, told: started[0].signal.aborted };
@@ -168,12 +168,12 @@ describe("a server", () => {
   });
 
   it("starts again only once what was running has ended, when it is restarted", async () => {
-    const { server, started, port } = await aServerUpAndAnswering();
+    const { server, started, port } = await startServer();
 
     void server.restart();
     await settle();
     const startedWhileTheOldOneEnds = started.length;
-    port.answers = false;
+    port.isOpen = false;
     started[0].end({ code: 143 });
     await settle();
 
@@ -185,10 +185,10 @@ describe("a server", () => {
   });
 
   it("holds what it has printed so far, and tells whoever watches until they stop watching", async () => {
-    const { server, started } = await aServerUpAndAnswering();
+    const { server, started } = await startServer();
     const seen: string[] = [];
 
-    const stopWatching = server.watchOutput((soFar) => seen.push(soFar));
+    const stopWatching = server.watchOutput((output) => seen.push(output));
     started[0].print("listening on 8100\n");
     stopWatching();
     started[0].print("listening on 8100\nGET /health 200\n");
@@ -200,12 +200,12 @@ describe("a server", () => {
   });
 
   it("is found running elsewhere when its port answers before it was ever started, and idle again once it does not", async () => {
-    const { server, port } = aServer(api, { answers: true });
+    const { server, port } = buildServer(api, { isOpen: true });
 
-    await server.check();
+    await server.checkPort();
     const whileItAnswers = server.status;
-    port.answers = false;
-    await server.check();
+    port.isOpen = false;
+    await server.checkPort();
 
     expect([whileItAnswers, server.status]).toEqual(["elsewhere", "idle"]);
   });
@@ -217,19 +217,19 @@ describe("a server whose command returns once it is up, and which has a command 
 
   const dbWithLogs = { ...db, logs: ["make", "db-logs"] };
 
-  async function aDetachedServerUp(definition: ServerDefinition = db) {
-    const given = aServer(definition);
+  async function startDetachedServer(definition: ServerDefinition = db) {
+    const given = buildServer(definition);
     void given.server.start();
     await settle();
     given.started[0].print("Postgres created on :5532\n");
     given.started[0].end({ code: 0 });
-    given.port.answers = true;
+    given.port.isOpen = true;
     await vi.advanceTimersByTimeAsync(1000);
     return given;
   }
 
   it("has failed, and says how, when the command that starts it fails", async () => {
-    const { server, started, crashes } = aServer(db);
+    const { server, started, crashes } = buildServer(db);
     void server.start();
     await settle();
     started[0].print("docker: command not found\n");
@@ -244,7 +244,7 @@ describe("a server whose command returns once it is up, and which has a command 
   });
 
   it("is starting while the command that starts it runs and until its port answers, then running", async () => {
-    const { server, started, port } = aServer(db);
+    const { server, started, port } = buildServer(db);
     void server.start();
     await settle();
     const whileItsCommandRuns = server.status;
@@ -252,14 +252,14 @@ describe("a server whose command returns once it is up, and which has a command 
     started[0].end({ code: 0 });
     await vi.advanceTimersByTimeAsync(1000);
     const beforeItAnswers = server.status;
-    port.answers = true;
+    port.isOpen = true;
     await vi.advanceTimersByTimeAsync(1000);
 
     expect([whileItsCommandRuns, beforeItAnswers, server.status]).toEqual(["starting", "starting", "running"]);
   });
 
   it("runs its logs command once it is up, what that prints following what starting it printed, and stays up when that command ends", async () => {
-    const { server, started, crashes } = await aDetachedServerUp(dbWithLogs);
+    const { server, started, crashes } = await startDetachedServer(dbWithLogs);
 
     started[1].print("LOG: database system is ready\n");
     started[1].end({ code: 1 });
@@ -274,7 +274,7 @@ describe("a server whose command returns once it is up, and which has a command 
   });
 
   it("has its logs command told to stop, and ended, before the command that stops it runs", async () => {
-    const { server, started } = await aDetachedServerUp(dbWithLogs);
+    const { server, started } = await startDetachedServer(dbWithLogs);
     started[1].print("LOG: ready\n");
 
     void server.stop();
@@ -294,7 +294,7 @@ describe("a server whose command returns once it is up, and which has a command 
   });
 
   it("is stopped by its own command, what that prints following what starting it printed", async () => {
-    const { server, started } = await aDetachedServerUp();
+    const { server, started } = await startDetachedServer();
 
     void server.stop();
     await settle();
@@ -312,7 +312,7 @@ describe("a server whose command returns once it is up, and which has a command 
   });
 
   it("has failed when the command that stops it fails", async () => {
-    const { server, started } = await aDetachedServerUp();
+    const { server, started } = await startDetachedServer();
 
     void server.stop();
     await settle();
@@ -323,11 +323,11 @@ describe("a server whose command returns once it is up, and which has a command 
   });
 
   it("says what its logs printed last, and tells its logs command to stop, when it is found no longer answering", async () => {
-    const { server, started, crashes, port } = await aDetachedServerUp(dbWithLogs);
+    const { server, started, crashes, port } = await startDetachedServer(dbWithLogs);
     started[1].print("FATAL: out of disk\n");
 
-    port.answers = false;
-    await server.check();
+    port.isOpen = false;
+    await server.checkPort();
 
     expect({ crashes, logsToldToStop: started[1].signal.aborted }).toEqual({
       crashes: [
@@ -338,10 +338,10 @@ describe("a server whose command returns once it is up, and which has a command 
   });
 
   it("has failed, and says so, when it is found no longer answering on its port", async () => {
-    const { server, crashes, port } = await aDetachedServerUp();
+    const { server, crashes, port } = await startDetachedServer();
 
-    port.answers = false;
-    await server.check();
+    port.isOpen = false;
+    await server.checkPort();
 
     expect({ status: server.status, crashes }).toEqual({
       status: "fail",

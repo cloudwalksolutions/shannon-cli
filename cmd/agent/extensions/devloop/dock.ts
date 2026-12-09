@@ -1,24 +1,24 @@
 import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
 import type { Config } from "./config.ts";
-import { DOCK_MODES, type DockMode, dockModeAfter, dockModeNamed } from "./dock-mode.ts";
-import { type Shortcut, typing } from "./key.ts";
+import { DOCK_MODES, type DockMode, findDockMode, findNextDockMode } from "./dock-mode.ts";
+import { matchKeys, type Shortcut } from "./key.ts";
 import { Keyboard } from "./keyboard.ts";
 import type { Panel } from "./panel.ts";
 import type { PlacementUi } from "./placement.ts";
-import { listChoices } from "./text.ts";
-import { narrow, widen, withinBounds } from "./width.ts";
+import { formatChoices } from "./text.ts";
+import { clampWidth, narrow, widen } from "./width.ts";
 import { DevloopWindow } from "./window.ts";
 
 export type DockUi = PlacementUi;
 
-type Mode = DockMode["name"];
+type ModeName = DockMode["name"];
 
-export type DockCommand = { keys: string; does: string; act(): void };
+export type DockCommand = { keys: string; label: string; act(): void };
 
 export type DockOptions = {
-  mode?: Mode;
-  onMode(mode: Mode): void;
+  mode?: ModeName;
+  onMode(mode: ModeName): void;
   showKeys(title: string, text: string): void;
   width: number;
   onWidth(width: number): void;
@@ -34,41 +34,41 @@ function alignInTwoColumns(rows: string[][]): string {
 
 type DockAction = {
   key: Exclude<keyof Config["keys"], "lazygit">;
-  does: string;
-  fromAnywhere: string;
+  label: string;
+  description: string;
   act(dock: Dock): void;
 };
 
 export const DOCK_ACTIONS: DockAction[] = [
   {
     key: "focus",
-    does: "hide the panels",
-    fromAnywhere: "Move the keyboard to devloop's panels, or hide them",
+    label: "hide the panels",
+    description: "Move the keyboard to devloop's panels, or hide them",
     act: (dock) => dock.focus(),
   },
   {
     key: "toggle",
-    does: "hide the panels",
-    fromAnywhere: "Show or hide devloop's PR, runs, tests and programs panels",
+    label: "hide the panels",
+    description: "Show or hide devloop's PR, runs, tests and programs panels",
     act: (dock) => dock.toggle(),
   },
   {
     key: "narrower",
-    does: "narrower or wider",
-    fromAnywhere: "Make devloop's panels narrower",
-    act: (dock) => dock.narrower(),
+    label: "narrower or wider",
+    description: "Make devloop's panels narrower",
+    act: (dock) => dock.narrow(),
   },
   {
     key: "wider",
-    does: "narrower or wider",
-    fromAnywhere: "Make devloop's panels wider",
-    act: (dock) => dock.wider(),
+    label: "narrower or wider",
+    description: "Make devloop's panels wider",
+    act: (dock) => dock.widen(),
   },
   {
     key: "mode",
-    does: listChoices(DOCK_MODES.map((mode) => mode.name)),
-    fromAnywhere: "Change where devloop's panels sit",
-    act: (dock) => dock.nextMode(),
+    label: formatChoices(DOCK_MODES.map((mode) => mode.name)),
+    description: "Change where devloop's panels sit",
+    act: (dock) => dock.switchToNextMode(),
   },
 ];
 
@@ -84,11 +84,11 @@ export class Dock {
     private readonly ui: DockUi,
     private readonly options: DockOptions,
   ) {
-    this.width = withinBounds(options.width);
-    this.mode = options.mode ? dockModeNamed(options.mode) : DOCK_MODES[0];
-    this.commands = [...this.ownCommands(), ...options.commands].map(({ keys, does, act }) => ({
-      on: [typing(keys)],
-      does,
+    this.width = clampWidth(options.width);
+    this.mode = options.mode ? findDockMode(options.mode) : DOCK_MODES[0];
+    this.commands = [...this.buildOwnCommands(), ...options.commands].map(({ keys, label, act }) => ({
+      triggers: [matchKeys(keys)],
+      label,
       act,
     }));
   }
@@ -103,68 +103,68 @@ export class Dock {
   }
 
   focus(): void {
-    if (this.keyboard.isHeld()) this.close();
-    else if (this.window) this.keyboard.take();
+    if (this.keyboard.isFocused()) this.close();
+    else if (this.window) this.keyboard.focus();
     else this.show(true);
   }
 
-  narrower(): void {
+  narrow(): void {
     this.setWidth(narrow(this.width));
   }
 
-  wider(): void {
+  widen(): void {
     this.setWidth(widen(this.width));
   }
 
   setWidth(width: number): void {
     if (!this.mode.resizable) return;
-    this.width = withinBounds(width);
+    this.width = clampWidth(width);
     this.options.onWidth(this.width);
-    this.showAgain();
+    this.reopen();
   }
 
-  nextMode(): void {
-    this.mode = dockModeAfter(this.mode);
+  switchToNextMode(): void {
+    this.mode = findNextDockMode(this.mode);
     this.options.onMode(this.mode.name);
-    this.showAgain();
+    this.reopen();
   }
 
-  private showAgain(): void {
+  private reopen(): void {
     const { window } = this;
     if (!window) return;
-    const focus = this.keyboard.isHeld();
+    const focus = this.keyboard.isFocused();
     this.hide?.();
     this.show(focus, window);
   }
 
   close(): void {
-    this.window?.stop();
+    this.window?.stopSpinner();
     this.hide?.();
-    this.keyboard.reachedThroughNothing();
+    this.keyboard.detach();
     this.window = undefined;
     this.hide = undefined;
   }
 
-  private ownCommands(): DockCommand[] {
-    return DOCK_ACTIONS.map(({ key, does, act }) => ({ keys: this.options.keys[key], does, act: () => act(this) }));
+  private buildOwnCommands(): DockCommand[] {
+    return DOCK_ACTIONS.map(({ key, label, act }) => ({ keys: this.options.keys[key], label, act: () => act(this) }));
   }
 
-  private newWindow(tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matches">): DevloopWindow {
+  private buildWindow(tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matches">): DevloopWindow {
     return new DevloopWindow(tui, theme, keybindings, this.options.panels, {
       resizeTo: (width) => this.setWidth(width),
       commands: this.commands,
       focusKey: this.options.keys.focus,
-      mode: () => this.mode,
+      readMode: () => this.mode,
       keyboard: this.keyboard,
       showKeys: (title, keys) => this.options.showKeys(`${title} keys`, alignInTwoColumns(keys)),
     });
   }
 
-  private show(focus: boolean, open?: DevloopWindow): void {
-    const opened = (...where: Parameters<Dock["newWindow"]>) => {
-      this.window = open ?? this.newWindow(...where);
+  private show(focus: boolean, existingWindow?: DevloopWindow): void {
+    const buildWindow = (...args: Parameters<Dock["buildWindow"]>) => {
+      this.window = existingWindow ?? this.buildWindow(...args);
       return this.window;
     };
-    this.hide = this.mode.place(this.ui, opened, { focus, width: this.width, keyboard: this.keyboard });
+    this.hide = this.mode.place(this.ui, buildWindow, { focus, width: this.width, keyboard: this.keyboard });
   }
 }

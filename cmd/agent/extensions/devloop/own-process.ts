@@ -1,23 +1,23 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { newest } from "./command.ts";
+import { truncateOutput } from "./command.ts";
 
-const FORCE_AFTER_MS = 5000;
-const SIGNALLED = 128;
+const KILL_AFTER_MS = 5000;
+const SIGNAL_EXIT_CODE = 128;
 
 type Options = {
   cwd?: string;
   env?: Record<string, string>;
   signal?: AbortSignal;
-  forceAfterMs?: number;
-  onOutput?(soFar: string): void;
+  killAfterMs?: number;
+  onOutput?(output: string): void;
 };
 
-type Ended = { stdout: string; stderr: string; code: number; signal?: string };
+type ProcessResult = { stdout: string; stderr: string; code: number; signal?: string };
 
-const stillRunning = new Set<ChildProcess>();
+const runningChildren = new Set<ChildProcess>();
 
-function signalItsGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+function signalProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return;
   try {
     if (process.platform === "win32") child.kill(signal);
@@ -27,47 +27,47 @@ function signalItsGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   }
 }
 
-export function stopEverythingStillRunning(): void {
-  for (const child of stillRunning) signalItsGroup(child, "SIGKILL");
+export function killRunningChildren(): void {
+  for (const child of runningChildren) signalProcessGroup(child, "SIGKILL");
 }
 
-process.on("exit", stopEverythingStillRunning);
+process.on("exit", killRunningChildren);
 
-export function runInItsOwnGroup(command: string, args: string[], options: Options = {}): Promise<Ended> {
-  const { cwd, env, signal, forceAfterMs = FORCE_AFTER_MS, onOutput } = options;
-  return new Promise((ended) => {
+export function runInProcessGroup(command: string, args: string[], options: Options = {}): Promise<ProcessResult> {
+  const { cwd, env, signal, killAfterMs = KILL_AFTER_MS, onOutput } = options;
+  return new Promise((resolve) => {
     const child = spawn(command, args, {
       cwd,
       env: { ...process.env, ...env },
       detached: process.platform !== "win32",
       stdio: ["ignore", "pipe", "pipe"],
     });
-    let printed = "";
-    let forcing: ReturnType<typeof setTimeout> | undefined;
-    const keepItsEnd = (chunk: Buffer) => {
-      printed = newest(printed + chunk.toString());
-      onOutput?.(printed);
+    let output = "";
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    const appendOutput = (chunk: Buffer) => {
+      output = truncateOutput(output + chunk.toString());
+      onOutput?.(output);
     };
     const stop = () => {
-      signalItsGroup(child, "SIGTERM");
-      forcing = setTimeout(() => signalItsGroup(child, "SIGKILL"), forceAfterMs);
+      signalProcessGroup(child, "SIGTERM");
+      killTimer = setTimeout(() => signalProcessGroup(child, "SIGKILL"), killAfterMs);
     };
-    const endWith = (result: Ended) => {
-      clearTimeout(forcing);
+    const finish = (result: ProcessResult) => {
+      clearTimeout(killTimer);
       signal?.removeEventListener("abort", stop);
-      stillRunning.delete(child);
-      ended(result);
+      runningChildren.delete(child);
+      resolve(result);
     };
-    stillRunning.add(child);
-    child.stdout?.on("data", keepItsEnd);
-    child.stderr?.on("data", keepItsEnd);
+    runningChildren.add(child);
+    child.stdout?.on("data", appendOutput);
+    child.stderr?.on("data", appendOutput);
     child.on("error", (error) => {
-      const noFolder = cwd !== undefined && !existsSync(cwd);
-      const why = noFolder ? `There is no folder ${cwd} to run ${command} in` : error.message;
-      endWith({ stdout: printed, stderr: why, code: 1 });
+      const isCwdMissing = cwd !== undefined && !existsSync(cwd);
+      const message = isCwdMissing ? `There is no folder ${cwd} to run ${command} in` : error.message;
+      finish({ stdout: output, stderr: message, code: 1 });
     });
-    child.on("close", (code, endedBy) =>
-      endWith({ stdout: printed, stderr: "", code: code ?? SIGNALLED, signal: endedBy ?? undefined }),
+    child.on("close", (code, exitSignal) =>
+      finish({ stdout: output, stderr: "", code: code ?? SIGNAL_EXIT_CODE, signal: exitSignal ?? undefined }),
     );
     if (signal?.aborted) stop();
     else signal?.addEventListener("abort", stop, { once: true });

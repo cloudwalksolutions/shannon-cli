@@ -3,7 +3,7 @@ import type { FailureReports } from "./failure-reports.ts";
 import { Job } from "./job.ts";
 import { type JobDefinition, type ProgramDefinitions, type ServerDefinition, validateProgram } from "./programs.ts";
 import type { ProgramsFile } from "./programs-file.ts";
-import { runCommandOf } from "./runners.ts";
+import { runDefinition } from "./runners.ts";
 import { Server } from "./server.ts";
 import { syncWithDefinitions } from "./sync-with-definitions.ts";
 
@@ -13,7 +13,7 @@ export type ProgramKind = "server" | "job";
 
 type World = {
   exec: Exec;
-  answersOn(port: number): Promise<boolean>;
+  isPortOpen(port: number): Promise<boolean>;
   reports: FailureReports;
   redraw(): void;
   file: Pick<ProgramsFile, "load" | "save">;
@@ -22,7 +22,7 @@ type World = {
 export const isServer = (program: Program): program is Server => program instanceof Server;
 
 export class ProjectPrograms {
-  private readonly stoppingAll = new AbortController();
+  private readonly stopAllController = new AbortController();
   private servers: Server[] | undefined;
   private jobs: Job[];
 
@@ -50,18 +50,18 @@ export class ProjectPrograms {
     return (this.all ?? []).filter((program) => program.status === status).length;
   }
 
-  async check(): Promise<void> {
-    await Promise.all(this.serversAndCopies().map((server) => server.check()));
+  async checkPorts(): Promise<void> {
+    await Promise.all(this.listServers().map((server) => server.checkPort()));
   }
 
-  private serversAndCopies(): Server[] {
+  private listServers(): Server[] {
     return (this.all ?? []).filter(isServer);
   }
 
   async startOrRestart(program: Program): Promise<void> {
-    if (isServer(program)) return program.isOurs ? program.restart() : program.start();
-    const result = await program.run(this.stoppingAll.signal);
-    const failure = result && program.failureReport();
+    if (isServer(program)) return program.isOwned ? program.restart() : program.start();
+    const result = await program.run(this.stopAllController.signal);
+    const failure = result && program.buildFailureReport();
     if (failure) this.world.reports.report(failure);
     this.world.redraw();
   }
@@ -72,9 +72,9 @@ export class ProjectPrograms {
   }
 
   async stopAll(): Promise<void> {
-    this.stoppingAll.abort();
+    this.stopAllController.abort();
     for (const job of this.jobs) job.stop();
-    await Promise.all(this.serversAndCopies().map((server) => server.stop()));
+    await Promise.all(this.listServers().map((server) => server.stop()));
   }
 
   reload(): string[] {
@@ -92,27 +92,27 @@ export class ProjectPrograms {
       : this.save(this.servers ?? [], [...this.jobs, this.buildJob(definition)]);
   }
 
-  change(program: Program, to: ServerDefinition): string | undefined {
+  change(program: Program, definition: ServerDefinition): string | undefined {
     this.syncWithFile();
     const current = this.find(program.name);
     if (!current) return `${program.name} is no longer in the file`;
     if (current.isCopy) return `Edit ${current.toDefinition().name} instead`;
     const others = (this.all ?? []).filter((other) => other !== current);
-    const refusal = this.refuseWhileRunning(current) ?? validateProgram(to, others);
+    const refusal = this.validateStopped(current) ?? validateProgram(definition, others);
     if (refusal) return refusal;
     return this.save(
-      (this.servers ?? []).map((server) => (server === current ? this.buildServer(to) : server)),
-      this.jobs.map((job) => (job === current ? this.buildJob(to) : job)),
+      (this.servers ?? []).map((server) => (server === current ? this.buildServer(definition) : server)),
+      this.jobs.map((job) => (job === current ? this.buildJob(definition) : job)),
     );
   }
 
   remove(program: Program): string | undefined {
     this.syncWithFile();
     const current = this.find(program.name);
-    const refusal = current && this.refuseWhileRunning(current);
+    const refusal = current && this.validateStopped(current);
     if (refusal) return refusal;
     if (current && isServer(current) && current.isCopy) {
-      this.findOriginal(current)?.forgetCopy(current);
+      this.findOriginal(current)?.removeCopy(current);
       return undefined;
     }
     return this.save(
@@ -124,7 +124,7 @@ export class ProjectPrograms {
   addCopy(program: Program, instance: number): Server | string {
     const original = isServer(program) ? this.findOriginal(program) : undefined;
     if (!original) return `${program.name} names no port, so a copy would be the same program`;
-    return original.copy(instance);
+    return original.addCopy(instance);
   }
 
   findUnusedInstance(program: Program): number {
@@ -134,10 +134,10 @@ export class ProjectPrograms {
 
   private findOriginal(server: Server): Server | undefined {
     if (!server.isCopy) return server;
-    return (this.servers ?? []).find((each) => each.copies.includes(server));
+    return (this.servers ?? []).find((original) => original.copies.includes(server));
   }
 
-  private refuseWhileRunning(program: Program): string | undefined {
+  private validateStopped(program: Program): string | undefined {
     const running = this.findRunning(program);
     return running && `Stop ${running.name} first`;
   }
@@ -166,11 +166,11 @@ export class ProjectPrograms {
   }
 
   private save(servers: Server[], jobs: Job[]): string | undefined {
-    const refused = this.world.file.save({
+    const saveError = this.world.file.save({
       servers: servers.map((server) => server.toDefinition()),
       jobs: jobs.map((job) => job.toDefinition()),
     });
-    if (refused) return refused;
+    if (saveError) return saveError;
     this.servers = servers;
     this.jobs = jobs;
     this.world.redraw();
@@ -178,19 +178,19 @@ export class ProjectPrograms {
   }
 
   private buildServer(definition: ServerDefinition): Server {
-    const { exec, answersOn, reports, redraw } = this.world;
+    const { exec, isPortOpen, reports, redraw } = this.world;
     const world: ConstructorParameters<typeof Server>[1] = {
-      run: ([command, ...args], given) => exec(command, args, given),
-      answersOn,
-      changed: redraw,
-      crashed: (report) => reports.report(report),
+      run: ([command, ...args], options) => exec(command, args, options),
+      isPortOpen,
+      onChange: redraw,
+      onCrash: (report) => reports.report(report),
     };
     return new Server(definition, world);
   }
 
   private buildJob(definition: JobDefinition): Job {
-    const run = (job: JobDefinition, signal: AbortSignal, onOutput: (soFar: string) => void) =>
-      runCommandOf(this.world.exec, job, signal, onOutput);
+    const run = (job: JobDefinition, signal: AbortSignal, onOutput: (output: string) => void) =>
+      runDefinition(this.world.exec, job, signal, onOutput);
     return new Job(definition, run);
   }
 }

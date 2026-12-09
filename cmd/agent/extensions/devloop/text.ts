@@ -1,27 +1,27 @@
 import { replaceControlCharacters, stripTerminalSequences } from "@earendil-works/pi-tui";
 
-export function visibleText(value: unknown): string {
+export function sanitizeText(value: unknown): string {
   return replaceControlCharacters(stripTerminalSequences(String(value)));
 }
 
 const ESCAPE = "\u001b";
 
-const COLOURS = new RegExp(`(${ESCAPE}\\[[0-9;:]*m)`);
+const COLOUR_SEQUENCE = new RegExp(`(${ESCAPE}\\[[0-9;:]*m)`);
 
-const BACK_TO_PLAIN = `${ESCAPE}[0m`;
+const RESET_SEQUENCE = `${ESCAPE}[0m`;
 
-export function colouredText(value: unknown): string {
-  const parts = String(value).split(COLOURS);
-  return parts.map((part, at) => (at % 2 === 1 ? part : visibleText(part))).join("");
+export function sanitizeKeepingColours(value: unknown): string {
+  const parts = String(value).split(COLOUR_SEQUENCE);
+  return parts.map((part, index) => (index % 2 === 1 ? part : sanitizeText(part))).join("");
 }
 
-export function endAtPlain(row: string): string {
-  return !row.includes(ESCAPE) || row.endsWith(BACK_TO_PLAIN) ? row : `${row}${BACK_TO_PLAIN}`;
+export function appendReset(row: string): string {
+  return !row.includes(ESCAPE) || row.endsWith(RESET_SEQUENCE) ? row : `${row}${RESET_SEQUENCE}`;
 }
 
-export const listChoices = (choices: unknown[]) => `${choices.slice(0, -1).join(", ")} or ${choices.at(-1)}`;
+export const formatChoices = (choices: unknown[]) => `${choices.slice(0, -1).join(", ")} or ${choices.at(-1)}`;
 
-export const isPlainText = (name: string) => name.trim() !== "" && visibleText(name) === name;
+export const isPlainText = (name: string) => name.trim() !== "" && sanitizeText(name) === name;
 
 export function validateName(kind: string, name: string, isTaken: (name: string) => boolean): string | undefined {
   if (!name.trim()) return `A ${kind} needs a name`;

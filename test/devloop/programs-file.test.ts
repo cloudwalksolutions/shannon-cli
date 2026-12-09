@@ -9,24 +9,24 @@ const api = { name: "api", command: ["make", "watch"], cwd: "src/api", port: 810
 const db = { name: "db", command: ["make", "db-up"], stop: ["make", "db-down"] };
 const migrate = { name: "migrate", command: ["make", "migrate"] };
 
-function aProject(written?: string) {
+function writeProgramsFile(text?: string) {
   const path = join(mkdtempSync(join(tmpdir(), "repo-")), ".shannon", "programs.yaml");
-  if (written !== undefined) {
+  if (text !== undefined) {
     mkdirSync(join(path, ".."));
-    writeFileSync(path, written);
+    writeFileSync(path, text);
   }
   return { path, file: new ProgramsFile(new SettingsFile(path)) };
 }
 
-const holding = (programs: object) => aProject(JSON.stringify(programs));
+const writeProgramsJson = (programs: object) => writeProgramsFile(JSON.stringify(programs));
 
 describe("the file that says how a project runs", () => {
   it("lists no programs, and has no problem, while it does not exist", () => {
-    expect(aProject().file.load()).toEqual({ problems: [] });
+    expect(writeProgramsFile().file.load()).toEqual({ problems: [] });
   });
 
   it("names itself when it is not YAML, listing no programs", () => {
-    const { file, path } = aProject("servers: [unclosed");
+    const { file, path } = writeProgramsFile("servers: [unclosed");
 
     expect(file.load()).toEqual({
       definitions: { servers: [], jobs: [] },
@@ -65,15 +65,15 @@ describe("the file that says how a project runs", () => {
     ],
     ["sets a list it does not know", { cronjobs: [] }, "cronjobs is not a setting devloop knows"],
   ])("names what is wrong when it %s, listing no programs", (_state, programs, problem) => {
-    const { file, path } = holding(programs);
+    const { file, path } = writeProgramsJson(programs);
 
     expect(file.load()).toEqual({ definitions: { servers: [], jobs: [] }, problems: [`${problem} (${path})`] });
   });
 
   it("lists the servers and the jobs it holds, either list left out being empty", () => {
     expect([
-      holding({ servers: [api, db], jobs: [migrate] }).file.load(),
-      holding({ jobs: [migrate] }).file.load(),
+      writeProgramsJson({ servers: [api, db], jobs: [migrate] }).file.load(),
+      writeProgramsJson({ jobs: [migrate] }).file.load(),
     ]).toEqual([
       { definitions: { servers: [api, db], jobs: [migrate] }, problems: [] },
       { definitions: { servers: [], jobs: [migrate] }, problems: [] },
@@ -81,7 +81,7 @@ describe("the file that says how a project runs", () => {
   });
 
   it("refuses to save over what it could not read, saying so", () => {
-    const { file, path } = aProject("servers: [unclosed");
+    const { file, path } = writeProgramsFile("servers: [unclosed");
 
     expect({ refused: file.save({ servers: [api], jobs: [] }), left: readFileSync(path, "utf8") }).toEqual({
       refused: "programs.yaml could not be read; fix it first",
@@ -90,7 +90,7 @@ describe("the file that says how a project runs", () => {
   });
 
   it("holds the programs saved to it, in a project that had no such file, leaving out a list that is empty", () => {
-    const { file, path } = aProject();
+    const { file, path } = writeProgramsFile();
 
     file.save({ servers: [api], jobs: [] });
 

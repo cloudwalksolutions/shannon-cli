@@ -10,13 +10,13 @@ import (
 var _ = Describe("a shannon command that takes no arguments", func() {
 	DescribeTable("refuses one it is given, naming it, and does nothing",
 		func(typed ...string) {
-			shannon := aMachineSetUpForShannon()
+			shannon := newMachine()
 			shannon.Project = GinkgoT().TempDir()
 
 			Expect(shannon.Run(typed...)).To(MatchError(ContainSubstring(typed[len(typed)-1])))
 
 			Expect(shannon.launched).To(BeNil())
-			Expect(shannon.said.String()).To(BeEmpty())
+			Expect(shannon.output.String()).To(BeEmpty())
 			Expect(filepath.Join(shannon.Project, "AGENTS.md")).NotTo(BeAnExistingFile())
 		},
 		Entry("init", "init", "--help"),

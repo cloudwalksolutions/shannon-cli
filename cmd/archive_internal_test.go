@@ -48,10 +48,10 @@ var _ = Describe("a program that cannot be replaced while it runs, as on Windows
 		return platform{os: "windows"}.replaceProgram(program, []byte(data))
 	}
 
-	besideProgram := func() []string {
-		beside, err := filepath.Glob(program + ".*")
+	listBackups := func() []string {
+		backups, err := filepath.Glob(program + ".*")
 		Expect(err).NotTo(HaveOccurred())
-		return beside
+		return backups
 	}
 
 	BeforeEach(func() {
@@ -64,7 +64,7 @@ var _ = Describe("a program that cannot be replaced while it runs, as on Windows
 		Expect(replace("shannon 1.2.5")).To(Succeed())
 
 		Expect(os.ReadFile(program)).To(Equal([]byte("shannon 1.2.5")))
-		Expect(besideProgram()).To(HaveLen(2))
+		Expect(listBackups()).To(HaveLen(2))
 	})
 
 	It("is simply put in place when there is none yet, with nothing set aside", func() {
@@ -73,23 +73,23 @@ var _ = Describe("a program that cannot be replaced while it runs, as on Windows
 		Expect(replace("shannon 1.2.4")).To(Succeed())
 
 		Expect(os.ReadFile(program)).To(Equal([]byte("shannon 1.2.4")))
-		Expect(besideProgram()).To(BeEmpty())
+		Expect(listBackups()).To(BeEmpty())
 	})
 
 	It("is put back when the new one cannot take its place", func() {
-		err := withProgramSetAside(program, func() error { return errors.New("the disk is full") })
+		err := installWithBackup(program, func() error { return errors.New("the disk is full") })
 
 		Expect(err).To(MatchError(ContainSubstring("the disk is full")))
 		Expect(os.ReadFile(program)).To(Equal([]byte("shannon 1.2.3")))
-		Expect(besideProgram()).To(BeEmpty())
+		Expect(listBackups()).To(BeEmpty())
 	})
 
 	It("leaves nothing behind when the program it was told to set aside is not there", func() {
 		Expect(os.Remove(program)).To(Succeed())
 
-		Expect(withProgramSetAside(program, func() error { return nil })).To(MatchError(ContainSubstring(program)))
+		Expect(installWithBackup(program, func() error { return nil })).To(MatchError(ContainSubstring(program)))
 
-		Expect(besideProgram()).To(BeEmpty())
+		Expect(listBackups()).To(BeEmpty())
 		Expect(program).NotTo(BeAnExistingFile())
 	})
 
@@ -103,19 +103,19 @@ var _ = Describe("a program that cannot be replaced while it runs, as on Windows
 	})
 })
 
-func packTarOf(entries ...tar.Header) []byte {
+func packTar(entries ...tar.Header) []byte {
 	var packed bytes.Buffer
 	zipped := gzip.NewWriter(&packed)
 	archive := tar.NewWriter(zipped)
 	for _, entry := range entries {
-		holds := []byte(entry.Linkname)
+		contents := []byte(entry.Linkname)
 		entry.Linkname = ""
 		if entry.Typeflag == tar.TypeSymlink {
-			entry.Linkname, holds = string(holds), nil
+			entry.Linkname, contents = string(contents), nil
 		}
-		entry.Mode, entry.Size = 0o755, int64(len(holds))
+		entry.Mode, entry.Size = 0o755, int64(len(contents))
 		Expect(archive.WriteHeader(&entry)).To(Succeed())
-		_, err := archive.Write(holds)
+		_, err := archive.Write(contents)
 		Expect(err).NotTo(HaveOccurred())
 	}
 	Expect(archive.Close()).To(Succeed())
@@ -125,16 +125,16 @@ func packTarOf(entries ...tar.Header) []byte {
 
 var _ = Describe("a release archive holding more than one thing called shannon", func() {
 	unpack := func(entries ...tar.Header) (string, error) {
-		unpacked, err := shannonPackagedFor("shannon-cli", "1.2.4", platform{"linux", "amd64"}).unpack(packTarOf(entries...))
+		unpacked, err := pickShannonPackage("shannon-cli", "1.2.4", platform{"linux", "amd64"}).unpack(packTar(entries...))
 		return string(unpacked), err
 	}
-	theBinary := tar.Header{Name: "shannon", Typeflag: tar.TypeReg, Linkname: "the binary"}
+	binaryEntry := tar.Header{Name: "shannon", Typeflag: tar.TypeReg, Linkname: "the binary"}
 
 	It("gives up the program itself, not a folder, a link or a file deeper in that shares its name", func() {
 		Expect(unpack(
 			tar.Header{Name: "shannon/", Typeflag: tar.TypeDir},
 			tar.Header{Name: "completions/shannon", Typeflag: tar.TypeReg, Linkname: "a completion script"},
-			theBinary,
+			binaryEntry,
 		)).To(Equal("the binary"))
 	})
 
@@ -154,7 +154,7 @@ var _ = Describe("a release archive holding more than one thing called shannon",
 var _ = Describe("a shannon release", func() {
 	DescribeTable("is the archive built for each machine, holding its binary beside the docs",
 		func(goos, goarch, archive, binary string) {
-			shannon := shannonPackagedFor("shannon-cli", "1.2.4", platform{goos, goarch})
+			shannon := pickShannonPackage("shannon-cli", "1.2.4", platform{goos, goarch})
 
 			unpacked, err := shannon.unpack(packArchive(goos, map[string]string{"README.md": "docs", binary: "the binary"}))
 
@@ -199,14 +199,14 @@ var _ = Describe("a shannon release", func() {
 					"ProjectName": build.ProjectName, "Version": "1.2.4", "Os": goos, "Arch": goarch,
 				})).To(Succeed())
 
-				Expect(shannonPackagedFor(build.ProjectName, "1.2.4", platform{goos, goarch}).asset).To(Equal(built.String() + "." + format))
+				Expect(pickShannonPackage(build.ProjectName, "1.2.4", platform{goos, goarch}).asset).To(Equal(built.String() + "." + format))
 			}
 		}
 	})
 
 	DescribeTable("says when its archive cannot give up the binary",
 		func(goos string, packed []byte, reason string) {
-			_, err := shannonPackagedFor("shannon-cli", "1.2.4", platform{goos, "amd64"}).unpack(packed)
+			_, err := pickShannonPackage("shannon-cli", "1.2.4", platform{goos, "amd64"}).unpack(packed)
 
 			Expect(err).To(MatchError(ContainSubstring(reason)))
 		},

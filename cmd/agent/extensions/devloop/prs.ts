@@ -1,11 +1,11 @@
 import { type Static, Type } from "typebox";
 import type { Listing } from "./row-list.ts";
-import { closed, forbidToProjects } from "./schema.ts";
+import { defineStrictObject, forbidToProjects } from "./schema.ts";
 
-export const PrSourceSchema = closed({
+export const PrSourceSchema = defineStrictObject({
   list: forbidToProjects(Type.Array(Type.String(), { minItems: 1 })),
   fields: forbidToProjects(
-    closed({
+    defineStrictObject({
       id: Type.String(),
       title: Type.String(),
       branch: Type.String(),

@@ -16,32 +16,32 @@ import (
 )
 
 var (
-	shannonBin  string
-	scriptedSpy []byte
+	shannonBin string
+	spyBinary  []byte
 
-	theMachineThePanelsAreTriedOn string
+	panelsHome string
 )
 
 var _ = BeforeSuite(func() {
 	shannonBin = GinkgoT().TempDir()
-	theMachineThePanelsAreTriedOn = GinkgoT().TempDir()
+	panelsHome = GinkgoT().TempDir()
 	GinkgoT().Setenv("npm_config_cache", GinkgoT().TempDir())
-	forgetTheMachinesProviderKeys()
-	built := filepath.Join(shannonBin, nameExecutable("spy"))
+	unsetProviderKeys()
+	spyPath := filepath.Join(shannonBin, nameExecutable("spy"))
 	for target, source := range map[string]string{
 		filepath.Join(shannonBin, nameExecutable("shannon")): "../cmd/shannon",
-		built: "../cmd/testdata/spy",
+		spyPath: "../cmd/testdata/spy",
 	} {
 		build := exec.Command("go", "build", "-o", target, source)
 		build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
 		Expect(build.Run()).To(Succeed())
 	}
 	var err error
-	scriptedSpy, err = os.ReadFile(built)
+	spyBinary, err = os.ReadFile(spyPath)
 	Expect(err).NotTo(HaveOccurred())
 })
 
-func forgetTheMachinesProviderKeys() {
+func unsetProviderKeys() {
 	for _, variable := range os.Environ() {
 		name, _, _ := strings.Cut(variable, "=")
 		if strings.HasSuffix(name, "_API_KEY") || strings.HasSuffix(name, "_TOKEN") {

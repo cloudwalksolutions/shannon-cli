@@ -18,7 +18,7 @@ type reply struct {
 	SleepMs int
 }
 
-var scriptedSpy []byte
+var spyBinary []byte
 
 var _ = BeforeSuite(func() {
 	built := filepath.Join(GinkgoT().TempDir(), nameExecutable("spy"))
@@ -26,7 +26,7 @@ var _ = BeforeSuite(func() {
 	build.Stdout, build.Stderr = GinkgoWriter, GinkgoWriter
 	Expect(build.Run()).To(Succeed())
 	var err error
-	scriptedSpy, err = os.ReadFile(built)
+	spyBinary, err = os.ReadFile(built)
 	Expect(err).NotTo(HaveOccurred())
 })
 
@@ -51,13 +51,13 @@ func installSpyAgentFor(home, goos string) string {
 		launcher += ".cmd"
 	}
 	Expect(os.MkdirAll(filepath.Dir(launcher), 0o700)).To(Succeed())
-	Expect(os.WriteFile(launcher, scriptedSpy, 0o755)).To(Succeed())
+	Expect(os.WriteFile(launcher, spyBinary, 0o755)).To(Succeed())
 	return launcher
 }
 
 func installSpyTool(name string) {
 	bin := GinkgoT().TempDir()
-	Expect(os.WriteFile(filepath.Join(bin, nameExecutable(name)), scriptedSpy, 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(bin, nameExecutable(name)), spyBinary, 0o755)).To(Succeed())
 	GinkgoT().Setenv("PATH", bin)
 }
 
@@ -72,7 +72,7 @@ func installSpyCloudflaredFor(home, goos string) {
 	}
 	bin := filepath.Join(home, ".shannon", "bin")
 	Expect(os.MkdirAll(bin, 0o700)).To(Succeed())
-	Expect(os.WriteFile(filepath.Join(bin, name), scriptedSpy, 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(bin, name), spyBinary, 0o755)).To(Succeed())
 }
 
 func scriptSpyTools(bin string, replies ...reply) {

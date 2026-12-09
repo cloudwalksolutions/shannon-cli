@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { followFile } from "../../cmd/agent/extensions/devloop/file-follow.ts";
+import { watchFile } from "../../cmd/agent/extensions/devloop/file-follow.ts";
 
-function aFollowedFile(modifiedAt: number | undefined) {
+function watchStubFile(modifiedAt: number | undefined) {
   const file = { modifiedAt };
   const changes = { count: 0 };
-  const stop = followFile(
+  const stop = watchFile(
     () => file.modifiedAt,
     () => changes.count++,
     1000,
@@ -17,7 +17,7 @@ describe("following a file", () => {
   afterEach(() => vi.useRealTimers());
 
   it("tells of nothing while the file stays as it was", () => {
-    const { changes, stop } = aFollowedFile(10);
+    const { changes, stop } = watchStubFile(10);
 
     vi.advanceTimersByTime(5000);
     stop();
@@ -26,7 +26,7 @@ describe("following a file", () => {
   });
 
   it("tells once each time the file appears, changes or goes away", () => {
-    const { file, changes, stop } = aFollowedFile(undefined);
+    const { file, changes, stop } = watchStubFile(undefined);
     const told: number[] = [];
 
     for (const modifiedAt of [10, 20, undefined]) {
@@ -40,7 +40,7 @@ describe("following a file", () => {
   });
 
   it("tells of nothing more once it is stopped", () => {
-    const { file, changes, stop } = aFollowedFile(10);
+    const { file, changes, stop } = watchStubFile(10);
 
     stop();
     file.modifiedAt = 20;

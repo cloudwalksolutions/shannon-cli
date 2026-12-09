@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Result } from "../../cmd/agent/extensions/devloop/runners.ts";
+import type { RunResult } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
-import { answering, declining, idle, press, pressAndSettle } from "./doubles.ts";
+import { decliningPrompts, idle, press, pressAndSettle, stubPrompts } from "./doubles.ts";
 import { fakeRunnersFile, JEST, openTests, spyOutput, spyReports } from "./panels.ts";
 
 const jestAndGo = ["jest", "go"].map((name) => ({ name, command: [name] }));
@@ -12,14 +12,14 @@ describe("TestsPanel", () => {
 
   it("runs the chosen test runner, busy and spinning until it reports how it went", async () => {
     const runTest = () =>
-      new Promise<Result>((resolve) => setTimeout(() => resolve({ status: "pass", output: "", ms: 1200 }), 1000));
+      new Promise<RunResult>((resolve) => setTimeout(() => resolve({ status: "pass", output: "", ms: 1200 }), 1000));
     const panel = openTests({ runTest });
 
     press(panel, TESTS_KEYS.run);
-    const whileRunning = { busy: panel.busy(), rows: panel.render(16, idle) };
+    const whileRunning = { busy: panel.isBusy(), rows: panel.render(16, idle) };
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect([whileRunning, { busy: panel.busy(), rows: panel.render(16, idle) }]).toEqual([
+    expect([whileRunning, { busy: panel.isBusy(), rows: panel.render(16, idle) }]).toEqual([
       { busy: true, rows: ["⠋ jest        0s"] },
       { busy: false, rows: ["✓ jest      1.2s"] },
     ]);
@@ -43,7 +43,7 @@ describe("TestsPanel", () => {
   it("shows the chosen runner's last output, passed or failed, and runs it again", async () => {
     const { shown, showOutput } = spyOutput();
     let runs = 0;
-    const runTest = async (): Promise<Result> => ({
+    const runTest = async (): Promise<RunResult> => ({
       status: ++runs === 1 ? "fail" : "pass",
       output: `run ${runs}\n`,
       ms: 10,
@@ -65,7 +65,7 @@ describe("TestsPanel", () => {
 
   it("tells the agent about a failed runner, and stops telling it when that is turned off, saying so", async () => {
     const { reports, told, remembered: saved } = spyReports();
-    const runTest = async (): Promise<Result> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
+    const runTest = async (): Promise<RunResult> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
     const panel = openTests({ runTest, reports });
 
     press(panel, TESTS_KEYS.run);
@@ -86,14 +86,14 @@ describe("TestsPanel", () => {
     const started: string[] = [];
     const runTest = (runner: { name: string }, signal: AbortSignal) => {
       started.push(runner.name);
-      return new Promise<Result>((resolve) =>
+      return new Promise<RunResult>((resolve) =>
         signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
       );
     };
     const panel = openTests({ runTest, reports, runners: jestAndGo });
     press(panel, TESTS_KEYS.runAll);
 
-    panel.stop();
+    panel.close();
     await vi.advanceTimersByTimeAsync(0);
 
     expect({ told, started }).toEqual({ told: [], started: ["jest"] });
@@ -104,7 +104,7 @@ describe("TestsPanel", () => {
     const { reports, told } = spyReports();
     const runTest = (runner: { name: string }, signal: AbortSignal) => {
       started.push(runner.name);
-      return new Promise<Result>((resolve) =>
+      return new Promise<RunResult>((resolve) =>
         signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
       );
     };
@@ -127,7 +127,7 @@ describe("TestsPanel", () => {
     const printing: ((soFar: string) => void)[] = [];
     const runTest = (_runner: unknown, _signal: AbortSignal, onOutput: (soFar: string) => void) => {
       printing.push(onOutput);
-      return new Promise<Result>(() => {});
+      return new Promise<RunResult>(() => {});
     };
     const { shown, showOutput, close } = spyOutput();
     const panel = openTests({ runTest, showOutput });
@@ -151,7 +151,7 @@ describe("TestsPanel", () => {
   it("shows what a runner had printed when it was stopped", async () => {
     const { shown, showOutput } = spyOutput();
     const runTest = (_runner: unknown, signal: AbortSignal) =>
-      new Promise<Result>((resolve) =>
+      new Promise<RunResult>((resolve) =>
         signal.addEventListener("abort", () => resolve({ status: "fail", output: "3 of 9 specs\n", ms: 5 })),
       );
     const panel = openTests({ runTest, showOutput });
@@ -166,7 +166,7 @@ describe("TestsPanel", () => {
 
   it("takes the chosen runner out of a run-all when it is stopped while it waits its turn", async () => {
     const started: string[] = [];
-    const runTest = async (runner: { name: string }): Promise<Result> => {
+    const runTest = async (runner: { name: string }): Promise<RunResult> => {
       started.push(runner.name);
       await new Promise((resolve) => setTimeout(resolve, 100));
       return { status: "pass", output: "", ms: 100 };
@@ -186,12 +186,12 @@ describe("TestsPanel", () => {
 
   it("shows the chosen runner's last output when it is double-clicked", async () => {
     const { shown, showOutput } = spyOutput();
-    const runTest = async (): Promise<Result> => ({ status: "pass", output: "2 passed\n", ms: 10 });
+    const runTest = async (): Promise<RunResult> => ({ status: "pass", output: "2 passed\n", ms: 10 });
     const panel = openTests({ runTest, showOutput });
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
 
-    panel.doubleClicked();
+    panel.handleDoubleClick();
 
     expect(shown).toEqual([["jest output", "2 passed\n"]]);
   });
@@ -200,13 +200,13 @@ describe("TestsPanel", () => {
     let starts = 0;
     const runTest = () => {
       starts++;
-      return new Promise<Result>(() => {});
+      return new Promise<RunResult>(() => {});
     };
     const panel = openTests({ runTest });
 
-    panel.doubleClicked();
+    panel.handleDoubleClick();
     const asked = { starts, rows: panel.render(40, idle) };
-    panel.doubleClicked();
+    panel.handleDoubleClick();
 
     expect([asked, { starts, rows: panel.render(40, idle) }]).toEqual([
       { starts: 0, rows: ["· jest", "Double click again to run"] },
@@ -216,7 +216,7 @@ describe("TestsPanel", () => {
 
   it("forgets it asked for a second double click once another row is chosen", () => {
     const panel = openTests({ runners: jestAndGo });
-    panel.doubleClicked();
+    panel.handleDoubleClick();
 
     panel.move(1);
 
@@ -225,11 +225,11 @@ describe("TestsPanel", () => {
 
   it("chooses among its runners: the last, the first, and the one clicked", () => {
     const panel = openTests({ runners: [...jestAndGo, { name: "lint", command: ["lint"] }] });
-    const chosenOnce = (choose: () => unknown) => {
+    const chooseAndRead = (choose: () => unknown) => {
       choose();
       return Number.parseInt(panel.badge(), 10);
     };
-    const chosen = [() => panel.toBottom(), () => panel.toTop(), () => panel.chooseRow(1)].map(chosenOnce);
+    const chosen = [() => panel.moveToBottom(), () => panel.moveToTop(), () => panel.chooseRow(1)].map(chooseAndRead);
 
     expect(chosen).toEqual([3, 1, 2]);
   });
@@ -238,7 +238,7 @@ describe("TestsPanel", () => {
     let starts = 0;
     const runTest = () => {
       starts++;
-      return new Promise<Result>(() => {});
+      return new Promise<RunResult>(() => {});
     };
     const panel = openTests({ runTest });
 
@@ -254,12 +254,12 @@ describe("TestsPanel", () => {
     let signal: AbortSignal | undefined;
     const runTest = (_runner: unknown, given: AbortSignal) => {
       signal = given;
-      return new Promise<Result>(() => {});
+      return new Promise<RunResult>(() => {});
     };
     const panel = openTests({ runTest });
     press(panel, TESTS_KEYS.run);
 
-    panel.stop();
+    panel.close();
 
     expect(signal?.aborted).toBe(true);
   });
@@ -269,7 +269,7 @@ describe("TestsPanel", () => {
   });
 
   it("sums itself up as how many runners passed and how many failed", async () => {
-    const runTest = async (runner: { name: string }): Promise<Result> => ({
+    const runTest = async (runner: { name: string }): Promise<RunResult> => ({
       status: runner.name === "go" ? "fail" : "pass",
       output: "",
       ms: 1,
@@ -282,7 +282,7 @@ describe("TestsPanel", () => {
   });
 
   it("sums itself up as how many runners are running while any is", () => {
-    const panel = openTests({ runTest: () => new Promise<Result>(() => {}), runners: jestAndGo });
+    const panel = openTests({ runTest: () => new Promise<RunResult>(() => {}), runners: jestAndGo });
 
     press(panel, TESTS_KEYS.run);
 
@@ -295,7 +295,7 @@ describe("TestsPanel", () => {
 
   it("runs every runner, one after another", async () => {
     const events: string[] = [];
-    const runTest = async (runner: { name: string }): Promise<Result> => {
+    const runTest = async (runner: { name: string }): Promise<RunResult> => {
       events.push(`start ${runner.name}`);
       await new Promise((resolve) => setTimeout(resolve, 100));
       events.push(`end ${runner.name}`);
@@ -311,7 +311,7 @@ describe("TestsPanel", () => {
 
   it("adds a runner from its name, its command and its folder, and lists it", async () => {
     const file = fakeRunnersFile([JEST]);
-    const panel = openTests({ ask: answering("lint", "npm run lint", "web"), file });
+    const panel = openTests({ prompts: stubPrompts("lint", "npm run lint", "web"), file });
 
     await pressAndSettle(panel, TESTS_KEYS.add);
 
@@ -332,7 +332,7 @@ describe("TestsPanel", () => {
     ["cat my\\ notes.txt ''", ["cat", "my notes.txt", ""]],
   ])("takes the quoted parts of a typed command, %s, each as one part", async (typed, command) => {
     const file = fakeRunnersFile([]);
-    const panel = openTests({ ask: answering("all", typed, ""), file });
+    const panel = openTests({ prompts: stubPrompts("all", typed, ""), file });
 
     await pressAndSettle(panel, TESTS_KEYS.add);
 
@@ -341,7 +341,7 @@ describe("TestsPanel", () => {
 
   it("refuses a typed command with a quote that is never closed, saying so and adding nothing", async () => {
     const file = fakeRunnersFile([JEST]);
-    const panel = openTests({ ask: answering("all", 'sh -c "npm test', ""), file });
+    const panel = openTests({ prompts: stubPrompts("all", 'sh -c "npm test', ""), file });
 
     await pressAndSettle(panel, TESTS_KEYS.add);
 
@@ -356,13 +356,13 @@ describe("TestsPanel", () => {
     const filledIn: (string | undefined)[] = [];
     const panel = openTests({
       file,
-      ask: {
-        for: async (question, now) => {
-          if (!question.includes("Command")) return now ?? "";
-          filledIn.push(now);
-          return now?.replace("sh ", "bash ");
+      prompts: {
+        askText: async (question, initialText) => {
+          if (!question.includes("Command")) return initialText ?? "";
+          filledIn.push(initialText);
+          return initialText?.replace("sh ", "bash ");
         },
-        whether: async () => true,
+        confirm: async () => true,
       },
     });
 
@@ -375,7 +375,7 @@ describe("TestsPanel", () => {
   });
 
   it("removes the chosen runner once that is confirmed", async () => {
-    const panel = openTests({ runners: jestAndGo, ask: answering() });
+    const panel = openTests({ runners: jestAndGo, prompts: stubPrompts() });
 
     await pressAndSettle(panel, TESTS_KEYS.remove);
 
@@ -383,7 +383,7 @@ describe("TestsPanel", () => {
   });
 
   it("keeps the chosen runner when removing it is not confirmed", async () => {
-    const panel = openTests({ runners: jestAndGo, ask: declining });
+    const panel = openTests({ runners: jestAndGo, prompts: decliningPrompts });
 
     await pressAndSettle(panel, TESTS_KEYS.remove);
 
@@ -395,9 +395,9 @@ describe("TestsPanel", () => {
     const file = fakeRunnersFile([{ name: "all", command: inAShell }]);
     const panel = openTests({
       file,
-      ask: {
-        for: async (question, now) => (question.includes("name") ? "everything" : (now ?? "")),
-        whether: async () => true,
+      prompts: {
+        askText: async (question, initialText) => (question.includes("name") ? "everything" : (initialText ?? "")),
+        confirm: async () => true,
       },
     });
 
@@ -412,12 +412,12 @@ describe("TestsPanel", () => {
     const file = fakeRunnersFile([{ ...JEST, cwd: "web" }]);
     const panel = openTests({
       file,
-      ask: {
-        for: async (_question, now) => {
-          filledIn.push(now);
+      prompts: {
+        askText: async (_question, initialText) => {
+          filledIn.push(initialText);
           return answers.shift();
         },
-        whether: async () => true,
+        confirm: async () => true,
       },
     });
 
@@ -431,7 +431,7 @@ describe("TestsPanel", () => {
 
   it("says under the list why a new runner was refused, until the next move", async () => {
     const file = fakeRunnersFile([JEST]);
-    const panel = openTests({ ask: answering("jest", "npx vitest", ""), file });
+    const panel = openTests({ prompts: stubPrompts("jest", "npx vitest", ""), file });
 
     await pressAndSettle(panel, TESTS_KEYS.add);
     const [, why] = panel.render(60, idle);
@@ -446,7 +446,7 @@ describe("TestsPanel", () => {
 
   it("adds nothing when a question about the new runner is left unanswered", async () => {
     const file = fakeRunnersFile([JEST]);
-    const panel = openTests({ ask: answering("lint", undefined), file });
+    const panel = openTests({ prompts: stubPrompts("lint", undefined), file });
 
     await pressAndSettle(panel, TESTS_KEYS.add);
 

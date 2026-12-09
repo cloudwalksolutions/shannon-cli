@@ -1,7 +1,7 @@
 export class BranchFollow {
   private followed?: string;
   private shown?: string;
-  private settling?: ReturnType<typeof setTimeout>;
+  private settleTimer?: ReturnType<typeof setTimeout>;
 
   constructor(
     private readonly settleMs: number,
@@ -12,22 +12,22 @@ export class BranchFollow {
     return this.followed;
   }
 
-  to(branch?: string): void {
-    clearTimeout(this.settling);
-    this.settling = setTimeout(() => this.settle(branch), this.settleMs);
+  follow(branch?: string): void {
+    clearTimeout(this.settleTimer);
+    this.settleTimer = setTimeout(() => this.switchTo(branch), this.settleMs);
   }
 
-  showing(branch?: string): void {
+  setShown(branch?: string): void {
     this.shown = branch;
   }
 
   stop(): void {
-    clearTimeout(this.settling);
+    clearTimeout(this.settleTimer);
   }
 
-  private settle(branch?: string): void {
-    const already = branch === this.followed || branch === this.shown;
+  private switchTo(branch?: string): void {
+    const isSameBranch = branch === this.followed || branch === this.shown;
     this.followed = branch;
-    if (!already) this.onSwitch();
+    if (!isSameBranch) this.onSwitch();
   }
 }

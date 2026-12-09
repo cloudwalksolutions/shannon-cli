@@ -1,10 +1,10 @@
 import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import type { DockMode } from "./dock-mode.ts";
-import { footerRoom, frame, innerWidth, type Paint } from "./frame.ts";
-import { bound, MOVE_KEYS, REFRESH_KEY, type Shortcut, Shortcuts, typing } from "./key.ts";
+import { drawFrame, footerWidth, innerWidth, type Paint } from "./frame.ts";
+import { MOVE_KEYS, matchBinding, matchKeys, REFRESH_KEY, type Shortcut, Shortcuts } from "./key.ts";
 import type { Keyboard } from "./keyboard.ts";
-import type { Arranged, Layout } from "./layout.ts";
+import type { Arrangement, Layout } from "./layout.ts";
 import { BorderDrag, DoubleClick } from "./mouse.ts";
 import { CONFIRM, type Key, type Panel } from "./panel.ts";
 
@@ -12,18 +12,18 @@ const SPIN_MS = 80;
 
 const DOUBLE_CLICK_MS = 500;
 
-type Rendering = { requestRender(): void; terminal: { rows: number } };
+type Renderer = { requestRender(): void; terminal: { rows: number } };
 
-type Docked = {
+type DockLink = {
   resizeTo(widthPercent: number): void;
   commands: Shortcut[];
   focusKey: string;
-  mode(): Pick<DockMode, "layout" | "resizable">;
+  readMode(): Pick<DockMode, "layout" | "resizable">;
   keyboard: Keyboard;
   showKeys(title: string, keys: string[][]): void;
 };
 
-const KEYS_KEY = "?";
+const HELP_KEY = "?";
 
 const TOP_KEY = "gg";
 
@@ -31,68 +31,68 @@ const BOTTOM_KEY = "G";
 
 const CHAT_KEY = "space";
 
-export const WINDOW_KEYS = [...Object.values(MOVE_KEYS), TOP_KEY, BOTTOM_KEY, REFRESH_KEY, KEYS_KEY, CHAT_KEY];
+export const WINDOW_KEYS = [...Object.values(MOVE_KEYS), TOP_KEY, BOTTOM_KEY, REFRESH_KEY, HELP_KEY, CHAT_KEY];
 
-const ALL_KEYS = `${KEYS_KEY} keys`;
+const HELP_LABEL = `${HELP_KEY} keys`;
 
-const ROW_BY_ROW = "row below or above, into the next panel past the last";
+const MOVE_ROW_LABEL = "row below or above, into the next panel past the last";
 
-const PANEL_BY_PANEL = "previous or next panel";
+const MOVE_PANEL_LABEL = "previous or next panel";
 
-const TO_AN_END = "first or last row";
+const JUMP_ROW_LABEL = "first or last row";
 
-const BACK_TO_THE_CHAT = "back to the chat";
+const CHAT_LABEL = "back to the chat";
 
 const describeKey = ({ key, hint }: Key) => [key === CONFIRM ? "enter" : key, hint];
 
-function hintsThatFit(keys: Key[], room: number): string {
+function fitHints(keys: Key[], width: number): string {
   const hints = keys.map((key) => describeKey(key).join(" "));
-  const upTo = (count: number) => [...hints.slice(0, count), ALL_KEYS].join(" · ");
-  const fitting = hints.filter((_, at) => visibleWidth(upTo(at + 1)) <= room).length;
-  return upTo(fitting);
+  const joinHints = (count: number) => [...hints.slice(0, count), HELP_LABEL].join(" · ");
+  const fitCount = hints.filter((_, index) => visibleWidth(joinHints(index + 1)) <= width).length;
+  return joinHints(fitCount);
 }
 
 export class DevloopWindow implements Component {
   private readonly keyboard: Keyboard;
-  private at = 0;
-  private arranged: Arranged;
+  private panelIndex = 0;
+  private arrangement: Arrangement;
   private spin = 0;
   private readonly drag = new BorderDrag();
   private readonly doubleClick = new DoubleClick(DOUBLE_CLICK_MS);
   private readonly shortcuts = new Map<Panel, Shortcuts>();
-  private readonly spinner: ReturnType<typeof setInterval>;
+  private readonly spinTimer: ReturnType<typeof setInterval>;
 
   constructor(
-    private readonly tui: Rendering,
+    private readonly tui: Renderer,
     private readonly theme: Paint,
     private readonly keybindings: Pick<KeybindingsManager, "matches">,
     private readonly panels: Panel[],
-    private readonly dock: Docked,
+    private readonly dock: DockLink,
   ) {
     this.keyboard = dock.keyboard;
-    this.arranged = { lines: [], panelAt: () => panels.length - 1, rowAt: () => undefined };
-    this.spinner = setInterval(() => this.tick(), SPIN_MS);
+    this.arrangement = { lines: [], findPanelAt: () => panels.length - 1, findRowAt: () => undefined };
+    this.spinTimer = setInterval(() => this.advanceSpinner(), SPIN_MS);
   }
 
   render(width: number): string[] {
-    const hasKeyboard = this.keyboard.isHeld();
+    const isFocused = this.keyboard.isFocused();
     const { layout } = this;
-    const rows = layout.rowsEach(this.tui.terminal.rows, this.panels.length);
-    const each = layout.columnsEach(width, this.panels.length);
-    const focusedAt = (at: number) => hasKeyboard && at === this.at;
-    const bodies = this.panels.map((panel, at) =>
-      panel.render(innerWidth(each), { focused: focusedAt(at), spin: this.spin, rows }).slice(0, rows),
+    const rows = layout.countRows(this.tui.terminal.rows, this.panels.length);
+    const panelWidth = layout.countColumns(width, this.panels.length);
+    const isPanelFocused = (index: number) => isFocused && index === this.panelIndex;
+    const bodies = this.panels.map((panel, index) =>
+      panel.render(innerWidth(panelWidth), { focused: isPanelFocused(index), spin: this.spin, rows }).slice(0, rows),
     );
-    const fill = layout.rowsToFill(rows, Math.max(...bodies.map((body) => body.length)));
-    const frames = this.panels.map((panel, at) => {
-      const focused = focusedAt(at);
-      const footer = focused ? hintsThatFit(panel.keys(), footerRoom(each)) : `${this.dock.focusKey} focus`;
+    const fillRows = layout.countFillRows(rows, Math.max(...bodies.map((body) => body.length)));
+    const frames = this.panels.map((panel, index) => {
+      const focused = isPanelFocused(index);
+      const footer = focused ? fitHints(panel.keys(), footerWidth(panelWidth)) : `${this.dock.focusKey} focus`;
       const edges = { title: panel.title(), badge: panel.badge(), footer, focused };
-      const body = [...bodies[at], ...Array(Math.max(fill - bodies[at].length, 0)).fill("")];
-      return frame(this.theme, edges, body, each);
+      const body = [...bodies[index], ...Array(Math.max(fillRows - bodies[index].length, 0)).fill("")];
+      return drawFrame(this.theme, edges, body, panelWidth);
     });
-    this.arranged = layout.arrange(frames, each);
-    return this.arranged.lines;
+    this.arrangement = layout.arrange(frames, panelWidth);
+    return this.arrangement.lines;
   }
 
   redraw(): void {
@@ -100,109 +100,131 @@ export class DevloopWindow implements Component {
   }
 
   handleInput(data: string): void {
-    const panel = this.panels[this.at];
-    const shortcuts = this.shortcuts.get(panel) ?? this.shortcutsOf(panel);
+    const panel = this.panels[this.panelIndex];
+    const shortcuts = this.shortcuts.get(panel) ?? this.buildShortcuts(panel);
     this.shortcuts.set(panel, shortcuts);
-    if (shortcuts.typed(data)) this.tui.requestRender();
+    if (shortcuts.handleInput(data)) this.tui.requestRender();
   }
 
   handleMouse(event: Pick<TuiMouseEvent, "type" | "button" | "x" | "y" | "screenX" | "width">) {
-    if (this.drag.isHeld && event.type !== "press") return this.followDrag(event);
-    this.drag.letGo();
-    if (event.type === "click") return this.clicked(event.x, event.y);
+    if (this.drag.isActive && event.type !== "press") return this.handleDrag(event);
+    this.drag.reset();
+    if (event.type === "click") return this.handleClick(event.x, event.y);
     if (event.type !== "press" || event.button !== "left") return undefined;
-    if (event.x === 0 && this.dock.mode().resizable) {
-      this.drag.grab();
+    if (event.x === 0 && this.dock.readMode().resizable) {
+      this.drag.start();
       return { capture: true };
     }
-    this.at = this.arranged.panelAt(event.x, event.y);
-    const row = this.arranged.rowAt(this.at, event.x, event.y);
-    if (row !== undefined) this.panels[this.at].chooseRow(row);
-    this.keyboard.take();
+    this.panelIndex = this.arrangement.findPanelAt(event.x, event.y);
+    const row = this.arrangement.findRowAt(this.panelIndex, event.x, event.y);
+    if (row !== undefined) this.panels[this.panelIndex].chooseRow(row);
+    this.keyboard.focus();
     return { focus: true };
   }
 
-  private clicked(x: number, y: number) {
-    return this.doubleClick.registerClick(x, y) ? this.doubleClicked(x, y) : undefined;
+  private handleClick(x: number, y: number) {
+    return this.doubleClick.registerClick(x, y) ? this.handleDoubleClick(x, y) : undefined;
   }
 
-  private doubleClicked(x: number, y: number) {
-    this.at = this.arranged.panelAt(x, y);
-    const row = this.arranged.rowAt(this.at, x, y);
-    if (row === undefined || !this.panels[this.at].chooseRow(row)) return undefined;
-    this.panels[this.at].doubleClicked();
+  private handleDoubleClick(x: number, y: number) {
+    this.panelIndex = this.arrangement.findPanelAt(x, y);
+    const row = this.arrangement.findRowAt(this.panelIndex, x, y);
+    if (row === undefined || !this.panels[this.panelIndex].chooseRow(row)) return undefined;
+    this.panels[this.panelIndex].handleDoubleClick();
     return { handled: true };
   }
 
   invalidate(): void {}
 
-  stop(): void {
-    clearInterval(this.spinner);
+  stopSpinner(): void {
+    clearInterval(this.spinTimer);
   }
 
-  private shortcutsOf(panel: Panel): Shortcuts {
-    const showEveryKey = () => this.dock.showKeys(panel.title(), this.everyKeyOf(panel));
+  private buildShortcuts(panel: Panel): Shortcuts {
+    const showHelp = () => this.dock.showKeys(panel.title(), this.listHelp(panel));
     return new Shortcuts([
       ...this.dock.commands,
-      { on: [typing(KEYS_KEY)], does: ALL_KEYS, act: showEveryKey },
-      ...this.moves(panel),
-      ...this.keysOf(panel),
+      { triggers: [matchKeys(HELP_KEY)], label: HELP_LABEL, act: showHelp },
+      ...this.buildMoveShortcuts(panel),
+      ...this.buildPanelShortcuts(panel),
     ]);
   }
 
-  private everyKeyOf(panel: Panel): string[][] {
-    return new Shortcuts([...this.keysOf(panel), ...this.moves(panel), ...this.dock.commands]).help();
+  private listHelp(panel: Panel): string[][] {
+    return new Shortcuts([
+      ...this.buildPanelShortcuts(panel),
+      ...this.buildMoveShortcuts(panel),
+      ...this.dock.commands,
+    ]).listHelp();
   }
 
-  private keysOf(panel: Panel): Shortcut[] {
-    const enter = bound(this.keybindings, CONFIRM, "enter");
-    return panel.keys().map(({ key, hint, act }) => ({ on: [key === CONFIRM ? enter : typing(key)], does: hint, act }));
+  private buildPanelShortcuts(panel: Panel): Shortcut[] {
+    const enter = matchBinding(this.keybindings, CONFIRM, "enter");
+    return panel
+      .keys()
+      .map(({ key, hint, act }) => ({ triggers: [key === CONFIRM ? enter : matchKeys(key)], label: hint, act }));
   }
 
-  private moves(panel: Panel): Shortcut[] {
-    const also = (binding: "tui.select.down" | "tui.select.up") => bound(this.keybindings, binding);
-    const backToTheChat = () => this.keyboard.giveBack();
+  private buildMoveShortcuts(panel: Panel): Shortcut[] {
+    const matchSelect = (binding: "tui.select.down" | "tui.select.up") => matchBinding(this.keybindings, binding);
+    const unfocus = () => this.keyboard.unfocus();
     return [
-      { on: [typing(MOVE_KEYS.rowBelow), also("tui.select.down")], does: ROW_BY_ROW, act: () => this.step(1) },
-      { on: [typing(MOVE_KEYS.rowAbove), also("tui.select.up")], does: ROW_BY_ROW, act: () => this.step(-1) },
-      { on: [typing(MOVE_KEYS.previousPanel)], does: PANEL_BY_PANEL, act: () => this.toPanel(this.at - 1) },
-      { on: [typing(MOVE_KEYS.nextPanel)], does: PANEL_BY_PANEL, act: () => this.toPanel(this.at + 1) },
-      { on: [typing(TOP_KEY)], does: TO_AN_END, act: () => panel.toTop() },
-      { on: [typing(BOTTOM_KEY)], does: TO_AN_END, act: () => panel.toBottom() },
-      { on: [typing(REFRESH_KEY)], does: "refresh", act: () => this.reloadEveryPanel() },
-      { on: [typing(CHAT_KEY)], does: BACK_TO_THE_CHAT, act: backToTheChat },
-      { on: [bound(this.keybindings, "tui.select.cancel", "esc")], does: BACK_TO_THE_CHAT, act: backToTheChat },
+      {
+        triggers: [matchKeys(MOVE_KEYS.rowBelow), matchSelect("tui.select.down")],
+        label: MOVE_ROW_LABEL,
+        act: () => this.moveRow(1),
+      },
+      {
+        triggers: [matchKeys(MOVE_KEYS.rowAbove), matchSelect("tui.select.up")],
+        label: MOVE_ROW_LABEL,
+        act: () => this.moveRow(-1),
+      },
+      {
+        triggers: [matchKeys(MOVE_KEYS.previousPanel)],
+        label: MOVE_PANEL_LABEL,
+        act: () => this.focusPanel(this.panelIndex - 1),
+      },
+      {
+        triggers: [matchKeys(MOVE_KEYS.nextPanel)],
+        label: MOVE_PANEL_LABEL,
+        act: () => this.focusPanel(this.panelIndex + 1),
+      },
+      { triggers: [matchKeys(TOP_KEY)], label: JUMP_ROW_LABEL, act: () => panel.moveToTop() },
+      { triggers: [matchKeys(BOTTOM_KEY)], label: JUMP_ROW_LABEL, act: () => panel.moveToBottom() },
+      { triggers: [matchKeys(REFRESH_KEY)], label: "refresh", act: () => this.refreshPanels() },
+      { triggers: [matchKeys(CHAT_KEY)], label: CHAT_LABEL, act: unfocus },
+      { triggers: [matchBinding(this.keybindings, "tui.select.cancel", "esc")], label: CHAT_LABEL, act: unfocus },
     ];
   }
 
-  private reloadEveryPanel(): void {
-    for (const panel of this.panels) panel.reload?.();
+  private refreshPanels(): void {
+    for (const panel of this.panels) panel.refresh?.();
   }
 
-  private toPanel(at: number): void {
-    this.at = Math.min(Math.max(at, 0), this.panels.length - 1);
+  private focusPanel(index: number): void {
+    this.panelIndex = Math.min(Math.max(index, 0), this.panels.length - 1);
   }
 
-  private step(delta: 1 | -1): void {
-    const next = this.panels[this.at + delta];
-    if (this.panels[this.at].move(delta) || !next) return;
-    this.at += delta;
-    if (delta > 0) next.toTop();
-    else next.toBottom();
+  private moveRow(delta: 1 | -1): void {
+    const next = this.panels[this.panelIndex + delta];
+    if (this.panels[this.panelIndex].move(delta) || !next) return;
+    this.panelIndex += delta;
+    if (delta > 0) next.moveToTop();
+    else next.moveToBottom();
   }
 
   private get layout(): Layout {
-    return this.dock.mode().layout;
+    return this.dock.readMode().layout;
   }
 
-  private followDrag(event: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {
-    const dropped = this.drag.follow(event);
-    if (dropped !== undefined) this.dock.resizeTo(dropped);
+  private handleDrag(event: Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">) {
+    const finalPercent = this.drag.handleEvent(event);
+    if (finalPercent !== undefined) this.dock.resizeTo(finalPercent);
     return { handled: true };
   }
 
-  private tick(): void {
-    if (!this.panels.some((panel) => panel.busy())) return;
+  private advanceSpinner(): void {
+    if (!this.panels.some((panel) => panel.isBusy())) return;
     this.spin++;
     this.tui.requestRender();
   }

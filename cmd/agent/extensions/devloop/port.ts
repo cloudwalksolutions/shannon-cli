@@ -1,23 +1,23 @@
 import { connect } from "node:net";
 
-const THIS_MACHINE = ["127.0.0.1", "::1"];
+const LOCAL_HOSTS = ["127.0.0.1", "::1"];
 
-const GIVE_UP_AFTER_MS = 500;
+const CONNECT_TIMEOUT_MS = 500;
 
-function answersAt(host: string, port: number): Promise<boolean> {
-  return new Promise((answered) => {
+function isHostPortOpen(host: string, port: number): Promise<boolean> {
+  return new Promise((resolve) => {
     const socket = connect({ host, port });
-    const endWith = (answer: boolean) => {
+    const finish = (isOpen: boolean) => {
       socket.destroy();
-      answered(answer);
+      resolve(isOpen);
     };
-    socket.setTimeout(GIVE_UP_AFTER_MS, () => endWith(false));
-    socket.once("connect", () => endWith(true));
-    socket.once("error", () => endWith(false));
+    socket.setTimeout(CONNECT_TIMEOUT_MS, () => finish(false));
+    socket.once("connect", () => finish(true));
+    socket.once("error", () => finish(false));
   });
 }
 
-export async function answersOn(port: number): Promise<boolean> {
-  const answers = await Promise.all(THIS_MACHINE.map((host) => answersAt(host, port)));
-  return answers.includes(true);
+export async function isPortOpen(port: number): Promise<boolean> {
+  const results = await Promise.all(LOCAL_HOSTS.map((host) => isHostPortOpen(host, port)));
+  return results.includes(true);
 }

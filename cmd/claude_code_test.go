@@ -27,16 +27,16 @@ var _ = Describe("shannon, offering Claude Code", func() {
 		shell       string
 		interactive bool
 		answer      string
-		patience    cmd.Patience
+		timeouts    cmd.Timeouts
 	)
 
 	start := func() error {
 		return cmd.Run(nil, cmd.Env{
-			Patience:        patience,
+			Timeouts:        timeouts,
 			Home:            home,
 			OS:              runtime.GOOS,
 			Agent:           locateAgentDir(home),
-			Deployment:      example,
+			Deployment:      exampleDeployment,
 			ClaudeInstaller: installer.URL + "/install",
 			Shell:           []string{shell},
 			Interactive:     interactive,
@@ -47,22 +47,22 @@ var _ = Describe("shannon, offering Claude Code", func() {
 		})
 	}
 
-	theInstalledClaudeCodeAnswers := func(status string) {
+	installSpyClaude := func(status string) {
 		bin := GinkgoT().TempDir()
-		Expect(os.WriteFile(filepath.Join(bin, nameExecutable("claude")), scriptedSpy, 0o755)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(bin, nameExecutable("claude")), spyBinary, 0o755)).To(Succeed())
 		GinkgoT().Setenv("PATH", bin)
 		scriptSpyTools(bin, reply{Prefix: "auth status --json", Out: status})
 	}
 
 	BeforeEach(func() {
-		home, patience = GinkgoT().TempDir(), cmd.Patience{}
+		home, timeouts = GinkgoT().TempDir(), cmd.Timeouts{}
 		installSpyAgent(home)
 		installSpyCloudflared(home)
-		Expect(cmd.DeclineEveryOfferBut(home, "claude")).To(Succeed())
+		Expect(cmd.DeclineOffersExcept(home, "claude")).To(Succeed())
 		stderr = &bytes.Buffer{}
 		interactive, answer = true, "\n"
 		shell = filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
-		Expect(os.WriteFile(shell, scriptedSpy, 0o755)).To(Succeed())
+		Expect(os.WriteFile(shell, spyBinary, 0o755)).To(Succeed())
 		installer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			fmt.Fprint(w, "install Claude Code")
 		}))
@@ -103,7 +103,7 @@ var _ = Describe("shannon, offering Claude Code", func() {
 	})
 
 	It("says how to sign in when Claude Code is installed but signed out", func() {
-		theInstalledClaudeCodeAnswers(`{"loggedIn": false}`)
+		installSpyClaude(`{"loggedIn": false}`)
 
 		Expect(start()).To(Succeed())
 
@@ -112,10 +112,10 @@ var _ = Describe("shannon, offering Claude Code", func() {
 
 	It("starts the session without waiting for a Claude Code that is slow to say whether it is signed in", func() {
 		bin := GinkgoT().TempDir()
-		Expect(os.WriteFile(filepath.Join(bin, nameExecutable("claude")), scriptedSpy, 0o755)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(bin, nameExecutable("claude")), spyBinary, 0o755)).To(Succeed())
 		GinkgoT().Setenv("PATH", bin)
 		scriptSpyTools(bin, reply{Prefix: "auth status --json", Out: `{"loggedIn": false}`, SleepMs: 5000})
-		patience.Quick = 50 * time.Millisecond
+		timeouts.Quick = 50 * time.Millisecond
 		started := time.Now()
 
 		Expect(start()).To(Succeed())
@@ -126,7 +126,7 @@ var _ = Describe("shannon, offering Claude Code", func() {
 
 	DescribeTable("says nothing about a Claude Code that is installed and",
 		func(status string) {
-			theInstalledClaudeCodeAnswers(status)
+			installSpyClaude(status)
 
 			Expect(start()).To(Succeed())
 

@@ -14,7 +14,7 @@ func TestCmd(t *testing.T) {
 	RunSpecs(t, "shannon")
 }
 
-var example = cmd.Deployment{
+var exampleDeployment = cmd.Deployment{
 	URL: "https://shannon.example.test",
 	Model: cmd.Model{
 		ID:             "acme-coder-1",
@@ -25,8 +25,8 @@ var example = cmd.Deployment{
 	Repository: "acme/shannon-cli",
 }
 
-func deployTo(url string) cmd.Deployment {
-	deployment := example
+func buildDeployment(url string) cmd.Deployment {
+	deployment := exampleDeployment
 	deployment.URL = url
 	return deployment
 }

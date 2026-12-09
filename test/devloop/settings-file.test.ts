@@ -4,46 +4,46 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SettingsFile } from "../../cmd/agent/extensions/devloop/settings-file.ts";
 
-function aFolderHolding(files: Record<string, string> = {}) {
+function writeFolder(files: Record<string, string> = {}) {
   const folder = mkdtempSync(join(tmpdir(), "settings-"));
-  for (const [name, written] of Object.entries(files)) writeFileSync(join(folder, name), written);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
   return folder;
 }
 
 describe("the settings file of a name, in a folder", () => {
-  const found = (folder: string) => {
+  const findFile = (folder: string) => {
     const file = SettingsFile.find(folder, "programs");
-    return { path: file.path, ignored: file.ignored };
+    return { path: file.path, ignored: file.ignoredPath };
   };
 
   it("is the YAML one when a JSON one sits beside it, which it names as ignored", () => {
-    const folder = aFolderHolding({ "programs.yaml": "", "programs.json": "{}" });
+    const folder = writeFolder({ "programs.yaml": "", "programs.json": "{}" });
 
-    expect(found(folder)).toEqual({ path: join(folder, "programs.yaml"), ignored: join(folder, "programs.json") });
+    expect(findFile(folder)).toEqual({ path: join(folder, "programs.yaml"), ignored: join(folder, "programs.json") });
   });
 
   it("is the JSON one when there is no YAML one", () => {
-    const folder = aFolderHolding({ "programs.json": "{}" });
+    const folder = writeFolder({ "programs.json": "{}" });
 
-    expect(found(folder)).toEqual({ path: join(folder, "programs.json"), ignored: undefined });
+    expect(findFile(folder)).toEqual({ path: join(folder, "programs.json"), ignored: undefined });
   });
 
   it("is a YAML one still to be written when there is neither", () => {
-    const folder = aFolderHolding();
+    const folder = writeFolder();
 
-    expect(found(folder)).toEqual({ path: join(folder, "programs.yaml"), ignored: undefined });
+    expect(findFile(folder)).toEqual({ path: join(folder, "programs.yaml"), ignored: undefined });
   });
 });
 
 describe("a settings file written as YAML", () => {
   it("has no value when it is not YAML", () => {
-    const folder = aFolderHolding({ "programs.yaml": "servers: [unclosed" });
+    const folder = writeFolder({ "programs.yaml": "servers: [unclosed" });
 
     expect(new SettingsFile(join(folder, "programs.yaml")).readValue()).toBeUndefined();
   });
 
   it("holds what was written", () => {
-    const folder = aFolderHolding({ "programs.yaml": "servers:\n  - name: api\n    command: [make, watch]\n" });
+    const folder = writeFolder({ "programs.yaml": "servers:\n  - name: api\n    command: [make, watch]\n" });
 
     expect(new SettingsFile(join(folder, "programs.yaml")).readValue()).toEqual({
       servers: [{ name: "api", command: ["make", "watch"] }],
@@ -59,7 +59,7 @@ describe("a settings file written as YAML", () => {
       "    command: [make, watch]",
       "",
     ];
-    const path = join(aFolderHolding({ "programs.yaml": commented.join("\n") }), "programs.yaml");
+    const path = join(writeFolder({ "programs.yaml": commented.join("\n") }), "programs.yaml");
     const api = { name: "api", command: ["make", "watch"] };
 
     new SettingsFile(path).write({ servers: [api, { name: "web", command: ["yarn", "dev"], port: 5273 }] });
@@ -84,7 +84,7 @@ describe("a settings file written as YAML", () => {
       "  width: 40% # wide",
       "",
     ];
-    const path = join(aFolderHolding({ "devloop.yaml": written.join("\n") }), "devloop.yaml");
+    const path = join(writeFolder({ "devloop.yaml": written.join("\n") }), "devloop.yaml");
 
     new SettingsFile(path).write({ prs: { scopes: { team: ["is:open", "author:@me"] } }, dock: { width: "40%" } });
 
@@ -100,7 +100,7 @@ describe("a settings file written as YAML", () => {
   });
 
   it("is written with each short list on one line when it did not exist", () => {
-    const path = join(aFolderHolding(), ".shannon", "test-runners.yaml");
+    const path = join(writeFolder(), ".shannon", "test-runners.yaml");
 
     new SettingsFile(path).write({ runners: [{ name: "go", command: ["go", "test", "./..."], cwd: "api" }] });
 

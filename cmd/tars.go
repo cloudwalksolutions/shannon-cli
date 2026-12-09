@@ -13,10 +13,10 @@ func suggestTars(env Env) {
 	if _, err := exec.LookPath("tars"); err == nil {
 		return
 	}
-	suggested := env.shannonHome().file("tars-suggested")
-	if _, err := os.Stat(suggested); err == nil {
+	markerFile := env.shannonHome().path("tars-suggested")
+	if _, err := os.Stat(markerFile); err == nil {
 		return
 	}
-	_ = os.WriteFile(suggested, nil, 0o600)
+	_ = os.WriteFile(markerFile, nil, 0o600)
 	fmt.Fprintln(env.Stderr, "Set up the rest of your machine with tars:", env.Deployment.TarsInstallCommand)
 }

@@ -1,16 +1,16 @@
 import type { ExtensionUIContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, type TuiMouseEvent, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { drawNote, frame, innerWidth, type Paint } from "./frame.ts";
-import { bound, MOVE_KEYS, Shortcuts, typing } from "./key.ts";
-import { colouredText, endAtPlain } from "./text.ts";
+import { drawFrame, drawNote, innerWidth, type Paint } from "./frame.ts";
+import { MOVE_KEYS, matchBinding, matchKeys, Shortcuts } from "./key.ts";
+import { appendReset, sanitizeKeepingColours } from "./text.ts";
 
 const HEIGHT_PERCENT = 80;
 
 const BORDER_ROWS = 2;
 
-const CLOSE = "esc close";
+const CLOSE_HINT = "esc close";
 
-const SCROLL = "scroll";
+const SCROLL_LABEL = "scroll";
 
 export type Output = { setText(text: string): void };
 
@@ -19,14 +19,14 @@ export type ShowOutput = (title: string, text: string, onClose: () => void) => O
 type OutputSource = {
   name: string;
   readOutput(): string | undefined;
-  watchOutput(watch: (soFar: string) => void): () => void;
+  watchOutput(watch: (output: string) => void): () => void;
 };
 
 export function streamOutput(showOutput: ShowOutput, source: OutputSource): void {
   const output = source.readOutput();
   if (output === undefined) return;
-  const shown = showOutput(`${source.name} output`, output, () => stopWatching());
-  const stopWatching = source.watchOutput((soFar) => shown.setText(soFar));
+  const view = showOutput(`${source.name} output`, output, () => stopWatching());
+  const stopWatching = source.watchOutput((latest) => view.setText(latest));
 }
 
 export function showOutput(
@@ -35,17 +35,17 @@ export function showOutput(
   text: string,
   onClose: () => void = () => {},
 ): Output {
-  let latest = text;
-  let show = (_text: string) => {};
+  let latestText = text;
+  let updateView = (_text: string) => {};
   ui.custom<void>(
     (tui, theme, keybindings, done) => {
-      const rows = () => Math.max(Math.floor((tui.terminal.rows * HEIGHT_PERCENT) / 100) - BORDER_ROWS, 1);
-      const view = new OutputView(theme, keybindings, title, latest, rows, () => {
+      const countRows = () => Math.max(Math.floor((tui.terminal.rows * HEIGHT_PERCENT) / 100) - BORDER_ROWS, 1);
+      const view = new OutputView(theme, keybindings, title, latestText, countRows, () => {
         done(undefined);
         onClose();
       });
-      show = (newer) => {
-        view.setText(newer);
+      updateView = (newText) => {
+        view.setText(newText);
         tui.requestRender();
       };
       return view;
@@ -53,19 +53,19 @@ export function showOutput(
     { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: `${HEIGHT_PERCENT}%` } },
   );
   return {
-    setText: (newer) => {
-      latest = newer;
-      show(newer);
+    setText: (newText) => {
+      latestText = newText;
+      updateView(newText);
     },
   };
 }
 
 export class OutputView implements Component {
-  private printed: string[] = [];
-  private wrappedAt?: number;
-  private wrapped: string[] = [];
+  private lines: string[] = [];
+  private wrappedWidth?: number;
+  private wrappedLines: string[] = [];
   private top = 0;
-  private atEnd = true;
+  private isAtEnd = true;
 
   private readonly shortcuts: Shortcuts;
 
@@ -74,46 +74,59 @@ export class OutputView implements Component {
     keybindings: Pick<KeybindingsManager, "matches">,
     private readonly title: string,
     text: string,
-    private readonly rows: () => number,
+    private readonly countRows: () => number,
     private readonly close: () => void,
   ) {
-    this.shortcuts = this.scrolling(keybindings);
+    this.shortcuts = this.buildShortcuts(keybindings);
     this.setText(text);
   }
 
   setText(text: string): void {
-    const printed = text.trimEnd();
-    this.printed = printed ? printed.split(/\r?\n/).map(colouredText) : [];
-    this.wrappedAt = undefined;
+    const trimmed = text.trimEnd();
+    this.lines = trimmed ? trimmed.split(/\r?\n/).map(sanitizeKeepingColours) : [];
+    this.wrappedWidth = undefined;
   }
 
   render(width: number): string[] {
     const { theme } = this;
-    if (width !== this.wrappedAt) this.wrapTo(width);
-    if (this.atEnd) this.top = this.lastTop;
-    const { wrapped, top, title } = this;
-    const shown = wrapped.slice(top, top + this.rows());
-    if (!shown.length)
-      return frame(theme, { title, footer: CLOSE, focused: true }, [drawNote(theme, "No output", width)], width);
-    const badge = `${top + 1}-${top + shown.length}/${wrapped.length}`;
-    const footer = `${MOVE_KEYS.rowBelow}/${MOVE_KEYS.rowAbove} ${SCROLL} · ${CLOSE}`;
-    return frame(theme, { title, badge, footer, focused: true }, shown, width);
+    if (width !== this.wrappedWidth) this.wrapLines(width);
+    if (this.isAtEnd) this.top = this.lastTop;
+    const { wrappedLines, top, title } = this;
+    const visible = wrappedLines.slice(top, top + this.countRows());
+    if (!visible.length)
+      return drawFrame(
+        theme,
+        { title, footer: CLOSE_HINT, focused: true },
+        [drawNote(theme, "No output", width)],
+        width,
+      );
+    const badge = `${top + 1}-${top + visible.length}/${wrappedLines.length}`;
+    const footer = `${MOVE_KEYS.rowBelow}/${MOVE_KEYS.rowAbove} ${SCROLL_LABEL} · ${CLOSE_HINT}`;
+    return drawFrame(theme, { title, badge, footer, focused: true }, visible, width);
   }
 
   handleInput(data: string): void {
-    this.shortcuts.typed(data);
+    this.shortcuts.handleInput(data);
   }
 
-  private scrolling(keybindings: Pick<KeybindingsManager, "matches">): Shortcuts {
-    const by = (rows: () => number) => () => this.scroll(rows());
+  private buildShortcuts(keybindings: Pick<KeybindingsManager, "matches">): Shortcuts {
+    const scrollBy = (countRows: () => number) => () => this.scroll(countRows());
     return new Shortcuts([
-      { on: [bound(keybindings, "tui.select.cancel")], does: "close", act: () => this.close() },
-      { on: [typing(MOVE_KEYS.rowBelow), bound(keybindings, "tui.select.down")], does: SCROLL, act: by(() => 1) },
-      { on: [typing(MOVE_KEYS.rowAbove), bound(keybindings, "tui.select.up")], does: SCROLL, act: by(() => -1) },
-      { on: [typing("pageDown")], does: SCROLL, act: by(() => this.rows()) },
-      { on: [typing("pageUp")], does: SCROLL, act: by(() => -this.rows()) },
-      { on: [typing("home")], does: SCROLL, act: by(() => -this.wrapped.length) },
-      { on: [typing("end")], does: SCROLL, act: by(() => this.wrapped.length) },
+      { triggers: [matchBinding(keybindings, "tui.select.cancel")], label: "close", act: () => this.close() },
+      {
+        triggers: [matchKeys(MOVE_KEYS.rowBelow), matchBinding(keybindings, "tui.select.down")],
+        label: SCROLL_LABEL,
+        act: scrollBy(() => 1),
+      },
+      {
+        triggers: [matchKeys(MOVE_KEYS.rowAbove), matchBinding(keybindings, "tui.select.up")],
+        label: SCROLL_LABEL,
+        act: scrollBy(() => -1),
+      },
+      { triggers: [matchKeys("pageDown")], label: SCROLL_LABEL, act: scrollBy(() => this.countRows()) },
+      { triggers: [matchKeys("pageUp")], label: SCROLL_LABEL, act: scrollBy(() => -this.countRows()) },
+      { triggers: [matchKeys("home")], label: SCROLL_LABEL, act: scrollBy(() => -this.wrappedLines.length) },
+      { triggers: [matchKeys("end")], label: SCROLL_LABEL, act: scrollBy(() => this.wrappedLines.length) },
     ]);
   }
 
@@ -126,17 +139,17 @@ export class OutputView implements Component {
   invalidate(): void {}
 
   private get lastTop(): number {
-    return Math.max(this.wrapped.length - this.rows(), 0);
+    return Math.max(this.wrappedLines.length - this.countRows(), 0);
   }
 
-  private wrapTo(width: number): void {
+  private wrapLines(width: number): void {
     const inner = Math.max(innerWidth(width), 1);
-    this.wrappedAt = width;
-    this.wrapped = this.printed.flatMap((line) => (line ? wrapTextWithAnsi(line, inner).map(endAtPlain) : [""]));
+    this.wrappedWidth = width;
+    this.wrappedLines = this.lines.flatMap((line) => (line ? wrapTextWithAnsi(line, inner).map(appendReset) : [""]));
   }
 
   private scroll(delta: number): void {
     this.top = Math.min(Math.max(this.top + delta, 0), this.lastTop);
-    this.atEnd = this.top === this.lastTop;
+    this.isAtEnd = this.top === this.lastTop;
   }
 }

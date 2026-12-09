@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PrSource } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { PullRequests } from "../../cmd/agent/extensions/devloop/pull-requests.ts";
 import { Scopes } from "../../cmd/agent/extensions/devloop/scopes.ts";
-import { fakeScopesFile, spyExecAnswering } from "./doubles.ts";
+import { fakeScopesFile, spyExecWithReplies } from "./doubles.ts";
 
 const github: PrSource = {
   list: ["gh", "pr", "list", "--search", "{search}", "--json", "number,title,headRefName,url"],
@@ -11,25 +11,25 @@ const github: PrSource = {
 };
 
 const scopes = new Scopes("mine", {
-  shipped: { mine: ["author:@me"], both: ["author:@me", "review-requested:@me"] },
-  yours: fakeScopesFile(),
-  projects: {},
+  defaults: { mine: ["author:@me"], both: ["author:@me", "review-requested:@me"] },
+  user: fakeScopesFile(),
+  project: {},
 });
 
-const complainNowhere = () => {};
+const ignoreError = () => {};
 
-function pullRequestsAnswering(replies: Parameters<typeof spyExecAnswering>[0], source = github) {
-  const { exec, calls } = spyExecAnswering({ git: { stdout: "main\n" }, ...replies });
-  return { pullRequests: new PullRequests(source, scopes, () => exec, complainNowhere), calls };
+function buildPullRequests(replies: Parameters<typeof spyExecWithReplies>[0], source = github) {
+  const { exec, calls } = spyExecWithReplies({ git: { stdout: "main\n" }, ...replies });
+  return { pullRequests: new PullRequests(source, scopes, () => exec, ignoreError), calls };
 }
 
-const prsListedInMine = (replies: Parameters<typeof spyExecAnswering>[0], source = github) =>
-  pullRequestsAnswering(replies, source).pullRequests.list("mine");
+const listMinePrs = (replies: Parameters<typeof spyExecWithReplies>[0], source = github) =>
+  buildPullRequests(replies, source).pullRequests.list("mine");
 
 describe("a PR opened by the pull requests", () => {
   it("is opened with the configured command, its id and url filled in", async () => {
     const opening = { ...github, open: ["open", "{url}", "--pr={id}"] };
-    const { pullRequests, calls } = pullRequestsAnswering({ open: { stdout: "" } }, opening);
+    const { pullRequests, calls } = buildPullRequests({ open: { stdout: "" } }, opening);
 
     await pullRequests.open({ id: "9", title: "SSO", branch: "b", url: "https://gh/9" });
 
@@ -45,13 +45,13 @@ describe("PRs listed by the pull requests", () => {
       { number: 2, title: "Ready", headRefName: "b", url: "u", isDraft: false },
     ];
 
-    const { items = [] } = await prsListedInMine({ gh: { stdout: JSON.stringify(rows) } }, source);
+    const { items = [] } = await listMinePrs({ gh: { stdout: JSON.stringify(rows) } }, source);
 
     expect(items.map((pr) => pr.draft)).toEqual([true, false]);
   });
 
   it("fail with a search's own error", async () => {
-    const listed = await prsListedInMine({ gh: { stderr: "gh: not logged in", code: 4 } });
+    const listed = await listMinePrs({ gh: { stderr: "gh: not logged in", code: 4 } });
 
     expect(listed.error).toBe("gh: not logged in");
   });
@@ -64,7 +64,7 @@ describe("PRs listed by the pull requests", () => {
       url: "u",
     };
 
-    const { items } = await prsListedInMine({ gh: { stdout: JSON.stringify([row]) } });
+    const { items } = await listMinePrs({ gh: { stdout: JSON.stringify([row]) } });
 
     expect(items).toEqual([{ id: "4", title: "Clear the screen", branch: "feat/red", url: "u" }]);
   });
@@ -74,7 +74,7 @@ describe("PRs listed by the pull requests", () => {
     ["title", { number: 4, headRefName: "feat/login", url: "u" }, "gh printed a PR with no title"],
     ["branch", { number: 4, title: "SSO", url: "u" }, "gh printed a PR with no headRefName"],
   ])("fail naming the field when a PR has no %s, in place of a PR called undefined", async (_field, row, why) => {
-    const listed = await prsListedInMine({ gh: { stdout: JSON.stringify([row]) } });
+    const listed = await listMinePrs({ gh: { stdout: JSON.stringify([row]) } });
 
     expect(listed.error).toBe(why);
   });
@@ -82,7 +82,7 @@ describe("PRs listed by the pull requests", () => {
   it("leave a PR's page empty when the row names none", async () => {
     const row = { number: 4, title: "SSO", headRefName: "feat/login" };
 
-    const { items } = await prsListedInMine({ gh: { stdout: JSON.stringify([row]) } });
+    const { items } = await listMinePrs({ gh: { stdout: JSON.stringify([row]) } });
 
     expect(items?.[0].url).toBe("");
   });
@@ -104,7 +104,7 @@ describe("PRs listed by the pull requests", () => {
       code: 0,
     });
 
-    const { items } = await new PullRequests(github, scopes, () => exec, complainNowhere).list("both");
+    const { items } = await new PullRequests(github, scopes, () => exec, ignoreError).list("both");
 
     expect(items).toEqual([
       { id: "3", title: "mine", branch: "b3", url: "https://gh/3" },

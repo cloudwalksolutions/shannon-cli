@@ -1,11 +1,11 @@
 import type { FailureReports } from "./failure-reports.ts";
-import { type Result, type Runner, validateRunner } from "./runners.ts";
+import { type RunnerDefinition, type RunResult, validateRunner } from "./runners.ts";
 import type { RunnersFile } from "./runners-file.ts";
 import { syncWithDefinitions } from "./sync-with-definitions.ts";
 import { type RunnerStatus, TestRunner } from "./test-runner.ts";
 
 type World = {
-  run(runner: Runner, signal: AbortSignal, onOutput: (soFar: string) => void): Promise<Result>;
+  run(runner: RunnerDefinition, signal: AbortSignal, onOutput: (output: string) => void): Promise<RunResult>;
   reports: FailureReports;
   redraw(): void;
   file: Pick<RunnersFile, "load" | "save">;
@@ -13,15 +13,15 @@ type World = {
 
 const isRunning = (runner: TestRunner) => runner.status === "running";
 
-const refuseWhileRunning = (runner: TestRunner) => (isRunning(runner) ? `Stop ${runner.name} first` : undefined);
+const validateStopped = (runner: TestRunner) => (isRunning(runner) ? `Stop ${runner.name} first` : undefined);
 
 export class TestRunners {
-  private readonly stoppingAll = new AbortController();
+  private readonly stopAllController = new AbortController();
   private list: TestRunner[] | undefined;
-  private draining?: Promise<void>;
+  private queueRun?: Promise<void>;
 
   constructor(
-    definitions: Runner[] | undefined,
+    definitions: RunnerDefinition[] | undefined,
     private readonly world: World,
   ) {
     this.list = definitions?.map((definition) => this.buildRunner(definition));
@@ -37,36 +37,36 @@ export class TestRunners {
     return problems;
   }
 
-  add(definition: Runner): string | undefined {
+  add(definition: RunnerDefinition): string | undefined {
     this.syncWithFile();
     const refusal = validateRunner(definition, this.listDefinitions(this.runners));
     if (refusal) return refusal;
     return this.save([...this.runners, this.buildRunner(definition)]);
   }
 
-  change({ name }: TestRunner, to: Runner): string | undefined {
+  change({ name }: TestRunner, definition: RunnerDefinition): string | undefined {
     this.syncWithFile();
     const current = this.runners.find((runner) => runner.name === name);
     if (!current) return `${name} is no longer in the file`;
     const others = this.runners.filter((other) => other !== current);
-    const refusal = refuseWhileRunning(current) ?? validateRunner(to, this.listDefinitions(others));
+    const refusal = validateStopped(current) ?? validateRunner(definition, this.listDefinitions(others));
     if (refusal) return refusal;
-    return this.save(this.runners.map((other) => (other === current ? this.buildRunner(to) : other)));
+    return this.save(this.runners.map((other) => (other === current ? this.buildRunner(definition) : other)));
   }
 
   remove({ name }: TestRunner): string | undefined {
     this.syncWithFile();
     const current = this.runners.find((runner) => runner.name === name);
-    const refusal = current && refuseWhileRunning(current);
+    const refusal = current && validateStopped(current);
     if (refusal) return refusal;
     return this.save(this.runners.filter((other) => other !== current));
   }
 
-  private buildRunner(definition: Runner): TestRunner {
+  private buildRunner(definition: RunnerDefinition): TestRunner {
     return new TestRunner(definition, this.world.run);
   }
 
-  private listDefinitions(runners: TestRunner[]): Runner[] {
+  private listDefinitions(runners: TestRunner[]): RunnerDefinition[] {
     return runners.map((runner) => runner.toDefinition());
   }
 
@@ -78,8 +78,8 @@ export class TestRunners {
   }
 
   private save(runners: TestRunner[]): string | undefined {
-    const refused = this.world.file.save(this.listDefinitions(runners));
-    if (refused) return refused;
+    const saveError = this.world.file.save(this.listDefinitions(runners));
+    if (saveError) return saveError;
     this.list = runners;
     this.world.redraw();
     return undefined;
@@ -95,36 +95,36 @@ export class TestRunners {
 
   async run(runner: TestRunner): Promise<void> {
     if (runner.isBusy) return;
-    const running = runner.run(this.stoppingAll.signal);
+    const running = runner.run(this.stopAllController.signal);
     this.world.redraw();
     const result = await running;
-    if (this.stoppingAll.signal.aborted) return;
-    const failure = result && runner.failureReport();
+    if (this.stopAllController.signal.aborted) return;
+    const failure = result && runner.buildFailureReport();
     if (failure) this.world.reports.report(failure);
     this.world.redraw();
   }
 
   async runAll(): Promise<void> {
     for (const runner of this.runners) if (!runner.isBusy) runner.queue();
-    this.draining ??= this.runTheQueued().finally(() => {
-      this.draining = undefined;
+    this.queueRun ??= this.runQueued().finally(() => {
+      this.queueRun = undefined;
     });
-    await this.draining;
+    await this.queueRun;
   }
 
-  private async runTheQueued(): Promise<void> {
-    for (let next = this.nextQueued(); next; next = this.nextQueued()) {
-      if (this.stoppingAll.signal.aborted) return;
+  private async runQueued(): Promise<void> {
+    for (let next = this.findNextQueued(); next; next = this.findNextQueued()) {
+      if (this.stopAllController.signal.aborted) return;
       await this.run(next);
     }
   }
 
-  private nextQueued(): TestRunner | undefined {
+  private findNextQueued(): TestRunner | undefined {
     return this.runners.find((runner) => runner.isQueued);
   }
 
   stopAll(): void {
-    this.stoppingAll.abort();
+    this.stopAllController.abort();
   }
 
   private get runners(): TestRunner[] {

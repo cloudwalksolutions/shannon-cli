@@ -1,13 +1,14 @@
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 
-export type Ask = {
-  for(question: string, filledIn?: string): Promise<string | undefined>;
-  whether(question: string): Promise<boolean>;
+export type Prompts = {
+  askText(question: string, initialText?: string): Promise<string | undefined>;
+  confirm(question: string): Promise<boolean>;
 };
 
-export function askThrough(ui: Pick<ExtensionUIContext, "input" | "editor" | "confirm">): Ask {
+export function buildPrompts(ui: Pick<ExtensionUIContext, "input" | "editor" | "confirm">): Prompts {
   return {
-    for: (question, filledIn) => (filledIn === undefined ? ui.input(question) : ui.editor(question, filledIn)),
-    whether: (question) => ui.confirm(question, ""),
+    askText: (question, initialText) =>
+      initialText === undefined ? ui.input(question) : ui.editor(question, initialText),
+    confirm: (question) => ui.confirm(question, ""),
   };
 }

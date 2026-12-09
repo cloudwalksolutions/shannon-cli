@@ -3,10 +3,10 @@ import { BranchFollow } from "../../cmd/agent/extensions/devloop/branch-follow.t
 
 const SETTLE_MS = 250;
 
-function following() {
+function buildBranchFollow() {
   const switches: (string | undefined)[] = [];
-  const follow = new BranchFollow(SETTLE_MS, () => switches.push(follow.branch));
-  return { follow, switches };
+  const branchFollow = new BranchFollow(SETTLE_MS, () => switches.push(branchFollow.branch));
+  return { branchFollow, switches };
 }
 
 describe("BranchFollow", () => {
@@ -14,43 +14,43 @@ describe("BranchFollow", () => {
   afterEach(() => vi.useRealTimers());
 
   it("switches to the last branch named once the naming settles", async () => {
-    const { follow, switches } = following();
+    const { branchFollow, switches } = buildBranchFollow();
 
-    follow.to("a");
-    follow.to("b");
+    branchFollow.follow("a");
+    branchFollow.follow("b");
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
     expect(switches).toEqual(["b"]);
   });
 
   it("does not switch to the branch it already follows", async () => {
-    const { follow, switches } = following();
-    follow.to("b");
+    const { branchFollow, switches } = buildBranchFollow();
+    branchFollow.follow("b");
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
-    follow.to("b");
+    branchFollow.follow("b");
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
     expect(switches).toEqual(["b"]);
   });
 
   it("follows the branch already shown without switching to it", async () => {
-    const { follow, switches } = following();
-    follow.showing("main");
+    const { branchFollow, switches } = buildBranchFollow();
+    branchFollow.setShown("main");
 
-    follow.to("main");
+    branchFollow.follow("main");
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
-    expect({ switches, follows: follow.branch }).toEqual({ switches: [], follows: "main" });
+    expect({ switches, follows: branchFollow.branch }).toEqual({ switches: [], follows: "main" });
   });
 
   it("switches to nothing once it is stopped", async () => {
-    const { follow, switches } = following();
-    follow.to("c");
+    const { branchFollow, switches } = buildBranchFollow();
+    branchFollow.follow("c");
 
-    follow.stop();
+    branchFollow.stop();
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
 
-    expect({ switches, follows: follow.branch }).toEqual({ switches: [], follows: undefined });
+    expect({ switches, follows: branchFollow.branch }).toEqual({ switches: [], follows: undefined });
   });
 });

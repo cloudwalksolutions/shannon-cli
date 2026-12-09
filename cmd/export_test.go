@@ -7,16 +7,16 @@ import (
 
 const PlaywrightOffer = "playwright"
 
-func DeclineEveryOfferBut(home string, kept ...string) error {
-	shannons := Env{Home: home}.shannonHome()
-	if err := os.MkdirAll(shannons.file(), 0o700); err != nil {
+func DeclineOffersExcept(home string, kept ...string) error {
+	shannonHome := Env{Home: home}.shannonHome()
+	if err := os.MkdirAll(shannonHome.path(), 0o700); err != nil {
 		return err
 	}
-	for _, offered := range offersAtStart(&localModels{}) {
-		if slices.Contains(kept, offered.name()) {
+	for _, offer := range listStartOffers(&localModels{}) {
+		if slices.Contains(kept, offer.name()) {
 			continue
 		}
-		if err := os.WriteFile(declinedFile(shannons, offered.name()), nil, 0o600); err != nil {
+		if err := os.WriteFile(locateDeclinedFile(shannonHome, offer.name()), nil, 0o600); err != nil {
 			return err
 		}
 	}

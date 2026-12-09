@@ -36,7 +36,7 @@ var _ = Describe("shannon, on a machine without tars", func() {
 		home = GinkgoT().TempDir()
 		goos = "linux"
 		stderr = &bytes.Buffer{}
-		deployment = example
+		deployment = exampleDeployment
 		deployment.TarsInstallCommand = "curl -fsSL https://tars.example.test | sh"
 		GinkgoT().Setenv("PATH", GinkgoT().TempDir())
 	})
