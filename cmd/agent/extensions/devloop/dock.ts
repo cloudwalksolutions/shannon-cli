@@ -33,7 +33,7 @@ function alignInTwoColumns(rows: string[][]): string {
 }
 
 type DockAction = {
-  key: Exclude<keyof Config["keys"], "lazygit">;
+  key: Exclude<keyof Config["keys"], "gitApp">;
   label: string;
   description: string;
   act(dock: Dock): void;

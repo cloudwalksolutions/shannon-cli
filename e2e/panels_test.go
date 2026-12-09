@@ -166,6 +166,16 @@ var _ = Describe("shannon's panels, floating over a session just started", Order
 		))
 	})
 
+	It("hands the screen to lazygit without printing the session onto the terminal first", func() {
+		dev.installShellScript("lazygit", "printf 'lazygit-started'")
+		output := session.ReadRawAfterTyping(openLazygit)
+		Eventually(output).Should(ContainSubstring("lazygit-started"))
+
+		entering, _, _ := strings.Cut(output(), "lazygit-started")
+		Expect(entering).NotTo(ContainSubstring("\r\n"), "the session was printed on the way to lazygit")
+		Eventually(func() string { return escapeCodes.ReplaceAllString(output(), "") }).Should(showPRsFocused)
+	})
+
 	It("says which signal stopped lazygit, then gives the panels the screen back", func() {
 		dev.installShellScript("lazygit", "kill -KILL $$")
 
@@ -571,8 +581,8 @@ var _ = Describe("shannon's panels, side by side below the editor in a session j
 		Eventually(session.ReadAfterTyping(ctrlComma)).Should(showRunsFocused)
 	})
 
-	It("moves back to the previous panel, the PRs", func() {
-		Eventually(session.ReadAfterTyping(previousPanel)).Should(showPRsFocused)
+	It("moves back to the previous panel, the PRs, with the left arrow", func() {
+		Eventually(session.ReadAfterTyping(leftArrow)).Should(showPRsFocused)
 	})
 
 	It("changes to the next mode, floating, where the PRs keep the keyboard, and remembers it", func() {
@@ -580,9 +590,9 @@ var _ = Describe("shannon's panels, side by side below the editor in a session j
 		Eventually(savedState).Should(MatchJSON(`{"mode": "float"}`))
 	})
 
-	It("changes to the next mode, vertical, remembers it, and moves on to the next panel, the runs", func() {
+	It("changes to the next mode, vertical, remembers it, and moves on to the next panel, the runs, with the right arrow", func() {
 		Eventually(session.ReadAfterTyping(nextMode)).Should(showPRsFocused)
 		Eventually(savedState).Should(MatchJSON(`{"mode": "vertical"}`))
-		Eventually(session.ReadAfterTyping(nextPanel)).Should(showRunsFocused)
+		Eventually(session.ReadAfterTyping(rightArrow)).Should(showRunsFocused)
 	})
 })

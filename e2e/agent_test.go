@@ -226,11 +226,13 @@ const doneReply = `{"choices":[{"index":0,"delta":{"role":"assistant","content":
 {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`
 
 const (
-	ctrlQ     = "\x11"
-	ctrlD     = "\x04"
-	ctrlComma = "\x1b[44;5u"
-	enter     = "\r"
-	escape    = "\x1b"
+	ctrlQ      = "\x11"
+	ctrlD      = "\x04"
+	ctrlComma  = "\x1b[44;5u"
+	enter      = "\r"
+	escape     = "\x1b"
+	leftArrow  = "\x1b[D"
+	rightArrow = "\x1b[C"
 )
 
 const (
@@ -334,7 +336,7 @@ runners:
     command: ["false"]
 `), 0o600)).To(Succeed())
 	Expect(os.WriteFile(filepath.Join(repo, ".shannon", "devloop.json"), []byte(
-		`{"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
+		`{"gitApp": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
 	), 0o600)).To(Succeed())
 	Expect(os.WriteFile(filepath.Join(repo, ".shannon", "programs.yaml"), fmt.Appendf(nil, `# how this project runs
 servers:

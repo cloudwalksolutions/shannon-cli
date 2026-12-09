@@ -43,6 +43,6 @@
       }
     }
   },
-  "lazygit": { "command": ["lazygit"], "tmux": "split" },
-  "keys": { "toggle": "ctrl+q", "focus": "ctrl+,", "narrower": "<", "wider": ">", "lazygit": "L", "mode": "m" }
+  "gitApp": { "command": ["lazygit"], "runsIn": "terminal", "tmux": "split" },
+  "keys": { "toggle": "ctrl+q", "focus": "ctrl+,", "narrower": "<", "wider": ">", "gitApp": "L", "mode": "m" }
 }

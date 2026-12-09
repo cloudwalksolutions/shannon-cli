@@ -104,7 +104,7 @@ describe("DevloopWindow", () => {
     expect(above).toEqual(["bottom", "move -1"]);
   });
 
-  it("moves to the next panel and back to the previous, stopping at the first and last", () => {
+  it("moves to the next panel and back to the previous, by letter or arrow, stopping at the first and last", () => {
     const moved: string[] = [];
     const named = (title: string) => stubPanel(title, { move: () => moved.push(title) > 0 });
     const { press } = openWindow([named("PRs"), named("Runs"), named("Tests")]);
@@ -120,9 +120,11 @@ describe("DevloopWindow", () => {
       panelAfter(nextPanel),
       panelAfter(nextPanel, nextPanel),
       panelAfter(previousPanel),
+      panelAfter("tui.editor.cursorRight"),
+      panelAfter("tui.editor.cursorLeft", "tui.editor.cursorLeft"),
     ];
 
-    expect(reached).toEqual(["PRs", "Runs", "Tests", "Runs"]);
+    expect(reached).toEqual(["PRs", "Runs", "Tests", "Runs", "Tests", "PRs"]);
   });
 
   it("reloads every panel that can be reloaded on refresh, whichever panel has the keyboard", () => {

@@ -188,7 +188,8 @@ Any other tool server is added the long way, for example
 
 Devloop docks four panels on the right of a session, or below it, top to bottom: the project's test
 runners, its servers and jobs, its open PRs with the pipeline runs of each shown under it, and the
-pipeline runs of the default branch (usually its deploys). It also puts `lazygit` two keys away.
+pipeline runs of the default branch (usually its deploys). It also puts your git app, `lazygit`
+unless you choose another, one key away.
 
 Each of devloop's files can be written as YAML or as JSON: `devloop.yaml` or `devloop.json`, and the
 same for `test-runners` and `programs`. When both are there the YAML one is used and the session
@@ -213,7 +214,7 @@ These work while the panels have the keyboard:
 |-----|---------|--------------|
 | `<` `>` | `keys.narrower` `keys.wider` | Make the panels narrower or wider. Dragging their left border does the same. |
 | `m` | `keys.mode` | Changes where the panels sit: floating, then vertical, then horizontal. |
-| `L` | `keys.lazygit` | Opens `lazygit` in the project. In tmux it opens beside the session; elsewhere it takes the terminal until you quit it. |
+| `L` | `keys.gitApp` | Opens your git app in the project, `lazygit` unless you set `gitApp`. In tmux it opens beside the session; elsewhere it takes the terminal until you quit it. An app with its own window opens there and leaves the terminal alone. |
 
 The panels sit in one of three modes:
 
@@ -233,7 +234,7 @@ Moving around while the panels have the keyboard:
 | Key | What it does |
 |-----|--------------|
 | `j` `k` or the arrow keys | Choose the row below or above. Past the last row, `j` goes into the panel below; past the first, `k` goes into the panel above. |
-| `h` `l` | Move to the previous or the next panel, as in lazygit. |
+| `h` `l` or `←` `→` | Move to the previous or the next panel, as in lazygit. |
 | `gg` `G` | Go to the first or the last row of the panel. |
 | `r` | Lists the PRs and the runs again now, from any panel. |
 | `Space` or `Esc` | Gives the keyboard back to the chat. |
@@ -292,7 +293,7 @@ Set only what you want to change, in `~/.shannon/agent/devloop.yaml` for every p
 project's `.shannon/devloop.yaml`. A file with a mistake is named when the session starts and left out.
 
 Commands run as you, so only your own file can set them: `prs.list`, `prs.open`, `providers` and
-`lazygit.command`. A project's file that sets one is left out, so a repository you clone cannot
+`gitApp.command`. A project's file that sets one is left out, so a repository you clone cannot
 make devloop run something. A project can still choose among the providers you defined.
 
 | Setting | Default | What it sets |
@@ -309,8 +310,9 @@ make devloop run something. A project can still choose among the providers you d
 | `runs.provider` | `"github"` | Which entry of `providers` lists the runs. |
 | `providers.<name>` | `github` | Where runs come from. See [Run providers](#run-providers). |
 | `runs.tellAgent`, `tests.tellAgent`, `programs.tellAgent` | `true` | Whether failures are told to the agent, until you press `t`. |
-| `lazygit.command` | `["lazygit"]` | The command the lazygit key runs. |
-| `lazygit.tmux` | `"split"` | In tmux, `"split"` opens it beside the session and `"popup"` over it. |
+| `gitApp.command` | `["lazygit"]` | The command the git app key runs, in the project's folder. |
+| `gitApp.runsIn` | `"terminal"` | `"terminal"` for an app that runs in the terminal, such as lazygit. `"window"` for one that opens its own window, such as Sublime Merge (`["smerge", "."]`): it is started in the background. |
+| `gitApp.tmux` | `"split"` | For a terminal app in tmux, `"split"` opens it beside the session and `"popup"` over it. |
 | `keys.*` | above | The keys, such as `"ctrl+q"` or `"g"`. |
 
 The panels' width, their mode and the two `tellAgent` settings are starting points: what you last did in the

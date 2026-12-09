@@ -1,4 +1,4 @@
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { buildPrompts } from "./ask.ts";
@@ -28,7 +28,7 @@ import { RUNS_KEYS, RunsPanel } from "./runs-panel.ts";
 import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
 import { SettingsFile } from "./settings-file.ts";
-import { buildScreenPause, openInTerminal, spawnInTerminal } from "./terminal.ts";
+import { buildScreenPause, launchInBackground, openInTerminal, spawnInTerminal } from "./terminal.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TESTS_KEYS, TestsPanel } from "./tests-panel.ts";
 import { WINDOW_KEYS } from "./window.ts";
@@ -174,9 +174,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     programsPanel.refresh();
     return [testsPanel, programsPanel, prsPanel, runsPanel];
   };
-  const openLazygit = (ui: Ui) =>
+  const gitAppName = basename(config.gitApp.command[0]);
+  const openGitApp = (ui: Ui) =>
     openInTerminal(
-      { name: "lazygit", ...config.lazygit },
+      { name: gitAppName, ...config.gitApp },
       {
         isInTmux: Boolean(process.env.TMUX),
         cwd: folders.cwd,
@@ -184,11 +185,12 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         hasProgram: async (program) => (await exec("sh", ["-c", 'command -v "$1"', "sh", program])).code === 0,
         pauseScreen: buildScreenPause(ui),
         spawn: (command, args) => spawnInTerminal(command, args, folders.cwd),
+        launch: (command, args) => launchInBackground(command, args, folders.cwd),
         notify: (message) => ui.notify(message, "error"),
       },
     );
   const toolCommands = [
-    { key: config.keys.lazygit, label: "lazygit", description: "Open lazygit in this project", act: openLazygit },
+    { key: config.keys.gitApp, label: gitAppName, description: `Open ${gitAppName} in this project`, act: openGitApp },
   ];
   const getDock = (ui: Ui) =>
     (dock ??= new Dock(ui, {
