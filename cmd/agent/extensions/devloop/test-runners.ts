@@ -1,4 +1,5 @@
 import type { FailureReports } from "./failure-reports.ts";
+import { KeptList } from "./kept-list.ts";
 import { type Result, type Runner, validateRunner } from "./runners.ts";
 import type { RunnersFile } from "./runners-file.ts";
 import { type RunnerStatus, TestRunner } from "./test-runner.ts";
@@ -12,59 +13,47 @@ type World = {
 
 export class TestRunners {
   private readonly stoppingAll = new AbortController();
-  private list: TestRunner[] | undefined;
+  private readonly kept: KeptList<TestRunner, Runner, Runner[]>;
   private draining?: Promise<void>;
 
   constructor(
     definitions: Runner[] | undefined,
     private readonly world: World,
   ) {
-    this.list = definitions?.map((definition) => new TestRunner(definition, world));
+    this.kept = new KeptList(definitions, {
+      file: world.file,
+      list: (written) => written,
+      write: (runners) => runners.map((runner) => runner.toDefinition()),
+      build: (definition) => new TestRunner(definition, world),
+      isAsWritten: (runner, definition) => runner.runsAsWritten(definition),
+      findUp: (runner) => (runner.status === "running" ? runner : undefined),
+      validate: (definition, others) =>
+        validateRunner(
+          definition,
+          others.map((other) => other.toDefinition()),
+        ),
+      redraw: world.redraw,
+    });
   }
 
   get all(): TestRunner[] | undefined {
-    return this.list;
+    return this.kept.all;
   }
 
   reload(): string[] {
-    const problems = this.reloadFromFile();
-    this.world.redraw();
-    return problems;
+    return this.kept.reload();
   }
 
   add(definition: Runner): string | undefined {
-    this.reloadFromFile();
-    const refusal = this.validateAdding(definition);
-    if (refusal) return refusal;
-    return this.become([...this.runners, new TestRunner(definition, this.world)]);
+    return this.kept.add(definition);
   }
 
-  change({ name }: TestRunner, to: Runner): string | undefined {
-    this.reloadFromFile();
-    const runner = this.runners.find((held) => held.isNamed(name));
-    if (!runner) return `${name} is no longer in the file`;
-    const refusal = this.validateChange(runner, to);
-    if (refusal) return refusal;
-    return this.become(this.runners.map((other) => (other === runner ? new TestRunner(to, this.world) : other)));
+  change(runner: TestRunner, to: Runner): string | undefined {
+    return this.kept.change(runner, to);
   }
 
-  remove({ name }: TestRunner): string | undefined {
-    this.reloadFromFile();
-    const runner = this.runners.find((held) => held.isNamed(name));
-    const refusal = runner && this.validateNotRunning(runner);
-    if (refusal) return refusal;
-    return this.become(this.runners.filter((other) => other !== runner));
-  }
-
-  private reloadFromFile(): string[] {
-    const { held: written, problems } = this.world.file.load();
-    if (!written || problems.length > 0) return problems;
-    const held = this.runners;
-    const findOrBuild = (definition: Runner) =>
-      held.find((runner) => runner.runsAsWritten(definition)) ?? new TestRunner(definition, this.world);
-    const taken = written.map(findOrBuild);
-    this.list = [...taken, ...held.filter((runner) => runner.status === "running" && !taken.includes(runner))];
-    return [];
+  remove(runner: TestRunner): string | undefined {
+    return this.kept.remove(runner);
   }
 
   isAnyRunning(): boolean {
@@ -110,28 +99,6 @@ export class TestRunners {
   }
 
   private get runners(): TestRunner[] {
-    return this.list ?? [];
-  }
-
-  private become(list: TestRunner[]): string | undefined {
-    const refused = this.world.file.save(list.map((runner) => runner.toDefinition()));
-    if (refused) return refused;
-    this.list = list;
-    this.world.redraw();
-    return undefined;
-  }
-
-  private validateNotRunning(runner: TestRunner): string | undefined {
-    return runner.status === "running" ? `Stop ${runner.name} first` : undefined;
-  }
-
-  private validateAdding(definition: Runner): string | undefined {
-    const others = this.runners.map((other) => other.toDefinition());
-    return validateRunner(definition, others);
-  }
-
-  private validateChange(runner: TestRunner, to: Runner): string | undefined {
-    const others = this.runners.filter((other) => other !== runner).map((other) => other.toDefinition());
-    return this.validateNotRunning(runner) ?? validateRunner(to, others);
+    return this.kept.all ?? [];
   }
 }
