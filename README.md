@@ -428,7 +428,8 @@ their own ports; one that names no port cannot be copied. Copies last for the se
 written to the file, and a server cannot be edited or removed while one of its copies is up.
 
 The agent has four tools for these programs: `list_programs`, `start_program`, `stop_program` and
-`read_program_logs`. The session follows `.shannon/programs.yaml` and `.shannon/test-runners.yaml`
+`read_program_logs`, and two for the test runners: `list_test_runners` and `run_test_runner`. A
+runner the agent runs shows in the tests panel like one you run, so you can follow it there. The session follows `.shannon/programs.yaml` and `.shannon/test-runners.yaml`
 (or their `.json` twins, also when one is first written mid-session) while it is open: what you, the agent or another session writes to them shows in the panels and in
 these tools within a second, and whatever is running keeps running. A file that stops being valid
 is reported and the last valid list is kept. `start_program` takes an `instance` number to start a copy of a server.

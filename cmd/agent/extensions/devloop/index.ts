@@ -29,6 +29,7 @@ import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
 import { SettingsFile } from "./settings-file.ts";
 import { buildScreenPause, launchInBackground, openInTerminal, spawnInTerminal } from "./terminal.ts";
+import { buildTestRunnerTools } from "./test-runner-tools.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TESTS_KEYS, TestsPanel } from "./tests-panel.ts";
 import { WINDOW_KEYS } from "./window.ts";
@@ -204,7 +205,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       panels: getPanels(ui),
     }));
 
-  for (const { name, description, parameters, execute } of buildProgramTools(programs)) {
+  for (const { name, description, parameters, execute } of [
+    ...buildProgramTools(programs),
+    ...buildTestRunnerTools(testRunners),
+  ]) {
     pi.registerTool({
       name,
       label: name,

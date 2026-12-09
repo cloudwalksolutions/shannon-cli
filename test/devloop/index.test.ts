@@ -583,10 +583,31 @@ describe("devloop extension", () => {
       ran,
       printed: await pi.useTool("read_program_logs", { name: "seed" }),
     }).toEqual({
-      tools: ["list_programs", "read_program_logs", "start_program", "stop_program"],
+      tools: [
+        "list_programs",
+        "read_program_logs",
+        "start_program",
+        "stop_program",
+        "list_test_runners",
+        "run_test_runner",
+      ],
       listed: "seed: job, idle, runs: echo seeded",
       ran: "seed passed",
       printed: "seeded",
+    });
+  });
+
+  it("gives the agent tools to list the project's test runners and run one, which the tests panel then shows", async () => {
+    const where = writeRunners(buildFolders(), { name: "unit", command: ["echo", "all green"] });
+    const { pi, focusPanel } = openDevloop({ where });
+
+    const ran = await pi.useTool("run_test_runner", { name: "unit" });
+    const window = await focusPanel("tests");
+
+    expect({ ran, listed: await pi.useTool("list_test_runners"), shown: window.render(40).join("\n") }).toEqual({
+      ran: "unit passed",
+      listed: "unit: pass, runs: echo 'all green'",
+      shown: expect.stringContaining("✓ unit"),
     });
   });
 
