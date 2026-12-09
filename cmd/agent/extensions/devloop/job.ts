@@ -12,6 +12,15 @@ export type RunCommand = (
 
 const readClockMs = () => Math.round(performance.now());
 
+const STATUS_PHRASES: Record<JobStatus, string> = {
+  idle: "has not run",
+  running: "is running",
+  stopping: "is stopping",
+  pass: "passed",
+  fail: "failed",
+  stopped: "was stopped",
+};
+
 export class Job {
   readonly kind = "job";
   readonly port = undefined;
@@ -113,10 +122,12 @@ export class Job {
     return result;
   }
 
-  buildFailureReport(): string | undefined {
-    if (this.result?.status !== "fail") return undefined;
-    const message = `${this.label} ${this.name} failed: ${this.quoteCommand()}${describeExit(this.result)}`;
-    return appendOutputTail(message, this.result.output);
+  buildReport(): string {
+    const { status } = this;
+    const ended = status === "pass" || status === "fail" ? describeExit(this.result ?? {}) : "";
+    const message = `${this.label} ${this.name} ${STATUS_PHRASES[status]}: ${this.quoteCommand()}${ended}`;
+    const output = this.readOutput();
+    return output === undefined ? message : appendOutputTail(message, output);
   }
 
   stop(): void {

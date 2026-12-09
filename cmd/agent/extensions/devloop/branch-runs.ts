@@ -1,17 +1,18 @@
-import type { FailureReports } from "./failure-reports.ts";
+import type { AgentReports } from "./agent-reports.ts";
+import type { Prompts } from "./ask.ts";
 import { LogView } from "./log-view.ts";
 import type { Output } from "./output.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { type Polling, poll } from "./poll.ts";
 import { isRunning, type Run, type RunsView } from "./runs.ts";
-import { type Outcome, WatchedRuns } from "./watch.ts";
+import { buildRunReport, type Outcome, WatchedRuns } from "./watch.ts";
 
 export type BranchRunsHost = {
   pipeline: Pick<Pipeline, "listRuns" | "readLogs" | "lookUp">;
   notify(message: string, level: "info" | "error"): void;
   idleMs: number;
   watchMs: number;
-  reports: FailureReports;
+  reports: AgentReports;
   showOutput(title: string, text: string, onClose: () => void): Output;
 };
 
@@ -41,6 +42,10 @@ export class BranchRuns {
 
   isWatched(run: Run): boolean {
     return this.latest !== undefined && this.watchedRuns.includes(run, this.latest.branch);
+  }
+
+  async tellAgent(run: Run, prompts: Pick<Prompts, "askToTell">): Promise<void> {
+    if (this.latest) await this.host.reports.tell(buildRunReport(run, this.latest.branch), prompts);
   }
 
   toggleWatch(run: Run): void {
@@ -78,9 +83,9 @@ export class BranchRuns {
   }
 
   private show(view: RunsView, outcomes: Outcome[]): void {
-    for (const { message, level, failure } of outcomes) {
+    for (const { message, level, report } of outcomes) {
       this.host.notify(message, level);
-      if (failure) this.host.reports.report(failure);
+      if (report) this.host.reports.reportFinish(report);
     }
     this.latest = view;
     if (view.items) this.runningIds = new Set(view.items.filter(isRunning).map((run) => run.id));

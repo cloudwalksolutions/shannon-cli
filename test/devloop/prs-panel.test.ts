@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { decliningPrompts, idle, pr, press, pressAndSettle, run, stubPrompts } from "./doubles.ts";
-import { listPrsOnMain, openPrs } from "./panels.ts";
+import { decliningPrompts, idle, pr, press, pressAndSettle, run, spyTellingPrompts, stubPrompts } from "./doubles.ts";
+import { listPrsOnMain, openPrs, spyReports } from "./panels.ts";
 
 const rejectingScopes = (reason: string) => ({
   findNext: () => "mine",
@@ -110,6 +110,37 @@ describe("PrsPanel", () => {
     });
   });
 
+  it("tells the agent about the chosen run under a PR, as the user confirms it, and nothing on a PR's own row", async () => {
+    const { reports, told } = spyReports(false);
+    const { prompts, asked } = spyTellingPrompts();
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("1")),
+      listRuns: async (branch = "") => ({ branch, items: [{ ...run("ci", "fail"), url: "u/7" }] }),
+      reports,
+      prompts,
+    });
+    await pressAndSettle(panel, PRS_KEYS.expand);
+    panel.render(40, idle);
+
+    await pressAndSettle(panel, PRS_KEYS.tellAgent);
+    panel.move(1);
+    await pressAndSettle(panel, PRS_KEYS.tellAgent);
+
+    expect({ asked, told }).toEqual({
+      asked: ["Pipeline run ci failed on b1: u/7"],
+      told: ["Pipeline run ci failed on b1: u/7"],
+    });
+  });
+
+  it("turns automatic telling about runs off and on, saying so", async () => {
+    const { reports, remembered } = spyReports();
+    const panel = await openPrs({ list: listPrsOnMain(pr("1")), reports });
+
+    press(panel, PRS_KEYS.autoTell);
+
+    expect({ remembered, badge: panel.badge() }).toEqual({ remembered: [false], badge: "1/1" });
+  });
+
   it("says whether a move went anywhere", async () => {
     const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")) });
 
@@ -205,7 +236,7 @@ describe("PrsPanel", () => {
         loaded.push(scope);
         return { branch: "main", items: [] };
       },
-      prompts: { askText: async () => asked.shift(), confirm: async () => true },
+      prompts: { ...decliningPrompts, askText: async () => asked.shift(), confirm: async () => true },
     });
     const beforeItStopped = loaded.length;
 
@@ -266,6 +297,7 @@ describe("PrsPanel", () => {
         return { branch: "main", items: [] };
       },
       prompts: {
+        ...decliningPrompts,
         askText: async (_question, initialText) => {
           filledIn.push(initialText);
           return "author:@me\nis:open";

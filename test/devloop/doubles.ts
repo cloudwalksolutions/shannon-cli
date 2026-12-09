@@ -7,6 +7,7 @@ import type { Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
 import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import type { ScopesByName } from "../../cmd/agent/extensions/devloop/scopes.ts";
+import type { Told } from "../../cmd/agent/extensions/devloop/tell-box.ts";
 
 export const stubPaint: Paint = { fg: (_token, text) => text, bg: (_token, text) => text };
 
@@ -17,6 +18,8 @@ export const bracketedBg: Paint = { ...stubPaint, bg: (_token, text) => `[${text
 export const literalKeybindings = { matches: (data: string, action: string) => data === action };
 
 export const alt = (key: string) => `\x1b${key}`;
+
+export const encodeKeypress = (key: string) => key.replace(/^shift\+([a-z])$/, (_, letter) => letter.toUpperCase());
 
 export const run = (name: string, status: Status = "pass", url = ""): Run => ({ id: name, name, url, status });
 
@@ -74,10 +77,27 @@ export const idle = { focused: false, spin: 0, rows: 8 };
 
 export const stubPrompts = (...answers: (string | undefined)[]) => ({
   askText: async () => answers.shift(),
+  askToTell: async () => undefined,
   confirm: async () => true,
 });
 
-export const decliningPrompts = { askText: async () => undefined, confirm: async () => false };
+export const decliningPrompts = {
+  askText: async () => undefined,
+  askToTell: async () => undefined,
+  confirm: async () => false,
+};
+
+export const spyTellingPrompts = (context = "") => {
+  const asked: string[] = [];
+  const prompts = {
+    ...decliningPrompts,
+    askToTell: async (report: string): Promise<Told> => {
+      asked.push(report);
+      return { context, delivery: "whenFree" };
+    },
+  };
+  return { prompts, asked };
+};
 
 type Reply = { stdout?: string; stderr?: string; code?: number; killed?: boolean };
 
@@ -139,13 +159,13 @@ export function fakeUi({ rows: terminalRows = 40, terminal = { kittyProtocolActi
     getFocusedComponent: () => keyboard.owner,
   };
   const custom = (factory: (...args: unknown[]) => Component, options: Opened["options"] = {}) =>
-    new Promise<void>((resolve) => {
+    new Promise<unknown>((resolve) => {
       const { overlayOptions } = options as { overlayOptions: Shown | (() => Shown) };
       const shownWith = typeof overlayOptions === "function" ? overlayOptions() : overlayOptions;
       const entry = { options, shownWith, closed: false, focused: false } as Opened;
-      const done = () => {
+      const done = (result?: unknown) => {
         entry.closed = true;
-        resolve();
+        resolve(result);
       };
       entry.component = factory(tui, theme, literalKeybindings, done);
       opened.push(entry);

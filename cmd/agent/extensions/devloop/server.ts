@@ -23,6 +23,16 @@ type World = {
 
 const OWNED_STATUSES: ServerStatus[] = ["starting", "running", "stopping"];
 
+const STATUS_PHRASES: Record<ServerStatus, string> = {
+  idle: "has not started",
+  starting: "is starting",
+  running: "is running",
+  stopping: "is stopping",
+  elsewhere: "is running elsewhere",
+  stopped: "was stopped",
+  fail: "failed",
+};
+
 export class Server {
   readonly kind = "server";
   private state: Exclude<ServerStatus, "elsewhere"> = "idle";
@@ -126,6 +136,11 @@ export class Server {
   redefine(definition: ServerDefinition): void {
     if (this.isOwned) this.nextDefinition = definition;
     else this.definition = definition;
+  }
+
+  buildReport(): string {
+    const message = `Server ${this.name} ${STATUS_PHRASES[this.status]}: ${this.quoteCommand()}`;
+    return this.output ? appendOutputTail(message, this.output) : message;
   }
 
   readOutput(): string {

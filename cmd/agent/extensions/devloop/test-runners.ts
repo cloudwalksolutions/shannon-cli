@@ -1,4 +1,4 @@
-import type { FailureReports } from "./failure-reports.ts";
+import type { AgentReports } from "./agent-reports.ts";
 import { type RunnerDefinition, type RunResult, validateRunner } from "./runners.ts";
 import type { RunnersFile } from "./runners-file.ts";
 import { syncWithDefinitions } from "./sync-with-definitions.ts";
@@ -6,7 +6,7 @@ import { type RunnerStatus, TestRunner } from "./test-runner.ts";
 
 type World = {
   run(runner: RunnerDefinition, signal: AbortSignal, onOutput: (output: string) => void): Promise<RunResult>;
-  reports: FailureReports;
+  reports: AgentReports;
   redraw(): void;
   file: Pick<RunnersFile, "load" | "save">;
 };
@@ -99,8 +99,7 @@ export class TestRunners {
     this.world.redraw();
     const result = await running;
     if (this.stopAllController.signal.aborted) return;
-    const failure = result && runner.buildFailureReport();
-    if (failure) this.world.reports.report(failure);
+    if (result) this.world.reports.reportFinish(runner.buildReport());
     this.world.redraw();
   }
 

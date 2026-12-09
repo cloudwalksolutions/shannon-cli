@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResult } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
-import { decliningPrompts, idle, press, pressAndSettle, stubPrompts } from "./doubles.ts";
+import { decliningPrompts, idle, press, pressAndSettle, spyTellingPrompts, stubPrompts } from "./doubles.ts";
 import { fakeRunnersFile, JEST, openTests, spyOutput, spyReports } from "./panels.ts";
 
 const jestAndGo = ["jest", "go"].map((name) => ({ name, command: [name] }));
@@ -63,22 +63,35 @@ describe("TestsPanel", () => {
     ]);
   });
 
-  it("tells the agent about a failed runner, and stops telling it when that is turned off, saying so", async () => {
+  it("tells the agent by itself about a failed runner, and stops when that is turned off, saying so", async () => {
     const { reports, told, remembered: saved } = spyReports();
     const runTest = async (): Promise<RunResult> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
     const panel = openTests({ runTest, reports });
 
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
-    press(panel, TESTS_KEYS.tellAgent);
+    press(panel, TESTS_KEYS.autoTell);
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
 
     expect({ told: told.length, saved, badge: panel.badge() }).toEqual({
       told: 1,
       saved: [false],
-      badge: "1/1 · quiet",
+      badge: "1/1",
     });
+  });
+
+  it("tells the agent about the chosen runner, as the user confirms it, with automatic telling off", async () => {
+    const { reports, told } = spyReports(false);
+    const { prompts, asked } = spyTellingPrompts();
+    const runTest = async (): Promise<RunResult> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
+    const panel = openTests({ runTest, reports, prompts });
+    press(panel, TESTS_KEYS.run);
+    await vi.advanceTimersByTimeAsync(0);
+
+    await pressAndSettle(panel, TESTS_KEYS.tellAgent);
+
+    expect({ asked, told }).toEqual({ asked: told, told: [expect.stringContaining("expected 2 to be 3")] });
   });
 
   it("tells the agent nothing about a runner it stopped, and starts none of the rest of a run-all", async () => {
@@ -357,6 +370,7 @@ describe("TestsPanel", () => {
     const panel = openTests({
       file,
       prompts: {
+        ...decliningPrompts,
         askText: async (question, initialText) => {
           if (!question.includes("Command")) return initialText ?? "";
           filledIn.push(initialText);
@@ -396,6 +410,7 @@ describe("TestsPanel", () => {
     const panel = openTests({
       file,
       prompts: {
+        ...decliningPrompts,
         askText: async (question, initialText) => (question.includes("name") ? "everything" : (initialText ?? "")),
         confirm: async () => true,
       },
@@ -413,6 +428,7 @@ describe("TestsPanel", () => {
     const panel = openTests({
       file,
       prompts: {
+        ...decliningPrompts,
         askText: async (_question, initialText) => {
           filledIn.push(initialText);
           return answers.shift();

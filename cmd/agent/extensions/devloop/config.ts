@@ -40,9 +40,9 @@ const ConfigSchema = defineStrictObject({
     scope: Type.String(),
     scopes: Type.Record(Type.String(), SearchesSchema),
   }),
-  runs: defineStrictObject({ provider: Type.String(), tellAgent: Type.Boolean() }),
-  tests: defineStrictObject({ tellAgent: Type.Boolean() }),
-  programs: defineStrictObject({ tellAgent: Type.Boolean() }),
+  runs: defineStrictObject({ provider: Type.String(), autoTell: Type.Boolean() }),
+  tests: defineStrictObject({ autoTell: Type.Boolean() }),
+  programs: defineStrictObject({ autoTell: Type.Boolean() }),
   providers: forbidToProjects(Type.Record(Type.String(), ProviderSchema)),
   gitApp: GitAppSchema,
   keys: defineStrictObject({
@@ -85,7 +85,13 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
   return { config, problems, skippedPaths };
 }
 
-const RENAMED_SETTINGS = { lazygit: "gitApp", "keys.lazygit": "keys.gitApp" };
+const RENAMED_SETTINGS = {
+  lazygit: "gitApp",
+  "keys.lazygit": "keys.gitApp",
+  "runs.tellAgent": "runs.autoTell",
+  "tests.tellAgent": "tests.autoTell",
+  "programs.tellAgent": "programs.autoTell",
+};
 
 function readSetting(settings: unknown, path: string[]): unknown {
   return path.reduce<unknown>((value, key) => (isPlainObject(value) ? value[key] : undefined), settings);

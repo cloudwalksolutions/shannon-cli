@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
 import type { RunnerDefinition, RunResult } from "../../cmd/agent/extensions/devloop/runners.ts";
 import type { TestRunner } from "../../cmd/agent/extensions/devloop/test-runner.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
+import { spyReports } from "./panels.ts";
 
 const jest = { name: "jest", command: ["npx", "jest"] };
 
@@ -21,9 +21,8 @@ function buildTestRunners(
   run: (runner: RunnerDefinition, signal: AbortSignal) => Promise<RunResult>,
   definitions = [jest, go],
 ) {
-  const told: string[] = [];
+  const { reports, told } = spyReports();
   const changes = { count: 0 };
-  const reports = new FailureReports(true, { send: (failure) => told.push(failure), saveEnabled: () => {} });
   const kept: RunnerDefinition[][] = [];
   const file = {
     loaded: definitions as RunnerDefinition[] | undefined,
@@ -79,14 +78,19 @@ describe("TestRunners", () => {
     ]);
   });
 
-  it("reports a failed run to the agent, once for a runner started twice", async () => {
-    const { runners, findRunner, told } = buildTestRunners(() => resolveAfter(100, failed));
+  it("reports each finished run to the agent, failed or passed, once for a runner started twice", async () => {
+    const results = [failed, passed];
+    const { runners, findRunner, told } = buildTestRunners(() => resolveAfter(100, results.shift() ?? passed));
+    const reports: string[] = [];
 
-    void runners.run(findRunner("jest"));
-    void runners.run(findRunner("jest"));
-    await vi.advanceTimersByTimeAsync(100);
+    for (let round = 0; round < 2; round++) {
+      void runners.run(findRunner("jest"));
+      void runners.run(findRunner("jest"));
+      await vi.advanceTimersByTimeAsync(100);
+      reports.push(findRunner("jest").buildReport());
+    }
 
-    expect(told).toEqual([findRunner("jest").buildFailureReport()]);
+    expect(told).toEqual(reports);
   });
 
   it("stops a runner, reporting nothing of the stopped run", async () => {

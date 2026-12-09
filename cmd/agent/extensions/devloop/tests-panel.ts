@@ -1,5 +1,5 @@
+import type { AgentReports } from "./agent-reports.ts";
 import type { Prompts } from "./ask.ts";
-import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { drawStatusIcon } from "./icons.ts";
 import { type ShowOutput, streamOutput } from "./output.ts";
@@ -15,6 +15,7 @@ export const TESTS_KEYS = {
   output: "f",
   stop: "x",
   tellAgent: "t",
+  autoTell: "shift+t",
   runAll: "a",
   add: "n",
   edit: "e",
@@ -26,7 +27,7 @@ export type TestsHost = {
     TestRunners,
     "all" | "count" | "run" | "runAll" | "add" | "change" | "remove" | "isAnyRunning" | "stopAll"
   >;
-  reports: FailureReports;
+  reports: AgentReports;
   showOutput: ShowOutput;
   prompts: Prompts;
 };
@@ -91,12 +92,17 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
   }
 
   keys(): Key[] {
-    const { runners, reports } = this.host;
+    const { runners, reports, prompts } = this.host;
     return [
       { key: TESTS_KEYS.run, hint: "run", act: this.actOnChosen((runner) => runners.run(runner)) },
       { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: TESTS_KEYS.stop, hint: "stop", act: this.actOnChosen((runner) => runner.stop()) },
-      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => reports.toggle() },
+      {
+        key: TESTS_KEYS.tellAgent,
+        hint: "tell agent",
+        act: this.actOnChosen((runner) => reports.tell(runner.buildReport(), prompts)),
+      },
+      { key: TESTS_KEYS.autoTell, hint: "auto-tell", act: () => reports.toggleAutoTell() },
       { key: TESTS_KEYS.runAll, hint: "run all", act: () => void runners.runAll() },
       { key: TESTS_KEYS.add, hint: "new", act: () => void this.addRunner() },
       { key: TESTS_KEYS.edit, hint: "edit", act: this.actOnChosen((runner) => this.editRunner(runner)) },

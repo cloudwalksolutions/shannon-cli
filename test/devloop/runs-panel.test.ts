@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AUTO_TELL_BADGE } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Run, RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
-import { idle, press, run } from "./doubles.ts";
+import { idle, press, pressAndSettle, run, spyTellingPrompts } from "./doubles.ts";
 import { listRunsOnMain, openRuns, type RunsGiven, spyReports } from "./panels.ts";
 
 function spyOutput() {
@@ -165,7 +166,7 @@ describe("RunsPanel", () => {
     expect({ asked, title: panel.title(), badge: panel.badge() }).toEqual({
       asked: [undefined],
       title: "Runs · trunk",
-      badge: "tells",
+      badge: AUTO_TELL_BADGE,
     });
   });
 
@@ -443,7 +444,20 @@ describe("RunsPanel", () => {
     });
   });
 
-  it("tells the agent about a failed watched run, and stops telling it when that is turned off, saying so", async () => {
+  it("tells the agent about the chosen run, as the user confirms it, watched or not, with automatic telling off", async () => {
+    const { reports, told } = spyReports(false);
+    const { prompts, asked } = spyTellingPrompts();
+    const panel = await openRuns({ listRuns: listRunsOnMain(run("ci", "running", "u/1")), reports, prompts });
+
+    await pressAndSettle(panel, RUNS_KEYS.tellAgent);
+
+    expect({ asked, told }).toEqual({
+      asked: ["Pipeline run ci is running on main: u/1"],
+      told: ["Pipeline run ci is running on main: u/1"],
+    });
+  });
+
+  it("tells the agent by itself about a failed watched run, and stops when that is turned off, saying so", async () => {
     const { reports, told, remembered: saved } = spyReports();
     let status: Status = "running";
     const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status, "u/1")] });
@@ -457,13 +471,13 @@ describe("RunsPanel", () => {
     };
 
     await failWatched();
-    press(panel, RUNS_KEYS.tellAgent);
+    press(panel, RUNS_KEYS.autoTell);
     await failWatched();
 
     expect({ told, saved, badge: panel.badge() }).toEqual({
       told: ["Pipeline run ci failed on main: u/1"],
       saved: [false],
-      badge: "1/1 · quiet",
+      badge: "1/1",
     });
   });
 

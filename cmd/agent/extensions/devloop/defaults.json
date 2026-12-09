@@ -9,9 +9,9 @@
     "fields": { "id": "number", "title": "title", "branch": "headRefName", "url": "url", "draft": "isDraft" },
     "open": ["gh", "pr", "view", "{id}", "--web"]
   },
-  "runs": { "provider": "github", "tellAgent": true },
-  "tests": { "tellAgent": true },
-  "programs": { "tellAgent": true },
+  "runs": { "provider": "github", "autoTell": false },
+  "tests": { "autoTell": false },
+  "programs": { "autoTell": false },
   "providers": {
     "github": {
       "list": ["gh", "run", "list", "--branch", "{branch}", "-L", "20", "--json", "databaseId,name,status,conclusion,url,displayTitle,createdAt"],

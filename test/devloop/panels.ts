@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
+import { AgentReports } from "../../cmd/agent/extensions/devloop/agent-reports.ts";
 import type { ProgramDefinitions } from "../../cmd/agent/extensions/devloop/programs.ts";
 import { type ProgramsHost, ProgramsPanel } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
 import { ProjectPrograms } from "../../cmd/agent/extensions/devloop/project-programs.ts";
@@ -72,7 +72,7 @@ export async function openPrs({
       lookUp: async () => undefined,
     },
     notify: () => {},
-    reports: spyReports().reports,
+    reports: spyReports(false).reports,
     showOutput: () => ({ setText: () => {} }),
     openInBrowser: async () => undefined,
     redraw: () => {},
@@ -97,21 +97,22 @@ export async function openRuns({
     showOutput: () => ({ setText: () => {} }),
     openInBrowser: async () => undefined,
     redraw: () => {},
+    prompts: decliningPrompts,
     ...given,
   });
   await vi.advanceTimersByTimeAsync(0);
   return panel;
 }
 
-export function spyReports() {
+export function spyReports(isAutoTelling = true) {
   const told: string[] = [];
   const remembered: boolean[] = [];
-  const reports = new FailureReports(true, {
+  const reports = new AgentReports(isAutoTelling, {
     send: (failure) => {
       told.push(failure);
     },
-    saveEnabled: (enabled) => {
-      remembered.push(enabled);
+    saveAutoTell: (isOn) => {
+      remembered.push(isOn);
     },
   });
   return { reports, told, remembered };

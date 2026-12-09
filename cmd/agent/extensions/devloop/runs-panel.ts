@@ -1,14 +1,16 @@
+import type { Prompts } from "./ask.ts";
 import { BranchRuns, type BranchRunsHost } from "./branch-runs.ts";
 import type { Paint } from "./frame.ts";
 import { formatBadge, type Key, type Look, type Panel, RowsPanel } from "./panel.ts";
 import { RunRows } from "./run-rows.ts";
 import type { Run, RunsView } from "./runs.ts";
 
-export const RUNS_KEYS = { logs: "f", open: "o", watch: "w", tellAgent: "t" } as const;
+export const RUNS_KEYS = { logs: "f", open: "o", watch: "w", tellAgent: "t", autoTell: "shift+t" } as const;
 
 export type RunsHost = BranchRunsHost & {
   openInBrowser(url: string): Promise<string | undefined>;
   redraw(): void;
+  prompts: Prompts;
 };
 
 export class RunsPanel extends RowsPanel<Run, RunRows> implements Panel {
@@ -44,7 +46,12 @@ export class RunsPanel extends RowsPanel<Run, RunRows> implements Panel {
       { key: RUNS_KEYS.logs, hint: "logs", act: () => this.showChosenLogs() },
       { key: RUNS_KEYS.open, hint: "open", act: () => void this.openChosen() },
       { key: RUNS_KEYS.watch, hint: "watch", act: () => this.toggleChosenWatch() },
-      { key: RUNS_KEYS.tellAgent, hint: "tell agent", act: () => this.host.reports.toggle() },
+      {
+        key: RUNS_KEYS.tellAgent,
+        hint: "tell agent",
+        act: this.actOnChosen((run) => this.runs.tellAgent(run, this.host.prompts)),
+      },
+      { key: RUNS_KEYS.autoTell, hint: "auto-tell", act: () => this.host.reports.toggleAutoTell() },
     ];
   }
 

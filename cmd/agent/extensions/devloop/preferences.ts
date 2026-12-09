@@ -5,7 +5,7 @@ import { isPlainObject } from "./json.ts";
 import { SettingsFile } from "./settings-file.ts";
 import { parsePercent } from "./width.ts";
 
-const TellAgentSchema = Type.Object({
+const AutoTellSchema = Type.Object({
   tests: Type.Optional(Type.Boolean()),
   runs: Type.Optional(Type.Boolean()),
   programs: Type.Optional(Type.Boolean()),
@@ -14,7 +14,7 @@ const TellAgentSchema = Type.Object({
 const SavedSchema = Type.Object({
   width: Type.Optional(Type.Number()),
   mode: Type.Optional(ModeSchema),
-  tellAgent: Type.Optional(TellAgentSchema),
+  autoTell: Type.Optional(AutoTellSchema),
 });
 
 type Saved = Static<typeof SavedSchema>;
@@ -43,8 +43,8 @@ export class Preferences {
     return this.saved.mode ?? this.config.dock.mode;
   }
 
-  isTellingAgent(panel: ReportingPanel): boolean {
-    return this.saved.tellAgent?.[panel] ?? this.config[panel].tellAgent;
+  isAutoTelling(panel: ReportingPanel): boolean {
+    return this.saved.autoTell?.[panel] ?? this.config[panel].autoTell;
   }
 
   saveWidth(width: number): void {
@@ -55,8 +55,8 @@ export class Preferences {
     this.save((current) => ({ ...current, mode }));
   }
 
-  saveTellAgent(panel: ReportingPanel, enabled: boolean): void {
-    this.save((current) => ({ ...current, tellAgent: { ...current.tellAgent, [panel]: enabled } }));
+  saveAutoTell(panel: ReportingPanel, enabled: boolean): void {
+    this.save((current) => ({ ...current, autoTell: { ...current.autoTell, [panel]: enabled } }));
   }
 
   private save(change: (current: Saved) => Saved): void {

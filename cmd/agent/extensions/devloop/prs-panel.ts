@@ -1,7 +1,7 @@
 import type { Prompts } from "./ask.ts";
 import { BranchRuns, type BranchRunsHost } from "./branch-runs.ts";
 import type { Paint } from "./frame.ts";
-import { CONFIRM, type Key, type Look, type Panel, RowsPanel } from "./panel.ts";
+import { CONFIRM, formatBadge, type Key, type Look, type Panel, RowsPanel } from "./panel.ts";
 import { type Polling, poll } from "./poll.ts";
 import { type PrRow, PrRows } from "./pr-rows.ts";
 import type { PrsView } from "./prs.ts";
@@ -18,6 +18,8 @@ export const PRS_KEYS = {
   newScope: "n",
   editScope: "e",
   removeScope: "d",
+  tellAgent: "t",
+  autoTell: "shift+t",
 } as const;
 
 export type PrsHost = BranchRunsHost & {
@@ -43,6 +45,10 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
 
   title(): string {
     return `PRs · ${this.scope}`;
+  }
+
+  badge(): string {
+    return formatBadge(this.rows.position(), this.host.reports);
   }
 
   summary(): string {
@@ -97,6 +103,12 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
       { key: PRS_KEYS.open, hint: "open", act: () => void this.openChosen() },
       { key: PRS_KEYS.logs, hint: "logs", act: this.showChosenLogs },
       { key: PRS_KEYS.watch, hint: "watch", act: this.actOnChosenRun((runs, run) => runs.toggleWatch(run)) },
+      {
+        key: PRS_KEYS.tellAgent,
+        hint: "tell agent",
+        act: this.actOnChosenRun((runs, run) => void runs.tellAgent(run, this.host.prompts)),
+      },
+      { key: PRS_KEYS.autoTell, hint: "auto-tell", act: () => this.host.reports.toggleAutoTell() },
       { key: PRS_KEYS.nextScope, hint: "scope", act: () => this.showNextScope() },
       { key: PRS_KEYS.newScope, hint: "new scope", act: () => void this.addScope() },
       { key: PRS_KEYS.editScope, hint: "edit scope", act: () => void this.editScope() },

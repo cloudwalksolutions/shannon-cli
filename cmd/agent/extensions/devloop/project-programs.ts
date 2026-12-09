@@ -1,5 +1,5 @@
+import type { AgentReports } from "./agent-reports.ts";
 import type { Exec } from "./command.ts";
-import type { FailureReports } from "./failure-reports.ts";
 import { Job } from "./job.ts";
 import { type JobDefinition, type ProgramDefinitions, type ServerDefinition, validateProgram } from "./programs.ts";
 import type { ProgramsFile } from "./programs-file.ts";
@@ -14,7 +14,7 @@ export type ProgramKind = "server" | "job";
 type World = {
   exec: Exec;
   isPortOpen(port: number): Promise<boolean>;
-  reports: FailureReports;
+  reports: AgentReports;
   redraw(): void;
   file: Pick<ProgramsFile, "load" | "save">;
 };
@@ -61,8 +61,7 @@ export class ProjectPrograms {
   async startOrRestart(program: Program): Promise<void> {
     if (isServer(program)) return program.isOwned ? program.restart() : program.start();
     const result = await program.run(this.stopAllController.signal);
-    const failure = result && program.buildFailureReport();
-    if (failure) this.world.reports.report(failure);
+    if (result) this.world.reports.reportFinish(program.buildReport());
     this.world.redraw();
   }
 
@@ -183,7 +182,7 @@ export class ProjectPrograms {
       run: ([command, ...args], options) => exec(command, args, options),
       isPortOpen,
       onChange: redraw,
-      onCrash: (report) => reports.report(report),
+      onCrash: (report) => reports.reportFinish(report),
     };
     return new Server(definition, world);
   }

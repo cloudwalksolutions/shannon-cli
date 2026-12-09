@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AUTO_TELL_BADGE } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { PROGRAMS_KEYS } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
-import { idle, press, pressAndSettle, stubPrompts } from "./doubles.ts";
+import { decliningPrompts, idle, press, pressAndSettle, spyTellingPrompts, stubPrompts } from "./doubles.ts";
 import { openPrograms } from "./panels.ts";
 
 const api = { name: "api", command: ["make", "watch"], port: 8100 };
@@ -92,25 +93,37 @@ describe("the programs panel", () => {
     });
   });
 
-  it("tells the agent when a server stops by itself, marks it failed, and stops telling once that is turned off", async () => {
+  it("tells the agent by itself when a server stops by itself, marks it failed, and stops once that is turned off", async () => {
     const { panel, started, told, remembered } = openPrograms({ programs: { servers: [db], jobs: [migrate] } });
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
 
     started[0].end(2);
     await settle();
     const badge = panel.badge();
-    press(panel, PROGRAMS_KEYS.tellAgent);
+    press(panel, PROGRAMS_KEYS.autoTell);
     panel.move(1);
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
     started[1].end(1);
     await settle();
 
     expect({ badge, after: panel.badge(), told, remembered, summary: panel.summary() }).toEqual({
-      badge: "1/2 · tells",
-      after: "2/2 · quiet",
+      badge: `1/2 · ${AUTO_TELL_BADGE}`,
+      after: "2/2",
       told: ["Server db could not start: make db-up exited with 2\n\n"],
       remembered: [false],
       summary: "Programs 2✗",
+    });
+  });
+
+  it("tells the agent about the chosen program, as the user confirms it", async () => {
+    const { prompts, asked } = spyTellingPrompts("why is it down?");
+    const { panel, told } = openPrograms({ programs: { servers: [db], jobs: [] }, prompts });
+
+    await pressAndSettle(panel, PROGRAMS_KEYS.tellAgent);
+
+    expect({ asked, told }).toEqual({
+      asked: ["Server db has not started: make db-up"],
+      told: ["why is it down?\n\nServer db has not started: make db-up"],
     });
   });
 
@@ -221,6 +234,7 @@ describe("the programs panel", () => {
   it("starts another copy of the chosen server on the number typed, offering the lowest one not yet used", async () => {
     const offered: (string | undefined)[] = [];
     const acceptingPrompts = {
+      ...decliningPrompts,
       askText: async (_question: string, initialText?: string) => {
         offered.push(initialText);
         return initialText;
@@ -242,6 +256,7 @@ describe("the programs panel", () => {
   it("sends an edit of a copy to its server without asking anything, and takes a stopped copy off the list when it is removed", async () => {
     const asked: string[] = [];
     const prompts = {
+      ...decliningPrompts,
       askText: async (question: string, initialText?: string) => {
         asked.push(question);
         return initialText;
@@ -299,6 +314,7 @@ describe("the programs panel", () => {
     const filledIn: (string | undefined)[] = [];
     const typed = ["api", "make run", "src/api", "", ""];
     const prompts = {
+      ...decliningPrompts,
       askText: async (_question: string, initialText?: string) => {
         filledIn.push(initialText);
         return typed.shift();

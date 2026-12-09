@@ -56,7 +56,7 @@ describe("a project's programs", () => {
     expect(buildPrograms(undefined).programs.all).toBeUndefined();
   });
 
-  it("tell the agent when a server stops by itself and when a job fails, and not when a job passes", async () => {
+  it("tell the agent when a server stops by itself and when a job finishes, failed or passed", async () => {
     const { programs, findProgram, started, told } = buildPrograms();
     void programs.startOrRestart(findProgram("api"));
     await settle();
@@ -74,6 +74,7 @@ describe("a project's programs", () => {
     expect(told).toEqual([
       "Server api stopped by itself: make watch exited with 1\n\n",
       "Job migrate failed: make migrate exited with 2\n\nrelation exists",
+      "Job migrate passed: make migrate exited with 0\n\n",
     ]);
   });
 

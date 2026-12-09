@@ -199,6 +199,29 @@ describe("a server", () => {
     });
   });
 
+  it("describes itself by what it is doing, its command and what it has printed", async () => {
+    const { server, started, port } = buildServer(api);
+    const beforeStarting = server.buildReport();
+
+    void server.start();
+    port.isOpen = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    started[0].print("listening on 8100\n");
+
+    expect([beforeStarting, server.buildReport()]).toEqual([
+      "Server api has not started: make watch",
+      "Server api is running: make watch\n\nlistening on 8100",
+    ]);
+  });
+
+  it("describes itself as running elsewhere when its port answers and it is not ours", async () => {
+    const { server } = buildServer(api, { isOpen: true });
+
+    await server.checkPort();
+
+    expect(server.buildReport()).toBe("Server api is running elsewhere: make watch");
+  });
+
   it("is found running elsewhere when its port answers before it was ever started, and idle again once it does not", async () => {
     const { server, port } = buildServer(api, { isOpen: true });
 

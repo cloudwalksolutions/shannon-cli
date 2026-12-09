@@ -59,6 +59,25 @@ describe("resolveConfig", () => {
     });
   });
 
+  it("says that telling the agent by itself is now autoTell, ignoring the old setting", () => {
+    const text = JSON.stringify({
+      tests: { tellAgent: true },
+      runs: { tellAgent: true },
+      programs: { tellAgent: true },
+    });
+
+    const { config, problems } = resolveConfig([{ path: "p", text }]);
+
+    expect({ tests: config.tests, problems }).toEqual({
+      tests: defaults.tests,
+      problems: [
+        "runs.tellAgent is now runs.autoTell; it was ignored (p)",
+        "tests.tellAgent is now tests.autoTell; it was ignored (p)",
+        "programs.tellAgent is now programs.autoTell; it was ignored (p)",
+      ],
+    });
+  });
+
   it("names each setting it does not know, at any depth, and keeps the defaults", () => {
     const text = JSON.stringify({ openOnstart: true, poll: { idleSecs: 5 }, prs: { fields: { name: "title" } } });
 

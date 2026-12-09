@@ -206,9 +206,7 @@ describe("TestRunner", () => {
 
     await shellRunner.run();
 
-    expect(shellRunner.buildFailureReport()?.split("\n")[0]).toBe(
-      "Test runner all failed: sh -c 'npm test' exited with 1",
-    );
+    expect(shellRunner.buildReport()?.split("\n")[0]).toBe("Test runner all failed: sh -c 'npm test' exited with 1");
   });
 
   it("describes its failure as a job's when it runs one of the project's jobs", async () => {
@@ -221,7 +219,7 @@ describe("TestRunner", () => {
 
     await migrate.run();
 
-    expect(migrate.buildFailureReport()?.split("\n")[0]).toBe("Job migrate failed: make migrate exited with 2");
+    expect(migrate.buildReport()?.split("\n")[0]).toBe("Job migrate failed: make migrate exited with 2");
   });
 
   it("describes its failure in plain text and at most 4000 characters of what it printed, however long its last line", async () => {
@@ -230,7 +228,7 @@ describe("TestRunner", () => {
 
     await runner.run();
 
-    const [, , ...printed] = runner.buildFailureReport()?.split("\n") ?? [];
+    const [, , ...printed] = runner.buildReport()?.split("\n") ?? [];
     expect({
       printed: printed.join("\n").length,
       end: printed.at(-1)?.slice(-8),
@@ -250,18 +248,60 @@ describe("TestRunner", () => {
 
     await runner.run();
 
-    expect(runner.buildFailureReport()?.split("\n")[0]).toBe(said);
+    expect(runner.buildReport()?.split("\n")[0]).toBe(said);
   });
 
-  it("describes its failure by its command and the last 40 lines it printed, and nothing while it has not failed", async () => {
+  it.each([
+    [
+      "passed",
+      async () => {
+        const runner = buildRunner(async () => ({ status: "pass", output: "12 passed\n", ms: 10, code: 0 }));
+        await runner.run();
+        return runner;
+      },
+      ["Test runner jest passed: npx jest exited with 0", "", "12 passed"],
+    ],
+    [
+      "is still running",
+      async () => {
+        const runner = new TestRunner(jest, (_definition, _signal, onOutput) => {
+          onOutput("1 of 2\n");
+          return new Promise<RunResult>(() => {});
+        });
+        void runner.run();
+        return runner;
+      },
+      ["Test runner jest is running: npx jest", "", "1 of 2"],
+    ],
+    [
+      "was stopped",
+      async () => {
+        const runner = buildRunner(
+          (signal) =>
+            new Promise((resolve) => signal.addEventListener("abort", () => resolve({ ...passed, output: "bye\n" }))),
+        );
+        const running = runner.run();
+        runner.stop();
+        await running;
+        return runner;
+      },
+      ["Test runner jest was stopped: npx jest", "", "bye"],
+    ],
+  ])("describes, by its command and what it printed, a run that %s", async (_how, reach, said) => {
+    const runner = await reach();
+
+    expect(runner.buildReport()?.split("\n")).toEqual(said);
+  });
+
+  it("describes its failure by its command and the last 40 lines it printed, and says when it has not run yet", async () => {
     const output = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join("\n");
     const runner = buildRunner(async () => ({ status: "fail", output, ms: 10 }));
-    const before = runner.buildFailureReport();
+    const before = runner.buildReport();
 
     await runner.run();
 
-    expect([before, runner.buildFailureReport()?.split("\n")]).toEqual([
-      undefined,
+    expect([before, runner.buildReport()?.split("\n")]).toEqual([
+      "Test runner jest has not run: npx jest",
       ["Test runner jest failed: npx jest", "", ...Array.from({ length: 40 }, (_, i) => `line ${i + 11}`)],
     ]);
   });

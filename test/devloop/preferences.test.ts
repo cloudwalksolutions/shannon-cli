@@ -7,15 +7,17 @@ import { Preferences } from "../../cmd/agent/extensions/devloop/preferences.ts";
 
 const { config } = resolveConfig([]);
 
-const defaults = { width: 35, mode: "float", tests: true, runs: true };
+const defaults = { width: 35, mode: "float", tests: config.tests.autoTell, runs: config.runs.autoTell };
+
+const otherThanDefault = !config.runs.autoTell;
 
 const buildStatePath = () => join(mkdtempSync(join(tmpdir(), "devloop-")), "devloop-state.json");
 
 const readPreferences = (preferences: Preferences) => ({
   width: preferences.width,
   mode: preferences.mode,
-  tests: preferences.isTellingAgent("tests"),
-  runs: preferences.isTellingAgent("runs"),
+  tests: preferences.isAutoTelling("tests"),
+  runs: preferences.isAutoTelling("runs"),
 });
 
 describe("Preferences", () => {
@@ -26,9 +28,9 @@ describe("Preferences", () => {
 
     first.saveWidth(45);
     first.saveMode("horizontal");
-    first.saveTellAgent("runs", false);
+    first.saveAutoTell("runs", otherThanDefault);
 
-    const saved = { width: 45, mode: "horizontal", tests: true, runs: false };
+    const saved = { width: 45, mode: "horizontal", tests: defaults.tests, runs: otherThanDefault };
     expect([atFirst, readPreferences(first), readPreferences(new Preferences(path, config))]).toEqual([
       defaults,
       saved,
@@ -44,15 +46,15 @@ describe("Preferences", () => {
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ mode: "horizontal" });
   });
 
-  it("remembers telling the agent for each panel apart", () => {
+  it("remembers automatic telling for each panel apart", () => {
     const path = buildStatePath();
     const preferences = new Preferences(path, config);
 
-    preferences.saveTellAgent("tests", false);
-    preferences.saveTellAgent("runs", false);
-    preferences.saveTellAgent("tests", true);
+    preferences.saveAutoTell("tests", otherThanDefault);
+    preferences.saveAutoTell("runs", otherThanDefault);
+    preferences.saveAutoTell("tests", defaults.tests);
 
-    expect(readPreferences(new Preferences(path, config))).toEqual({ ...defaults, runs: false });
+    expect(readPreferences(new Preferences(path, config))).toEqual({ ...defaults, runs: otherThanDefault });
   });
 
   it("keeps what you did for this session when its file cannot be written", () => {
@@ -68,9 +70,17 @@ describe("Preferences", () => {
 
   it("keeps what it can read when one thing in its file is not something it wrote", () => {
     const path = buildStatePath();
-    writeFileSync(path, '{"width": 45, "mode": "sideways", "tellAgent": {"runs": false, "tests": "often"}}');
+    const saved = { width: 45, mode: "sideways", autoTell: { runs: otherThanDefault, tests: "often" } };
+    writeFileSync(path, JSON.stringify(saved));
 
-    expect(readPreferences(new Preferences(path, config))).toEqual({ ...defaults, width: 45, runs: false });
+    expect(readPreferences(new Preferences(path, config))).toEqual({ ...defaults, width: 45, runs: otherThanDefault });
+  });
+
+  it("ignores telling the agent saved under its old name, which only ever added to your next message", () => {
+    const path = buildStatePath();
+    writeFileSync(path, JSON.stringify({ tellAgent: { runs: otherThanDefault } }));
+
+    expect(readPreferences(new Preferences(path, config))).toEqual(defaults);
   });
 
   it("starts from the settings, and keeps what you do for the session, when a folder sits where its file belongs", () => {

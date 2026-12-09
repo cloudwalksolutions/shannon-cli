@@ -1,5 +1,5 @@
+import type { AgentReports } from "./agent-reports.ts";
 import type { Prompts } from "./ask.ts";
-import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { drawStatusIcon } from "./icons.ts";
 import { type ShowOutput, streamOutput } from "./output.ts";
@@ -14,6 +14,7 @@ export const PROGRAMS_KEYS = {
   output: "f",
   stop: "x",
   tellAgent: "t",
+  autoTell: "shift+t",
   add: "n",
   edit: "e",
   remove: "d",
@@ -36,7 +37,7 @@ export type ProgramsHost = {
     | "addCopy"
     | "findUnusedInstance"
   >;
-  reports: FailureReports;
+  reports: AgentReports;
   showOutput: ShowOutput;
   prompts: Prompts;
   openInBrowser(url: string): Promise<string | undefined>;
@@ -90,12 +91,17 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   }
 
   keys(): Key[] {
-    const { programs, reports } = this.host;
+    const { programs, reports, prompts } = this.host;
     return [
       { key: PROGRAMS_KEYS.run, hint: "start", act: this.actOnChosen((program) => programs.startOrRestart(program)) },
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: PROGRAMS_KEYS.stop, hint: "stop", act: this.actOnChosen((program) => programs.stop(program)) },
-      { key: PROGRAMS_KEYS.tellAgent, hint: "tell agent", act: () => reports.toggle() },
+      {
+        key: PROGRAMS_KEYS.tellAgent,
+        hint: "tell agent",
+        act: this.actOnChosen((program) => reports.tell(program.buildReport(), prompts)),
+      },
+      { key: PROGRAMS_KEYS.autoTell, hint: "auto-tell", act: () => reports.toggleAutoTell() },
       { key: PROGRAMS_KEYS.add, hint: "new", act: () => void this.addProgram() },
       { key: PROGRAMS_KEYS.edit, hint: "edit", act: this.actOnChosen((program) => this.editProgram(program)) },
       {

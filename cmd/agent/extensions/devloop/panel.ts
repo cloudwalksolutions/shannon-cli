@@ -1,5 +1,5 @@
 import type { KeyId } from "@earendil-works/pi-tui";
-import type { FailureReports } from "./failure-reports.ts";
+import type { AgentReports } from "./agent-reports.ts";
 import type { Paint } from "./frame.ts";
 import type { RowList } from "./row-list.ts";
 import { sanitizeText } from "./text.ts";
@@ -10,8 +10,10 @@ export type Look = { focused: boolean; spin: number; rows: number };
 
 export type Key = { key: KeyId | typeof CONFIRM; hint: string; act(): void };
 
-export const formatBadge = (position: string, reports: Pick<FailureReports, "isEnabled">) =>
-  [position, reports.isEnabled() ? "tells" : "quiet"].filter(Boolean).join(" · ");
+export const AUTO_TELL_BADGE = "auto";
+
+export const formatBadge = (position: string, reports: Pick<AgentReports, "isAutoTelling">) =>
+  [position, reports.isAutoTelling() ? AUTO_TELL_BADGE : ""].filter(Boolean).join(" · ");
 
 export type Panel = {
   title(): string;
