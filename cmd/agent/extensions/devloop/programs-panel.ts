@@ -2,13 +2,13 @@ import type { Ask } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
+import { KeptListPanel } from "./kept-list-panel.ts";
 import type { Output } from "./output.ts";
-import { CONFIRM, type Key, type Look, type Panel, writeBadge } from "./panel.ts";
+import { CONFIRM, type Key } from "./panel.ts";
 import { ProgramRows } from "./program-rows.ts";
 import { buildProgram, type ServerDefinition, type TypedProgram } from "./programs.ts";
 import { isCopy, isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
 import type { ServerStatus } from "./server.ts";
-import { visibleText } from "./text.ts";
 import { quoteCommand } from "./typed-command.ts";
 
 export const PROGRAMS_KEYS = {
@@ -51,22 +51,16 @@ const ANSWERING: ServerStatus[] = ["running", "elsewhere"];
 const isOnItsWay = (program: Program) =>
   isServer(program) ? program.status === "starting" || program.status === "stopping" : program.isBusy;
 
-export class ProgramsPanel implements Panel {
-  private readonly rows: ProgramRows;
-
+export class ProgramsPanel extends KeptListPanel<Program> {
   constructor(
-    private readonly theme: Paint,
+    theme: Paint,
     private readonly host: ProgramsHost,
   ) {
-    this.rows = new ProgramRows(theme, host.programs);
+    super(theme, new ProgramRows(theme, host.programs), host);
   }
 
   title(): string {
     return "Programs";
-  }
-
-  badge(): string {
-    return writeBadge(this.rows.position(), this.host.reports);
   }
 
   summary(): string | undefined {
@@ -80,38 +74,14 @@ export class ProgramsPanel implements Panel {
     return `Programs ${counted.filter(Boolean).join(" ") || statusIcon(this.theme, "idle", 0)}`;
   }
 
-  render(width: number, look: Look): string[] {
-    const chosen = this.rows.chosen();
-    const wouldRun = look.focused && chosen ? visibleText(chosen.quoteCommand()).trim() : undefined;
-    return this.rows.render(width, { ...look, hint: wouldRun });
-  }
-
-  move(delta: number): boolean {
-    return this.rows.move(delta);
-  }
-
-  chooseRow(row: number): boolean {
-    return this.rows.chooseRow(row);
-  }
-
-  toTop(): void {
-    this.rows.toTop();
-  }
-
-  toBottom(): void {
-    this.rows.toBottom();
-  }
-
-  doubleClicked(): void {
-    this.showChosenOutput();
+  protected readOutputOf(program: Program): string | undefined {
+    return isServer(program) ? program.readOutput() : program.lastOutput();
   }
 
   keys(): Key[] {
     const { programs, reports } = this.host;
-    const actOnChosen = (act: (program: Program) => unknown) => () => {
-      const chosen = this.rows.chosen();
-      if (chosen) void act(chosen);
-    };
+    const actOnChosen = (act: (program: Program) => unknown) => this.actOnChosen(act);
+    const remove = (program: Program) => this.removeOnceConfirmed("program", program, (it) => programs.remove(it));
     return [
       { key: PROGRAMS_KEYS.run, hint: "start", act: actOnChosen((program) => programs.start(program)) },
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
@@ -119,7 +89,7 @@ export class ProgramsPanel implements Panel {
       { key: PROGRAMS_KEYS.tellAgent, hint: "tell agent", act: () => reports.flip() },
       { key: PROGRAMS_KEYS.add, hint: "new", act: () => void this.addProgram() },
       { key: PROGRAMS_KEYS.edit, hint: "edit", act: actOnChosen((program) => this.editProgram(program)) },
-      { key: PROGRAMS_KEYS.remove, hint: "delete", act: actOnChosen((program) => this.removeProgram(program)) },
+      { key: PROGRAMS_KEYS.remove, hint: "delete", act: actOnChosen(remove) },
       { key: PROGRAMS_KEYS.copy, hint: "copy", act: actOnChosen((program) => this.startCopy(program)) },
       { key: PROGRAMS_KEYS.open, hint: "browser", act: actOnChosen((program) => this.openInBrowser(program)) },
     ];
@@ -137,14 +107,6 @@ export class ProgramsPanel implements Panel {
     void this.host.programs.stopAll();
   }
 
-  private showChosenOutput(): void {
-    const program = this.rows.chosen();
-    const output = program && (isServer(program) ? program.readOutput() : program.lastOutput());
-    if (!program || output === undefined) return;
-    const shown = this.host.showOutput(`${program.name} output`, output, () => stopWatching());
-    const stopWatching = program.watchOutput((soFar) => shown.setText(soFar));
-  }
-
   private async addProgram(): Promise<void> {
     const answered = await this.host.ask.for("A server or a job?");
     if (answered === undefined) return;
@@ -158,11 +120,6 @@ export class ProgramsPanel implements Panel {
     if (isCopy(program)) return this.rows.say(`Edit ${program.toDefinition().name} instead`);
     const typed = await this.askForAProgram(isServer(program) ? "server" : "job", program.toDefinition());
     if (typed) this.rows.say(this.host.programs.change(program, typed));
-  }
-
-  private async removeProgram(program: Program): Promise<void> {
-    if (!(await this.host.ask.whether(`Remove the program ${program.name}?`))) return;
-    this.rows.say(this.host.programs.remove(program));
   }
 
   private async startCopy(program: Program): Promise<void> {
