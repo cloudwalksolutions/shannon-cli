@@ -24,7 +24,7 @@ func findAgent(env Env) (string, bool) {
 
 func ensureAgent(env Env) (string, error) {
 	if launcher, installed := findAgent(env); installed {
-		return launcher, nil
+		return launcher, updateOldAgent(env, launcher)
 	}
 	if !env.Interactive {
 		return "", errors.New("run shannon in a terminal once to finish setting up")
