@@ -104,6 +104,13 @@ export class TestRunners {
     this.world.redraw();
   }
 
+  async runForAgent(runner: TestRunner): Promise<void> {
+    const running = runner.run(this.stopAllController.signal);
+    this.world.redraw();
+    await running;
+    this.world.redraw();
+  }
+
   async runAll(): Promise<void> {
     for (const runner of this.runners) if (!runner.isBusy) runner.queue();
     this.queueRun ??= this.runQueued().finally(() => {

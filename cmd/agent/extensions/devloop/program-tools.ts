@@ -3,7 +3,7 @@ import { isServer, type Program, type ProjectPrograms } from "./project-programs
 import type { Server } from "./server.ts";
 import { sanitizeText } from "./text.ts";
 
-const DEFAULT_LOG_LINES = 100;
+export const DEFAULT_LOG_LINES = 100;
 
 const NameParams = Type.Object({
   name: Type.String({ description: "The program's name, as list_programs gives it" }),
@@ -29,7 +29,7 @@ const StartParams = Type.Object({
 
 type ToolParams = Static<typeof LogsParams> & Static<typeof StartParams>;
 
-export type ProgramTool<Params extends TObject = TObject> = {
+export type AgentTool<Params extends TObject = TObject> = {
   name: string;
   description: string;
   parameters: Params;
@@ -54,13 +54,13 @@ function describeProgram(program: Program): string {
   return `${program.name}: ${facts.filter(Boolean).join(", ")}`;
 }
 
-const takeLastLines = (output: string, count: number) =>
+export const takeLastLines = (output: string, count: number) =>
   output.trimEnd().split(/\r?\n/).slice(-count).map(sanitizeText).join("\n");
 
 const describeRunningElsewhere = (server: Server) =>
   `${server.name} already runs outside Shannon: its port ${server.port} answers. It is the user's, so it was left alone.`;
 
-export function buildProgramTools(programs: Programs): ProgramTool[] {
+export function buildProgramTools(programs: Programs): AgentTool[] {
   const findThenRun = (run: (program: Program, params: ToolParams) => Promise<string> | string) => {
     return async (params: ToolParams) => {
       await programs.checkPorts();
@@ -84,7 +84,7 @@ export function buildProgramTools(programs: Programs): ProgramTool[] {
     await programs.stop(program);
     return `${program.name} is ${program.status === "fail" ? "still up: stopping it failed" : "stopped"}`;
   };
-  const tools: ProgramTool<TObject>[] = [
+  const tools: AgentTool<TObject>[] = [
     {
       name: "list_programs",
       description:
