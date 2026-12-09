@@ -1,9 +1,7 @@
 import { type Static, Type } from "typebox";
 import { closed } from "./schema.ts";
-import { NameRules } from "./text.ts";
+import { validateName } from "./text.ts";
 import { splitTypedCommand } from "./typed-command.ts";
-
-const PROGRAM_NAMES = new NameRules("program");
 
 export const HIGHEST_PORT = 65535;
 
@@ -28,7 +26,7 @@ const runsSomething = (command: string[] | undefined) => Boolean(command?.[0]?.t
 
 export function validateProgram(program: ServerDefinition, others: { name: string }[]): string | undefined {
   const isTaken = (named: string) => others.some((other) => other.name === named);
-  const invalidName = PROGRAM_NAMES.validate(program.name, isTaken);
+  const invalidName = validateName("program", program.name, isTaken);
   if (invalidName) return invalidName;
   if (!runsSomething(program.command)) return "A program needs a command";
   if (program.stop && !runsSomething(program.stop)) return "Its stop needs a command";
