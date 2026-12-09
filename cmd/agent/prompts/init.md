@@ -31,15 +31,19 @@ The programs panel starts, stops and shows the output of what is listed in `.sha
 ```yaml
 servers:
   - name: api
-    command: [make, watch]
-    cwd: src/api
+    command: [go, run, ./cmd/api]
     port: 8100
+  - name: web
+    command: [yarn, dev]
+    cwd: web
+    port: 5173
   - name: db
-    command: [make, db-up]
-    stop: [make, db-down]
+    command: [docker, compose, up, --detach, db]
+    stop: [docker, compose, down]
+    logs: [docker, compose, logs, --follow, --tail, "100"]
 jobs:
   - name: migrate
-    command: [make, migrate]
+    command: [go, run, ./cmd/migrate]
 ```
 
 1. Read the file as it is, and keep every entry in it.

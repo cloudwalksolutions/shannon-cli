@@ -373,19 +373,20 @@ the file yourself.
 ```yaml
 servers:
   - name: api
-    command: [make, watch]
-    cwd: src/api
+    command: [go, run, ./cmd/api]
     port: 8100
+  - name: web
+    command: [yarn, dev]
+    cwd: web
+    port: 5173
   - name: db
-    command: [make, db-up]
-    stop: [make, db-down]
-    logs: [make, db-logs]
-    cwd: src/api
+    command: [docker, compose, up, --detach, db]
+    stop: [docker, compose, down]
+    logs: [docker, compose, logs, --follow, --tail, "100"]
     port: 5532
 jobs:
   - name: migrate
-    command: [make, migrate]
-    cwd: src/api
+    command: [go, run, ./cmd/migrate]
 ```
 
 | Key | What it sets |
