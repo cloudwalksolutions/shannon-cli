@@ -222,7 +222,12 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     warnOfProblems(problems);
     const reloadOnChange = (file: SettingsFile, collection: { reload(): string[] }) => {
       const reload = () => warnOfProblems(collection.reload());
-      return watchFile(() => file.readModifiedAt(), reload, FILE_POLL_MS);
+      return watchFile(
+        () => file.readModifiedAt(),
+        reload,
+        FILE_POLL_MS,
+        (error) => warnOfProblems([error.message]),
+      );
     };
     const stopWatchers = [reloadOnChange(files.programs, programs), reloadOnChange(files.runners, testRunners)];
     stopFileWatchers = () => {
