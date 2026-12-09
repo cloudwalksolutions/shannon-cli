@@ -4,6 +4,21 @@ export function visibleText(value: unknown): string {
   return replaceControlCharacters(stripTerminalSequences(String(value)));
 }
 
+const ESCAPE = "\u001b";
+
+const COLOURS = new RegExp(`(${ESCAPE}\\[[0-9;:]*m)`);
+
+const BACK_TO_PLAIN = `${ESCAPE}[0m`;
+
+export function colouredText(value: unknown): string {
+  const parts = String(value).split(COLOURS);
+  return parts.map((part, at) => (at % 2 === 1 ? part : visibleText(part))).join("");
+}
+
+export function endAtPlain(row: string): string {
+  return !row.includes(ESCAPE) || row.endsWith(BACK_TO_PLAIN) ? row : `${row}${BACK_TO_PLAIN}`;
+}
+
 export const listChoices = (choices: unknown[]) => `${choices.slice(0, -1).join(", ")} or ${choices.at(-1)}`;
 
 export const isPlainText = (name: string) => name.trim() !== "" && visibleText(name) === name;

@@ -39,7 +39,7 @@ const OPENS_AN_ADDRESS = process.platform === "darwin" ? "open" : "xdg-open";
 
 const FOLLOW_FILES_EVERY_MS = 1000;
 
-const SEEN_THROUGH_A_PIPE = { FORCE_COLOR: "1", PYTHONUNBUFFERED: "1" };
+const SEEN_THROUGH_A_PIPE = { FORCE_COLOR: "1", CLICOLOR_FORCE: "1", PYTHONUNBUFFERED: "1" };
 
 type OwnGroupOptions = NonNullable<Parameters<typeof runInItsOwnGroup>[2]>;
 

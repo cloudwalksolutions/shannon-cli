@@ -2,7 +2,7 @@ import type { ExtensionUIContext, KeybindingsManager } from "@earendil-works/pi-
 import { type Component, type TuiMouseEvent, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { drawNote, frame, innerWidth, type Paint } from "./frame.ts";
 import { bound, MOVE_KEYS, Shortcuts, typing } from "./key.ts";
-import { visibleText } from "./text.ts";
+import { colouredText, endAtPlain } from "./text.ts";
 
 const HEIGHT_PERCENT = 80;
 
@@ -68,7 +68,7 @@ export class OutputView implements Component {
 
   setText(text: string): void {
     const printed = text.trimEnd();
-    this.printed = printed ? printed.split(/\r?\n/).map(visibleText) : [];
+    this.printed = printed ? printed.split(/\r?\n/).map(colouredText) : [];
     this.wrappedAt = undefined;
   }
 
@@ -117,7 +117,7 @@ export class OutputView implements Component {
   private wrapTo(width: number): void {
     const inner = Math.max(innerWidth(width), 1);
     this.wrappedAt = width;
-    this.wrapped = this.printed.flatMap((line) => (line ? wrapTextWithAnsi(line, inner) : [""]));
+    this.wrapped = this.printed.flatMap((line) => (line ? wrapTextWithAnsi(line, inner).map(endAtPlain) : [""]));
   }
 
   private scroll(delta: number): void {

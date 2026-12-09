@@ -82,6 +82,26 @@ describe("OutputView", () => {
     expect(body()).toEqual(["wiped", "50% 100%", "ok"]);
   });
 
+  it("keeps the colours a line was printed in, ending each row back at plain, and still drops what would steer the terminal", () => {
+    const { view } = viewOf("\x1b[2J\x1b[1;31mFAIL\x1b[0m login\x1b[2J\nplain\n");
+
+    const rows = view.render(20).slice(1, -1);
+
+    expect(rows).toEqual(["│ \x1b[1;31mFAIL\x1b[0m login\x1b[0m       │", "│ plain            │"]);
+  });
+
+  it("carries a colour over to the rows a long line wraps onto, each row ending back at plain", () => {
+    const { view } = viewOf("\x1b[31mexpected the login page to show\x1b[0m");
+
+    const rows = view.render(20).slice(1, -1);
+
+    expect(rows).toEqual([
+      "│ \x1b[31mexpected the\x1b[0m     │",
+      "│ \x1b[31mlogin page to\x1b[0m    │",
+      "│ \x1b[31mshow\x1b[0m             │",
+    ]);
+  });
+
   it("says so when there is no output", () => {
     const { body } = viewOf("\n");
 
