@@ -88,6 +88,12 @@ export class ProjectPrograms {
     await Promise.all(this.serversAndCopies().map((server) => server.stop()));
   }
 
+  reload(): string[] {
+    const problems = this.reloadFromFile();
+    this.world.redraw();
+    return problems;
+  }
+
   add(kind: ProgramKind, definition: ServerDefinition): string | undefined {
     this.reloadFromFile();
     const refusal = validateProgram(definition, this.all ?? []);
@@ -164,9 +170,9 @@ export class ProjectPrograms {
     return withItsCopies.find(isUp);
   }
 
-  private reloadFromFile(): void {
+  private reloadFromFile(): string[] {
     const { programs: written, problems } = this.world.file.load();
-    if (!written || problems.length > 0) return;
+    if (!written || problems.length > 0) return problems;
     const [servers, jobs] = [this.servers ?? [], this.jobs];
     const findOrBuild = <Held extends Program>(held: Held[], definition: ServerDefinition, running: () => Held) =>
       held.find((program) => isDeepStrictEqual(program.toDefinition(), definition)) ?? running();
@@ -175,6 +181,7 @@ export class ProjectPrograms {
     const stillUp = servers.filter((server) => this.findUp(server) && !serversWritten.includes(server));
     this.servers = [...serversWritten, ...stillUp];
     this.jobs = [...jobsWritten, ...jobs.filter((job) => isUp(job) && !jobsWritten.includes(job))];
+    return [];
   }
 
   private become(servers: Server[], jobs: Job[]): string | undefined {
