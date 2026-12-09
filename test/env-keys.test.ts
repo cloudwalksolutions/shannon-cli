@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import envKeys from "../cmd/agent/extensions/env-keys.ts";
+import envKeys from "../cmd/agent/extensions/env-keys/index.ts";
 import { spyPi } from "./extension.ts";
 
 function createProject(files: Record<string, string> = {}, settings?: object) {
