@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -682,6 +682,25 @@ describe("devloop extension", () => {
     expect({ notes, listed: await pi.useTool("list_programs") }).toEqual({
       notes: [[`devloop config:\njobs.0: A program needs a command (${file})`, "warning"]],
       listed: "seed: job, idle, runs: echo seeded",
+    });
+  });
+
+  it("says why it cannot follow the project's files once their folder cannot be entered, and keeps the session up", async () => {
+    const { pi, where, notes, startSession } = openDevloop();
+    startSession();
+    const folder = join(where.cwd, ".shannon");
+
+    chmodSync(folder, 0o000);
+    await vi.advanceTimersByTimeAsync(FOLLOWS_ITS_FILES_WITHIN_MS);
+    chmodSync(folder, 0o700);
+
+    const unreachable = (name: string) => [
+      `devloop config:\nEACCES: permission denied, stat '${join(folder, name)}'`,
+      "warning",
+    ];
+    expect({ notes, listed: await pi.useTool("list_programs") }).toEqual({
+      notes: [unreachable("programs.yaml"), unreachable("test-runners.yaml")],
+      listed: expect.any(String),
     });
   });
 

@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { watchFile } from "../../cmd/agent/extensions/devloop/file-follow.ts";
 
-function watchStubFile(modifiedAt: number | undefined) {
+function watchStubFile(modifiedAt: number | undefined, failures: string[] = []) {
   const file = { modifiedAt };
   const changes = { count: 0 };
   const stop = watchFile(
     () => file.modifiedAt,
     () => changes.count++,
     1000,
+    (error) => failures.push(error.message),
   );
   return { file, changes, stop };
 }
@@ -37,6 +38,37 @@ describe("following a file", () => {
     stop();
 
     expect(told).toEqual([1, 2, 3]);
+  });
+
+  it("says why it could not read or reload the file, and goes on following it", () => {
+    const failures: string[] = [];
+    const file = { modifiedAt: 10 as number | undefined, reachable: false };
+    let reloads = 0;
+    const stop = watchFile(
+      () => {
+        if (!file.reachable) throw new Error("ENOTDIR: not a directory");
+        return file.modifiedAt;
+      },
+      () => {
+        reloads++;
+        if (reloads === 1) throw new Error("the reload failed");
+      },
+      1000,
+      (error) => failures.push(error.message),
+    );
+
+    file.reachable = true;
+    vi.advanceTimersByTime(1000);
+    file.modifiedAt = 20;
+    vi.advanceTimersByTime(1000);
+    file.reachable = false;
+    vi.advanceTimersByTime(1000);
+    stop();
+
+    expect({ failures, reloads }).toEqual({
+      failures: ["ENOTDIR: not a directory", "the reload failed", "ENOTDIR: not a directory"],
+      reloads: 2,
+    });
   });
 
   it("tells of nothing more once it is stopped", () => {
