@@ -9,7 +9,7 @@ const idle = { focused: false, rows: 8 };
 describe("PrRows", () => {
   it("shows why PRs could not be listed, within the width", () => {
     const rows = new PrRows(stubPaint);
-    rows.show({ branch: "main", error: "gh: not logged in to any hosts. Run gh auth login to authenticate." });
+    rows.showPrs({ branch: "main", error: "gh: not logged in to any hosts. Run gh auth login to authenticate." });
 
     const lines = rows.render(30, idle);
 
@@ -19,7 +19,7 @@ describe("PrRows", () => {
 
   it("shows at most three lines of a long error, marking where it was cut", () => {
     const rows = new PrRows(stubPaint);
-    rows.show({ branch: "main", error: "one two three four five six seven eight nine ten" });
+    rows.showPrs({ branch: "main", error: "one two three four five six seven eight nine ten" });
 
     expect([rows.render(10, idle), rows.render(20, idle)]).toEqual([
       ["one two", "three four", "five six…"],
@@ -35,14 +35,14 @@ describe("PrRows", () => {
 
   it("says when there are no PRs to show", () => {
     const rows = new PrRows(stubPaint);
-    rows.show({ branch: "main", items: [] });
+    rows.showPrs({ branch: "main", items: [] });
 
     expect(rows.render(40, idle)).toEqual(["No open PRs"]);
   });
 
   it("pins the current branch's PR on top, marked, above the rest cut to the width", () => {
     const rows = new PrRows(stubPaint);
-    rows.show({
+    rows.showPrs({
       branch: "feat/login",
       items: [pr("12", "Speed up the build cache", "perf/cache"), pr("9", "Sign in with SSO", "feat/login")],
     });
@@ -55,7 +55,7 @@ describe("PrRows", () => {
 
   it("shows at most eight PRs, scrolling to keep the chosen one in view", () => {
     const rows = new PrRows(stubPaint);
-    rows.show({ branch: "main", items: Array.from({ length: 12 }, (_, i) => pr(String(i + 1), "t")) });
+    rows.showPrs({ branch: "main", items: Array.from({ length: 12 }, (_, i) => pr(String(i + 1), "t")) });
     const first = rows.render(40, idle);
 
     rows.move(9);
@@ -69,7 +69,7 @@ describe("PrRows", () => {
 
   it("says which PRs are drafts", () => {
     const rows = new PrRows(stubPaint);
-    rows.show({
+    rows.showPrs({
       branch: "main",
       items: [
         { ...pr("1"), draft: true },
@@ -80,32 +80,14 @@ describe("PrRows", () => {
     expect(rows.render(40, idle)).toEqual(["  #1 draft · t1", "  #2 t2"]);
   });
 
-  it("keeps a quiet mark on the chosen PR while it is not focused, once a PR has been chosen", () => {
-    const rows = new PrRows(stubPaint);
-    rows.show({ branch: "main", items: [pr("1"), pr("2")] });
-    const before = rows.render(40, idle);
-
-    rows.move(1);
-
-    expect([
-      before,
-      rows.render(40, { ...idle, isChosenMarked: true }),
-      rows.render(40, { ...idle, focused: true }),
-    ]).toEqual([
-      ["  #1 t1", "  #2 t2"],
-      ["  #1 t1", "› #2 t2"],
-      ["  #1 t1", "  #2 t2"],
-    ]);
-  });
-
   it("starts on the pinned PR and moves the selection, showing it while focused", () => {
     const rows = new PrRows(bracketedBg);
-    rows.show({ branch: "feat/login", items: [pr("12", "Cache", "perf/cache"), pr("9", "SSO", "feat/login")] });
-    const first = rows.chosen()?.id;
+    rows.showPrs({ branch: "feat/login", items: [pr("12", "Cache", "perf/cache"), pr("9", "SSO", "feat/login")] });
+    const first = rows.chosen()?.pr.id;
 
     rows.move(1);
 
-    expect({ first, next: rows.chosen()?.id, lines: rows.render(40, { ...idle, focused: true }) }).toEqual({
+    expect({ first, next: rows.chosen()?.pr.id, lines: rows.render(40, { ...idle, focused: true }) }).toEqual({
       first: "9",
       next: "12",
       lines: ["● #9 SSO", "[  #12 Cache]"],

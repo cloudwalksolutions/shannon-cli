@@ -138,25 +138,25 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     return panels;
   };
   const buildPanels = (ui: Ui, theme: Paint, redraw: () => void): Panel[] => {
-    const runsPanel = new RunsPanel(theme, {
+    const runsOfABranch = {
       pipeline,
-      notify: (message, level) => {
+      notify: (message: string, level: "info" | "error") => {
         process.stdout.write("\x07");
         ui.notify(message, level);
       },
       idleMs,
       watchMs: config.poll.watchSeconds * 1000,
       reports: reports.runs,
-      showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
+      showOutput: (title: string, text: string, onClose: () => void) => showOutput(ui, title, text, onClose),
+      openInBrowser,
       redraw,
-    });
+    };
+    const runsPanel = new RunsPanel(theme, runsOfABranch);
     const prsPanel = new PrsPanel(theme, {
+      ...runsOfABranch,
       pullRequests: new PullRequests(config.prs, scopes, buildQuickExec, (message) => ui.notify(message, "error")),
       scopes,
       prompts: buildPrompts(ui),
-      idleMs,
-      showRuns: (branch) => runsPanel.follow(branch),
-      redraw,
     });
     const testsPanel = new TestsPanel(theme, {
       runners: testRunners,

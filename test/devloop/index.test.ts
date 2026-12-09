@@ -105,6 +105,7 @@ const stubGhExec =
   ({ prs = [], runs = [], branch }: { prs?: object[]; runs?: object[]; branch?: string }): PiExec =>
   async (command, args) => {
     if (command === "git" && branch) return stubReply(`${branch}\n`);
+    if (args[0] === "repo") return stubReply(branch ? `${branch}\n` : "");
     return stubReply(JSON.stringify(args[0] === "pr" ? prs : args[0] === "run" ? runs : []));
   };
 
@@ -310,7 +311,7 @@ describe("devloop extension", () => {
     const window = await focusPanel("prs");
     await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("#9 SSO"));
 
-    window.handleInput(ENTER);
+    window.handleInput(PRS_KEYS.open);
 
     await vi.waitFor(() => expect(notes).toEqual([["Couldn't open PR #9: gh: no browser found", "error"]]));
   });
@@ -431,7 +432,7 @@ describe("devloop extension", () => {
     ]);
   });
 
-  it("lists the runs of the PR chosen in the PRs panel", async () => {
+  it("lists the runs of a PR under it once it is expanded in the PRs panel", async () => {
     const listing = stubGhExec({
       prs: [
         { number: 1, title: "Cache", headRefName: "perf/cache", url: "u" },
@@ -448,6 +449,7 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("#2 SSO"));
 
     window.handleInput(MOVE_KEYS.rowBelow);
+    window.handleInput(ENTER);
 
     await vi.waitFor(() => expect(listedFor.at(-1)).toBe("feat/login"));
   });
@@ -467,7 +469,7 @@ describe("devloop extension", () => {
     const window = await focusPanel("runs");
     await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("ci"));
 
-    window.handleInput(ENTER);
+    window.handleInput(RUNS_KEYS.logs);
 
     const output = () => ui.screen(40)[1];
     await vi.waitFor(() => expect(output()).not.toContain("Loading logs"));
@@ -516,7 +518,9 @@ describe("devloop extension", () => {
   });
 
   it("frames the tests over the programs over the PRs over the runs", async () => {
-    const { press, window } = openDevloop({ exec: async (command) => stubReply(command === "git" ? "main\n" : "[]") });
+    const { press, window } = openDevloop({
+      exec: async (command, args) => stubReply(command === "git" || args[0] === "repo" ? "main\n" : "[]"),
+    });
     await press(KEYS.toggle);
 
     const framed = () =>

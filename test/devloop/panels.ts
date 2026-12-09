@@ -14,8 +14,9 @@ import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts"
 import { type TestsHost, TestsPanel } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { decliningPrompts, fakeScopesFile, stubPaint } from "./doubles.ts";
 
-export type PrsGiven = Omit<PrsHost, "pullRequests"> &
-  PrsHost["pullRequests"] & {
+export type PrsGiven = Omit<PrsHost, "pullRequests" | "pipeline"> &
+  PrsHost["pullRequests"] &
+  Pick<PrsHost["pipeline"], "listRuns" | "readLogs"> & {
     saveScopes(user: ScopesByName): void;
     scopeNames: string[];
     userScopes: ScopesByName;
@@ -64,7 +65,16 @@ export async function openPrs({
     scopes,
     prompts,
     idleMs: 60_000,
-    showRuns: () => {},
+    watchMs: 1000,
+    pipeline: {
+      listRuns: given.listRuns ?? (async (branch = "") => ({ branch, items: [] })),
+      readLogs: given.readLogs ?? (async () => ""),
+      lookUp: async () => undefined,
+    },
+    notify: () => {},
+    reports: spyReports().reports,
+    showOutput: () => ({ setText: () => {} }),
+    openInBrowser: async () => undefined,
     redraw: () => {},
     ...given,
   });
@@ -85,6 +95,7 @@ export async function openRuns({
     watchMs: 1000,
     reports: spyReports().reports,
     showOutput: () => ({ setText: () => {} }),
+    openInBrowser: async () => undefined,
     redraw: () => {},
     ...given,
   });

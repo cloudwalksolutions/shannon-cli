@@ -21,7 +21,19 @@ export class Pipeline {
   async listRuns(branch: string | undefined, signal?: AbortSignal): Promise<RunsView> {
     const exec = this.buildExec(signal);
     const list = (name: string) => this.list(exec, name);
-    return branch === undefined ? new Checkout(exec).listForCurrentBranch(list) : listForBranch({ name: branch }, list);
+    if (branch !== undefined) return listForBranch({ name: branch }, list);
+    const defaultBranch = await this.readDefaultBranch(exec);
+    return defaultBranch ? listForBranch({ name: defaultBranch }, list) : new Checkout(exec).listForCurrentBranch(list);
+  }
+
+  private async readDefaultBranch(exec: Exec): Promise<string | undefined> {
+    const { defaultBranch } = this.provider;
+    if (!defaultBranch) return undefined;
+    try {
+      return (await runWithVars(exec, defaultBranch, {})).trim() || undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   async lookUp(run: Run, signal?: AbortSignal): Promise<Run | undefined> {
