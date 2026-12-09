@@ -33,7 +33,7 @@ func initProject(env Env) error {
 	for _, step := range steps {
 		fmt.Fprintln(env.Stdout, step.report())
 	}
-	if err != nil || !env.Interactive || !agreesTo(env, "Fill in AGENTS.md and the project's programs with Shannon now?") {
+	if err != nil || !env.Interactive || !agreesTo(env, "Fill in AGENTS.md, the project's programs and its test runners with Shannon now?") {
 		return err
 	}
 	return startSession([]string{initPrompt}, env)

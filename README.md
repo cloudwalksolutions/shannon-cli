@@ -94,12 +94,13 @@ ports. Add each server's `port` yourself, so the panel can tell when the server 
 already runs outside Shannon.
 
 Then it offers to start a session that reads the project. That session fills in `AGENTS.md` with
-the fastest ways to see each part of it, the services it needs and the ones that depend on it, and
-what is off limits. It also reads what the project's Makefile, justfile or Taskfile targets and
-other scripts do, and proposes the servers and jobs among them for `.shannon/programs.yaml`. And it
-looks in the folders below for each package's tests, linter and type check, and proposes them for
-`.shannon/test-runners.yaml`. It writes each list once you agree. Say no, or run it where
-there is nobody to ask, and it stops after writing the files. To do that part later, type `/init`
+what the app is for, how a developer iterates on it where that differs from Shannon's own rules,
+and which skills fit the work. It also reads what the project's Makefile, justfile or Taskfile
+targets and other scripts do and adds the servers and jobs among them to `.shannon/programs.yaml`,
+and adds each package's tests, linter, type check and CI build to `.shannon/test-runners.yaml`. It
+decides from what it reads instead of asking, and says at the end what it added; the only thing it
+asks is before removing a line someone else wrote. Say no, or run it where there is nobody to ask,
+and it stops after writing the files. To do that part later, type `/init`
 in any session.
 
 `AGENTS.md` is read at the start of every session, so keep it short: it should say where to look,
