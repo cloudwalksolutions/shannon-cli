@@ -37,7 +37,9 @@ machine; the first `shannon` suggests it once if it isn't installed.
 | `shannon --version` | Prints shannon's version. |
 
 Sign in once with `shannon login`. Shannon's session renews itself while Cloudflare Access keeps
-yours; when it doesn't, `shannon` asks you to sign in again, even in the middle of a session.
+yours. When it lapses in the middle of a session, the session opens the browser sign-in itself and
+sends your message again once you are signed in, so you keep your place. A run with nobody at the
+terminal (`shannon -p`) says to run `shannon login` instead.
 
 Sessions start without the agent's list of loaded extensions and packages. To see it again, set
 `"quietStartup": false` in `~/.shannon/agent/settings.json`, or start once with `--verbose`.

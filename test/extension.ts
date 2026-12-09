@@ -18,9 +18,11 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
   const pressed: Record<string, (ctx: unknown) => unknown> = {};
   const shortcuts: string[] = [];
   const sent: unknown[][] = [];
+  const sentAsUser: unknown[] = [];
   const tools: Record<string, Tool> = {};
   const api = {
     on: (name: string, handler: Handler) => (handlers[name] = handler),
+    sendUserMessage: async (content: unknown) => void sentAsUser.push(content),
     events: { on: (channel: string, listener: Handler) => (listeners[channel] = listener) },
     registerShortcut: (key: string, options: { handler: (ctx: unknown) => unknown }) => {
       shortcuts.push(key);
@@ -41,6 +43,7 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
     api,
     shortcuts,
     sent,
+    sentAsUser,
     handlerOf,
     listenerOn: <Listens extends Handler>(channel: string) => found<Listens>(listeners, channel),
     startSession: (ctx: unknown) => handlerOf<Lifecycle>("session_start")({}, ctx),

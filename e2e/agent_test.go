@@ -413,6 +413,34 @@ func newFileReader(dir, name string) func() string {
 	}
 }
 
+var _ = Describe("shannon, in a session whose sign-in lapses", Ordered, func() {
+	var (
+		session *terminal
+		dev     *developer
+	)
+
+	BeforeAll(func() {
+		session, _, dev = startSessionInNewProject(devloopSettings)
+	})
+
+	AfterEach(func() { session.PrintOutputIfFailed() })
+
+	It("signs in again in the browser and sends the message again, answering it in the same session", func() {
+		dev.installShellScript("shannon", fmt.Sprintf(`case "$1" in
+  login) printf '%%s' '{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}' > "$SPY_SCRIPT" ;;
+  *) exec %q "$@" ;;
+esac`, filepath.Join(shannonBin, nameExecutable("shannon"))))
+		Expect(os.WriteFile(dev.tools.script, []byte(`{"Replies": [{"Prefix": "access token", "Exit": 1}]}`), 0o600)).To(Succeed())
+		dev.shannon.setFirstReply(doneReply)
+
+		output := session.ReadAfterTyping("check the build", enter)
+
+		Eventually(output).Should(ContainSubstring("signing you in again in the browser"))
+		Eventually(output).Should(ContainSubstring("All done."))
+		Expect(dev.shannon.readRequestBodies()).To(ContainSubstring("check the build"))
+	})
+})
+
 var _ = Describe("shannon, with its agent", func() {
 	var dev *developer
 
