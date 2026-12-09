@@ -171,7 +171,7 @@ export class ProjectPrograms {
   }
 
   private syncWithFile(): string[] {
-    const { held: definitions, problems } = this.world.file.load();
+    const { definitions, problems } = this.world.file.load();
     if (!definitions || problems.length > 0) return problems;
     this.servers = syncWithDefinitions(
       this.servers ?? [],

@@ -3,7 +3,6 @@ import { Value } from "typebox/value";
 import { type Runner, RunnerSchema, validateRunner } from "./runners.ts";
 import { closed, problemsIn, type Validated } from "./schema.ts";
 import type { SettingsFile } from "./settings-file.ts";
-import { WrittenFile } from "./written-file.ts";
 
 const Schema = closed({ runners: Type.Array(RunnerSchema) });
 
@@ -20,8 +19,15 @@ function validateWrittenRunners(written: unknown): Validated<Runner[]> {
   return problems.length ? { problems } : { held: written.runners };
 }
 
-export class RunnersFile extends WrittenFile<Runner[]> {
-  constructor(at: string | SettingsFile) {
-    super(at, validateWrittenRunners, [], (runners) => ({ runners }));
+export class RunnersFile {
+  constructor(private readonly file: SettingsFile) {}
+
+  load(): { definitions?: Runner[]; problems: string[] } {
+    const { held, problems } = this.file.validate(validateWrittenRunners);
+    return problems.length ? { definitions: [], problems } : { definitions: held, problems };
+  }
+
+  save(runners: Runner[]): string | undefined {
+    return this.file.replace(validateWrittenRunners, { runners });
   }
 }

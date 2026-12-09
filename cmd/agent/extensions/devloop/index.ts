@@ -73,9 +73,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     projects: leftOut.includes(projectsSettings.path) ? {} : new ScopesFile(projectsSettings.path).scopes(),
   });
   const runnersFile = new RunnersFile(files.runners);
-  const { held: runners, problems: runnerProblems } = runnersFile.load();
+  const { definitions: runners, problems: runnerProblems } = runnersFile.load();
   const programsFile = new ProgramsFile(files.programs);
-  const { held: programsWritten, problems: programProblems } = programsFile.load();
+  const { definitions: programDefinitions, problems: programProblems } = programsFile.load();
   const problems = [
     ...Object.values(files).flatMap((file) => file.describeIgnoredTwin() ?? []),
     ...configProblems,
@@ -106,7 +106,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const reports = { tests: reportsOf("tests"), runs: reportsOf("runs"), programs: reportsOf("programs") };
   let dock: Dock | undefined;
   let redrawPanels = () => {};
-  const programs = new ProjectPrograms(programsWritten, {
+  const programs = new ProjectPrograms(programDefinitions, {
     exec: runSeenThroughAPipe,
     answersOn,
     reports: reports.programs,

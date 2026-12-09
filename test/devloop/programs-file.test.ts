@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ProgramsFile } from "../../cmd/agent/extensions/devloop/programs-file.ts";
+import { SettingsFile } from "../../cmd/agent/extensions/devloop/settings-file.ts";
 
 const api = { name: "api", command: ["make", "watch"], cwd: "src/api", port: 8100 };
 const db = { name: "db", command: ["make", "db-up"], stop: ["make", "db-down"] };
@@ -14,7 +15,7 @@ function aProject(written?: string) {
     mkdirSync(join(path, ".."));
     writeFileSync(path, written);
   }
-  return { path, file: new ProgramsFile(path) };
+  return { path, file: new ProgramsFile(new SettingsFile(path)) };
 }
 
 const holding = (programs: object) => aProject(JSON.stringify(programs));
@@ -28,7 +29,7 @@ describe("the file that says how a project runs", () => {
     const { file, path } = aProject("servers: [unclosed");
 
     expect(file.load()).toEqual({
-      held: { servers: [], jobs: [] },
+      definitions: { servers: [], jobs: [] },
       problems: [`The file is not valid YAML (${path})`],
     });
   });
@@ -66,7 +67,7 @@ describe("the file that says how a project runs", () => {
   ])("names what is wrong when it %s, listing no programs", (_state, programs, problem) => {
     const { file, path } = holding(programs);
 
-    expect(file.load()).toEqual({ held: { servers: [], jobs: [] }, problems: [`${problem} (${path})`] });
+    expect(file.load()).toEqual({ definitions: { servers: [], jobs: [] }, problems: [`${problem} (${path})`] });
   });
 
   it("lists the servers and the jobs it holds, either list left out being empty", () => {
@@ -74,8 +75,8 @@ describe("the file that says how a project runs", () => {
       holding({ servers: [api, db], jobs: [migrate] }).file.load(),
       holding({ jobs: [migrate] }).file.load(),
     ]).toEqual([
-      { held: { servers: [api, db], jobs: [migrate] }, problems: [] },
-      { held: { servers: [], jobs: [migrate] }, problems: [] },
+      { definitions: { servers: [api, db], jobs: [migrate] }, problems: [] },
+      { definitions: { servers: [], jobs: [migrate] }, problems: [] },
     ]);
   });
 
@@ -94,7 +95,7 @@ describe("the file that says how a project runs", () => {
     file.save({ servers: [api], jobs: [] });
 
     expect({ loaded: file.load(), written: readFileSync(path, "utf8") }).toEqual({
-      loaded: { held: { servers: [api], jobs: [] }, problems: [] },
+      loaded: { definitions: { servers: [api], jobs: [] }, problems: [] },
       written: "servers:\n  - name: api\n    command: [make, watch]\n    cwd: src/api\n    port: 8100\n",
     });
   });

@@ -25,7 +25,7 @@ function testRunners(run: (runner: Runner, signal: AbortSignal) => Promise<Resul
   const file = {
     holds: definitions as Runner[] | undefined,
     problems: [] as string[],
-    load: () => ({ held: file.holds, problems: file.problems }),
+    load: () => ({ definitions: file.holds, problems: file.problems }),
     save: (list: Runner[]) => {
       if (file.problems.length > 0) return "test-runners.json could not be read; fix it first";
       kept.push(list);
