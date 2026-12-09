@@ -46,6 +46,16 @@ describe("the programs panel", () => {
     expect({ row: panel.render(24, idle)[0], started }).toEqual({ row: "◌ api     runs elsewhere", started: [] });
   });
 
+  it("marks a running program whose file has changed since it started as running an older definition", async () => {
+    const { panel, programs, file } = openPrograms({ programs: { servers: [api], jobs: [] } });
+    await pressAndSettle(panel, PROGRAMS_KEYS.run);
+    file.saved.push({ servers: [{ ...api, port: 10000 }], jobs: [] });
+
+    programs.reload();
+
+    expect(panel.render(30, idle)).toEqual(["⠋ api     server :8100 · older"]);
+  });
+
   it("starts the chosen server, spinning until its port answers, then up, and counts it in its summary", async () => {
     const { panel, openPorts: ports } = openPrograms({ programs: all });
     const seen = () => ({ row: panel.render(24, idle)[0], busy: panel.isBusy(), summary: panel.summary() });

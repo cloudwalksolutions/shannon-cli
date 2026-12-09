@@ -100,6 +100,17 @@ describe("the tools the agent has for a project's programs", () => {
     expect(await buildTools().callTool("stop_program", { name: "worker" })).toBe("worker is not running");
   });
 
+  it("list a program running on an older definition than its file's as one, saying a restart takes the file's", async () => {
+    const { callTool, programs, file } = buildTools({ servers: [worker], jobs: [] });
+    await callTool("start_program", { name: "worker" });
+    file.saved.push({ servers: [{ ...worker, command: ["make", "work-fast"] }], jobs: [] });
+    programs.reload();
+
+    expect(await callTool("list_programs")).toBe(
+      "worker: server, running an older definition (restart it to use the file's), runs: make work",
+    );
+  });
+
   it("list each program with what it is, how it is doing, its port and what it runs", async () => {
     const { callTool, openPorts } = buildTools();
     openPorts.add(8100);
