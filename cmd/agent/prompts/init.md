@@ -46,7 +46,7 @@ jobs:
 1. Keep every entry already in the file.
 2. Read what each candidate does, not only its name. A server keeps running until it is stopped. One that starts something in the background and returns is a server with a `stop` command, and with a `logs` command when the project has one that keeps printing what it logs. A job runs to an end: a migration, a seed, an install, a build.
 3. Leave out tests, linters, type checks and builds that only check the code: they are test runners. Leave out anything that deploys, publishes, or deletes data.
-4. Give a server a `port` where the project says which one it listens on. Shannon starts it with that port in `PORT`. `cwd` is the folder to run in, from the project's folder, left out for the project's folder itself. Every name is used once.
+4. Give a server the `port` it really listens on when started that way. Find where the port comes from: the code that opens it (a default beside where `PORT` or a flag is read), the dev tool's own config (a watcher, a bundler, a framework's dev server), a compose file's ports, the env example file's keys, the README. When they disagree, the one the code uses with this command wins over what a document says. In your summary, say for each server where its port came from. Shannon starts it with that port in `PORT`. `cwd` is the folder to run in, from the project's folder, left out for the project's folder itself. Every name is used once.
 5. Do not run a program to learn what it does. Write the file.
 
 ## The project's test runners
