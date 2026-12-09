@@ -5,6 +5,7 @@ argument-hint: "[area to look at]"
 Look for clean-ups in: $@ (the whole repository when nothing is named).
 
 1. Read the code itself, not only its names. Look for these, in this order:
+   - configuration written into code: lists of names, file patterns, commands, languages or limits that belong in a settings file with shipped defaults, so the code holds only the general rule;
    - a concept with no object of its own: behaviour spread over free functions and call sites that belongs on a domain object with state;
    - an object that hands out its insides for callers to inspect, or a caller reaching through one object into another, where it should tell the object what to do;
    - a rule or wording decided in the wrong layer: presentation deciding a domain outcome, or domain code wording a message;

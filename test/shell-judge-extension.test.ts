@@ -21,6 +21,7 @@ function startJudgeSession(models: Answering[], { chosen }: { chosen?: string } 
       registered[name] = authorize;
       return () => delete registered[name];
     },
+    checkPermission: (_surface: string, path = "") => ({ state: path === "/project/.env" ? "deny" : "allow" }),
   };
   const judging = judgingShell(
     async () => permissions,
@@ -28,6 +29,7 @@ function startJudgeSession(models: Answering[], { chosen }: { chosen?: string } 
   );
   const session = loadExtension(judging);
   session.startSession({
+    cwd: "/project",
     model: active,
     modelRegistry: {
       getAvailable: () => models,
@@ -129,6 +131,17 @@ describe("the shell judge, plugged into the permission system", () => {
       localUnsure: await registered[LINK]({ surface: "bash", command: "cat .en?" }),
       asked,
     }).toEqual({ localUnsure: { kind: "defer" }, asked: ["local/shannon-qwen"] });
+  });
+
+  it("refuses a command that names a path the permission rules deny, read from the session's folder, and asks no model", async () => {
+    const { emitReady, registered, asked } = startJudgeSession([{ provider: "local", id: "qwen", answers: "ALLOW" }]);
+    emitReady();
+    await settle();
+
+    expect({
+      verdict: await registered[LINK]({ surface: "bash", command: `sh -c "head -1 '.env'"` }),
+      asked,
+    }).toEqual({ verdict: { kind: "deny", reason: "it names .env, which your path rules deny" }, asked: [] });
   });
 
   it("shows the model every part of a chain that needs a decision, since its answer covers them all", async () => {
