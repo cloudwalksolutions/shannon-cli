@@ -20,8 +20,8 @@ type memoryStatus struct {
 
 func measureMemory() uint64 {
 	status := memoryStatus{Length: uint32(unsafe.Sizeof(memoryStatus{}))}
-	call := windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
-	if ok, _, _ := call.Call(uintptr(unsafe.Pointer(&status))); ok == 0 {
+	proc := windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
+	if ok, _, _ := proc.Call(uintptr(unsafe.Pointer(&status))); ok == 0 {
 		return 0
 	}
 	return status.TotalPhys

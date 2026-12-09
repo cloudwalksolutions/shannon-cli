@@ -24,23 +24,23 @@ import (
 )
 
 type fakeShannon struct {
-	mu          sync.Mutex
-	requests    []completion
-	judged      []string
-	judgeAllows []string
-	firstReply  string
+	mu              sync.Mutex
+	requests        []completion
+	judgedCommands  []string
+	allowedCommands []string
+	firstReply      string
 }
 
-func (s *fakeShannon) replyFirstWith(chunks string) {
+func (s *fakeShannon) setFirstReply(chunks string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.firstReply = chunks
 }
 
-func (s *fakeShannon) allowJudging(commands ...string) {
+func (s *fakeShannon) allowCommands(commands ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.judgeAllows = commands
+	s.allowedCommands = commands
 }
 
 func (s *fakeShannon) listRequests() []completion {
@@ -49,10 +49,10 @@ func (s *fakeShannon) listRequests() []completion {
 	return slices.Clone(s.requests)
 }
 
-func (s *fakeShannon) listCommandsJudged() []string {
+func (s *fakeShannon) listJudgedCommands() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Clone(s.judged)
+	return slices.Clone(s.judgedCommands)
 }
 
 func (s *fakeShannon) recordRequest(request completion) (reply string) {
@@ -62,14 +62,14 @@ func (s *fakeShannon) recordRequest(request completion) (reply string) {
 	if len(s.requests) == 1 {
 		return s.firstReply
 	}
-	return answer
+	return doneReply
 }
 
-func (s *fakeShannon) recordJudged(command string) (verdict string) {
+func (s *fakeShannon) recordJudgedCommand(command string) (verdict string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.judged = append(s.judged, command)
-	for _, allowed := range s.judgeAllows {
+	s.judgedCommands = append(s.judgedCommands, command)
+	for _, allowed := range s.allowedCommands {
 		if strings.Contains(command, allowed) {
 			return "ALLOW"
 		}
@@ -77,46 +77,46 @@ func (s *fakeShannon) recordJudged(command string) (verdict string) {
 	return "DENY: the stand-in judge allows only what a scenario names"
 }
 
-func (s *fakeShannon) readWhatItWasSent() string {
-	var sent []map[string]any
+func (s *fakeShannon) readRequestBodies() string {
+	var bodies []map[string]any
 	for _, request := range s.listRequests() {
-		sent = append(sent, request.body)
+		bodies = append(bodies, request.body)
 	}
-	text, err := json.Marshal(sent)
+	text, err := json.Marshal(bodies)
 	Expect(err).NotTo(HaveOccurred())
 	return string(text)
 }
 
 type developer struct {
-	home     string
-	env      cmd.Env
-	said     *bytes.Buffer
-	shannon  *fakeShannon
-	tools    spiedTools
-	programs string
+	home    string
+	env     cmd.Env
+	output  *bytes.Buffer
+	shannon *fakeShannon
+	tools   spyTools
+	binDir  string
 }
 
-func aDeveloperSignedInToShannon() *developer {
-	return aDeveloperSignedInToShannonOnTheMachineAt(GinkgoT().TempDir())
+func newSignedInDeveloper() *developer {
+	return newSignedInDeveloperAt(GinkgoT().TempDir())
 }
 
-func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) *developer {
+func newSignedInDeveloperAt(home string) *developer {
 	realHome, err := os.UserHomeDir()
 	Expect(err).NotTo(HaveOccurred())
 	dev := &developer{
-		home:     theirHome,
-		said:     &bytes.Buffer{},
-		shannon:  &fakeShannon{firstReply: anInPlaceEditAfterThinking},
-		tools:    spiedTools{filepath.Join(GinkgoT().TempDir(), "script.json"), filepath.Join(GinkgoT().TempDir(), "calls")},
-		programs: GinkgoT().TempDir(),
+		home:    home,
+		output:  &bytes.Buffer{},
+		shannon: &fakeShannon{firstReply: sedEditReply},
+		tools:   spyTools{filepath.Join(GinkgoT().TempDir(), "script.json"), filepath.Join(GinkgoT().TempDir(), "calls")},
+		binDir:  GinkgoT().TempDir(),
 	}
 
 	cloudflared := filepath.Join(dev.home, ".shannon", "bin", nameExecutable("cloudflared"))
 	Expect(os.MkdirAll(filepath.Dir(cloudflared), 0o700)).To(Succeed())
-	Expect(os.WriteFile(cloudflared, scriptedSpy, 0o755)).To(Succeed())
+	Expect(os.WriteFile(cloudflared, spyBinary, 0o755)).To(Succeed())
 	Expect(os.WriteFile(dev.tools.script, []byte(`{"Replies": [{"Prefix": "access token", "Out": "cf-token"}]}`), 0o600)).To(Succeed())
 	GinkgoT().Setenv("SPY_SCRIPT", dev.tools.script)
-	GinkgoT().Setenv("PATH", strings.Join([]string{dev.programs, shannonBin, os.Getenv("PATH")}, string(os.PathListSeparator)))
+	GinkgoT().Setenv("PATH", strings.Join([]string{dev.binDir, shannonBin, os.Getenv("PATH")}, string(os.PathListSeparator)))
 	GinkgoT().Setenv("HOME", dev.home)
 	GinkgoT().Setenv("USERPROFILE", dev.home)
 
@@ -131,64 +131,64 @@ func aDeveloperSignedInToShannonOnTheMachineAt(theirHome string) *developer {
 			URL:   server.URL,
 			Model: cmd.Model{ID: "acme-coder-1", ContextWindow: 131072, ThinkingFormat: "qwen-chat-template"},
 		},
-		Stdout: dev.said,
+		Stdout: dev.output,
 		Stderr: GinkgoWriter,
-		Exec:   dev.runningTheAgentIn(""),
+		Exec:   dev.buildAgentExec(""),
 	}
 	Expect(cmd.Run([]string{"login"}, dev.env)).To(Succeed())
-	dev.said.Reset()
+	dev.output.Reset()
 	return dev
 }
 
-func (d *developer) agentFolder() string {
+func (d *developer) locateAgentDir() string {
 	return filepath.Join(d.home, ".shannon", "agent")
 }
 
-func (d *developer) runningTheAgentIn(repo string) cmd.Exec {
+func (d *developer) buildAgentExec(repo string) cmd.Exec {
 	return func(argv0 string, argv, environ []string) error {
 		agent := exec.Command(argv0, argv[1:]...)
 		agent.Env, agent.Dir = environ, repo
-		agent.Stdout, agent.Stderr = d.said, d.said
+		agent.Stdout, agent.Stderr = d.output, d.output
 		return agent.Run()
 	}
 }
 
 func (d *developer) installGitHubAndLazygit() {
-	d.installProgram("gh", scriptedSpy)
-	d.installProgram("lazygit", scriptedSpy)
+	d.installProgram("gh", spyBinary)
+	d.installProgram("lazygit", spyBinary)
 }
 
 func (d *developer) installProgram(name string, program []byte) {
-	Expect(os.WriteFile(filepath.Join(d.programs, nameExecutable(name)), program, 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(d.binDir, nameExecutable(name)), program, 0o755)).To(Succeed())
 }
 
 func (d *developer) installShellScript(name, script string) {
 	d.installProgram(name, []byte("#!/bin/sh\n"+script+"\n"))
 }
 
-type spiedTools struct{ script, calls string }
+type spyTools struct{ script, calls string }
 
-type toolsReply = map[string]any
+type spyReply = map[string]any
 
-func (t spiedTools) answer(theRun string, first ...toolsReply) {
-	answers, err := json.Marshal(map[string]any{
+func (t spyTools) setReplies(runState string, first ...spyReply) {
+	script, err := json.Marshal(map[string]any{
 		"Log":     t.calls,
 		"LogName": true,
 		"Replies": append(first,
-			toolsReply{"Prefix": "access token", "Out": "cf-token"},
-			toolsReply{"Prefix": "pr list", "Out": thePRsGitHubLists},
-			toolsReply{"Prefix": "run list", "Out": theRunAsGitHubListsIt[theRun]},
-			toolsReply{"Prefix": "run view 1 --log", "Out": "build\tcompiled in 4s"},
+			spyReply{"Prefix": "access token", "Out": "cf-token"},
+			spyReply{"Prefix": "pr list", "Out": prListOutput},
+			spyReply{"Prefix": "run list", "Out": runListOutputs[runState]},
+			spyReply{"Prefix": "run view 1 --log", "Out": "build\tcompiled in 4s"},
 		),
 	})
 	Expect(err).NotTo(HaveOccurred())
-	Expect(os.WriteFile(t.script+".new", answers, 0o600)).To(Succeed())
+	Expect(os.WriteFile(t.script+".new", script, 0o600)).To(Succeed())
 	Expect(os.Rename(t.script+".new", t.script)).To(Succeed())
 }
 
-func (t spiedTools) listCalls() string {
-	called, _ := os.ReadFile(t.calls)
-	return "\n" + string(called)
+func (t spyTools) readCalls() string {
+	calls, _ := os.ReadFile(t.calls)
+	return "\n" + string(calls)
 }
 
 func (s *fakeShannon) serve(w http.ResponseWriter, r *http.Request) {
@@ -201,28 +201,28 @@ func (s *fakeShannon) serve(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		Expect(json.Unmarshal(data, &body)).To(Succeed())
 		if _, offersTools := body["tools"]; !offersTools {
-			stream(w, s.judge(body))
+			streamChunks(w, s.judgeCommand(body))
 			return
 		}
-		stream(w, s.recordRequest(completion{r.Header.Clone(), body}))
+		streamChunks(w, s.recordRequest(completion{r.Header.Clone(), body}))
 	default:
 		http.NotFound(w, r)
 	}
 }
 
-func (s *fakeShannon) judge(asked map[string]any) string {
-	messages, _ := asked["messages"].([]any)
-	typed, _ := json.Marshal(messages[len(messages)-1])
-	var command struct{ Content any }
-	Expect(json.Unmarshal(typed, &command)).To(Succeed())
-	judged, _ := json.Marshal(command.Content)
-	verdict := s.recordJudged(string(judged))
-	said, _ := json.Marshal(map[string]any{"choices": []map[string]any{{"index": 0, "delta": map[string]string{"role": "assistant", "content": verdict}}}})
-	return string(said) + `
+func (s *fakeShannon) judgeCommand(body map[string]any) string {
+	messages, _ := body["messages"].([]any)
+	lastMessage, _ := json.Marshal(messages[len(messages)-1])
+	var message struct{ Content any }
+	Expect(json.Unmarshal(lastMessage, &message)).To(Succeed())
+	command, _ := json.Marshal(message.Content)
+	verdict := s.recordJudgedCommand(string(command))
+	chunk, _ := json.Marshal(map[string]any{"choices": []map[string]any{{"index": 0, "delta": map[string]string{"role": "assistant", "content": verdict}}}})
+	return string(chunk) + `
 {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`
 }
 
-func stream(w http.ResponseWriter, chunks string) {
+func streamChunks(w http.ResponseWriter, chunks string) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	for _, chunk := range bytes.Split([]byte(chunks), []byte("\n")) {
 		fmt.Fprintf(w, "data: %s\n\n", chunk)

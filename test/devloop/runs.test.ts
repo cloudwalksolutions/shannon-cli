@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Pipeline } from "../../cmd/agent/extensions/devloop/pipeline.ts";
 import type { Provider } from "../../cmd/agent/extensions/devloop/runs.ts";
-import { run, spyExecAnswering } from "./doubles.ts";
+import { run, spyExecWithReplies } from "./doubles.ts";
 
 const github: Provider = {
   list: ["gh", "run", "list", "--branch", "{branch}", "--json", "databaseId,name,status,conclusion,url"],
@@ -11,15 +11,15 @@ const github: Provider = {
   status: { in_progress: "running", success: "pass", failure: "fail", skipped: "skipped" },
 };
 
-function pipelineAnswering(replies: Parameters<typeof spyExecAnswering>[0], provider = github) {
-  const { exec, calls } = spyExecAnswering(replies);
+function buildPipeline(replies: Parameters<typeof spyExecWithReplies>[0], provider = github) {
+  const { exec, calls } = spyExecWithReplies(replies);
   return { pipeline: new Pipeline(provider, () => exec), calls };
 }
 
-const runsListedOnMain = (replies: Parameters<typeof spyExecAnswering>[0], provider = github) =>
-  pipelineAnswering(replies, provider).pipeline.runsOn("main");
+const listRunsOnMain = (replies: Parameters<typeof spyExecWithReplies>[0], provider = github) =>
+  buildPipeline(replies, provider).pipeline.listRuns("main");
 
-const failureOf = (asked: Promise<unknown>) =>
+const readError = (asked: Promise<unknown>) =>
   asked.then(
     () => undefined,
     (error: Error) => error.message,
@@ -27,18 +27,18 @@ const failureOf = (asked: Promise<unknown>) =>
 
 describe("a run's logs, from the pipeline", () => {
   it("are printed by the provider's logs command, the run's id filled in", async () => {
-    const { pipeline, calls } = pipelineAnswering({ gh: { stdout: "build\tok\n" } });
+    const { pipeline, calls } = buildPipeline({ gh: { stdout: "build\tok\n" } });
 
-    expect({ logs: await pipeline.logsOf({ ...run("ci"), id: "42" }), calls }).toEqual({
+    expect({ logs: await pipeline.readLogs({ ...run("ci"), id: "42" }), calls }).toEqual({
       logs: "build\tok\n",
       calls: [["gh", "run", "view", "42", "--log"]],
     });
   });
 
   it("are only the newest 64 KiB when they are very long", async () => {
-    const { pipeline } = pipelineAnswering({ gh: { stdout: `${"x".repeat(70_000)}the end` } });
+    const { pipeline } = buildPipeline({ gh: { stdout: `${"x".repeat(70_000)}the end` } });
 
-    const kept = await pipeline.logsOf(run("ci"));
+    const kept = await pipeline.readLogs(run("ci"));
 
     expect({ length: kept.length, newest: kept.slice(-7) }).toEqual({ length: 64 * 1024, newest: "the end" });
   });
@@ -46,9 +46,9 @@ describe("a run's logs, from the pipeline", () => {
 
 describe("a run looked up by the pipeline", () => {
   it("fails with the command's own error when it exits non-zero", async () => {
-    const { pipeline } = pipelineAnswering({ gh: { stderr: "run 7 not found", code: 1 } });
+    const { pipeline } = buildPipeline({ gh: { stderr: "run 7 not found", code: 1 } });
 
-    expect(await failureOf(pipeline.lookUp(run("7")))).toBe("run 7 not found");
+    expect(await readError(pipeline.lookUp(run("7")))).toBe("run 7 not found");
   });
 
   it.each([
@@ -56,20 +56,20 @@ describe("a run looked up by the pipeline", () => {
     ["is a list, not one run", "[]"],
     ["is not an object", "null"],
   ])("fails naming the command when what it prints %s", async (_how, stdout) => {
-    const { pipeline } = pipelineAnswering({ gh: { stdout } });
+    const { pipeline } = buildPipeline({ gh: { stdout } });
 
-    expect(await failureOf(pipeline.lookUp(run("7")))).toBe("gh did not print a JSON object");
+    expect(await readError(pipeline.lookUp(run("7")))).toBe("gh did not print a JSON object");
   });
 
   it("fails naming the field when the run it prints has no id", async () => {
-    const { pipeline } = pipelineAnswering({ gh: { stdout: JSON.stringify({ name: "ci", status: "completed" }) } });
+    const { pipeline } = buildPipeline({ gh: { stdout: JSON.stringify({ name: "ci", status: "completed" }) } });
 
-    expect(await failureOf(pipeline.lookUp(run("7")))).toBe("gh printed a run with no databaseId");
+    expect(await readError(pipeline.lookUp(run("7")))).toBe("gh printed a run with no databaseId");
   });
 
   it("is the run the command prints, with the id it was asked for filled in", async () => {
     const row = { databaseId: 7, name: "ci", url: "u", status: "completed", conclusion: "success" };
-    const { pipeline, calls } = pipelineAnswering({ gh: { stdout: JSON.stringify(row) } });
+    const { pipeline, calls } = buildPipeline({ gh: { stdout: JSON.stringify(row) } });
 
     expect({ run: await pipeline.lookUp(run("7")), calls }).toEqual({
       run: { id: "7", name: "ci", url: "u", status: "pass" },
@@ -93,13 +93,13 @@ describe("runs listed by the pipeline", () => {
       "gh did not print a JSON list",
     ],
   ])("fail naming %s", async (_what, reply, why) => {
-    expect(await runsListedOnMain({ gh: reply })).toEqual({ branch: "main", error: why });
+    expect(await listRunsOnMain({ gh: reply })).toEqual({ branch: "main", error: why });
   });
 
   it.each(["stale", "constructor", "toString"])("show the unmapped status %s as unknown", async (word) => {
     const rows = [{ databaseId: 7, name: "ci", url: "u", status: "completed", conclusion: word }];
 
-    const { items } = await runsListedOnMain({ gh: { stdout: JSON.stringify(rows) } });
+    const { items } = await listRunsOnMain({ gh: { stdout: JSON.stringify(rows) } });
 
     expect(items?.[0].status).toBe("unknown");
   });
@@ -112,7 +112,7 @@ describe("runs listed by the pipeline", () => {
     };
     const rows = [{ id: "api-x7", flow: "api", status: "succeeded" }];
 
-    const { items } = await runsListedOnMain({ cloud: { stdout: JSON.stringify(rows) } }, pageless);
+    const { items } = await listRunsOnMain({ cloud: { stdout: JSON.stringify(rows) } }, pageless);
 
     expect(items).toEqual([{ id: "api-x7", name: "api", url: "", status: "pass" }]);
   });
@@ -124,7 +124,7 @@ describe("runs listed by the pipeline", () => {
       { databaseId: 2, name: "lint", displayTitle: "", createdAt: "yesterday-ish" },
     ];
 
-    const { items = [] } = await runsListedOnMain({ gh: { stdout: JSON.stringify(rows) } }, provider);
+    const { items = [] } = await listRunsOnMain({ gh: { stdout: JSON.stringify(rows) } }, provider);
 
     expect(items.map(({ title, started }) => ({ title, started }))).toEqual([
       { title: "Fix login", started: Date.parse("2026-12-05T10:00:00Z") },
@@ -136,7 +136,7 @@ describe("runs listed by the pipeline", () => {
     const provider: Provider = { ...github, status: { "": "running" } };
     const rows = [{ databaseId: 3, name: "ci", url: "u", status: "", conclusion: "" }];
 
-    const { items } = await runsListedOnMain({ gh: { stdout: JSON.stringify(rows) } }, provider);
+    const { items } = await listRunsOnMain({ gh: { stdout: JSON.stringify(rows) } }, provider);
 
     expect(items?.[0].status).toBe("running");
   });
@@ -144,7 +144,7 @@ describe("runs listed by the pipeline", () => {
   it("keep only the visible text of a run's name", async () => {
     const rows = [{ databaseId: 5, name: "\x1b[2Jc\x1b[31mi", url: "u", status: "completed", conclusion: "success" }];
 
-    const { items } = await runsListedOnMain({ gh: { stdout: JSON.stringify(rows) } });
+    const { items } = await listRunsOnMain({ gh: { stdout: JSON.stringify(rows) } });
 
     expect(items?.[0].name).toBe("ci");
   });
@@ -153,13 +153,13 @@ describe("runs listed by the pipeline", () => {
     ["id", { name: "ci", url: "u", status: "completed" }, "gh printed a run with no databaseId"],
     ["name", { databaseId: 5, name: null, url: "u", status: "completed" }, "gh printed a run with no name"],
   ])("fail naming the field when a run has no %s, in place of a run called undefined", async (_field, row, why) => {
-    expect(await runsListedOnMain({ gh: { stdout: JSON.stringify([row]) } })).toEqual({ branch: "main", error: why });
+    expect(await listRunsOnMain({ gh: { stdout: JSON.stringify([row]) } })).toEqual({ branch: "main", error: why });
   });
 
   it("leave a run's page empty when the row names none", async () => {
     const rows = [{ databaseId: 5, name: "ci", status: "completed", conclusion: "success" }];
 
-    const { items } = await runsListedOnMain({ gh: { stdout: JSON.stringify(rows) } });
+    const { items } = await listRunsOnMain({ gh: { stdout: JSON.stringify(rows) } });
 
     expect(items?.[0].url).toBe("");
   });
@@ -170,7 +170,7 @@ describe("runs listed by the pipeline", () => {
       { databaseId: 1, name: "ci", url: "https://gh/1", status: "completed", conclusion: "success" },
     ];
 
-    const { items } = await runsListedOnMain({ gh: { stdout: JSON.stringify(rows) } });
+    const { items } = await listRunsOnMain({ gh: { stdout: JSON.stringify(rows) } });
 
     expect(items).toEqual([
       { id: "2", name: "lint", url: "https://gh/2", status: "running" },
@@ -179,9 +179,9 @@ describe("runs listed by the pipeline", () => {
   });
 
   it("fill the branch into the command", async () => {
-    const { pipeline, calls } = pipelineAnswering({ gh: { stdout: "[]" } });
+    const { pipeline, calls } = buildPipeline({ gh: { stdout: "[]" } });
 
-    await pipeline.runsOn("feat/login");
+    await pipeline.listRuns("feat/login");
 
     expect(calls).toEqual([
       ["gh", "run", "list", "--branch", "feat/login", "--json", "databaseId,name,status,conclusion,url"],

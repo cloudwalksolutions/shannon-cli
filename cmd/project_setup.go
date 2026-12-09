@@ -12,24 +12,24 @@ const (
 )
 
 type step struct {
-	file string
-	did  outcome
+	file    string
+	outcome outcome
 }
 
 const (
-	runnersFile  = ".shannon/test-runners"
-	programsFile = ".shannon/programs"
-	factsFile    = "AGENTS.md"
-	claudeFile   = "CLAUDE.md"
-	claudeFolder = ".claude"
-	linkToFacts  = "@AGENTS.md"
+	runnersFile    = ".shannon/test-runners"
+	programsFile   = ".shannon/programs"
+	agentsFile     = "AGENTS.md"
+	claudeFile     = "CLAUDE.md"
+	claudeFolder   = ".claude"
+	agentsFileLink = "@AGENTS.md"
 )
 
 func (p project) setUp() ([]step, error) {
 	var steps []step
-	for _, take := range []func() ([]step, error){p.setUpRunners, p.setUpPrograms, p.setUpFacts, p.setUpClaude} {
-		taken, err := take()
-		steps = append(steps, taken...)
+	for _, run := range []func() ([]step, error){p.writeRunnersFileIfMissing, p.writeProgramsFileIfMissing, p.writeAgentsFileIfMissing, p.linkClaudeFile} {
+		done, err := run()
+		steps = append(steps, done...)
 		if err != nil {
 			return steps, err
 		}
@@ -37,69 +37,69 @@ func (p project) setUp() ([]step, error) {
 	return steps, nil
 }
 
-func (p project) setUpRunners() ([]step, error) {
+func (p project) writeRunnersFileIfMissing() ([]step, error) {
 	runners := p.findRunners()
 	return p.writeSettingsIfMissing(runnersFile, map[string]any{"runners": runners}, len(runners) == 0)
 }
 
-func (p project) setUpPrograms() ([]step, error) {
+func (p project) writeProgramsFileIfMissing() ([]step, error) {
 	found := p.findPrograms()
 	return p.writeSettingsIfMissing(programsFile, found, found.isEmpty())
 }
 
-func (p project) writeSettingsIfMissing(named string, found any, isEmpty bool) ([]step, error) {
-	file, written := p.settingsFile(named)
+func (p project) writeSettingsIfMissing(name string, settings any, isEmpty bool) ([]step, error) {
+	file, exists := p.findSettingsFile(name)
 	switch {
-	case written:
+	case exists:
 		return []step{{file, kept}}, nil
 	case isEmpty:
 		return []step{{file, foundNothing}}, nil
 	}
-	return stepUnlessFailed(step{file, wrote}, p.write(file, settingsDocument(found)))
+	return stepUnlessFailed(step{file, wrote}, p.write(file, encodeYAML(settings)))
 }
 
-func stepUnlessFailed(taken step, err error) ([]step, error) {
+func stepUnlessFailed(done step, err error) ([]step, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []step{taken}, nil
+	return []step{done}, nil
 }
 
-func (p project) setUpFacts() ([]step, error) {
-	if p.has(factsFile) {
-		return []step{{factsFile, kept}}, nil
+func (p project) writeAgentsFileIfMissing() ([]step, error) {
+	if p.has(agentsFile) {
+		return []step{{agentsFile, kept}}, nil
 	}
-	return stepUnlessFailed(step{factsFile, wrote}, p.write(factsFile, factsDocument(p.name())))
+	return stepUnlessFailed(step{agentsFile, wrote}, p.write(agentsFile, formatAgentsFile(p.name())))
 }
 
-func (p project) setUpClaude() ([]step, error) {
-	written, err := p.read(claudeFile)
+func (p project) linkClaudeFile() ([]step, error) {
+	contents, err := p.read(claudeFile)
 	if err != nil {
 		return nil, err
 	}
-	claudeSays := strings.TrimSpace(written)
-	alreadyLinked := claudeSays == linkToFacts
-	usesClaude := claudeSays != "" || p.has(claudeFolder)
+	claudeText := strings.TrimSpace(contents)
+	isLinked := claudeText == agentsFileLink
+	hasClaude := claudeText != "" || p.has(claudeFolder)
 	switch {
-	case alreadyLinked || !usesClaude || p.holdsAsOneFile(claudeFile, factsFile):
+	case isLinked || !hasClaude || p.isSameFile(claudeFile, agentsFile):
 		return nil, nil
-	case claudeSays == "":
-		return stepUnlessFailed(step{claudeFile, wrote}, p.linkClaudeToFacts())
+	case claudeText == "":
+		return stepUnlessFailed(step{claudeFile, wrote}, p.writeClaudeLink())
 	}
-	if err := p.addToFacts(claudeSays); err != nil {
+	if err := p.appendToAgentsFile(claudeText); err != nil {
 		return nil, err
 	}
-	return stepUnlessFailed(step{claudeFile, moved}, p.linkClaudeToFacts())
+	return stepUnlessFailed(step{claudeFile, moved}, p.writeClaudeLink())
 }
 
-func (p project) addToFacts(more string) error {
-	facts, err := p.read(factsFile)
-	if err != nil || strings.Contains(facts, more) {
+func (p project) appendToAgentsFile(text string) error {
+	contents, err := p.read(agentsFile)
+	if err != nil || strings.Contains(contents, text) {
 		return err
 	}
-	return p.write(factsFile, []byte(facts+"\n"+more+"\n"))
+	return p.write(agentsFile, []byte(contents+"\n"+text+"\n"))
 }
 
-func (p project) linkClaudeToFacts() error {
-	return p.write(claudeFile, []byte(linkToFacts+"\n"))
+func (p project) writeClaudeLink() error {
+	return p.write(claudeFile, []byte(agentsFileLink+"\n"))
 }

@@ -86,13 +86,13 @@ func (f folder) listComposePrograms() programs {
 func (f folder) listPackagePrograms() programs {
 	node := nodePackage{f}
 	runScript := func(script string) program {
-		return f.prefixWithFolder(program{Name: script, Command: []string{node.manager(), "run", script}})
+		return f.prefixWithFolder(program{Name: script, Command: []string{node.detectManager(), "run", script}})
 	}
 	var listed programs
-	if script := pickFirst(serverScripts, node.scripts()); script != "" {
+	if script := pickFirst(serverScripts, node.listScripts()); script != "" {
 		listed.Servers = []program{runScript(script)}
 	}
-	if slices.Contains(node.scripts(), buildScript) {
+	if slices.Contains(node.listScripts(), buildScript) {
 		listed.Jobs = []program{runScript(buildScript)}
 	}
 	return listed

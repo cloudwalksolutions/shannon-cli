@@ -1,11 +1,11 @@
-import type { Ask } from "./ask.ts";
+import type { Prompts } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
-import { statusIcon } from "./icons.ts";
+import { drawStatusIcon } from "./icons.ts";
 import { type ShowOutput, streamOutput } from "./output.ts";
-import { CONFIRM, formatCommandHint, type Key, type Look, type Panel, RowsPanel, writeBadge } from "./panel.ts";
+import { CONFIRM, formatBadge, formatCommandHint, type Key, type Look, type Panel, RowsPanel } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
-import { buildRunner, type Runner } from "./runners.ts";
+import { buildRunner, type RunnerDefinition } from "./runners.ts";
 import type { TestRunner } from "./test-runner.ts";
 import type { TestRunners } from "./test-runners.ts";
 import { quoteCommand } from "./typed-command.ts";
@@ -28,11 +28,11 @@ export type TestsHost = {
   >;
   reports: FailureReports;
   showOutput: ShowOutput;
-  ask: Ask;
+  prompts: Prompts;
 };
 
 export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Panel {
-  private askedToRun?: string;
+  private pendingRunName?: string;
 
   constructor(
     theme: Paint,
@@ -46,13 +46,13 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
   }
 
   badge(): string {
-    return writeBadge(this.rows.position(), this.host.reports);
+    return formatBadge(this.rows.position(), this.host.reports);
   }
 
   render(width: number, look: Look): string[] {
     const chosen = this.rows.chosen();
-    const asking = this.askedToRun !== undefined && this.askedToRun === chosen?.name;
-    const hint = asking ? "Double click again to run" : formatCommandHint(look, chosen);
+    const isPending = this.pendingRunName !== undefined && this.pendingRunName === chosen?.name;
+    const hint = isPending ? "Double click again to run" : formatCommandHint(look, chosen);
     return this.rows.render(width, { ...look, hint });
   }
 
@@ -60,11 +60,11 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
     const { runners } = this.host;
     if (!runners.all) return undefined;
     const running = runners.count("running");
-    if (running > 0) return `Tests ${statusIcon(this.theme, "running", 0)} ${running} running`;
-    const counted = (["pass", "fail"] as const)
+    if (running > 0) return `Tests ${drawStatusIcon(this.theme, "running", 0)} ${running} running`;
+    const counts = (["pass", "fail"] as const)
       .filter((status) => runners.count(status) > 0)
-      .map((status) => `${runners.count(status)}${statusIcon(this.theme, status, 0)}`);
-    return `Tests ${counted.join(" ") || statusIcon(this.theme, "idle", 0)}`;
+      .map((status) => `${runners.count(status)}${drawStatusIcon(this.theme, status, 0)}`);
+    return `Tests ${counts.join(" ") || drawStatusIcon(this.theme, "idle", 0)}`;
   }
 
   private showChosenOutput(): void {
@@ -73,20 +73,20 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
   }
 
   private async removeIfConfirmed(runner: TestRunner): Promise<void> {
-    if (!(await this.host.ask.whether(`Remove the runner ${runner.name}?`))) return;
-    this.rows.say(this.host.runners.remove(runner));
+    if (!(await this.host.prompts.confirm(`Remove the runner ${runner.name}?`))) return;
+    this.rows.setNote(this.host.runners.remove(runner));
   }
 
-  doubleClicked(): void {
+  handleDoubleClick(): void {
     const runner = this.rows.chosen();
     if (!runner) return;
-    const asked = this.askedToRun === runner.name;
-    this.askedToRun = undefined;
+    const wasPending = this.pendingRunName === runner.name;
+    this.pendingRunName = undefined;
     if (runner.readOutput() !== undefined) this.showChosenOutput();
-    else if (asked) void this.host.runners.run(runner);
+    else if (wasPending) void this.host.runners.run(runner);
     else {
-      this.askedToRun = runner.name;
-      this.rows.say(undefined);
+      this.pendingRunName = runner.name;
+      this.rows.setNote(undefined);
     }
   }
 
@@ -96,7 +96,7 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
       { key: TESTS_KEYS.run, hint: "run", act: this.actOnChosen((runner) => runners.run(runner)) },
       { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: TESTS_KEYS.stop, hint: "stop", act: this.actOnChosen((runner) => runner.stop()) },
-      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => reports.flip() },
+      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => reports.toggle() },
       { key: TESTS_KEYS.runAll, hint: "run all", act: () => void runners.runAll() },
       { key: TESTS_KEYS.add, hint: "new", act: () => void this.addRunner() },
       { key: TESTS_KEYS.edit, hint: "edit", act: this.actOnChosen((runner) => this.editRunner(runner)) },
@@ -105,34 +105,34 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
   }
 
   private async addRunner(): Promise<void> {
-    const typed = await this.askForARunner();
-    if (typed) this.rows.say(this.host.runners.add(typed));
+    const definition = await this.promptForRunner();
+    if (definition) this.rows.setNote(this.host.runners.add(definition));
   }
 
   private async editRunner(runner: TestRunner): Promise<void> {
-    const typed = await this.askForARunner(runner.toDefinition());
-    if (typed) this.rows.say(this.host.runners.change(runner, typed));
+    const definition = await this.promptForRunner(runner.toDefinition());
+    if (definition) this.rows.setNote(this.host.runners.change(runner, definition));
   }
 
-  private async askForARunner(now?: Runner): Promise<Runner | undefined> {
-    const { ask } = this.host;
-    const name = await ask.for("Runner's name", now?.name);
+  private async promptForRunner(current?: RunnerDefinition): Promise<RunnerDefinition | undefined> {
+    const { prompts } = this.host;
+    const name = await prompts.askText("Runner's name", current?.name);
     if (name === undefined) return undefined;
-    const command = await ask.for(`Command that ${name} runs`, now && quoteCommand(now.command));
+    const command = await prompts.askText(`Command that ${name} runs`, current && quoteCommand(current.command));
     if (command === undefined) return undefined;
-    const folder = await ask.for("Folder to run it in (empty for the project's)", now?.cwd);
+    const folder = await prompts.askText("Folder to run it in (empty for the project's)", current?.cwd);
     if (folder === undefined) return undefined;
     const built = buildRunner(name, command, folder);
     if (typeof built !== "string") return built;
-    this.rows.say(built);
+    this.rows.setNote(built);
     return undefined;
   }
 
-  busy(): boolean {
+  isBusy(): boolean {
     return this.host.runners.isAnyRunning();
   }
 
-  stop(): void {
+  close(): void {
     this.host.runners.stopAll();
   }
 }

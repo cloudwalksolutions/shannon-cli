@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import signin, { LAPSED } from "../cmd/agent/extensions/signin.ts";
-import { pluggedIn } from "./extension.ts";
+import { loadExtension } from "./extension.ts";
 
 type Ended = { role: string; errorMessage?: string };
 
 function endMessage(message: Ended) {
   const onEnd =
-    pluggedIn(signin).handlerOf<(event: { message: Ended }) => { message: Ended } | undefined>("message_end");
+    loadExtension(signin).handlerOf<(event: { message: Ended }) => { message: Ended } | undefined>("message_end");
   return onEnd({ message })?.message ?? message;
 }
 

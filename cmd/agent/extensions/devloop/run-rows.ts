@@ -1,21 +1,21 @@
-import { type Paint, spread } from "./frame.ts";
-import { statusIcon } from "./icons.ts";
+import { justifyRow, type Paint } from "./frame.ts";
+import { drawStatusIcon } from "./icons.ts";
 import { RowList } from "./row-list.ts";
-import { type Run, type RunsView, worstStatusNow } from "./runs.ts";
+import { findWorstStatus, type Run, type RunsView } from "./runs.ts";
 
 type Look = { focused: boolean; spin: number; rows: number; isWatched?(run: Run): boolean };
 
-const MINUTE = 60_000;
+const MINUTE_MS = 60_000;
 
-const AGES: [atLeast: number, unit: string][] = [
-  [24 * 60 * MINUTE, "d"],
-  [60 * MINUTE, "h"],
-  [MINUTE, "m"],
+const AGE_UNITS: [minMs: number, unit: string][] = [
+  [24 * 60 * MINUTE_MS, "d"],
+  [60 * MINUTE_MS, "h"],
+  [MINUTE_MS, "m"],
 ];
 
 function formatAge(ms: number): string {
-  const [size, unit] = AGES.find(([atLeast]) => ms >= atLeast) ?? [];
-  return size ? `${Math.floor(ms / size)}${unit}` : "now";
+  const [unitMs, unit] = AGE_UNITS.find(([minMs]) => ms >= minMs) ?? [];
+  return unitMs ? `${Math.floor(ms / unitMs)}${unit}` : "now";
 }
 
 export class RunRows extends RowList<Run> {
@@ -30,24 +30,24 @@ export class RunRows extends RowList<Run> {
 
   show({ branch, ...listing }: RunsView): void {
     this.branch = branch;
-    super.show({ ...listing, of: branch });
+    super.show({ ...listing, source: branch });
   }
 
   summary(): string {
-    return this.summaryOf((runs) => `${statusIcon(this.theme, worstStatusNow(runs) ?? "idle", 0)} ${this.branch}`);
+    return this.summarize((runs) => `${drawStatusIcon(this.theme, findWorstStatus(runs) ?? "idle", 0)} ${this.branch}`);
   }
 
   render(width: number, look: Look): string[] {
     const { branch } = this;
-    const words = { loading: `Loading runs for ${branch}…`, empty: `No runs for ${branch}` };
-    return this.renderEach(width, look, words, (run) => this.renderRow(run, width, look));
+    const messages = { loading: `Loading runs for ${branch}…`, empty: `No runs for ${branch}` };
+    return this.renderRows(width, look, messages, (run) => this.renderRow(run, width, look));
   }
 
   private renderRow(run: Run, width: number, { spin, isWatched }: Look): string {
-    const muted = (text: string) => this.theme.fg("muted", text);
-    const title = run.title ? muted(` ${run.title}`) : "";
-    const watching = isWatched?.(run) ? muted(" · watching") : "";
-    const age = run.started === undefined ? "" : muted(formatAge(this.now() - run.started));
-    return spread(`${statusIcon(this.theme, run.status, spin)} ${run.name}${watching}${title}`, age, width);
+    const mute = (text: string) => this.theme.fg("muted", text);
+    const title = run.title ? mute(` ${run.title}`) : "";
+    const watchLabel = isWatched?.(run) ? mute(" · watching") : "";
+    const age = run.started === undefined ? "" : mute(formatAge(this.now() - run.started));
+    return justifyRow(`${drawStatusIcon(this.theme, run.status, spin)} ${run.name}${watchLabel}${title}`, age, width);
   }
 }

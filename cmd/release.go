@@ -17,9 +17,9 @@ import (
 )
 
 type release struct {
-	Tag      string `json:"tag_name"`
-	Assets   []releaseAsset
-	patience time.Duration
+	Tag             string `json:"tag_name"`
+	Assets          []releaseAsset
+	downloadTimeout time.Duration
 }
 
 type releaseAsset struct {
@@ -28,13 +28,13 @@ type releaseAsset struct {
 	URL    string `json:"browser_download_url"`
 }
 
-func findLatestRelease(env Env, repository string, within time.Duration) (release, error) {
-	latest := release{patience: env.Patience.Download}
-	err := call(within, env.Releases, "/repos/"+repository+"/releases/latest", nil, &latest)
+func findLatestRelease(env Env, repository string, timeout time.Duration) (release, error) {
+	latest := release{downloadTimeout: env.Timeouts.Download}
+	err := callJSON(timeout, env.Releases, "/repos/"+repository+"/releases/latest", nil, &latest)
 	return latest, err
 }
 
-func (r release) asset(name string) (releaseAsset, bool) {
+func (r release) findAsset(name string) (releaseAsset, bool) {
 	for _, asset := range r.Assets {
 		if asset.Name == name {
 			return asset, true
@@ -43,60 +43,60 @@ func (r release) asset(name string) (releaseAsset, bool) {
 	return releaseAsset{}, false
 }
 
-type packaged struct {
-	what    string
+type releasePackage struct {
+	label   string
 	asset   string
 	program string
 }
 
-func (p packaged) unpack(packed []byte) ([]byte, error) {
+func (p releasePackage) unpack(archive []byte) ([]byte, error) {
 	switch {
 	case strings.HasSuffix(p.asset, ".zip"):
-		return unpackZip(packed, p.program)
+		return unpackZip(archive, p.program)
 	case strings.HasSuffix(p.asset, ".tar.gz"), strings.HasSuffix(p.asset, ".tgz"):
-		return unpackTgz(packed, p.program)
+		return unpackTgz(archive, p.program)
 	}
-	return packed, nil
+	return archive, nil
 }
 
-func (r release) install(of packaged, to string, on platform) error {
-	data, err := r.binary(of)
+func (r release) install(pkg releasePackage, path string, p platform) error {
+	data, err := r.downloadBinary(pkg)
 	if err != nil {
 		return err
 	}
-	return on.replaceProgram(to, data)
+	return p.replaceProgram(path, data)
 }
 
-func (r release) binary(of packaged) ([]byte, error) {
-	asset, found := r.asset(of.asset)
+func (r release) downloadBinary(pkg releasePackage) ([]byte, error) {
+	asset, found := r.findAsset(pkg.asset)
 	if !found {
-		return nil, fmt.Errorf("no %s", of.what)
+		return nil, fmt.Errorf("no %s", pkg.label)
 	}
-	packed, err := asset.download(r.patience)
+	archive, err := asset.download(r.downloadTimeout)
 	if err != nil {
 		return nil, err
 	}
-	return of.unpack(packed)
+	return pkg.unpack(archive)
 }
 
-func (asset releaseAsset) download(patience time.Duration) ([]byte, error) {
-	data, err := fetch(asset.URL, patience)
+func (a releaseAsset) download(idleTimeout time.Duration) ([]byte, error) {
+	data, err := fetch(a.URL, idleTimeout)
 	if err != nil {
 		return nil, err
 	}
 	sum := sha256.Sum256(data)
-	if "sha256:"+hex.EncodeToString(sum[:]) != asset.Digest {
-		return nil, fmt.Errorf("the %s download does not match its checksum", asset.Name)
+	if "sha256:"+hex.EncodeToString(sum[:]) != a.Digest {
+		return nil, fmt.Errorf("the %s download does not match its checksum", a.Name)
 	}
 	return data, nil
 }
 
 func unpackTgz(data []byte, name string) ([]byte, error) {
-	zipped, err := gzip.NewReader(bytes.NewReader(data))
+	gzipReader, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
-	archive := tar.NewReader(zipped)
+	archive := tar.NewReader(gzipReader)
 	for {
 		header, err := archive.Next()
 		if errors.Is(err, io.EOF) {
@@ -105,8 +105,8 @@ func unpackTgz(data []byte, name string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		isTheProgram := header.Typeflag == tar.TypeReg && path.Clean(header.Name) == name && header.Size > 0
-		if isTheProgram {
+		isProgram := header.Typeflag == tar.TypeReg && path.Clean(header.Name) == name && header.Size > 0
+		if isProgram {
 			return io.ReadAll(archive)
 		}
 	}

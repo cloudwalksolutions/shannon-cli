@@ -87,7 +87,11 @@ describe("PrRows", () => {
 
     rows.move(1);
 
-    expect([before, rows.render(40, { ...idle, marked: true }), rows.render(40, { ...idle, focused: true })]).toEqual([
+    expect([
+      before,
+      rows.render(40, { ...idle, isChosenMarked: true }),
+      rows.render(40, { ...idle, focused: true }),
+    ]).toEqual([
       ["  #1 t1", "  #2 t2"],
       ["  #1 t1", "› #2 t2"],
       ["  #1 t1", "  #2 t2"],

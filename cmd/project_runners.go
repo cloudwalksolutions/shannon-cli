@@ -28,9 +28,9 @@ var runnerScriptName = regexp.MustCompile(`^(test(:.+)?|lint|typecheck)$`)
 func (f folder) listScriptRunners() []program {
 	node := nodePackage{f}
 	var found []program
-	for _, script := range node.scripts() {
+	for _, script := range node.listScripts() {
 		if runnerScriptName.MatchString(script) {
-			found = append(found, program{Name: script, Command: []string{node.manager(), "run", script}})
+			found = append(found, program{Name: script, Command: []string{node.detectManager(), "run", script}})
 		}
 	}
 	return found

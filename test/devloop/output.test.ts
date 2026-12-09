@@ -56,9 +56,9 @@ describe("showOutput", () => {
   });
 });
 
-const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n");
+const buildLines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n");
 
-function viewOf(text: string, rows = 30) {
+function openView(text: string, rows = 30) {
   const view = new OutputView(
     stubPaint,
     literalKeybindings,
@@ -67,23 +67,23 @@ function viewOf(text: string, rows = 30) {
     () => rows,
     () => {},
   );
-  const body = (width = 20) =>
+  const readBody = (width = 20) =>
     view
       .render(width)
       .slice(1, -1)
       .map((line) => stripVTControlCharacters(line).slice(2, -2).trimEnd());
-  return { view, body };
+  return { view, readBody };
 }
 
 describe("OutputView", () => {
   it("shows only the visible text of each line, so output cannot steer the terminal", () => {
-    const { body } = viewOf("\x1b[2Jwiped\n50%\r100%\n\x1b[32mok\x1b[0m\r\n");
+    const { readBody } = openView("\x1b[2Jwiped\n50%\r100%\n\x1b[32mok\x1b[0m\r\n");
 
-    expect(body()).toEqual(["wiped", "50% 100%", "ok"]);
+    expect(readBody()).toEqual(["wiped", "50% 100%", "ok"]);
   });
 
   it("keeps the colours a line was printed in, ending each row back at plain, and still drops what would steer the terminal", () => {
-    const { view } = viewOf("\x1b[2J\x1b[1;31mFAIL\x1b[0m login\x1b[2J\nplain\n");
+    const { view } = openView("\x1b[2J\x1b[1;31mFAIL\x1b[0m login\x1b[2J\nplain\n");
 
     const rows = view.render(20).slice(1, -1);
 
@@ -91,7 +91,7 @@ describe("OutputView", () => {
   });
 
   it("carries a colour over to the rows a long line wraps onto, each row ending back at plain", () => {
-    const { view } = viewOf("\x1b[31mexpected the login page to show\x1b[0m");
+    const { view } = openView("\x1b[31mexpected the login page to show\x1b[0m");
 
     const rows = view.render(20).slice(1, -1);
 
@@ -103,23 +103,23 @@ describe("OutputView", () => {
   });
 
   it("says so when there is no output", () => {
-    const { body } = viewOf("\n");
+    const { readBody } = openView("\n");
 
-    expect(body()).toEqual(["No output"]);
+    expect(readBody()).toEqual(["No output"]);
   });
 
   it("wraps a line too long for the width instead of cutting it", () => {
-    const { body } = viewOf("expected the login page to show the user's name");
+    const { readBody } = openView("expected the login page to show the user's name");
 
-    expect(body()).toEqual(["expected the", "login page to", "show the user's", "name"]);
+    expect(readBody()).toEqual(["expected the", "login page to", "show the user's", "name"]);
   });
 
   it("moves a page at a time with page up and page down, and to either end with home and end", () => {
-    const { view, body } = viewOf(lines(100));
-    body();
+    const { view, readBody } = openView(buildLines(100));
+    readBody();
     const firstShownAfter = (key: string) => {
       view.handleInput(key);
-      return body()[0];
+      return readBody()[0];
     };
 
     expect(["\x1b[5~", "\x1b[H", "\x1b[6~", "\x1b[F"].map(firstShownAfter)).toEqual([
@@ -131,13 +131,13 @@ describe("OutputView", () => {
   });
 
   it("scrolls with the mouse wheel, keeping the wheel from the transcript behind it", () => {
-    const { view, body } = viewOf(lines(100));
-    body();
+    const { view, readBody } = openView(buildLines(100));
+    readBody();
 
     const wheel = view.handleMouse({ type: "wheel", wheelDelta: -3 });
     const click = view.handleMouse({ type: "press" });
 
-    expect({ wheel, click, first: body()[0] }).toEqual({
+    expect({ wheel, click, first: readBody()[0] }).toEqual({
       wheel: { handled: true },
       click: undefined,
       first: "line 68",
@@ -145,7 +145,7 @@ describe("OutputView", () => {
   });
 
   it("says which lines of how many are on screen, and how to scroll and close", () => {
-    const { view } = viewOf(lines(100));
+    const { view } = openView(buildLines(100));
     const edges = () => {
       const shown = view.render(46).map(stripVTControlCharacters);
       return [shown[0], shown.at(-1)];
@@ -161,14 +161,14 @@ describe("OutputView", () => {
   });
 
   it("takes new text, staying at the end, or where it was once scrolled up", () => {
-    const { view, body } = viewOf(lines(50));
-    const firstShown = () => body()[0];
+    const { view, readBody } = openView(buildLines(50));
+    const firstShown = () => readBody()[0];
     const atStart = firstShown();
 
-    view.setText(lines(60));
+    view.setText(buildLines(60));
     const followed = firstShown();
     view.handleInput(MOVE_KEYS.rowAbove);
-    view.setText(lines(70));
+    view.setText(buildLines(70));
 
     expect({ atStart, followed, held: firstShown() }).toEqual({
       atStart: "line 21",
@@ -178,18 +178,18 @@ describe("OutputView", () => {
   });
 
   it("starts at the end of a long output, scrolling up with k and down with j", () => {
-    const { view, body } = viewOf(lines(50));
+    const { view, readBody } = openView(buildLines(50));
 
-    const atEnd = body();
+    const atEnd = readBody();
     view.handleInput(MOVE_KEYS.rowAbove);
     view.handleInput(MOVE_KEYS.rowAbove);
-    const scrolledUp = body();
+    const scrolledUp = readBody();
     view.handleInput(MOVE_KEYS.rowBelow);
 
     expect({
       atEnd: [atEnd.length, atEnd[0], atEnd.at(-1)],
       scrolledUp: [scrolledUp[0], scrolledUp.at(-1)],
-      back: body().at(-1),
+      back: readBody().at(-1),
     }).toEqual({
       atEnd: [30, "line 21", "line 50"],
       scrolledUp: ["line 19", "line 48"],

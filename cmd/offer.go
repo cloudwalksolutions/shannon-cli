@@ -11,12 +11,12 @@ import (
 
 type startOffer interface {
 	name() string
-	installs() string
-	question(env Env) (ask string, err error)
-	take(env Env) error
+	displayName() string
+	buildQuestion(env Env) (question string, err error)
+	install(env Env) error
 }
 
-func offersAtStart(local *localModels) []startOffer {
+func listStartOffers(local *localModels) []startOffer {
 	offers := []startOffer{claudeCodeOffer{}}
 	for _, name := range slices.Sorted(maps.Keys(knownToolServers)) {
 		offers = append(offers, toolServerOffer{name})
@@ -24,40 +24,40 @@ func offersAtStart(local *localModels) []startOffer {
 	return append(offers, local)
 }
 
-func makeOffersAtStart(env Env, offers []startOffer) {
+func runStartOffers(env Env, offers []startOffer) {
 	if !env.Interactive {
 		return
 	}
-	for _, offered := range offers {
-		ask, unreadable := offered.question(env)
-		if unreadable != nil {
-			fmt.Fprintln(env.Stderr, unreadable)
+	for _, offer := range offers {
+		question, err := offer.buildQuestion(env)
+		if err != nil {
+			fmt.Fprintln(env.Stderr, err)
 			continue
 		}
-		if ask == "" || !askOnce(env, offered.name(), ask) {
+		if question == "" || !askOnce(env, offer.name(), question) {
 			continue
 		}
-		if err := offered.take(env); err != nil {
-			fmt.Fprintf(env.Stderr, "%s could not be installed: %v\n", offered.installs(), err)
+		if err := offer.install(env); err != nil {
+			fmt.Fprintf(env.Stderr, "%s could not be installed: %v\n", offer.displayName(), err)
 		}
 	}
 }
 
-func declinedFile(home shannonHome, offerName string) string {
-	return home.file(offerName + "-declined")
+func locateDeclinedFile(home shannonHome, offerName string) string {
+	return home.path(offerName + "-declined")
 }
 
 func askOnce(env Env, offerName, question string) bool {
-	declined := declinedFile(env.shannonHome(), offerName)
-	if _, err := os.Stat(declined); err == nil {
+	declinedFile := locateDeclinedFile(env.shannonHome(), offerName)
+	if _, err := os.Stat(declinedFile); err == nil {
 		return false
 	}
 	fmt.Fprintf(env.Stderr, "%s [y/N] ", question)
-	typed, err := bufio.NewReader(env.Stdin).ReadString('\n')
-	answer := strings.ToLower(strings.TrimSpace(typed))
-	saidNo := err == nil && (answer == "" || strings.HasPrefix(answer, "n"))
-	if saidNo {
-		_ = os.WriteFile(declined, nil, 0o600)
+	input, err := bufio.NewReader(env.Stdin).ReadString('\n')
+	answer := strings.ToLower(strings.TrimSpace(input))
+	isNo := err == nil && (answer == "" || strings.HasPrefix(answer, "n"))
+	if isNo {
+		_ = os.WriteFile(declinedFile, nil, 0o600)
 	}
 	return strings.HasPrefix(answer, "y")
 }

@@ -1,44 +1,45 @@
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
-import { draggedTo } from "./width.ts";
+import { toWidthPercent } from "./width.ts";
 
 export class DoubleClick {
-  private first?: { x: number; y: number; at: number };
+  private firstClick?: { x: number; y: number; at: number };
 
   constructor(private readonly withinMs: number) {}
 
   registerClick(x: number, y: number): boolean {
-    const { first } = this;
+    const { firstClick } = this;
     const now = Date.now();
-    const second = first !== undefined && first.x === x && first.y === y && now - first.at <= this.withinMs;
-    this.first = second ? undefined : { x, y, at: now };
-    return second;
+    const isSecondClick =
+      firstClick !== undefined && firstClick.x === x && firstClick.y === y && now - firstClick.at <= this.withinMs;
+    this.firstClick = isSecondClick ? undefined : { x, y, at: now };
+    return isSecondClick;
   }
 }
 
-type Dragging = Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">;
+type DragEvent = Pick<TuiMouseEvent, "type" | "x" | "screenX" | "width">;
 
 export class BorderDrag {
-  private held = false;
+  private active = false;
   private widthPercent?: number;
 
-  get isHeld(): boolean {
-    return this.held;
+  get isActive(): boolean {
+    return this.active;
   }
 
-  grab(): void {
-    this.held = true;
+  start(): void {
+    this.active = true;
   }
 
-  letGo(): void {
-    this.held = false;
+  reset(): void {
+    this.active = false;
     this.widthPercent = undefined;
   }
 
-  follow({ type, x, screenX, width }: Dragging): number | undefined {
-    if (type === "drag") this.widthPercent = draggedTo(screenX, screenX - x + width);
+  handleEvent({ type, x, screenX, width }: DragEvent): number | undefined {
+    if (type === "drag") this.widthPercent = toWidthPercent(screenX, screenX - x + width);
     if (type !== "release") return undefined;
-    const dropped = this.widthPercent;
-    this.letGo();
-    return dropped;
+    const finalPercent = this.widthPercent;
+    this.reset();
+    return finalPercent;
   }
 }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Run, RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
 import { idle, press, run } from "./doubles.ts";
-import { openRuns, type RunsGiven, runsOnMain, spyReports } from "./panels.ts";
+import { listRunsOnMain, openRuns, type RunsGiven, spyReports } from "./panels.ts";
 
 function spyOutput() {
   const shown: string[] = [];
@@ -21,9 +21,9 @@ describe("RunsPanel", () => {
 
   it("opens the chosen run's logs, saying it is loading until they arrive, once for a finished run", async () => {
     const { shown, showOutput } = spyOutput();
-    const runsOn = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "fail")] });
-    const logsOf = async (failed: { id: string }) => `logs of ${failed.id}`;
-    const panel = await openRuns({ runsOn, logsOf, showOutput });
+    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "fail")] });
+    const readLogs = async (failed: { id: string }) => `logs of ${failed.id}`;
+    const panel = await openRuns({ listRuns, readLogs, showOutput });
 
     press(panel, RUNS_KEYS.logs);
     const atOnce = [...shown];
@@ -42,8 +42,8 @@ describe("RunsPanel", () => {
       let loads = 0;
       const signals: (AbortSignal | undefined)[] = [];
       const panel = await openRuns({
-        runsOn: async () => ({ branch: "main", items: [run("ci", status)] }),
-        logsOf: async (_run, signal) => {
+        listRuns: async () => ({ branch: "main", items: [run("ci", status)] }),
+        readLogs: async (_run, signal) => {
           signals.push(signal);
           return `load ${++loads}`;
         },
@@ -77,8 +77,8 @@ describe("RunsPanel", () => {
       },
     ];
     const panel = await openRuns({
-      runsOn: runsOnMain(run("ci", "running")),
-      logsOf: async () => (loads.shift() ?? (() => "compiled in 4s"))(),
+      listRuns: listRunsOnMain(run("ci", "running")),
+      readLogs: async () => (loads.shift() ?? (() => "compiled in 4s"))(),
       showOutput,
     });
 
@@ -96,8 +96,8 @@ describe("RunsPanel", () => {
     const closes: (() => void)[] = [];
     let loads = 0;
     const panel = await openRuns({
-      runsOn: runsOnMain(run("ci", "running")),
-      logsOf: async () => `load ${++loads}`,
+      listRuns: listRunsOnMain(run("ci", "running")),
+      readLogs: async () => `load ${++loads}`,
       showOutput: (_title, _text, onClose) => {
         closes.push(onClose);
         return { setText: () => {} };
@@ -116,10 +116,10 @@ describe("RunsPanel", () => {
 
   it("opens the chosen run's logs when it is double-clicked", async () => {
     const { shown, showOutput } = spyOutput();
-    const runsOn = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "fail")] });
-    const panel = await openRuns({ runsOn, logsOf: async () => "build failed", showOutput });
+    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "fail")] });
+    const panel = await openRuns({ listRuns, readLogs: async () => "build failed", showOutput });
 
-    panel.doubleClicked();
+    panel.handleDoubleClick();
     await vi.advanceTimersByTimeAsync(0);
 
     expect(shown).toEqual(["ci logs: Loading logs…", "build failed"]);
@@ -127,11 +127,11 @@ describe("RunsPanel", () => {
 
   it("loads the current branch's runs, then those of the branch it is told to follow, naming it", async () => {
     const asked: (string | undefined)[] = [];
-    const runsOn = async (branch?: string) => {
+    const listRuns = async (branch?: string) => {
       asked.push(branch);
       return { branch: branch ?? "b1", items: [] };
     };
-    const panel = await openRuns({ runsOn });
+    const panel = await openRuns({ listRuns });
 
     panel.follow("b2");
     await vi.advanceTimersByTimeAsync(250);
@@ -144,30 +144,30 @@ describe("RunsPanel", () => {
   });
 
   it("chooses among its runs: the last, the first, and the one clicked", async () => {
-    const panel = await openRuns({ runsOn: runsOnMain(run("ci"), run("lint"), run("docs")) });
-    const chosenOnce = (choose: () => unknown) => {
+    const panel = await openRuns({ listRuns: listRunsOnMain(run("ci"), run("lint"), run("docs")) });
+    const chooseAndRead = (choose: () => unknown) => {
       choose();
       return Number.parseInt(panel.badge(), 10);
     };
-    const chosen = [() => panel.toBottom(), () => panel.toTop(), () => panel.chooseRow(1)].map(chosenOnce);
+    const chosen = [() => panel.moveToBottom(), () => panel.moveToTop(), () => panel.chooseRow(1)].map(chooseAndRead);
 
     expect(chosen).toEqual([3, 1, 2]);
   });
 
   it("is busy while any run is running", async () => {
-    const withRun = (status: Status) =>
-      openRuns({ runsOn: async () => ({ branch: "main", items: [run("ci", status)] }) });
+    const openWithRun = (status: Status) =>
+      openRuns({ listRuns: async () => ({ branch: "main", items: [run("ci", status)] }) });
 
-    expect([(await withRun("running")).busy(), (await withRun("pass")).busy()]).toEqual([true, false]);
+    expect([(await openWithRun("running")).isBusy(), (await openWithRun("pass")).isBusy()]).toEqual([true, false]);
   });
 
   it("watches nothing when the chosen run has already finished", async () => {
     let loads = 0;
-    const runsOn = async (): Promise<RunsView> => {
+    const listRuns = async (): Promise<RunsView> => {
       loads++;
       return { branch: "main", items: [run("ci", "pass")] };
     };
-    const panel = await openRuns({ runsOn });
+    const panel = await openRuns({ listRuns });
 
     press(panel, RUNS_KEYS.watch);
     await vi.advanceTimersByTimeAsync(5000);
@@ -178,11 +178,11 @@ describe("RunsPanel", () => {
   it("watches the chosen running run, loading every watch interval until it ends, then idly again", async () => {
     let loads = 0;
     let status: Status = "running";
-    const runsOn = async (): Promise<RunsView> => {
+    const listRuns = async (): Promise<RunsView> => {
       loads++;
       return { branch: "main", items: [run("ci", status)] };
     };
-    const panel = await openRuns({ runsOn });
+    const panel = await openRuns({ listRuns });
 
     press(panel, RUNS_KEYS.watch);
     await vi.advanceTimersByTimeAsync(3000);
@@ -196,11 +196,11 @@ describe("RunsPanel", () => {
 
   it("stops watching the watched run when asked to watch it again, loading idly again", async () => {
     let loads = 0;
-    const runsOn = async (): Promise<RunsView> => {
+    const listRuns = async (): Promise<RunsView> => {
       loads++;
       return { branch: "main", items: [run("ci", "running")] };
     };
-    const panel = await openRuns({ runsOn });
+    const panel = await openRuns({ listRuns });
     press(panel, RUNS_KEYS.watch);
     await vi.advanceTimersByTimeAsync(2000);
 
@@ -215,9 +215,9 @@ describe("RunsPanel", () => {
 
   it("loads the runs again at once when told to reload", async () => {
     let loads = 0;
-    const panel = await openRuns({ runsOn: async () => ({ branch: `b${++loads}`, items: [] }) });
+    const panel = await openRuns({ listRuns: async () => ({ branch: `b${++loads}`, items: [] }) });
 
-    panel.reload();
+    panel.refresh();
     await vi.advanceTimersByTimeAsync(0);
 
     expect(loads).toBe(2);
@@ -225,11 +225,11 @@ describe("RunsPanel", () => {
 
   it("waits a moment before following a branch, so passing over PRs loads only the one stopped on", async () => {
     const asked: (string | undefined)[] = [];
-    const runsOn = async (branch?: string) => {
+    const listRuns = async (branch?: string) => {
       asked.push(branch);
       return { branch: branch ?? "b1", items: [] };
     };
-    const panel = await openRuns({ runsOn });
+    const panel = await openRuns({ listRuns });
 
     panel.follow("b2");
     panel.follow("b3");
@@ -242,11 +242,11 @@ describe("RunsPanel", () => {
 
   it("keeps watching, and loads nothing again, when told to follow the branch it already shows", async () => {
     let loads = 0;
-    const runsOn = async (branch = "main"): Promise<RunsView> => {
+    const listRuns = async (branch = "main"): Promise<RunsView> => {
       loads++;
       return { branch, items: [run("ci", "running")] };
     };
-    const panel = await openRuns({ runsOn });
+    const panel = await openRuns({ listRuns });
     press(panel, RUNS_KEYS.watch);
     await vi.advanceTimersByTimeAsync(0);
     const before = loads;
@@ -263,11 +263,11 @@ describe("RunsPanel", () => {
   it("goes on loading the branch it was told to follow after another branch is checked out", async () => {
     const asked: (string | undefined)[] = [];
     let checkedOut = "main";
-    const runsOn = async (branch?: string) => {
+    const listRuns = async (branch?: string) => {
       asked.push(branch);
       return { branch: branch ?? checkedOut, items: [] };
     };
-    const panel = await openRuns({ runsOn, idleMs: 1000 });
+    const panel = await openRuns({ listRuns, idleMs: 1000 });
     panel.follow("main");
     await vi.advanceTimersByTimeAsync(250);
 
@@ -280,11 +280,11 @@ describe("RunsPanel", () => {
   it("goes on watching a run on its branch after it follows another, saying how it ended there and marking nothing here", async () => {
     const notes: string[] = [];
     let onMain: Status = "running";
-    const runsOn = async (branch = "main"): Promise<RunsView> => ({
+    const listRuns = async (branch = "main"): Promise<RunsView> => ({
       branch,
       items: [run("ci", branch === "main" ? onMain : "running")],
     });
-    const panel = await openRuns({ runsOn, notify: (message) => notes.push(message) });
+    const panel = await openRuns({ listRuns, notify: (message) => notes.push(message) });
     press(panel, RUNS_KEYS.watch);
 
     panel.follow("feature");
@@ -303,9 +303,9 @@ describe("RunsPanel", () => {
     const notes: string[] = [];
     let checkedOut = "main";
     let main: RunsView = { branch: "main", items: [run("ci", "running")] };
-    const runsOn = async (branch = checkedOut): Promise<RunsView> =>
+    const listRuns = async (branch = checkedOut): Promise<RunsView> =>
       branch === "main" ? main : { branch, items: [run("lint", "pass")] };
-    const panel = await openRuns({ runsOn, notify: (message) => notes.push(message) });
+    const panel = await openRuns({ listRuns, notify: (message) => notes.push(message) });
     press(panel, RUNS_KEYS.watch);
 
     checkedOut = "feature";
@@ -324,8 +324,8 @@ describe("RunsPanel", () => {
 
   it("marks the watched run until it ends", async () => {
     let status: Status = "running";
-    const runsOn = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status)] });
-    const panel = await openRuns({ runsOn });
+    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status)] });
+    const panel = await openRuns({ listRuns });
 
     press(panel, RUNS_KEYS.watch);
     const watching = panel.render(30, idle);
@@ -339,11 +339,11 @@ describe("RunsPanel", () => {
     const notes: [string, string][] = [];
     let listed = [run("ci", "running")];
     let loads = 0;
-    const runsOn = async (): Promise<RunsView> => {
+    const listRuns = async (): Promise<RunsView> => {
       loads++;
       return { branch: "main", items: listed };
     };
-    const panel = await openRuns({ runsOn, notify: (message, level) => notes.push([message, level]) });
+    const panel = await openRuns({ listRuns, notify: (message, level) => notes.push([message, level]) });
     press(panel, RUNS_KEYS.watch);
     listed = [run("deploy", "running")];
 
@@ -361,7 +361,7 @@ describe("RunsPanel", () => {
     const notes: [string, string][] = [];
     let listed = [run("ci", "running")];
     let loads = 0;
-    const runsOn = async (): Promise<RunsView> => {
+    const listRuns = async (): Promise<RunsView> => {
       loads++;
       return { branch: "main", items: listed };
     };
@@ -369,7 +369,7 @@ describe("RunsPanel", () => {
       throw new Error("run 7 not found");
     };
     const notify = (message: string, level: string) => notes.push([message, level]);
-    const panel = await openRuns({ runsOn, lookUp, notify });
+    const panel = await openRuns({ listRuns, lookUp, notify });
     press(panel, RUNS_KEYS.watch);
     listed = [run("deploy", "running")];
 
@@ -389,7 +389,7 @@ describe("RunsPanel", () => {
     let listed = [run("ci", "running", "u/1")];
     let lookedUp: Status = "running";
     const panel = await openRuns({
-      runsOn: async () => ({ branch: "main", items: listed }),
+      listRuns: async () => ({ branch: "main", items: listed }),
       lookUp: async () => run("ci", lookedUp, "u/1"),
       notify: (message) => notes.push(message),
       reports,
@@ -412,10 +412,10 @@ describe("RunsPanel", () => {
   it("looks up a watched run only when its branch's list leaves it out, on whichever branch it is watched", async () => {
     const lookedUp: string[] = [];
     let mainLists = [run("ci", "running")];
-    const runsOn = async (branch = "main"): Promise<RunsView> =>
+    const listRuns = async (branch = "main"): Promise<RunsView> =>
       branch === "main" ? { branch, items: mainLists } : { branch, items: [] };
     const panel = await openRuns({
-      runsOn,
+      listRuns,
       lookUp: async (watched) => {
         lookedUp.push(watched.id);
         return run("ci", "running");
@@ -436,7 +436,7 @@ describe("RunsPanel", () => {
     const signals: (AbortSignal | undefined)[] = [];
     let listed = [run("ci", "running")];
     const panel = await openRuns({
-      runsOn: async () => ({ branch: "main", items: listed }),
+      listRuns: async () => ({ branch: "main", items: listed }),
       lookUp: (_watched, signal) => {
         signals.push(signal);
         return new Promise(() => {});
@@ -446,7 +446,7 @@ describe("RunsPanel", () => {
     listed = [];
     await vi.advanceTimersByTimeAsync(1000);
 
-    panel.stop();
+    panel.close();
 
     expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
   });
@@ -455,8 +455,8 @@ describe("RunsPanel", () => {
     const ended = async (end: Status) => {
       const notes: [string, string][] = [];
       let status: Status = "running";
-      const runsOn = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status)] });
-      const panel = await openRuns({ runsOn, notify: (message, level) => notes.push([message, level]) });
+      const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status)] });
+      const panel = await openRuns({ listRuns, notify: (message, level) => notes.push([message, level]) });
       press(panel, RUNS_KEYS.watch);
       status = end;
       await vi.advanceTimersByTimeAsync(3000);
@@ -473,11 +473,11 @@ describe("RunsPanel", () => {
   it("goes on watching a run when another is watched too, saying how each ended", async () => {
     const notes: string[] = [];
     const statuses: Record<string, Status> = { ci: "running", deploy: "running" };
-    const runsOn = async (): Promise<RunsView> => ({
+    const listRuns = async (): Promise<RunsView> => ({
       branch: "main",
       items: [run("ci", statuses.ci), run("deploy", statuses.deploy)],
     });
-    const panel = await openRuns({ runsOn, notify: (message) => notes.push(message) });
+    const panel = await openRuns({ listRuns, notify: (message) => notes.push(message) });
     press(panel, RUNS_KEYS.watch);
     panel.move(1);
     press(panel, RUNS_KEYS.watch);
@@ -497,8 +497,8 @@ describe("RunsPanel", () => {
   it("tells the agent about a failed watched run, and stops telling it when that is turned off, saying so", async () => {
     const { reports, told, remembered: saved } = spyReports();
     let status: Status = "running";
-    const runsOn = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status, "u/1")] });
-    const panel = await openRuns({ runsOn, reports, idleMs: 1000 });
+    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status, "u/1")] });
+    const panel = await openRuns({ listRuns, reports, idleMs: 1000 });
     const failWatched = async () => {
       status = "running";
       await vi.advanceTimersByTimeAsync(1000);
@@ -520,9 +520,9 @@ describe("RunsPanel", () => {
 
   it("keeps its runs on screen when a later load fails, saying what failed under them", async () => {
     let failing = false;
-    const runsOn = async (): Promise<RunsView> =>
+    const listRuns = async (): Promise<RunsView> =>
       failing ? { branch: "main", error: "gh: timed out" } : { branch: "main", items: [run("ci", "pass")] };
-    const panel = await openRuns({ runsOn, idleMs: 1000 });
+    const panel = await openRuns({ listRuns, idleMs: 1000 });
 
     failing = true;
     await vi.advanceTimersByTimeAsync(1000);
@@ -531,9 +531,9 @@ describe("RunsPanel", () => {
   });
 
   it("shows only what failed, not the runs of the branch it showed before, when the branch it follows next cannot be loaded", async () => {
-    const runsOn = async (branch = "main"): Promise<RunsView> =>
+    const listRuns = async (branch = "main"): Promise<RunsView> =>
       branch === "main" ? { branch, items: [run("ci", "pass")] } : { branch, error: "gh: timed out" };
-    const panel = await openRuns({ runsOn });
+    const panel = await openRuns({ listRuns });
 
     panel.follow("feature");
     await vi.advanceTimersByTimeAsync(250);
@@ -549,9 +549,9 @@ describe("RunsPanel", () => {
     let failing = false;
     let logLoads = 0;
     const panel = await openRuns({
-      runsOn: async () =>
+      listRuns: async () =>
         failing ? { branch: "main", error: "gh: timed out" } : { branch: "main", items: [run("ci", "running")] },
-      logsOf: async () => `load ${++logLoads}`,
+      readLogs: async () => `load ${++logLoads}`,
       showOutput,
       idleMs: 1000,
     });
@@ -569,41 +569,41 @@ describe("RunsPanel", () => {
     const { showOutput } = spyOutput();
     let logLoads = 0;
     const panel = await openRuns({
-      runsOn: runsOnMain(run("ci", "running")),
-      logsOf: async () => `load ${++logLoads}`,
+      listRuns: listRunsOnMain(run("ci", "running")),
+      readLogs: async () => `load ${++logLoads}`,
       showOutput,
     });
     press(panel, RUNS_KEYS.logs);
     await vi.advanceTimersByTimeAsync(1000);
     const whenStopped = logLoads;
 
-    panel.stop();
+    panel.close();
     await vi.advanceTimersByTimeAsync(5000);
 
     expect(logLoads - whenStopped).toBe(0);
   });
 
   it("sums itself up as how the followed branch's run went", async () => {
-    const panel = await openRuns({ runsOn: runsOnMain(run("ci", "pass")) });
+    const panel = await openRuns({ listRuns: listRunsOnMain(run("ci", "pass")) });
 
     expect(panel.summary()).toBe("Runs ✓ main");
   });
 
   it("sums itself up as failed when any workflow's newest run failed, whichever is listed first", async () => {
-    const panel = await openRuns({ runsOn: runsOnMain(run("lint", "pass"), run("ci", "fail")) });
+    const panel = await openRuns({ listRuns: listRunsOnMain(run("lint", "pass"), run("ci", "fail")) });
 
     expect(panel.summary()).toBe("Runs ✗ main");
   });
 
   it("leaves a workflow's older runs out of its summing up", async () => {
     const olderFailure = { ...run("ci", "fail"), id: "ci before the fix" };
-    const panel = await openRuns({ runsOn: runsOnMain(run("ci", "pass"), olderFailure) });
+    const panel = await openRuns({ listRuns: listRunsOnMain(run("ci", "pass"), olderFailure) });
 
     expect(panel.summary()).toBe("Runs ✓ main");
   });
 
   it("sums itself up with no mark for a branch that has no runs", async () => {
-    const panel = await openRuns({ runsOn: runsOnMain() });
+    const panel = await openRuns({ listRuns: listRunsOnMain() });
 
     expect(panel.summary()).toBe("Runs · main");
   });

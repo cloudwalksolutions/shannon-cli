@@ -1,20 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
-import { answering, declining, idle, pr, press, pressAndSettle } from "./doubles.ts";
-import { openPrs, prsOnMain } from "./panels.ts";
+import { decliningPrompts, idle, pr, press, pressAndSettle, stubPrompts } from "./doubles.ts";
+import { listPrsOnMain, openPrs } from "./panels.ts";
 
-const refusing = (why: string) => ({
-  after: () => "mine",
-  orFirst: () => "mine",
-  add: () => why,
-  change: () => why,
-  remove: () => why,
-  searchesOf: () => [],
+const rejectingScopes = (reason: string) => ({
+  findNext: () => "mine",
+  resolveName: () => "mine",
+  add: () => reason,
+  change: () => reason,
+  remove: () => reason,
+  listSearches: () => [],
 });
 
-function branchesChosen() {
+function spyShowRuns() {
   const chosen: (string | undefined)[] = [];
-  return { chosen, showRunsOf: (branch?: string) => chosen.push(branch) };
+  return { chosen, showRuns: (branch?: string) => chosen.push(branch) };
 }
 
 describe("PrsPanel", () => {
@@ -22,8 +22,8 @@ describe("PrsPanel", () => {
   afterEach(() => vi.useRealTimers());
 
   it("names no branch until a PR is chosen, then the chosen PR's branch as soon as the choice changes", async () => {
-    const { chosen, showRunsOf } = branchesChosen();
-    const panel = await openPrs({ list: prsOnMain(pr("1"), pr("2")), showRunsOf });
+    const { chosen, showRuns } = spyShowRuns();
+    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")), showRuns });
 
     panel.move(1);
 
@@ -31,7 +31,7 @@ describe("PrsPanel", () => {
   });
 
   it("marks the PR whose runs are shown once one is chosen, while the keyboard is elsewhere", async () => {
-    const panel = await openPrs({ list: prsOnMain(pr("1"), pr("2")) });
+    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")) });
     const before = panel.render(40, idle);
 
     panel.move(1);
@@ -43,8 +43,8 @@ describe("PrsPanel", () => {
   });
 
   it("names no branch for a move that goes nowhere", async () => {
-    const { chosen, showRunsOf } = branchesChosen();
-    const panel = await openPrs({ list: prsOnMain(pr("1")), showRunsOf });
+    const { chosen, showRuns } = spyShowRuns();
+    const panel = await openPrs({ list: listPrsOnMain(pr("1")), showRuns });
 
     panel.move(1);
 
@@ -52,24 +52,24 @@ describe("PrsPanel", () => {
   });
 
   it("says whether a move went anywhere", async () => {
-    const panel = await openPrs({ list: prsOnMain(pr("1"), pr("2")) });
+    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")) });
 
     expect([panel.move(-1), panel.move(1), panel.move(1)]).toEqual([false, true, false]);
   });
 
   it("goes to its first row, naming that PR's branch", async () => {
-    const { chosen, showRunsOf } = branchesChosen();
-    const panel = await openPrs({ list: prsOnMain(pr("1"), pr("2")), showRunsOf });
+    const { chosen, showRuns } = spyShowRuns();
+    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")), showRuns });
     panel.move(1);
 
-    panel.toTop();
+    panel.moveToTop();
 
     expect({ at: panel.badge(), named: chosen.at(-1) }).toEqual({ at: "1/2", named: "b1" });
   });
 
   it("chooses the row clicked, naming that PR's branch", async () => {
-    const { chosen, showRunsOf } = branchesChosen();
-    const panel = await openPrs({ list: prsOnMain(pr("1"), pr("2")), showRunsOf });
+    const { chosen, showRuns } = spyShowRuns();
+    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")), showRuns });
     panel.render(40, idle);
 
     panel.chooseRow(1);
@@ -78,16 +78,16 @@ describe("PrsPanel", () => {
   });
 
   it("goes to its last row, naming that PR's branch", async () => {
-    const { chosen, showRunsOf } = branchesChosen();
-    const panel = await openPrs({ list: prsOnMain(pr("1"), pr("2")), showRunsOf });
+    const { chosen, showRuns } = spyShowRuns();
+    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")), showRuns });
 
-    panel.toBottom();
+    panel.moveToBottom();
 
     expect({ at: panel.badge(), named: chosen.at(-1) }).toEqual({ at: "2/2", named: "b2" });
   });
 
   it("says which PR of how many is chosen, and nothing while there are none", async () => {
-    const some = await openPrs({ list: prsOnMain(pr("1"), pr("2"), pr("3")) });
+    const some = await openPrs({ list: listPrsOnMain(pr("1"), pr("2"), pr("3")) });
     const none = await openPrs();
 
     some.move(1);
@@ -97,7 +97,7 @@ describe("PrsPanel", () => {
 
   it("opens the chosen PR", async () => {
     const opened: string[] = [];
-    const panel = await openPrs({ list: prsOnMain(pr("9")), open: async (chosen) => void opened.push(chosen.id) });
+    const panel = await openPrs({ list: listPrsOnMain(pr("9")), open: async (chosen) => void opened.push(chosen.id) });
 
     press(panel, PRS_KEYS.open);
 
@@ -106,9 +106,9 @@ describe("PrsPanel", () => {
 
   it("opens the chosen PR when it is double-clicked", async () => {
     const opened: string[] = [];
-    const panel = await openPrs({ list: prsOnMain(pr("9")), open: async (chosen) => void opened.push(chosen.id) });
+    const panel = await openPrs({ list: listPrsOnMain(pr("9")), open: async (chosen) => void opened.push(chosen.id) });
 
-    panel.doubleClicked();
+    panel.handleDoubleClick();
 
     expect(opened).toEqual(["9"]);
   });
@@ -136,7 +136,7 @@ describe("PrsPanel", () => {
     let loads = 0;
     const panel = await openPrs({ list: async () => ({ branch: `b${++loads}`, items: [] }) });
 
-    panel.reload();
+    panel.refresh();
     await vi.advanceTimersByTimeAsync(0);
 
     expect(loads).toBe(2);
@@ -151,12 +151,12 @@ describe("PrsPanel", () => {
         loaded.push(scope);
         return { branch: "main", items: [] };
       },
-      ask: { for: async () => asked.shift(), whether: async () => true },
+      prompts: { askText: async () => asked.shift(), confirm: async () => true },
     });
     const beforeItStopped = loaded.length;
 
     await pressAndSettle(panel, PRS_KEYS.newScope);
-    panel.stop();
+    panel.close();
     answerLate("team:web");
     await vi.advanceTimersByTimeAsync(60_000);
 
@@ -171,8 +171,8 @@ describe("PrsPanel", () => {
         loaded.push(scope);
         return { branch: "main", items: [] };
       },
-      ask: answering("team", "team:web\nlabel:urgent\n"),
-      keepScopes: (yours) => kept.push(yours),
+      prompts: stubPrompts("team", "team:web\nlabel:urgent\n"),
+      saveScopes: (scopes) => kept.push(scopes),
     });
 
     await pressAndSettle(panel, PRS_KEYS.newScope);
@@ -186,9 +186,9 @@ describe("PrsPanel", () => {
 
   it("says under the list why a scope was not added, until the next move, and stays on the scope it showed", async () => {
     const panel = await openPrs({
-      list: prsOnMain(pr("1"), pr("2")),
-      ask: answering("team", "is:open"),
-      scopes: refusing("that name is taken"),
+      list: listPrsOnMain(pr("1"), pr("2")),
+      prompts: stubPrompts("team", "is:open"),
+      scopes: rejectingScopes("that name is taken"),
     });
 
     await pressAndSettle(panel, PRS_KEYS.newScope);
@@ -211,14 +211,14 @@ describe("PrsPanel", () => {
         loads++;
         return { branch: "main", items: [] };
       },
-      ask: {
-        for: async (_question, now) => {
-          filledIn.push(now);
+      prompts: {
+        askText: async (_question, initialText) => {
+          filledIn.push(initialText);
           return "author:@me\nis:open";
         },
-        whether: async () => true,
+        confirm: async () => true,
       },
-      keepScopes: (yours) => kept.push(yours),
+      saveScopes: (scopes) => kept.push(scopes),
     });
 
     await pressAndSettle(panel, PRS_KEYS.editScope);
@@ -231,7 +231,7 @@ describe("PrsPanel", () => {
   });
 
   it("says under the list why a scope's searches were not changed", async () => {
-    const panel = await openPrs({ ask: answering(""), scopes: refusing("the project sets it") });
+    const panel = await openPrs({ prompts: stubPrompts(""), scopes: rejectingScopes("the project sets it") });
 
     await pressAndSettle(panel, PRS_KEYS.editScope);
 
@@ -242,9 +242,9 @@ describe("PrsPanel", () => {
     const kept: unknown[] = [];
     const panel = await openPrs({
       scopeNames: ["mine"],
-      yourScopes: { team: ["team:web"] },
-      ask: answering(),
-      keepScopes: (yours) => kept.push(yours),
+      userScopes: { team: ["team:web"] },
+      prompts: stubPrompts(),
+      saveScopes: (scopes) => kept.push(scopes),
     });
     await pressAndSettle(panel, PRS_KEYS.nextScope);
     const onYours = panel.title();
@@ -258,9 +258,9 @@ describe("PrsPanel", () => {
     const kept: unknown[] = [];
     const panel = await openPrs({
       scopeNames: ["mine"],
-      yourScopes: { team: ["team:web"] },
-      ask: declining,
-      keepScopes: (yours) => kept.push(yours),
+      userScopes: { team: ["team:web"] },
+      prompts: decliningPrompts,
+      saveScopes: (scopes) => kept.push(scopes),
     });
     await pressAndSettle(panel, PRS_KEYS.nextScope);
 
@@ -270,7 +270,7 @@ describe("PrsPanel", () => {
   });
 
   it("says under the list why a scope stays when it cannot be removed", async () => {
-    const panel = await openPrs({ ask: answering(), scopes: refusing("it came with Shannon") });
+    const panel = await openPrs({ prompts: stubPrompts(), scopes: rejectingScopes("it came with Shannon") });
 
     await pressAndSettle(panel, PRS_KEYS.removeScope);
 
@@ -283,7 +283,7 @@ describe("PrsPanel", () => {
     ["the shown scope's searches", PRS_KEYS.editScope, [undefined]],
   ])("changes nothing when the question for %s is left unanswered", async (_question, key, answers) => {
     const kept: unknown[] = [];
-    const panel = await openPrs({ ask: answering(...answers), keepScopes: (yours) => kept.push(yours) });
+    const panel = await openPrs({ prompts: stubPrompts(...answers), saveScopes: (scopes) => kept.push(scopes) });
 
     await pressAndSettle(panel, key);
 
@@ -291,7 +291,7 @@ describe("PrsPanel", () => {
   });
 
   it("sums itself up as how many PRs the shown scope lists", async () => {
-    const panel = await openPrs({ list: prsOnMain(pr("1"), pr("2")) });
+    const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")) });
 
     expect(panel.summary()).toBe("PRs 2 mine");
   });
@@ -309,11 +309,11 @@ describe("PrsPanel", () => {
   });
 
   it("keeps its PRs, and the runs of the one chosen, when a later load fails, saying what failed under them", async () => {
-    const { chosen, showRunsOf } = branchesChosen();
+    const { chosen, showRuns } = spyShowRuns();
     let failing = false;
     const list = async () =>
       failing ? { branch: "main", error: "gh: timed out" } : { branch: "main", items: [pr("1"), pr("2")] };
-    const panel = await openPrs({ list, showRunsOf, idleMs: 1000 });
+    const panel = await openPrs({ list, showRuns, idleMs: 1000 });
     panel.move(1);
 
     failing = true;
@@ -343,7 +343,7 @@ describe("PrsPanel", () => {
     const list = async () => ({ branch: `b${++loads}`, items: [] });
     const panel = await openPrs({ list, idleMs: 1000 });
 
-    panel.stop();
+    panel.close();
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(loads).toBe(1);

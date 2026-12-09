@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openInTerminal, pauseScreen, type Terminal } from "../../cmd/agent/extensions/devloop/terminal.ts";
+import { buildScreenPause, openInTerminal, type Terminal } from "../../cmd/agent/extensions/devloop/terminal.ts";
 import { spyExec } from "./doubles.ts";
 
 const lazygit = { name: "lazygit", command: ["lazygit"], tmux: "split" as const };
@@ -7,11 +7,11 @@ const lazygit = { name: "lazygit", command: ["lazygit"], tmux: "split" as const 
 function spyTerminal(overrides: Partial<Terminal> = {}) {
   const notes: string[] = [];
   const terminal: Terminal = {
-    inTmux: false,
+    isInTmux: false,
     cwd: "/repo",
     exec: async () => ({ stdout: "", stderr: "", code: 0 }),
-    has: async () => true,
-    pause: (run) => run(),
+    hasProgram: async () => true,
+    pauseScreen: (run) => run(),
     spawn: async () => ({ code: 0 }),
     notify: (message) => notes.push(message),
     ...overrides,
@@ -42,9 +42,9 @@ describe("openInTerminal", () => {
 
   it("runs the configured command while pi's screen is paused, outside tmux, the agent free to work meanwhile", async () => {
     const steps: string[] = [];
-    let theToolEnds!: () => void;
+    let endTool!: () => void;
     const { terminal } = spyTerminal({
-      pause: async (run) => {
+      pauseScreen: async (run) => {
         steps.push("pause");
         const ended = await run();
         steps.push("resume");
@@ -53,7 +53,7 @@ describe("openInTerminal", () => {
       spawn: (command, args) => {
         steps.push([command, ...args].join(" "));
         return new Promise((resolve) => {
-          theToolEnds = () => resolve({ code: 0 });
+          endTool = () => resolve({ code: 0 });
         });
       },
     });
@@ -61,7 +61,7 @@ describe("openInTerminal", () => {
     const opened = openInTerminal({ ...lazygit, command: ["lazygit", "-p", "."] }, terminal);
     await new Promise((soon) => setTimeout(soon, 0));
     steps.push("the agent did some work");
-    theToolEnds();
+    endTool();
     await opened;
 
     expect(steps).toEqual(["pause", "lazygit -p .", "the agent did some work", "resume"]);
@@ -69,7 +69,7 @@ describe("openInTerminal", () => {
 
   it("says the tool is not installed, inside tmux, instead of opening an empty pane", async () => {
     const { exec, calls } = spyExec();
-    const { terminal, notes } = spyTerminal({ inTmux: true, exec, has: async () => false });
+    const { terminal, notes } = spyTerminal({ isInTmux: true, exec, hasProgram: async () => false });
 
     await openInTerminal(lazygit, terminal);
 
@@ -78,7 +78,7 @@ describe("openInTerminal", () => {
 
   it("says why when tmux won't open it", async () => {
     const { terminal, notes } = spyTerminal({
-      inTmux: true,
+      isInTmux: true,
       exec: async () => ({ stdout: "", stderr: "no space for new pane\n", code: 1 }),
     });
 
@@ -89,7 +89,7 @@ describe("openInTerminal", () => {
 
   it("says tmux failed, with its exit code, when tmux says nothing about why", async () => {
     const { terminal, notes } = spyTerminal({
-      inTmux: true,
+      isInTmux: true,
       exec: async () => ({ stdout: "", stderr: "", code: 1 }),
     });
 
@@ -99,21 +99,21 @@ describe("openInTerminal", () => {
   });
 
   it("opens beside pi in tmux, in the project, as a split or a popup", async () => {
-    const opened = async (tmux: "split" | "popup") => {
+    const openInTmux = async (tmux: "split" | "popup") => {
       const { exec, calls } = spyExec();
-      const { terminal } = spyTerminal({ inTmux: true, exec });
+      const { terminal } = spyTerminal({ isInTmux: true, exec });
       await openInTerminal({ ...lazygit, tmux }, terminal);
       return calls;
     };
 
-    expect(await opened("split")).toEqual([["tmux", "split-window", "-h", "-c", "/repo", "lazygit"]]);
-    expect(await opened("popup")).toEqual([
+    expect(await openInTmux("split")).toEqual([["tmux", "split-window", "-h", "-c", "/repo", "lazygit"]]);
+    expect(await openInTmux("popup")).toEqual([
       ["tmux", "display-popup", "-E", "-w", "90%", "-h", "90%", "-d", "/repo", "lazygit"],
     ]);
   });
 });
 
-describe("pauseScreen", () => {
+describe("buildScreenPause", () => {
   it("hands the terminal over while it runs, then takes it back and redraws everything", async () => {
     const steps: string[] = [];
     const tui = {
@@ -125,7 +125,7 @@ describe("pauseScreen", () => {
       custom: (factory: (...args: unknown[]) => unknown) =>
         new Promise((resolve) => factory(tui, {}, {}, (value: unknown) => resolve(value))),
     };
-    const ended = await pauseScreen(ui as never)(async () => {
+    const ended = await buildScreenPause(ui as never)(async () => {
       steps.push("run");
       return { code: 1 };
     });
@@ -145,7 +145,7 @@ describe("pauseScreen", () => {
         new Promise((resolve) => factory(tui, {}, {}, (value: unknown) => resolve(value))),
     };
 
-    const ended = await pauseScreen(ui as never)(async () => {
+    const ended = await buildScreenPause(ui as never)(async () => {
       throw new Error("the command holds a character it may not");
     });
 

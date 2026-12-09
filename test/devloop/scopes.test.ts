@@ -2,18 +2,18 @@ import { describe, expect, it } from "vitest";
 import { Scopes, type ScopesByName } from "../../cmd/agent/extensions/devloop/scopes.ts";
 import { fakeScopesFile } from "./doubles.ts";
 
-const shipped = { mine: ["author:@me"], all: ["is:open"] };
+const defaults = { mine: ["author:@me"], all: ["is:open"] };
 
-function scopes(held: ScopesByName = {}, first = "mine", projects: ScopesByName = {}) {
-  const yours = fakeScopesFile(held);
-  return { scopes: new Scopes(first, { shipped, yours, projects }), yours };
+function buildScopes(userScopes: ScopesByName = {}, defaultName = "mine", project: ScopesByName = {}) {
+  const user = fakeScopesFile(userScopes);
+  return { scopes: new Scopes(defaultName, { defaults, user, project }), user };
 }
 
 describe("Scopes", () => {
   it("names the one shown first, then the rest, yours after the ones that came with it", () => {
-    const { scopes: listed } = scopes({ team: ["team:web"] }, "all");
+    const { scopes } = buildScopes({ team: ["team:web"] }, "all");
 
-    expect({ names: listed.names(), team: listed.searchesOf("team"), all: listed.searchesOf("all") }).toEqual({
+    expect({ names: scopes.listNames(), team: scopes.listSearches("team"), all: scopes.listSearches("all") }).toEqual({
       names: ["all", "mine", "team"],
       team: ["team:web"],
       all: ["is:open"],
@@ -21,48 +21,52 @@ describe("Scopes", () => {
   });
 
   it("names the scope after another, going round to the first after the last", () => {
-    const { scopes: listed } = scopes({ team: ["team:web"] });
+    const { scopes } = buildScopes({ team: ["team:web"] });
 
-    expect(["mine", "all", "team"].map((name) => listed.after(name))).toEqual(["all", "team", "mine"]);
+    expect(["mine", "all", "team"].map((name) => scopes.findNext(name))).toEqual(["all", "team", "mine"]);
   });
 
   it("stands in the first scope for one that is not there", () => {
-    const { scopes: listed } = scopes();
+    const { scopes } = buildScopes();
 
-    expect([listed.orFirst("all"), listed.orFirst("gone"), listed.orFirst(undefined)]).toEqual(["all", "mine", "mine"]);
+    expect([scopes.resolveName("all"), scopes.resolveName("gone"), scopes.resolveName(undefined)]).toEqual([
+      "all",
+      "mine",
+      "mine",
+    ]);
   });
 
   it("takes a name every object has for an ordinary free name, and stands in the first scope for it until it is added", () => {
-    const { scopes: listed } = scopes();
+    const { scopes } = buildScopes();
 
     expect({
-      before: listed.orFirst("constructor"),
-      added: listed.add("toString", ["is:open"]),
-      changed: listed.change("valueOf", ["is:open"]),
-      names: listed.names(),
+      before: scopes.resolveName("constructor"),
+      added: scopes.add("toString", ["is:open"]),
+      changed: scopes.change("valueOf", ["is:open"]),
+      names: scopes.listNames(),
     }).toEqual({ before: "mine", added: undefined, changed: undefined, names: ["mine", "all", "toString", "valueOf"] });
   });
 
   it("refuses a name that is not plain text on one line, saying so", () => {
-    const { scopes: listed, yours } = scopes();
+    const { scopes, user } = buildScopes();
 
     expect({
-      refused: ["\u001b[2Jteam", "team\nweb", "team\tweb"].map((name) => listed.add(name, ["is:open"])),
-      kept: yours.scopes(),
+      refused: ["\u001b[2Jteam", "team\nweb", "team\tweb"].map((name) => scopes.add(name, ["is:open"])),
+      kept: user.readScopes(),
     }).toEqual({ refused: Array(3).fill("A scope's name must be plain text on one line"), kept: {} });
   });
 
   it("adds a scope as one of yours and keeps it, refusing one with no name, no searches or a name in use", () => {
-    const { scopes: listed, yours } = scopes();
+    const { scopes, user } = buildScopes();
 
     const refusals = [
-      listed.add("team", ["team:web"]),
-      listed.add("", ["is:draft"]),
-      listed.add("drafts", []),
-      listed.add("mine", ["is:draft"]),
+      scopes.add("team", ["team:web"]),
+      scopes.add("", ["is:draft"]),
+      scopes.add("drafts", []),
+      scopes.add("mine", ["is:draft"]),
     ];
 
-    expect({ refused: refusals.map((why) => typeof why), names: listed.names(), kept: yours.scopes() }).toEqual({
+    expect({ refused: refusals.map((why) => typeof why), names: scopes.listNames(), kept: user.readScopes() }).toEqual({
       refused: ["undefined", "string", "string", "string"],
       names: ["mine", "all", "team"],
       kept: { team: ["team:web"] },
@@ -70,14 +74,14 @@ describe("Scopes", () => {
   });
 
   it("changes a scope's searches, keeping the change as yours even for one that came with it, but not to none", () => {
-    const { scopes: listed, yours } = scopes();
+    const { scopes, user } = buildScopes();
 
-    const refusals = [listed.change("mine", ["author:@me", "assignee:@me"]), listed.change("all", [])];
+    const refusals = [scopes.change("mine", ["author:@me", "assignee:@me"]), scopes.change("all", [])];
 
     expect({
       refused: refusals.map((why) => typeof why),
-      mine: listed.searchesOf("mine"),
-      kept: yours.scopes(),
+      mine: scopes.listSearches("mine"),
+      kept: user.readScopes(),
     }).toEqual({
       refused: ["undefined", "string"],
       mine: ["author:@me", "assignee:@me"],
@@ -86,11 +90,11 @@ describe("Scopes", () => {
   });
 
   it("lets the project's scopes win over yours, and refuses to change one the project sets", () => {
-    const { scopes: listed, yours } = scopes({ team: ["team:web"] }, "mine", { team: ["team:platform"] });
+    const { scopes, user } = buildScopes({ team: ["team:web"] }, "mine", { team: ["team:platform"] });
 
-    const refused = listed.change("team", ["team:mobile"]);
+    const refused = scopes.change("team", ["team:mobile"]);
 
-    expect({ refused: typeof refused, team: listed.searchesOf("team"), kept: yours.scopes() }).toEqual({
+    expect({ refused: typeof refused, team: scopes.listSearches("team"), kept: user.readScopes() }).toEqual({
       refused: "string",
       team: ["team:platform"],
       kept: { team: ["team:web"] },
@@ -98,18 +102,18 @@ describe("Scopes", () => {
   });
 
   it("removes a scope of yours, putting back the one it replaced, and refuses the rest", () => {
-    const { scopes: listed, yours } = scopes(
+    const { scopes, user } = buildScopes(
       { team: ["team:web"], all: ["is:open", "draft:false"], first: ["x"] },
       "first",
     );
 
-    const refusals = [listed.remove("team"), listed.remove("all"), listed.remove("mine"), listed.remove("first")];
+    const refusals = [scopes.remove("team"), scopes.remove("all"), scopes.remove("mine"), scopes.remove("first")];
 
     expect({
       refused: refusals.map((why) => typeof why),
-      names: listed.names(),
-      all: listed.searchesOf("all"),
-      kept: yours.scopes(),
+      names: scopes.listNames(),
+      all: scopes.listSearches("all"),
+      kept: user.readScopes(),
     }).toEqual({
       refused: ["undefined", "undefined", "string", "string"],
       names: ["first", "mine", "all"],
@@ -119,24 +123,24 @@ describe("Scopes", () => {
   });
 
   it("lists a scope another session has saved since it started, and keeps that one when it adds its own", () => {
-    const { scopes: listed, yours } = scopes();
-    yours.set("urgent", ["label:urgent"]);
+    const { scopes, user } = buildScopes();
+    user.set("urgent", ["label:urgent"]);
 
-    listed.add("team", ["team:web"]);
+    scopes.add("team", ["team:web"]);
 
-    expect({ names: listed.names(), kept: yours.scopes() }).toEqual({
+    expect({ names: scopes.listNames(), kept: user.readScopes() }).toEqual({
       names: ["mine", "all", "urgent", "team"],
       kept: { urgent: ["label:urgent"], team: ["team:web"] },
     });
   });
 
   it("changes nothing, and says why, when the change cannot be saved", () => {
-    const yours = { ...fakeScopesFile(), set: () => "Couldn't save devloop.json" };
-    const listed = new Scopes("mine", { shipped, yours, projects: {} });
+    const user = { ...fakeScopesFile(), set: () => "Couldn't save devloop.json" };
+    const scopes = new Scopes("mine", { defaults, user, project: {} });
 
-    const refused = listed.add("team", ["team:web"]);
+    const refused = scopes.add("team", ["team:web"]);
 
-    expect({ refused, names: listed.names() }).toEqual({
+    expect({ refused, names: scopes.listNames() }).toEqual({
       refused: "Couldn't save devloop.json",
       names: ["mine", "all"],
     });

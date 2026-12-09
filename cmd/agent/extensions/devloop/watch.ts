@@ -1,12 +1,12 @@
 import type { Pipeline } from "./pipeline.ts";
 import { isRunning, type Run, type RunsView, type Status } from "./runs.ts";
 
-function failureReport(run: Run, branch: string): string {
-  const failed = `Pipeline run ${run.name} failed on ${branch}`;
-  return run.url ? `${failed}: ${run.url}` : failed;
+function buildFailureReport(run: Run, branch: string): string {
+  const message = `Pipeline run ${run.name} failed on ${branch}`;
+  return run.url ? `${message}: ${run.url}` : message;
 }
 
-const ENDED: Record<Status, string> = {
+const STATUS_VERBS: Record<Status, string> = {
   running: "is running",
   pass: "passed",
   fail: "failed",
@@ -14,9 +14,9 @@ const ENDED: Record<Status, string> = {
   unknown: "ended",
 };
 
-type LookedUp = Map<string, Run | Error | undefined>;
+type RunLookups = Map<string, Run | Error | undefined>;
 
-export type Outcome = { said: string; level: "info" | "error"; failure?: string };
+export type Outcome = { message: string; level: "info" | "error"; failure?: string };
 
 export class Watch {
   constructor(
@@ -24,79 +24,80 @@ export class Watch {
     readonly branch: string,
   ) {}
 
-  outcomeAmong(listed: Run[], lookedUp: LookedUp = new Map()): Outcome | undefined {
+  findOutcome(listed: Run[], lookups: RunLookups = new Map()): Outcome | undefined {
     const { branch } = this;
-    const now = listed.find((run) => run.id === this.run.id) ?? lookedUp.get(this.run.id);
+    const current = listed.find((run) => run.id === this.run.id) ?? lookups.get(this.run.id);
     const { name } = this.run;
-    if (now instanceof Error) return { said: `Stopped watching ${name} on ${branch}: ${now.message}`, level: "info" };
-    if (!now) return { said: `Stopped watching ${name}: it is no longer listed on ${branch}`, level: "info" };
-    if (isRunning(now)) return undefined;
-    const said = `Run ${now.name} ${ENDED[now.status]} on ${branch}`;
-    return now.status === "fail"
-      ? { said, level: "error", failure: failureReport(now, branch) }
-      : { said, level: "info" };
+    if (current instanceof Error)
+      return { message: `Stopped watching ${name} on ${branch}: ${current.message}`, level: "info" };
+    if (!current) return { message: `Stopped watching ${name}: it is no longer listed on ${branch}`, level: "info" };
+    if (isRunning(current)) return undefined;
+    const message = `Run ${current.name} ${STATUS_VERBS[current.status]} on ${branch}`;
+    return current.status === "fail"
+      ? { message, level: "error", failure: buildFailureReport(current, branch) }
+      : { message, level: "info" };
   }
 }
 
-type Refreshed = { view: RunsView; outcomes: Outcome[] };
+type RefreshResult = { view: RunsView; outcomes: Outcome[] };
 
 export class WatchedRuns {
-  private held: Watch[] = [];
+  private watches: Watch[] = [];
 
-  constructor(private readonly pipeline: Pick<Pipeline, "runsOn" | "lookUp">) {}
+  constructor(private readonly pipeline: Pick<Pipeline, "listRuns" | "lookUp">) {}
 
-  get any(): boolean {
-    return this.held.length > 0;
+  get hasAny(): boolean {
+    return this.watches.length > 0;
   }
 
   includes(run: Run, branch: string): boolean {
-    return this.held.some((watch) => watch.run.id === run.id && watch.branch === branch);
+    return this.watches.some((watch) => watch.run.id === run.id && watch.branch === branch);
   }
 
   toggle(run: Run, branch: string): boolean {
     if (this.includes(run, branch)) {
-      this.held = this.held.filter((watch) => watch.run.id !== run.id || watch.branch !== branch);
+      this.watches = this.watches.filter((watch) => watch.run.id !== run.id || watch.branch !== branch);
       return true;
     }
     if (!isRunning(run)) return false;
-    this.held.push(new Watch(run, branch));
+    this.watches.push(new Watch(run, branch));
     return true;
   }
 
-  async refresh(followed: string | undefined, signal: AbortSignal): Promise<Refreshed> {
-    const view = await this.pipeline.runsOn(followed, signal);
-    const elsewhere = this.branchesOtherThan(view.branch);
-    const views = [view, ...(await Promise.all(elsewhere.map((branch) => this.pipeline.runsOn(branch, signal))))];
-    const lookedUp = await this.lookUpRunsMissingFrom(views, signal);
-    const outcomes = views.flatMap(({ branch, items }) => (items ? this.endThoseOver(branch, items, lookedUp) : []));
+  async refresh(followedBranch: string | undefined, signal: AbortSignal): Promise<RefreshResult> {
+    const view = await this.pipeline.listRuns(followedBranch, signal);
+    const otherBranches = this.listOtherBranches(view.branch);
+    const views = [view, ...(await Promise.all(otherBranches.map((branch) => this.pipeline.listRuns(branch, signal))))];
+    const lookups = await this.lookUpMissingRuns(views, signal);
+    const outcomes = views.flatMap(({ branch, items }) => (items ? this.removeEnded(branch, items, lookups) : []));
     return { view, outcomes };
   }
 
-  private branchesOtherThan(branch: string): string[] {
-    const others = this.held.map((watch) => watch.branch).filter((watched) => watched !== branch);
+  private listOtherBranches(branch: string): string[] {
+    const others = this.watches.map((watch) => watch.branch).filter((watched) => watched !== branch);
     return [...new Set(others)];
   }
 
-  private async lookUpRunsMissingFrom(views: RunsView[], signal: AbortSignal): Promise<LookedUp> {
-    const missing = views.flatMap(({ branch, items }) => (items ? this.missingFrom(branch, items) : []));
+  private async lookUpMissingRuns(views: RunsView[], signal: AbortSignal): Promise<RunLookups> {
+    const missing = views.flatMap(({ branch, items }) => (items ? this.listMissingRuns(branch, items) : []));
     const lookUp = (run: Run) => this.pipeline.lookUp(run, signal).catch((error: Error) => error);
     return new Map(await Promise.all(missing.map(async (run) => [run.id, await lookUp(run)] as const)));
   }
 
-  private missingFrom(branch: string, listed: Run[]): Run[] {
-    return this.held
+  private listMissingRuns(branch: string, listed: Run[]): Run[] {
+    return this.watches
       .filter((watch) => watch.branch === branch && !listed.some((run) => run.id === watch.run.id))
       .map((watch) => watch.run);
   }
 
-  private endThoseOver(branch: string, listed: Run[], lookedUp: LookedUp): Outcome[] {
-    const ended = this.held
+  private removeEnded(branch: string, listed: Run[], lookups: RunLookups): Outcome[] {
+    const ended = this.watches
       .filter((watch) => watch.branch === branch)
       .flatMap((watch) => {
-        const outcome = watch.outcomeAmong(listed, lookedUp);
+        const outcome = watch.findOutcome(listed, lookups);
         return outcome ? [{ watch, outcome }] : [];
       });
-    this.held = this.held.filter((watch) => !ended.some((over) => over.watch === watch));
-    return ended.map((over) => over.outcome);
+    this.watches = this.watches.filter((watch) => !ended.some((entry) => entry.watch === watch));
+    return ended.map((entry) => entry.outcome);
   }
 }

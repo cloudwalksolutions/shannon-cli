@@ -1,21 +1,23 @@
 import { type Static, type TObject, Type } from "typebox";
 import { isServer, type Program, type ProjectPrograms } from "./project-programs.ts";
 import type { Server } from "./server.ts";
-import { visibleText } from "./text.ts";
+import { sanitizeText } from "./text.ts";
 
-const LINES_READ = 100;
+const DEFAULT_LOG_LINES = 100;
 
-const Named = Type.Object({ name: Type.String({ description: "The program's name, as list_programs gives it" }) });
+const NameParams = Type.Object({
+  name: Type.String({ description: "The program's name, as list_programs gives it" }),
+});
 
-const Logs = Type.Object({
-  ...Named.properties,
+const LogsParams = Type.Object({
+  ...NameParams.properties,
   lines: Type.Optional(
-    Type.Integer({ minimum: 1, description: `How many of its last lines, ${LINES_READ} if left out` }),
+    Type.Integer({ minimum: 1, description: `How many of its last lines, ${DEFAULT_LOG_LINES} if left out` }),
   ),
 });
 
-const Started = Type.Object({
-  ...Named.properties,
+const StartParams = Type.Object({
+  ...NameParams.properties,
   instance: Type.Optional(
     Type.Integer({
       minimum: 1,
@@ -25,16 +27,16 @@ const Started = Type.Object({
   ),
 });
 
-type Asked = Static<typeof Logs> & Static<typeof Started>;
+type ToolParams = Static<typeof LogsParams> & Static<typeof StartParams>;
 
 export type ProgramTool<Params extends TObject = TObject> = {
   name: string;
-  does: string;
+  description: string;
   parameters: Params;
-  answer(params: Static<Params>): Promise<string>;
+  execute(params: Static<Params>): Promise<string>;
 };
 
-type Programs = Pick<ProjectPrograms, "all" | "find" | "startOrRestart" | "stop" | "check" | "addCopy">;
+type Programs = Pick<ProjectPrograms, "all" | "find" | "startOrRestart" | "stop" | "checkPorts" | "addCopy">;
 
 const describeStatus = (program: Program) => (program.status === "elsewhere" ? "runs elsewhere" : program.status);
 
@@ -49,31 +51,31 @@ function describeProgram(program: Program): string {
 }
 
 const takeLastLines = (output: string, count: number) =>
-  output.trimEnd().split(/\r?\n/).slice(-count).map(visibleText).join("\n");
+  output.trimEnd().split(/\r?\n/).slice(-count).map(sanitizeText).join("\n");
 
-const explainLeavingAlone = (server: Server) =>
+const describeRunningElsewhere = (server: Server) =>
   `${server.name} already runs outside Shannon: its port ${server.port} answers. It is the user's, so it was left alone.`;
 
 export function buildProgramTools(programs: Programs): ProgramTool[] {
-  const answerAboutNamedProgram = (act: (program: Program, params: Asked) => Promise<string> | string) => {
-    return async (params: Asked) => {
-      await programs.check();
+  const findThenRun = (run: (program: Program, params: ToolParams) => Promise<string> | string) => {
+    return async (params: ToolParams) => {
+      await programs.checkPorts();
       const program = programs.find(params.name);
-      if (program) return act(program, params);
-      const names = (programs.all ?? []).map((each) => each.name).join(", ");
+      if (program) return run(program, params);
+      const names = (programs.all ?? []).map((other) => other.name).join(", ");
       return `There is no program called ${params.name}. The programs are: ${names}`;
     };
   };
-  const start = async (named: Program, { instance }: Asked) => {
-    const program = instance === undefined ? named : programs.addCopy(named, instance);
+  const start = async (found: Program, { instance }: ToolParams) => {
+    const program = instance === undefined ? found : programs.addCopy(found, instance);
     if (typeof program === "string") return program;
     await programs.startOrRestart(program);
     if (!isServer(program)) return `${program.name} ${program.status === "pass" ? "passed" : describeFailure(program)}`;
-    if (program.status === "elsewhere") return explainLeavingAlone(program);
+    if (program.status === "elsewhere") return describeRunningElsewhere(program);
     return program.status === "running" ? `${program.name} is running` : describeFailure(program);
   };
   const stop = async (program: Program) => {
-    if (program.status === "elsewhere") return explainLeavingAlone(program as Server);
+    if (program.status === "elsewhere") return describeRunningElsewhere(program as Server);
     if (!program.isUp) return `${program.name} is not running`;
     await programs.stop(program);
     return `${program.name} is ${program.status === "fail" ? "still up: stopping it failed" : "stopped"}`;
@@ -81,39 +83,41 @@ export function buildProgramTools(programs: Programs): ProgramTool[] {
   const tools: ProgramTool<TObject>[] = [
     {
       name: "list_programs",
-      does: "List the project's servers and jobs from .shannon/programs: what each is, whether it is running, its port and its command.",
+      description:
+        "List the project's servers and jobs from .shannon/programs: what each is, whether it is running, its port and its command.",
       parameters: Type.Object({}),
-      answer: async () => {
-        await programs.check();
+      execute: async () => {
+        await programs.checkPorts();
         if (!programs.all) return "This project has no .shannon/programs.yaml, so there are no programs to start.";
         return programs.all.map(describeProgram).join("\n");
       },
     },
     {
       name: "read_program_logs",
-      does: "Read the last lines one of the project's programs has printed since Shannon started it.",
-      parameters: Logs,
-      answer: answerAboutNamedProgram((program, { lines = LINES_READ }) => {
+      description: "Read the last lines one of the project's programs has printed since Shannon started it.",
+      parameters: LogsParams,
+      execute: findThenRun((program, { lines = DEFAULT_LOG_LINES }) => {
         return takeLastLines(program.readOutput() ?? "", lines) || `${program.name} has printed nothing`;
       }),
     },
     {
       name: "start_program",
-      does: "Start one of the project's servers, or restart it if Shannon already runs it, or run one of its jobs to its end. Answers once the server is up or the job has ended. With an instance number, starts another copy of a server on its own port.",
-      parameters: Started,
-      answer: answerAboutNamedProgram(start),
+      description:
+        "Start one of the project's servers, or restart it if Shannon already runs it, or run one of its jobs to its end. Answers once the server is up or the job has ended. With an instance number, starts another copy of a server on its own port.",
+      parameters: StartParams,
+      execute: findThenRun(start),
     },
     {
       name: "stop_program",
-      does: "Stop one of the project's programs that Shannon started.",
-      parameters: Named,
-      answer: answerAboutNamedProgram(stop),
+      description: "Stop one of the project's programs that Shannon started.",
+      parameters: NameParams,
+      execute: findThenRun(stop),
     },
   ];
   return tools;
 }
 
 function describeFailure(program: Program): string {
-  const printed = takeLastLines(program.readOutput() ?? "", LINES_READ);
-  return `${program.name} has failed. What it printed last:\n${printed}`;
+  const lastLines = takeLastLines(program.readOutput() ?? "", DEFAULT_LOG_LINES);
+  return `${program.name} has failed. What it printed last:\n${lastLines}`;
 }

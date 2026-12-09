@@ -5,9 +5,9 @@ import type { RunnerStatus } from "./test-runner.ts";
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-type Shown = Status | RunnerStatus | "up" | "elsewhere";
+type IconStatus = Status | RunnerStatus | "up" | "elsewhere";
 
-const ICONS: Record<Exclude<Shown, "running">, [token: ThemeColor, glyph: string]> = {
+const ICONS: Record<Exclude<IconStatus, "running">, [token: ThemeColor, glyph: string]> = {
   pass: ["success", "✓"],
   fail: ["error", "✗"],
   stopped: ["muted", "■"],
@@ -19,7 +19,7 @@ const ICONS: Record<Exclude<Shown, "running">, [token: ThemeColor, glyph: string
   elsewhere: ["muted", "◌"],
 };
 
-export function statusIcon(theme: Paint, status: Shown, spin: number): string {
+export function drawStatusIcon(theme: Paint, status: IconStatus, spin: number): string {
   if (status === "running") return theme.fg("accent", SPINNER[spin % SPINNER.length]);
   const [token, glyph] = ICONS[status];
   return theme.fg(token, glyph);

@@ -1,6 +1,6 @@
 import { type Static, Type } from "typebox";
 import type { Listing } from "./row-list.ts";
-import { closed } from "./schema.ts";
+import { defineStrictObject } from "./schema.ts";
 
 const StatusSchema = Type.Union([
   Type.Literal("running"),
@@ -10,11 +10,11 @@ const StatusSchema = Type.Union([
   Type.Literal("unknown"),
 ]);
 
-export const ProviderSchema = closed({
+export const ProviderSchema = defineStrictObject({
   list: Type.Array(Type.String(), { minItems: 1 }),
   logs: Type.Optional(Type.Array(Type.String(), { minItems: 1 })),
   view: Type.Optional(Type.Array(Type.String(), { minItems: 1 })),
-  fields: closed({
+  fields: defineStrictObject({
     id: Type.String(),
     name: Type.String(),
     url: Type.Optional(Type.String()),
@@ -33,14 +33,14 @@ export type Run = { id: string; name: string; url: string; status: Status; title
 
 export const isRunning = (run: Run) => run.status === "running";
 
-const WORST_IS_LOWEST: Record<Status, number> = { fail: 0, running: 1, unknown: 2, pass: 3, skipped: 4 };
+const STATUS_SEVERITY_RANK: Record<Status, number> = { fail: 0, running: 1, unknown: 2, pass: 3, skipped: 4 };
 
-export function worstStatusNow(newestFirst: Run[]): Status | undefined {
-  const newestOfEach = newestFirst.filter(
-    (run, at) => newestFirst.findIndex((other) => other.name === run.name) === at,
+export function findWorstStatus(newestFirst: Run[]): Status | undefined {
+  const latestByName = newestFirst.filter(
+    (run, index) => newestFirst.findIndex((other) => other.name === run.name) === index,
   );
-  const statuses = newestOfEach.map((run) => run.status);
-  return statuses.toSorted((one, other) => WORST_IS_LOWEST[one] - WORST_IS_LOWEST[other])[0];
+  const statuses = latestByName.map((run) => run.status);
+  return statuses.toSorted((one, other) => STATUS_SEVERITY_RANK[one] - STATUS_SEVERITY_RANK[other])[0];
 }
 
 export type RunsView = { branch: string } & Listing<Run>;

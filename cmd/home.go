@@ -16,37 +16,37 @@ func (p platform) isWindows() bool {
 	return p.os == "windows"
 }
 
-func (p platform) nameProgram(name, onWindows string) string {
+func (p platform) nameProgram(name, windowsExt string) string {
 	if p.isWindows() {
-		return name + onWindows
+		return name + windowsExt
 	}
 	return name
 }
 
 func (p platform) replaceProgram(path string, data []byte) error {
-	installed, err := os.Stat(path)
+	info, err := os.Stat(path)
 	if err != nil {
-		return replaceWhole(path, data, 0o755)
+		return writeFileAtomic(path, data, 0o755)
 	}
-	takeItsPlace := func() error { return replaceWhole(path, data, installed.Mode().Perm()) }
+	write := func() error { return writeFileAtomic(path, data, info.Mode().Perm()) }
 	if p.isWindows() {
-		return withProgramSetAside(path, takeItsPlace)
+		return installWithBackup(path, write)
 	}
-	return takeItsPlace()
+	return write()
 }
 
-func withProgramSetAside(path string, install func() error) error {
-	aside, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".old.*")
+func installWithBackup(path string, install func() error) error {
+	backup, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".old.*")
 	if err != nil {
 		return err
 	}
-	_ = aside.Close()
-	if err := os.Rename(path, aside.Name()); err != nil {
-		_ = os.Remove(aside.Name())
+	_ = backup.Close()
+	if err := os.Rename(path, backup.Name()); err != nil {
+		_ = os.Remove(backup.Name())
 		return err
 	}
 	if err := install(); err != nil {
-		return errors.Join(err, os.Rename(aside.Name(), path))
+		return errors.Join(err, os.Rename(backup.Name(), path))
 	}
 	return nil
 }
@@ -61,20 +61,20 @@ func (env Env) shannonHome() shannonHome {
 	return shannonHome(filepath.Join(env.Home, ".shannon"))
 }
 
-func (home shannonHome) file(name ...string) string {
-	return filepath.Join(append([]string{string(home)}, name...)...)
+func (h shannonHome) path(name ...string) string {
+	return filepath.Join(append([]string{string(h)}, name...)...)
 }
 
-func (home shannonHome) agentFolder() agentFolder {
-	return agentFolder(home.file("agent"))
+func (h shannonHome) agentFolder() agentFolder {
+	return agentFolder(h.path("agent"))
 }
 
 type agentFolder string
 
-func (folder agentFolder) file(name ...string) string {
-	return filepath.Join(append([]string{string(folder)}, name...)...)
+func (a agentFolder) path(name ...string) string {
+	return filepath.Join(append([]string{string(a)}, name...)...)
 }
 
-func (folder agentFolder) variable() string {
-	return "PI_CODING_AGENT_DIR=" + string(folder)
+func (a agentFolder) envVar() string {
+	return "PI_CODING_AGENT_DIR=" + string(a)
 }

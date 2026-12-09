@@ -21,29 +21,29 @@ import (
 )
 
 type fakeOllama struct {
-	mu      sync.Mutex
-	models  map[string][]string
-	created map[string]map[string]any
-	pulled  []string
-	refuse  string
-	upOnce  string
-	wedged  bool
+	mu            sync.Mutex
+	models        map[string][]string
+	created       map[string]map[string]any
+	pulled        []string
+	failCreateFor string
+	readyFile     string
+	isHanging     bool
 
-	neverAnswers  string
-	cannotPull    bool
-	theSpecIsOver chan struct{}
+	hangingPath string
+	failsPull   bool
+	specDone    chan struct{}
 }
 
 func (o *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if o.wedged || r.URL.Path == o.neverAnswers {
+	if o.isHanging || r.URL.Path == o.hangingPath {
 		select {
-		case <-o.theSpecIsOver:
+		case <-o.specDone:
 		case <-time.After(5 * time.Second):
 		}
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if _, err := os.Stat(o.upOnce); o.upOnce != "" && err != nil {
+	if _, err := os.Stat(o.readyFile); o.readyFile != "" && err != nil {
 		http.Error(w, "not installed yet", http.StatusServiceUnavailable)
 		return
 	}
@@ -70,7 +70,7 @@ func (o *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"capabilities": capabilities})
 	case "/api/create":
 		name := body["model"].(string)
-		if o.refuse == name {
+		if o.failCreateFor == name {
 			http.Error(w, `{"error":"no space left on device"}`, http.StatusInternalServerError)
 			return
 		}
@@ -78,7 +78,7 @@ func (o *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		o.models[name] = o.models[body["from"].(string)]
 		fmt.Fprintln(w, `{"status":"success"}`)
 	case "/api/pull":
-		if o.cannotPull {
+		if o.failsPull {
 			http.Error(w, `{"error":"no space left on device"}`, http.StatusInternalServerError)
 			return
 		}
@@ -91,7 +91,7 @@ func (o *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func describeLocalProvider(ollama string, models ...string) string {
+func formatLocalProvider(ollama string, models ...string) string {
 	return `{"baseUrl": "` + ollama + `/v1", "api": "openai-completions", "apiKey": "local", "models": [` +
 		strings.Join(models, ",") + `]}`
 }
@@ -109,16 +109,16 @@ var _ = Describe("shannon, with local models", func() {
 		interactive bool
 		memory      uint64
 		answer      string
-		patience    cmd.Patience
+		timeouts    cmd.Timeouts
 	)
 
 	run := func(args ...string) error {
 		return cmd.Run(args, cmd.Env{
-			Patience:        patience,
+			Timeouts:        timeouts,
 			Home:            home,
 			OS:              runtime.GOOS,
 			Agent:           locateAgentDir(home),
-			Deployment:      deployTo(shannon.URL),
+			Deployment:      buildDeployment(shannon.URL),
 			Ollama:          server.URL,
 			OllamaInstaller: installer.URL + "/install",
 			OllamaStartup:   time.Second,
@@ -140,26 +140,26 @@ var _ = Describe("shannon, with local models", func() {
 		data, err := os.ReadFile(filepath.Join(home, ".shannon", "agent", "models.json"))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(json.Unmarshal(data, &models)).To(Succeed())
-		named := map[string]string{}
+		providers := map[string]string{}
 		for name, provider := range models.Providers {
-			named[name] = string(provider)
+			providers[name] = string(provider)
 		}
-		return named
+		return providers
 	}
 
 	BeforeEach(func() {
-		home, patience = GinkgoT().TempDir(), cmd.Patience{}
+		home, timeouts = GinkgoT().TempDir(), cmd.Timeouts{}
 		installSpyAgent(home)
 		installSpyCloudflared(home)
-		Expect(cmd.DeclineEveryOfferBut(home, "local")).To(Succeed())
+		Expect(cmd.DeclineOffersExcept(home, "local")).To(Succeed())
 		stderr = &bytes.Buffer{}
 		launched = nil
 		interactive, memory, answer = false, 0, ""
-		theSpecIsOver := make(chan struct{})
-		ollama = &fakeOllama{models: map[string][]string{}, created: map[string]map[string]any{}, theSpecIsOver: theSpecIsOver}
+		specDone := make(chan struct{})
+		ollama = &fakeOllama{models: map[string][]string{}, created: map[string]map[string]any{}, specDone: specDone}
 		server = httptest.NewServer(ollama)
 		DeferCleanup(server.Close)
-		DeferCleanup(func() { close(theSpecIsOver) })
+		DeferCleanup(func() { close(specDone) })
 		shannon = httptest.NewServer(http.RedirectHandler("https://access.example.test/login", http.StatusFound))
 		DeferCleanup(shannon.Close)
 		installer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -167,34 +167,34 @@ var _ = Describe("shannon, with local models", func() {
 		}))
 		DeferCleanup(installer.Close)
 		shell = filepath.Join(GinkgoT().TempDir(), nameExecutable("shell"))
-		Expect(os.WriteFile(shell, scriptedSpy, 0o755)).To(Succeed())
+		Expect(os.WriteFile(shell, spyBinary, 0o755)).To(Succeed())
 		GinkgoT().Setenv("PATH", GinkgoT().TempDir())
 	})
 
 	When("Ollama is not installed", func() {
-		var installedAt string
+		var readyFile string
 
-		answerInstall := func(installs string, exit int) {
-			script, _ := json.Marshal(map[string]any{"Replies": []map[string]any{{"Prefix": "", "Install": installs, "Exit": exit}}})
+		scriptInstaller := func(installPath string, exitCode int) {
+			script, _ := json.Marshal(map[string]any{"Replies": []map[string]any{{"Prefix": "", "Install": installPath, "Exit": exitCode}}})
 			path := filepath.Join(home, "script.json")
 			Expect(os.WriteFile(path, script, 0o600)).To(Succeed())
 			GinkgoT().Setenv("SPY_SCRIPT", path)
 		}
 
 		BeforeEach(func() {
-			installedAt = filepath.Join(home, "ollama-installed")
-			ollama.upOnce = installedAt
+			readyFile = filepath.Join(home, "ollama-installed")
+			ollama.readyFile = readyFile
 			interactive, memory, answer = true, 24<<30, "y\n"
 		})
 
 		It("offers to install it with the model that fits this machine, and sets both up", func() {
-			answerInstall(installedAt, 0)
+			scriptInstaller(readyFile, 0)
 
 			Expect(run()).To(Succeed())
 
 			Expect(stderr.String()).To(HavePrefix("Install Ollama and qwen3:14b (9GB) to keep working when Shannon is unreachable? [y/N] "))
 			Expect(ollama.pulled).To(Equal([]string{"qwen3:14b"}))
-			Expect(readProviders()["local"]).To(MatchJSON(describeLocalProvider(server.URL,
+			Expect(readProviders()["local"]).To(MatchJSON(formatLocalProvider(server.URL,
 				`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
 			)))
 			Expect(launched).NotTo(BeNil())
@@ -212,10 +212,10 @@ var _ = Describe("shannon, with local models", func() {
 				Expect(launched).NotTo(BeNil())
 			},
 			Entry("when its installer fails", func() {
-				answerInstall(installedAt, 1)
+				scriptInstaller(readyFile, 1)
 			}, "Ollama could not be installed: exit status 1"),
 			Entry("when it does not start after installing", func() {
-				answerInstall(filepath.Join(home, "elsewhere"), 0)
+				scriptInstaller(filepath.Join(home, "elsewhere"), 0)
 			}, "Ollama could not be installed: it did not start"),
 		)
 
@@ -295,7 +295,7 @@ var _ = Describe("shannon, with local models", func() {
 			Expect(stderr.String()).To(Equal("Download qwen3:14b (9GB) to keep working when Shannon is unreachable? [y/N] " +
 				"Downloading qwen3:14b; this can take a while.\n"))
 			Expect(ollama.pulled).To(Equal([]string{"qwen3:14b"}))
-			Expect(readProviders()["local"]).To(MatchJSON(describeLocalProvider(server.URL,
+			Expect(readProviders()["local"]).To(MatchJSON(formatLocalProvider(server.URL,
 				`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
 			)))
 			Expect(launched).NotTo(BeNil())
@@ -303,7 +303,7 @@ var _ = Describe("shannon, with local models", func() {
 
 		It("says the model could not be downloaded, and why, and starts on Shannon", func() {
 			interactive, memory, answer = true, 24<<30, "y\n"
-			ollama.cannotPull = true
+			ollama.failsPull = true
 
 			Expect(run()).To(Succeed())
 
@@ -336,8 +336,8 @@ var _ = Describe("shannon, with local models", func() {
 	})
 
 	It("starts without local models when Ollama takes too long to say what it has", func() {
-		ollama.wedged = true
-		patience.Quick = 50 * time.Millisecond
+		ollama.isHanging = true
+		timeouts.Quick = 50 * time.Millisecond
 		started := time.Now()
 
 		Expect(run()).To(Succeed())
@@ -347,10 +347,10 @@ var _ = Describe("shannon, with local models", func() {
 	})
 
 	DescribeTable("starts without a local model that Ollama takes too long to",
-		func(stuckOn string) {
+		func(hangingPath string) {
 			ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
-			ollama.neverAnswers = stuckOn
-			patience = cmd.Patience{Quick: 50 * time.Millisecond, Download: 100 * time.Millisecond}
+			ollama.hangingPath = hangingPath
+			timeouts = cmd.Timeouts{Quick: 50 * time.Millisecond, Download: 100 * time.Millisecond}
 			started := time.Now()
 
 			Expect(run()).To(Succeed())
@@ -374,18 +374,18 @@ var _ = Describe("shannon, with local models", func() {
 	})
 
 	DescribeTable("leaves alone a provider the user named local themselves, pointing somewhere of their own",
-		func(ollamaHasAModel bool) {
-			if ollamaHasAModel {
+		func(hasModel bool) {
+			if hasModel {
 				ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
 			}
-			theirs := `{"baseUrl": "http://localhost:1234/v1", "api": "openai-completions", "models": [{"id": "lm-studio"}]}`
+			userProvider := `{"baseUrl": "http://localhost:1234/v1", "api": "openai-completions", "models": [{"id": "lm-studio"}]}`
 			models := filepath.Join(home, ".shannon", "agent", "models.json")
 			Expect(os.MkdirAll(filepath.Dir(models), 0o700)).To(Succeed())
-			Expect(os.WriteFile(models, []byte(`{"providers": {"local": `+theirs+`}}`), 0o600)).To(Succeed())
+			Expect(os.WriteFile(models, []byte(`{"providers": {"local": `+userProvider+`}}`), 0o600)).To(Succeed())
 
 			Expect(run()).To(Succeed())
 
-			Expect(readProviders()["local"]).To(MatchJSON(theirs))
+			Expect(readProviders()["local"]).To(MatchJSON(userProvider))
 		},
 		Entry("when Ollama has nothing to offer", false),
 		Entry("when Ollama has a model Shannon would have offered", true),
@@ -406,11 +406,11 @@ var _ = Describe("shannon, with local models", func() {
 	It("does not offer a model whose copy Ollama would not make", func() {
 		ollama.models["qwen3:14b"] = []string{"completion", "tools", "thinking"}
 		ollama.models["qwen3:8b"] = []string{"completion", "tools", "thinking"}
-		ollama.refuse = "shannon-qwen3:8b"
+		ollama.failCreateFor = "shannon-qwen3:8b"
 
 		Expect(run()).To(Succeed())
 
-		Expect(readProviders()["local"]).To(MatchJSON(describeLocalProvider(server.URL,
+		Expect(readProviders()["local"]).To(MatchJSON(formatLocalProvider(server.URL,
 			`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
 		)))
 	})
@@ -426,7 +426,7 @@ var _ = Describe("shannon, with local models", func() {
 		Expect(ollama.created).To(HaveLen(2))
 		Expect(ollama.created["shannon-qwen3:14b"]).To(HaveKeyWithValue("from", "qwen3:14b"))
 		Expect(ollama.created["shannon-qwen3:14b"]).To(HaveKeyWithValue("parameters", HaveKeyWithValue("num_ctx", BeNumerically("==", 65536))))
-		Expect(readProviders()["local"]).To(MatchJSON(describeLocalProvider(server.URL,
+		Expect(readProviders()["local"]).To(MatchJSON(formatLocalProvider(server.URL,
 			`{"id": "shannon-qwen3.6:35b", "reasoning": true, "input": ["text", "image"], "contextWindow": 65536}`,
 			`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
 		)))
@@ -440,7 +440,7 @@ var _ = Describe("shannon, with local models", func() {
 		Expect(run()).To(Succeed())
 
 		Expect(ollama.created).To(BeEmpty())
-		Expect(readProviders()["local"]).To(MatchJSON(describeLocalProvider(server.URL,
+		Expect(readProviders()["local"]).To(MatchJSON(formatLocalProvider(server.URL,
 			`{"id": "shannon-qwen3:14b", "reasoning": true, "input": ["text"], "contextWindow": 65536}`,
 		)))
 	})

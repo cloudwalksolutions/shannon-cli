@@ -13,24 +13,24 @@ func (p project) name() string {
 }
 
 func (p project) has(pattern string) bool {
-	folder, named := filepath.Split(p.path(pattern))
-	held, _ := os.ReadDir(folder)
-	for _, entry := range held {
-		if matches, _ := filepath.Match(named, entry.Name()); matches {
+	dir, filePattern := filepath.Split(p.path(pattern))
+	entries, _ := os.ReadDir(dir)
+	for _, entry := range entries {
+		if matches, _ := filepath.Match(filePattern, entry.Name()); matches {
 			return true
 		}
 	}
 	return false
 }
 
-func (p project) settingsFile(named string) (file string, written bool) {
-	if !p.has(named+".yaml") && p.has(named+".json") {
-		return named + ".json", true
+func (p project) findSettingsFile(name string) (file string, exists bool) {
+	if !p.has(name+".yaml") && p.has(name+".json") {
+		return name + ".json", true
 	}
-	return named + ".yaml", p.has(named + ".yaml")
+	return name + ".yaml", p.has(name + ".yaml")
 }
 
-func (p project) holdsAsOneFile(one, other string) bool {
+func (p project) isSameFile(one, other string) bool {
 	first, err := os.Stat(p.path(one))
 	if err != nil {
 		return false

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PullRequests } from "../../cmd/agent/extensions/devloop/pull-requests.ts";
 import { Scopes } from "../../cmd/agent/extensions/devloop/scopes.ts";
-import { fakeScopesFile, pr, spyExecAnswering } from "./doubles.ts";
+import { fakeScopesFile, pr, spyExecWithReplies } from "./doubles.ts";
 
 const source = {
   list: ["prs", "{search}"],
@@ -10,14 +10,14 @@ const source = {
 };
 
 const scopes = new Scopes("all", {
-  shipped: { mine: ["author:@me"], all: ["is:open"] },
-  yours: fakeScopesFile(),
-  projects: {},
+  defaults: { mine: ["author:@me"], all: ["is:open"] },
+  user: fakeScopesFile(),
+  project: {},
 });
 
 describe("PullRequests", () => {
   it("lists a scope's PRs beside the checked-out branch", async () => {
-    const { exec, calls } = spyExecAnswering({
+    const { exec, calls } = spyExecWithReplies({
       git: { stdout: "feature\n" },
       prs: { stdout: JSON.stringify([{ number: 9, title: "Sign in", branch: "feature", url: "u" }]) },
     });
@@ -37,11 +37,11 @@ describe("PullRequests", () => {
   });
 
   it("says why instead of listing when nothing is checked out, and keeps the branch beside a search's error", async () => {
-    const listedWith = (replies: Parameters<typeof spyExecAnswering>[0]) =>
+    const listedWith = (replies: Parameters<typeof spyExecWithReplies>[0]) =>
       new PullRequests(
         source,
         scopes,
-        () => spyExecAnswering(replies).exec,
+        () => spyExecWithReplies(replies).exec,
         () => {},
       ).list("mine");
 
@@ -56,7 +56,7 @@ describe("PullRequests", () => {
 
   it("opens a PR, saying why when it could not", async () => {
     const said: string[] = [];
-    const { exec } = spyExecAnswering({ prs: { stderr: "no browser", code: 1 } });
+    const { exec } = spyExecWithReplies({ prs: { stderr: "no browser", code: 1 } });
     const pullRequests = new PullRequests(
       source,
       scopes,

@@ -27,10 +27,10 @@ export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({
   url: `https://gh/${id}`,
 });
 
-export function fakeScopesFile(held: ScopesByName = {}) {
-  let scopes = { ...held };
+export function fakeScopesFile(loaded: ScopesByName = {}) {
+  let scopes = { ...loaded };
   return {
-    scopes: () => scopes,
+    readScopes: () => scopes,
     set: (name: string, searches: string[]): string | undefined => {
       scopes = { ...scopes, [name]: searches };
       return undefined;
@@ -50,12 +50,12 @@ export const stubPanel = (title: string, given: Partial<Panel> = {}): Panel => (
   render: () => [],
   move: () => true,
   chooseRow: () => true,
-  doubleClicked: () => {},
-  toTop: () => {},
-  toBottom: () => {},
+  handleDoubleClick: () => {},
+  moveToTop: () => {},
+  moveToBottom: () => {},
   keys: () => [],
-  busy: () => false,
-  stop: () => {},
+  isBusy: () => false,
+  close: () => {},
   ...given,
 });
 
@@ -72,12 +72,12 @@ export async function pressAndSettle(panel: Pick<Panel, "keys">, key: string) {
 
 export const idle = { focused: false, spin: 0, rows: 8 };
 
-export const answering = (...answers: (string | undefined)[]) => ({
-  for: async () => answers.shift(),
-  whether: async () => true,
+export const stubPrompts = (...answers: (string | undefined)[]) => ({
+  askText: async () => answers.shift(),
+  confirm: async () => true,
 });
 
-export const declining = { for: async () => undefined, whether: async () => false };
+export const decliningPrompts = { askText: async () => undefined, confirm: async () => false };
 
 type Reply = { stdout?: string; stderr?: string; code?: number; killed?: boolean };
 
@@ -92,7 +92,7 @@ export function spyExec(exec: Exec = stubExec) {
   return { exec: spied, calls };
 }
 
-export function spyExecAnswering(replies: Record<string, Reply>) {
+export function spyExecWithReplies(replies: Record<string, Reply>) {
   return spyExec(async (command, args, options) => ({
     ...(await stubExec(command, args, options)),
     ...replies[command],
@@ -173,11 +173,11 @@ export function fakeUi({ rows: terminalRows = 40, terminal = { kittyProtocolActi
     overlayWidth: () => topOverlay()?.shownWith.width,
     type: (key: string) => topOverlay()?.component.handleInput(key),
     screen: (width: number) => topOverlay()?.component.render(width).map(stripVTControlCharacters) ?? [],
-    keyboardOwner: () => keyboard.owner,
-    giveKeyboardTo: (component: unknown) => {
+    focusedComponent: () => keyboard.owner,
+    setFocus: (component: unknown) => {
       keyboard.owner = component;
     },
-    belowTheEditor: () => {
+    belowEditorWidget: () => {
       const shown = widgets.get("devloop");
       return shown?.options?.placement === "belowEditor" ? shown.component : undefined;
     },

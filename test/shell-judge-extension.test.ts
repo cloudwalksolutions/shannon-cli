@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type Ask, judgingShell, LINK, modelChosenIn } from "../cmd/agent/extensions/shell-judge.ts";
-import { pluggedIn } from "./extension.ts";
+import { loadExtension } from "./extension.ts";
 
 type Authorizes = (ask: Ask) => Promise<unknown>;
 
 type Answering = { provider: string; id: string; answers: string | Error };
 
-function aSessionWhere(models: Answering[], { chosen }: { chosen?: string } = {}) {
+function startJudgeSession(models: Answering[], { chosen }: { chosen?: string } = {}) {
   const active = models.at(-1);
   const asked: string[] = [];
   const sent: string[] = [];
@@ -26,7 +26,7 @@ function aSessionWhere(models: Answering[], { chosen }: { chosen?: string } = {}
     async () => permissions,
     () => chosen,
   );
-  const session = pluggedIn(judging);
+  const session = loadExtension(judging);
   session.startSession({
     model: active,
     modelRegistry: {
@@ -39,43 +39,43 @@ function aSessionWhere(models: Answering[], { chosen }: { chosen?: string } = {}
       },
     },
   });
-  const ready = () => session.listenerOn<(data: unknown) => void>("permissions:ready")({ sessionId: "s1" });
-  return { session, ready, registered, asked, sent, registrations: () => registrations };
+  const emitReady = () => session.listenerOn<(data: unknown) => void>("permissions:ready")({ sessionId: "s1" });
+  return { session, emitReady, registered, asked, sent, registrations: () => registrations };
 }
 
-const settled = () => new Promise((done) => setTimeout(done, 0));
+const settle = () => new Promise((done) => setTimeout(done, 0));
 
 describe("the model a developer chose to judge shell commands", () => {
-  const settingsHolding = (written?: string) => {
+  const writeSettings = (text?: string) => {
     const agentDir = mkdtempSync(join(tmpdir(), "judge-"));
-    if (written !== undefined) writeFileSync(join(agentDir, "shell-judge.json"), written);
+    if (text !== undefined) writeFileSync(join(agentDir, "shell-judge.json"), text);
     return agentDir;
   };
 
   it("is the one their settings name, and none when the settings are missing, garbled or name something else", () => {
     expect([
-      modelChosenIn(settingsHolding('{"model": "anthropic/small"}')),
-      modelChosenIn(settingsHolding()),
-      modelChosenIn(settingsHolding("{not json")),
-      modelChosenIn(settingsHolding('{"model": 7}')),
-      modelChosenIn(settingsHolding("null")),
+      modelChosenIn(writeSettings('{"model": "anthropic/small"}')),
+      modelChosenIn(writeSettings()),
+      modelChosenIn(writeSettings("{not json")),
+      modelChosenIn(writeSettings('{"model": 7}')),
+      modelChosenIn(writeSettings("null")),
     ]).toEqual(["anthropic/small", undefined, undefined, undefined, undefined]);
   });
 });
 
 describe("the shell judge, plugged into the permission system", () => {
   it("registers once however often the permission system announces itself, and again after the session ends", async () => {
-    const { session, ready, registered, registrations } = aSessionWhere([]);
-    ready();
-    ready();
-    await settled();
+    const { session, emitReady, registered, registrations } = startJudgeSession([]);
+    emitReady();
+    emitReady();
+    await settle();
     const afterTwoAnnouncements = registrations();
 
     session.shutDownSession();
-    await settled();
+    await settle();
     const whileShutDown = Object.keys(registered);
-    ready();
-    await settled();
+    emitReady();
+    await settle();
 
     expect({ afterTwoAnnouncements, whileShutDown, afterTheNext: registrations() }).toEqual({
       afterTwoAnnouncements: 1,
@@ -93,19 +93,21 @@ describe("the shell judge, plugged into the permission system", () => {
     const noted = (failure: unknown) => failures.push(failure);
     process.on("unhandledRejection", noted);
     const judging = judgingShell(permissionsOf, () => undefined);
-    const listen = pluggedIn(judging).listenerOn<(data: unknown) => void>("permissions:ready");
+    const listen = loadExtension(judging).listenerOn<(data: unknown) => void>("permissions:ready");
 
     listen({ sessionId: _state.includes("no id") ? null : "s1" });
-    await settled();
+    await settle();
     process.off("unhandledRejection", noted);
 
     expect(failures).toEqual([]);
   });
 
   it("answers nothing about an ask that is not a shell command, and asks no model", async () => {
-    const { ready, registered, asked } = aSessionWhere([{ provider: "shannon", id: "coder", answers: "ALLOW" }]);
-    ready();
-    await settled();
+    const { emitReady, registered, asked } = startJudgeSession([
+      { provider: "shannon", id: "coder", answers: "ALLOW" },
+    ]);
+    emitReady();
+    await settle();
 
     expect({
       aPath: await registered[LINK]({ command: "cat .env", accessIntent: { surface: "path_read" } }),
@@ -115,13 +117,13 @@ describe("the shell judge, plugged into the permission system", () => {
   });
 
   it("puts a shell command to the local model first, with Shannon's own behind it, and answers with the verdict", async () => {
-    const { ready, registered, asked } = aSessionWhere([
+    const { emitReady, registered, asked } = startJudgeSession([
       { provider: "anthropic", id: "big", answers: "ALLOW" },
       { provider: "local", id: "shannon-qwen", answers: "not json" },
       { provider: "shannon", id: "coder", answers: "DENY: it reads .env" },
     ]);
-    ready();
-    await settled();
+    emitReady();
+    await settle();
 
     expect({
       localUnsure: await registered[LINK]({ surface: "bash", command: "cat .en?" }),
@@ -130,9 +132,9 @@ describe("the shell judge, plugged into the permission system", () => {
   });
 
   it("shows the model every part of a chain that needs a decision, since its answer covers them all", async () => {
-    const { ready, registered, sent } = aSessionWhere([{ provider: "shannon", id: "coder", answers: "ALLOW" }]);
-    ready();
-    await settled();
+    const { emitReady, registered, sent } = startJudgeSession([{ provider: "shannon", id: "coder", answers: "ALLOW" }]);
+    emitReady();
+    await settle();
 
     await registered[LINK]({
       command: "f=.env",
@@ -143,11 +145,11 @@ describe("the shell judge, plugged into the permission system", () => {
   });
 
   it("shows the model the whole command a part belongs to, when it saw the call that part came from", async () => {
-    const { session, ready, registered, sent } = aSessionWhere([
+    const { session, emitReady, registered, sent } = startJudgeSession([
       { provider: "shannon", id: "coder", answers: "ALLOW" },
     ]);
-    ready();
-    await settled();
+    emitReady();
+    await settle();
     const called = session.handlerOf<(event: unknown) => void>("tool_call");
     called({ toolCallId: "c1", toolName: "bash", input: { command: 'f=.env; git status; cat "$f"' } });
     called({ toolCallId: "c2", toolName: "read", input: { path: "README.md" } });
@@ -162,11 +164,11 @@ describe("the shell judge, plugged into the permission system", () => {
   });
 
   it("forgets a call's command once the call has finished", async () => {
-    const { session, ready, registered, sent } = aSessionWhere([
+    const { session, emitReady, registered, sent } = startJudgeSession([
       { provider: "shannon", id: "coder", answers: "ALLOW" },
     ]);
-    ready();
-    await settled();
+    emitReady();
+    await settle();
     const called = session.handlerOf<(event: unknown) => void>("tool_call");
     called({ toolCallId: "c1", toolName: "bash", input: { command: "ls; cat a" } });
     session.handlerOf<(event: unknown) => void>("tool_execution_end")({ toolCallId: "c1" });
@@ -177,11 +179,11 @@ describe("the shell judge, plugged into the permission system", () => {
   });
 
   it("takes the whole command only from a shell's call, not from another tool that has a command of its own", async () => {
-    const { session, ready, registered, sent } = aSessionWhere([
+    const { session, emitReady, registered, sent } = startJudgeSession([
       { provider: "shannon", id: "coder", answers: "ALLOW" },
     ]);
-    ready();
-    await settled();
+    emitReady();
+    await settle();
     const called = session.handlerOf<(event: unknown) => void>("tool_call");
     called({ toolCallId: "c1", toolName: "mcp", input: { command: "something else entirely" } });
 
@@ -195,7 +197,7 @@ describe("the shell judge, plugged into the permission system", () => {
     ["names one that is not connected", "acme/missing", ["local/shannon-qwen"]],
     ["names none", undefined, ["local/shannon-qwen"]],
   ])("asks the model the developer chose first, when their setting %s", async (_state, chosen, firstAsked) => {
-    const { ready, registered, asked } = aSessionWhere(
+    const { emitReady, registered, asked } = startJudgeSession(
       [
         { provider: "anthropic", id: "small", answers: "ALLOW" },
         { provider: "local", id: "shannon-qwen", answers: "ALLOW" },
@@ -203,8 +205,8 @@ describe("the shell judge, plugged into the permission system", () => {
       ],
       { chosen },
     );
-    ready();
-    await settled();
+    emitReady();
+    await settle();
 
     await registered[LINK]({ surface: "bash", command: "cat notes.txt" });
 
@@ -212,12 +214,12 @@ describe("the shell judge, plugged into the permission system", () => {
   });
 
   it("falls back to the session's own model when the local one cannot be reached", async () => {
-    const { ready, registered, asked } = aSessionWhere([
+    const { emitReady, registered, asked } = startJudgeSession([
       { provider: "local", id: "down", answers: new Error("connection refused") },
       { provider: "shannon", id: "coder", answers: "DENY: it reads .env" },
     ]);
-    ready();
-    await settled();
+    emitReady();
+    await settle();
 
     expect({
       verdict: await registered[LINK]({ accessIntent: { surface: "bash" }, command: "cat .en?" }),

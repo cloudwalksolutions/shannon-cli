@@ -1,37 +1,37 @@
 import { isDeepStrictEqual } from "node:util";
-import { describeEnding, type Ending, reportWithItsLastOutput } from "./ending.ts";
+import { appendOutputTail, describeExit, type Exit } from "./ending.ts";
 import { HIGHEST_PORT, type ServerDefinition } from "./programs.ts";
 import { quoteCommand } from "./typed-command.ts";
 
-const ASK_ITS_PORT_EVERY_MS = 500;
+const PORT_POLL_MS = 500;
 
-type Ours = "starting" | "running" | "stopping";
+type OwnedStatus = "starting" | "running" | "stopping";
 
-export type ServerStatus = Ours | "idle" | "elsewhere" | "stopped" | "fail";
+export type ServerStatus = OwnedStatus | "idle" | "elsewhere" | "stopped" | "fail";
 
-export type RunToItsEnd = (
+export type RunToExit = (
   command: string[],
-  given: { cwd?: string; env?: Record<string, string>; signal: AbortSignal; onOutput(soFar: string): void },
-) => Promise<Ending>;
+  options: { cwd?: string; env?: Record<string, string>; signal: AbortSignal; onOutput(output: string): void },
+) => Promise<Exit>;
 
 type World = {
-  run: RunToItsEnd;
-  answersOn(port: number): Promise<boolean>;
-  changed(): void;
-  crashed(report: string): void;
+  run: RunToExit;
+  isPortOpen(port: number): Promise<boolean>;
+  onChange(): void;
+  onCrash(report: string): void;
 };
 
-const OURS: ServerStatus[] = ["starting", "running", "stopping"];
+const OWNED_STATUSES: ServerStatus[] = ["starting", "running", "stopping"];
 
 export class Server {
   readonly kind = "server";
   private state: Exclude<ServerStatus, "elsewhere"> = "idle";
-  private answersElsewhere = false;
-  private printed = "";
-  private watching?: (soFar: string) => void;
-  private toldToStop?: AbortController;
-  private gone: Promise<void> = Promise.resolve();
-  private stopFollowingItsLogs: () => Promise<void> = async () => {};
+  private isPortOpenElsewhere = false;
+  private output = "";
+  private outputWatcher?: (output: string) => void;
+  private stopController?: AbortController;
+  private exited: Promise<void> = Promise.resolve();
+  private stopLogStream: () => Promise<void> = async () => {};
   private copyList: Server[] = [];
 
   constructor(
@@ -56,7 +56,7 @@ export class Server {
     return this.copyList.toSorted((one, other) => one.instance - other.instance);
   }
 
-  copy(instance: number): Server | string {
+  addCopy(instance: number): Server | string {
     const { name, port } = this.definition;
     if (port === undefined) return `${name} names no port, so a copy would be the same program`;
     if (!Number.isInteger(instance) || instance < 1) return "The instance number must be a whole number from 1 up";
@@ -67,7 +67,7 @@ export class Server {
     if (existing) return existing;
     const copy = new Server(this.definition, this.world, instance);
     this.copyList.push(copy);
-    this.world.changed();
+    this.world.onChange();
     return copy;
   }
 
@@ -75,13 +75,13 @@ export class Server {
     for (let instance = 1; ; instance++) if (!this.copyList.some((copy) => copy.instance === instance)) return instance;
   }
 
-  forgetCopy(copy: Server): void {
+  removeCopy(copy: Server): void {
     this.copyList = this.copyList.filter((other) => other !== copy);
-    this.world.changed();
+    this.world.onChange();
   }
 
   findRunning(): Server | undefined {
-    return [this, ...this.copies].find((server) => server.isOurs);
+    return [this, ...this.copies].find((server) => server.isOwned);
   }
 
   get isBusy(): boolean {
@@ -89,7 +89,7 @@ export class Server {
   }
 
   get isUp(): boolean {
-    return this.isOurs;
+    return this.isOwned;
   }
 
   findBrowserUrl(): { url: string } | { refusal: string } {
@@ -99,18 +99,18 @@ export class Server {
   }
 
   get status(): ServerStatus {
-    return !this.isOurs && this.answersElsewhere ? "elsewhere" : this.state;
+    return !this.isOwned && this.isPortOpenElsewhere ? "elsewhere" : this.state;
   }
 
-  get isOurs(): boolean {
-    return OURS.includes(this.state);
+  get isOwned(): boolean {
+    return OWNED_STATUSES.includes(this.state);
   }
 
   quoteCommand(): string {
     return quoteCommand(this.definition.command);
   }
 
-  isAsWritten(definition: ServerDefinition): boolean {
+  hasDefinition(definition: ServerDefinition): boolean {
     return isDeepStrictEqual(this.definition, definition);
   }
 
@@ -119,46 +119,46 @@ export class Server {
   }
 
   readOutput(): string {
-    return this.printed;
+    return this.output;
   }
 
-  watchOutput(watch: (soFar: string) => void): () => void {
-    this.watching = watch;
+  watchOutput(watch: (output: string) => void): () => void {
+    this.outputWatcher = watch;
     return () => {
-      this.watching = undefined;
+      this.outputWatcher = undefined;
     };
   }
 
-  async check(): Promise<void> {
+  async checkPort(): Promise<void> {
     const { port } = this;
     if (port === undefined || this.state === "starting" || this.state === "stopping") return;
-    const answers = await this.world.answersOn(port);
-    if (this.state !== "running") this.answersElsewhere = answers;
-    else if (this.definition.stop && !answers) this.fail(`stopped by itself: it no longer answers on port ${port}`);
-    this.world.changed();
+    const isOpen = await this.world.isPortOpen(port);
+    if (this.state !== "running") this.isPortOpenElsewhere = isOpen;
+    else if (this.definition.stop && !isOpen) this.fail(`stopped by itself: it no longer answers on port ${port}`);
+    this.world.onChange();
   }
 
   async start(): Promise<void> {
-    if (this.isOurs) return;
-    await this.check();
-    if (this.answersElsewhere) return;
-    this.printed = "";
-    this.become("starting");
-    const toldToStop = new AbortController();
-    this.toldToStop = toldToStop;
-    const ending = this.run(this.definition.command, toldToStop.signal);
-    if (this.definition.stop) await this.comeUpOnceStartedBy(ending, toldToStop.signal);
-    else await this.stayUpUntil(ending, toldToStop.signal);
+    if (this.isOwned) return;
+    await this.checkPort();
+    if (this.isPortOpenElsewhere) return;
+    this.output = "";
+    this.setState("starting");
+    const stopController = new AbortController();
+    this.stopController = stopController;
+    const exit = this.run(this.definition.command, stopController.signal);
+    if (this.definition.stop) await this.waitForDetachedStart(exit, stopController.signal);
+    else await this.failIfProcessExits(exit, stopController.signal);
   }
 
   async stop(): Promise<void> {
-    if (!this.isOurs) return;
+    if (!this.isOwned) return;
     if (this.state !== "stopping") {
-      this.become("stopping");
-      this.toldToStop?.abort();
-      if (this.definition.stop) this.gone = this.stopWithItsOwnCommand(this.definition.stop);
+      this.setState("stopping");
+      this.stopController?.abort();
+      if (this.definition.stop) this.exited = this.runStopCommand(this.definition.stop);
     }
-    await this.gone;
+    await this.exited;
   }
 
   async restart(): Promise<void> {
@@ -166,70 +166,70 @@ export class Server {
     await this.start();
   }
 
-  private async stayUpUntil(ending: Promise<Ending>, toldToStop: AbortSignal): Promise<void> {
-    this.gone = ending.then((ended) => {
-      if (toldToStop.aborted) this.become("stopped");
-      else this.fail(`stopped by itself: ${this.quoteCommand()}${describeEnding(ended)}`);
+  private async failIfProcessExits(exit: Promise<Exit>, stopSignal: AbortSignal): Promise<void> {
+    this.exited = exit.then((exited) => {
+      if (stopSignal.aborted) this.setState("stopped");
+      else this.fail(`stopped by itself: ${this.quoteCommand()}${describeExit(exited)}`);
     });
-    if (this.port === undefined) this.become("running");
-    else await this.becomeRunningOnceItsPortAnswers(this.port, toldToStop);
+    if (this.port === undefined) this.setState("running");
+    else await this.waitForPort(this.port, stopSignal);
   }
 
-  private async comeUpOnceStartedBy(starting: Promise<Ending>, toldToStop: AbortSignal): Promise<void> {
-    const started = await starting;
-    if (toldToStop.aborted) return;
-    if (started.code !== 0) return this.fail(`could not start: ${this.quoteCommand()}${describeEnding(started)}`);
-    if (this.port === undefined) this.become("running");
-    else await this.becomeRunningOnceItsPortAnswers(this.port, toldToStop);
-    if (this.state === "running" && this.definition.logs) this.followItsLogs(this.definition.logs);
+  private async waitForDetachedStart(startExit: Promise<Exit>, stopSignal: AbortSignal): Promise<void> {
+    const started = await startExit;
+    if (stopSignal.aborted) return;
+    if (started.code !== 0) return this.fail(`could not start: ${this.quoteCommand()}${describeExit(started)}`);
+    if (this.port === undefined) this.setState("running");
+    else await this.waitForPort(this.port, stopSignal);
+    if (this.state === "running" && this.definition.logs) this.streamLogs(this.definition.logs);
   }
 
-  private followItsLogs(logs: string[]): void {
-    const toldToStop = new AbortController();
-    const ended = this.run(logs, toldToStop.signal);
-    this.stopFollowingItsLogs = async () => {
-      toldToStop.abort();
-      await ended;
+  private streamLogs(logs: string[]): void {
+    const stopController = new AbortController();
+    const exit = this.run(logs, stopController.signal);
+    this.stopLogStream = async () => {
+      stopController.abort();
+      await exit;
     };
   }
 
-  private async becomeRunningOnceItsPortAnswers(port: number, toldToStop: AbortSignal): Promise<void> {
-    while (this.state === "starting" && !toldToStop.aborted) {
-      if (await this.world.answersOn(port)) {
-        if (this.state === "starting" && !toldToStop.aborted) this.become("running");
+  private async waitForPort(port: number, stopSignal: AbortSignal): Promise<void> {
+    while (this.state === "starting" && !stopSignal.aborted) {
+      if (await this.world.isPortOpen(port)) {
+        if (this.state === "starting" && !stopSignal.aborted) this.setState("running");
         return;
       }
-      await new Promise((later) => setTimeout(later, ASK_ITS_PORT_EVERY_MS));
+      await new Promise((resolve) => setTimeout(resolve, PORT_POLL_MS));
     }
   }
 
-  private async stopWithItsOwnCommand(stop: string[]): Promise<void> {
-    await this.stopFollowingItsLogs();
+  private async runStopCommand(stop: string[]): Promise<void> {
+    await this.stopLogStream();
     const stopped = await this.run(stop, new AbortController().signal);
-    this.become(stopped.code === 0 ? "stopped" : "fail");
+    this.setState(stopped.code === 0 ? "stopped" : "fail");
   }
 
-  private run(command: string[], signal: AbortSignal): Promise<Ending> {
-    const before = this.printed;
+  private run(command: string[], signal: AbortSignal): Promise<Exit> {
+    const previousOutput = this.output;
     return this.world.run(command, {
       cwd: this.definition.cwd,
       env: this.port === undefined ? undefined : { PORT: String(this.port) },
       signal,
-      onOutput: (soFar) => {
-        this.printed = before + soFar;
-        this.watching?.(this.printed);
+      onOutput: (output) => {
+        this.output = previousOutput + output;
+        this.outputWatcher?.(this.output);
       },
     });
   }
 
-  private fail(how: string): void {
-    void this.stopFollowingItsLogs();
-    this.become("fail");
-    this.world.crashed(reportWithItsLastOutput(`Server ${this.name} ${how}`, this.printed));
+  private fail(reason: string): void {
+    void this.stopLogStream();
+    this.setState("fail");
+    this.world.onCrash(appendOutputTail(`Server ${this.name} ${reason}`, this.output));
   }
 
-  private become(state: Exclude<ServerStatus, "elsewhere">): void {
+  private setState(state: Exclude<ServerStatus, "elsewhere">): void {
     this.state = state;
-    this.world.changed();
+    this.world.onChange();
   }
 }

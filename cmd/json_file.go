@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 )
 
-func changeJSONFile(path string, change func(file map[string]any) error) error {
+func updateJSONFile(path string, update func(file map[string]any) error) error {
 	file := map[string]any{}
-	held, err := os.ReadFile(path)
+	data, err := os.ReadFile(path)
 	if err == nil {
-		err = json.Unmarshal(held, &file)
+		err = json.Unmarshal(data, &file)
 	}
 	if err == nil && file == nil {
 		err = errors.New("it holds no settings")
@@ -22,30 +22,30 @@ func changeJSONFile(path string, change func(file map[string]any) error) error {
 		err = nil
 	}
 	if err == nil {
-		err = change(file)
+		err = update(file)
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	changed, _ := json.MarshalIndent(file, "", "  ")
-	return replaceWhole(path, changed, 0o600)
+	encoded, _ := json.MarshalIndent(file, "", "  ")
+	return writeFileAtomic(path, encoded, 0o600)
 }
 
-func takePart[Part any](file map[string]any, name string) (Part, error) {
-	var none Part
-	held, there := file[name]
-	if !there {
-		return none, nil
+func readKey[T any](file map[string]any, name string) (T, error) {
+	var zero T
+	value, exists := file[name]
+	if !exists {
+		return zero, nil
 	}
-	part, fits := held.(Part)
-	if !fits {
-		return none, fmt.Errorf("%s is not written as Shannon expects", name)
+	typed, ok := value.(T)
+	if !ok {
+		return zero, fmt.Errorf("%s is not written as Shannon expects", name)
 	}
-	return part, nil
+	return typed, nil
 }
 
-func openSection(file map[string]any, name string) (map[string]any, error) {
-	section, err := takePart[map[string]any](file, name)
+func readOrCreateSection(file map[string]any, name string) (map[string]any, error) {
+	section, err := readKey[map[string]any](file, name)
 	if err != nil {
 		return nil, err
 	}
@@ -56,25 +56,25 @@ func openSection(file map[string]any, name string) (map[string]any, error) {
 	return section, nil
 }
 
-func replaceWhole(path string, data []byte, mode os.FileMode) error {
-	if held, err := os.ReadFile(path); err == nil && bytes.Equal(held, data) {
+func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
+	if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, data) {
 		return nil
 	}
-	if linkedTo, err := filepath.EvalSymlinks(path); err == nil {
-		path = linkedTo
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
 	}
 	_ = os.MkdirAll(filepath.Dir(path), 0o700)
-	beside, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
+	temp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
 	if err != nil {
 		return err
 	}
-	_, err = beside.Write(data)
-	err = errors.Join(err, beside.Chmod(mode), beside.Close())
+	_, err = temp.Write(data)
+	err = errors.Join(err, temp.Chmod(mode), temp.Close())
 	if err == nil {
-		err = os.Rename(beside.Name(), path)
+		err = os.Rename(temp.Name(), path)
 	}
 	if err != nil {
-		_ = os.Remove(beside.Name())
+		_ = os.Remove(temp.Name())
 	}
 	return err
 }

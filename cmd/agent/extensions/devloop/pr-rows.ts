@@ -2,38 +2,38 @@ import type { Paint } from "./frame.ts";
 import type { Pr, PrsView } from "./prs.ts";
 import { RowList } from "./row-list.ts";
 
-const WORDS = { loading: "Loading PRs…", empty: "No open PRs" };
+const MESSAGES = { loading: "Loading PRs…", empty: "No open PRs" };
 
 export class PrRows extends RowList<Pr> {
-  private checkedOut = "";
+  private currentBranch = "";
 
   constructor(theme: Paint) {
     super(theme, (pr) => pr.id);
   }
 
   show({ branch, items, ...listing }: PrsView): void {
-    this.checkedOut = branch;
-    const here = (pr: Pr) => pr.branch === branch;
-    super.show({ ...listing, items: items && [...items.filter(here), ...items.filter((pr) => !here(pr))] });
+    this.currentBranch = branch;
+    const isOnBranch = (pr: Pr) => pr.branch === branch;
+    super.show({ ...listing, items: items && [...items.filter(isOnBranch), ...items.filter((pr) => !isOnBranch(pr))] });
   }
 
   summary(scope: string): string {
-    return this.summaryOf((prs) => `${prs.length} ${scope}`);
+    return this.summarize((prs) => `${prs.length} ${scope}`);
   }
 
-  render(width: number, look: { focused: boolean; rows: number; marked?: boolean }): string[] {
-    const chosen = look.marked && !look.focused ? this.chosen() : undefined;
+  render(width: number, look: { focused: boolean; rows: number; isChosenMarked?: boolean }): string[] {
+    const chosen = look.isChosenMarked && !look.focused ? this.chosen() : undefined;
     const draft = this.theme.fg("muted", "draft · ");
-    return this.renderEach(
+    return this.renderRows(
       width,
       look,
-      WORDS,
-      (pr) => `${this.mark(pr, pr === chosen)} #${pr.id} ${pr.draft ? draft : ""}${pr.title}`,
+      MESSAGES,
+      (pr) => `${this.drawMarker(pr, pr === chosen)} #${pr.id} ${pr.draft ? draft : ""}${pr.title}`,
     );
   }
 
-  private mark(pr: Pr, chosen: boolean): string {
-    if (pr.branch === this.checkedOut) return this.theme.fg("accent", "●");
-    return chosen ? this.theme.fg("muted", "›") : " ";
+  private drawMarker(pr: Pr, isChosen: boolean): string {
+    if (pr.branch === this.currentBranch) return this.theme.fg("accent", "●");
+    return isChosen ? this.theme.fg("muted", "›") : " ";
   }
 }

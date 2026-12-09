@@ -19,25 +19,25 @@ func login(env Env) error {
 	if err := cloudflared.signIn(env.Deployment.URL, env.Stderr); err != nil {
 		return err
 	}
-	signedIn, err := signInAndRemember(env)
+	current, err := signInAndSaveSession(env)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(env.Stdout, "Signed in to Shannon as", signedIn.Email)
+	fmt.Fprintln(env.Stdout, "Signed in to Shannon as", current.Email)
 	return nil
 }
 
 var errSignedOut = errors.New("not signed in to Shannon; run: shannon login")
 
 func printFreshToken(env Env) error {
-	signedIn, found := env.sessionFile().load()
-	if !found || !signedIn.isCurrent(time.Now()) {
+	current, found := env.sessionFile().load()
+	if !found || !current.isCurrent(time.Now()) {
 		var err error
-		if signedIn, err = signInAndRemember(env); err != nil {
+		if current, err = signInAndSaveSession(env); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintln(env.Stdout, signedIn.Token)
+	fmt.Fprintln(env.Stdout, current.Token)
 	return nil
 }
 
@@ -54,54 +54,54 @@ func (s session) isCurrent(now time.Time) bool {
 type sessionFile string
 
 func (env Env) sessionFile() sessionFile {
-	return sessionFile(env.shannonHome().file("session.json"))
+	return sessionFile(env.shannonHome().path("session.json"))
 }
 
-func (file sessionFile) load() (session, bool) {
+func (f sessionFile) load() (session, bool) {
 	var saved session
-	data, err := os.ReadFile(string(file))
+	data, err := os.ReadFile(string(f))
 	if err == nil {
 		err = json.Unmarshal(data, &saved)
 	}
 	return saved, err == nil
 }
 
-func (file sessionFile) save(signedIn session) error {
-	saved, _ := json.Marshal(signedIn)
-	return replaceWhole(string(file), saved, 0o600)
+func (f sessionFile) save(current session) error {
+	data, _ := json.Marshal(current)
+	return writeFileAtomic(string(f), data, 0o600)
 }
 
-func signInAndRemember(env Env) (session, error) {
-	accessToken, err := locateCloudflared(env).fetchToken(env.Deployment.URL, env.Patience.Download)
+func signInAndSaveSession(env Env) (session, error) {
+	accessToken, err := locateCloudflared(env).fetchToken(env.Deployment.URL, env.Timeouts.Download)
 	if err != nil {
 		return session{}, err
 	}
-	signedIn, err := signIn(env.Deployment, accessToken, env.Patience.Download)
+	current, err := signIn(env.Deployment, accessToken, env.Timeouts.Download)
 	if err != nil {
-		return signedIn, err
+		return current, err
 	}
-	return signedIn, env.sessionFile().save(signedIn)
+	return current, env.sessionFile().save(current)
 }
 
-func signIn(deployment Deployment, accessToken string, within time.Duration) (session, error) {
-	var signedIn session
+func signIn(deployment Deployment, accessToken string, timeout time.Duration) (session, error) {
+	var current session
 	request, err := http.NewRequest(http.MethodPost, deployment.URL+"/api/v1/auths/signin", strings.NewReader(`{"email":"","password":""}`))
 	if err != nil {
-		return signedIn, err
+		return current, err
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("cf-access-token", accessToken)
-	response, err := (&http.Client{Timeout: within}).Do(request)
+	response, err := (&http.Client{Timeout: timeout}).Do(request)
 	if err != nil {
-		return signedIn, err
+		return current, err
 	}
 	defer response.Body.Close()
 	body, _ := io.ReadAll(response.Body)
 	if response.StatusCode != http.StatusOK {
-		return signedIn, fmt.Errorf("sign-in refused by Shannon: %s %s", response.Status, body)
+		return current, fmt.Errorf("sign-in refused by Shannon: %s %s", response.Status, body)
 	}
-	if json.Unmarshal(body, &signedIn) != nil || signedIn.Token == "" {
-		return signedIn, errSignedOut
+	if json.Unmarshal(body, &current) != nil || current.Token == "" {
+		return current, errSignedOut
 	}
-	return signedIn, nil
+	return current, nil
 }

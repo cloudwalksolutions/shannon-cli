@@ -14,25 +14,25 @@ import (
 
 type machine struct {
 	cmd.Env
-	typed    string
-	said     *bytes.Buffer
+	input    string
+	output   *bytes.Buffer
 	launched *launch
 }
 
-func aMachineSetUpForShannon(stillToBeOffered ...string) *machine {
+func newMachine(openOffers ...string) *machine {
 	home := GinkgoT().TempDir()
 	installSpyAgent(home)
 	installSpyCloudflared(home)
-	Expect(cmd.DeclineEveryOfferBut(home, stillToBeOffered...)).To(Succeed())
+	Expect(cmd.DeclineOffersExcept(home, openOffers...)).To(Succeed())
 	GinkgoT().Setenv("PATH", GinkgoT().TempDir())
-	m := &machine{said: &bytes.Buffer{}}
+	m := &machine{output: &bytes.Buffer{}}
 	m.Env = cmd.Env{
 		Home:       home,
 		OS:         runtime.GOOS,
 		Agent:      locateAgentDir(home),
-		Deployment: example,
-		Stdout:     m.said,
-		Stderr:     m.said,
+		Deployment: exampleDeployment,
+		Stdout:     m.output,
+		Stderr:     m.output,
 		Exec: func(argv0 string, argv, env []string) error {
 			m.launched = &launch{argv0, argv, env}
 			return nil
@@ -41,15 +41,15 @@ func aMachineSetUpForShannon(stillToBeOffered ...string) *machine {
 	return m
 }
 
-func (m *machine) atTheTerminalTypes(typed string) {
-	m.Interactive, m.typed = true, typed
+func (m *machine) typeAtTerminal(input string) {
+	m.Interactive, m.input = true, input
 }
 
 func (m *machine) Run(args ...string) error {
-	m.Stdin = strings.NewReader(m.typed)
+	m.Stdin = strings.NewReader(m.input)
 	return cmd.Run(args, m.Env)
 }
 
-func (m *machine) shannonsFile(name ...string) string {
+func (m *machine) shannonPath(name ...string) string {
 	return filepath.Join(append([]string{m.Home, ".shannon"}, name...)...)
 }

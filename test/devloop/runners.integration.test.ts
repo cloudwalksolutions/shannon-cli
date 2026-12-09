@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { basename, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
-import { runCommandOf } from "../../cmd/agent/extensions/devloop/runners.ts";
+import { runDefinition } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { RunnersFile } from "../../cmd/agent/extensions/devloop/runners-file.ts";
 import { SettingsFile } from "../../cmd/agent/extensions/devloop/settings-file.ts";
 
@@ -41,7 +41,7 @@ describe("this repo's fixture runners", () => {
     async (name, runner) => {
       const spec = basename(runner.command.at(-1) ?? "");
 
-      const result = await runCommandOf(exec, runner);
+      const result = await runDefinition(exec, runner);
 
       expect({ status: result.status, ranSpec: result.output.includes(spec), timed: result.ms > 0 }).toEqual({
         status: name.endsWith("pass") ? "pass" : "fail",

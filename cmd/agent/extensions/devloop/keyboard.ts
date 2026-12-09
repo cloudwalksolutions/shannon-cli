@@ -1,26 +1,26 @@
-export type KeyboardReach = { focus(): void; unfocus(): void; isFocused(): boolean };
+export type FocusHandle = { focus(): void; unfocus(): void; isFocused(): boolean };
 
 export class Keyboard {
-  private reach?: KeyboardReach;
+  private handle?: FocusHandle;
 
-  reachedThrough(reach: KeyboardReach, { take }: { take: boolean }): void {
-    this.reach = reach;
-    if (take) this.take();
+  attach(handle: FocusHandle, { focus }: { focus: boolean }): void {
+    this.handle = handle;
+    if (focus) this.focus();
   }
 
-  reachedThroughNothing(): void {
-    this.reach = undefined;
+  detach(): void {
+    this.handle = undefined;
   }
 
-  isHeld(): boolean {
-    return this.reach?.isFocused() ?? false;
+  isFocused(): boolean {
+    return this.handle?.isFocused() ?? false;
   }
 
-  take(): void {
-    this.reach?.focus();
+  focus(): void {
+    this.handle?.focus();
   }
 
-  giveBack(): void {
-    if (this.isHeld()) this.reach?.unfocus();
+  unfocus(): void {
+    if (this.isFocused()) this.handle?.unfocus();
   }
 }

@@ -1,20 +1,23 @@
 import type { Config } from "./config.ts";
-import { type Layout, sideBySide, stackedFillingTheHeight, stackedToFit } from "./layout.ts";
-import { belowTheEditor, floating, type Place } from "./placement.ts";
+import { FITTED_STACK_LAYOUT, FULL_HEIGHT_STACK_LAYOUT, type Layout, SIDE_BY_SIDE_LAYOUT } from "./layout.ts";
+import { type Place, placeBelowEditor, placeFloating } from "./placement.ts";
 
-type Name = Config["dock"]["mode"];
+type ModeName = Config["dock"]["mode"];
 
-export type DockMode = { name: Name; layout: Layout; place: Place; resizable: boolean };
+export type DockMode = { name: ModeName; layout: Layout; place: Place; resizable: boolean };
 
-const BY_NAME: Record<Name, Omit<DockMode, "name">> = {
-  float: { layout: stackedToFit, place: floating, resizable: true },
-  vertical: { layout: stackedFillingTheHeight, place: floating, resizable: true },
-  horizontal: { layout: sideBySide, place: belowTheEditor, resizable: false },
+const MODES_BY_NAME: Record<ModeName, Omit<DockMode, "name">> = {
+  float: { layout: FITTED_STACK_LAYOUT, place: placeFloating, resizable: true },
+  vertical: { layout: FULL_HEIGHT_STACK_LAYOUT, place: placeFloating, resizable: true },
+  horizontal: { layout: SIDE_BY_SIDE_LAYOUT, place: placeBelowEditor, resizable: false },
 };
 
-export const DOCK_MODES: DockMode[] = (Object.keys(BY_NAME) as Name[]).map((name) => ({ name, ...BY_NAME[name] }));
+export const DOCK_MODES: DockMode[] = (Object.keys(MODES_BY_NAME) as ModeName[]).map((name) => ({
+  name,
+  ...MODES_BY_NAME[name],
+}));
 
-export const dockModeNamed = (name: Name): DockMode => DOCK_MODES.find((mode) => mode.name === name) as DockMode;
+export const findDockMode = (name: ModeName): DockMode => DOCK_MODES.find((mode) => mode.name === name) as DockMode;
 
-export const dockModeAfter = (mode: DockMode): DockMode =>
+export const findNextDockMode = (mode: DockMode): DockMode =>
   DOCK_MODES[(DOCK_MODES.indexOf(mode) + 1) % DOCK_MODES.length];
