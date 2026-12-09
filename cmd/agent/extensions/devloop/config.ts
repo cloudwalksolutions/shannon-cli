@@ -73,6 +73,7 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
     }
     if (text === undefined) continue;
     const parsed = parseSettings(path, text);
+    problems.push(...removeRenamedSettings(parsed).map(appendFilePath(path)));
     const forbidden = isProject ? describeForbiddenSettings(parsed) : [];
     const layerProblems = parsed === undefined ? [`The file is not valid ${detectFormat(path)}`] : forbidden;
     const validated = layerProblems.length ? layerProblems : validateConfig(mergeLayer(config, parsed));
@@ -84,11 +85,28 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
   return { config, problems, skippedPaths };
 }
 
+const RENAMED_SETTINGS = { lazygit: "gitApp", "keys.lazygit": "keys.gitApp" };
+
+function readSetting(settings: unknown, path: string[]): unknown {
+  return path.reduce<unknown>((value, key) => (isPlainObject(value) ? value[key] : undefined), settings);
+}
+
+function removeRenamedSettings(settings: unknown): string[] {
+  const renamed: string[] = [];
+  for (const [old, current] of Object.entries(RENAMED_SETTINGS)) {
+    const path = old.split(".");
+    const parent = readSetting(settings, path.slice(0, -1));
+    const name = path.at(-1) ?? old;
+    if (!isPlainObject(parent) || !Object.hasOwn(parent, name)) continue;
+    delete parent[name];
+    renamed.push(`${old} is now ${current}; it was ignored`);
+  }
+  return renamed;
+}
+
 function describeForbiddenSettings(layer: unknown): string[] {
-  const readSetting = (setting: string) =>
-    setting.split(".").reduce<unknown>((value, key) => (isPlainObject(value) ? value[key] : undefined), layer);
   return findSettingsForbiddenToProjects(ConfigSchema)
-    .filter((setting) => readSetting(setting) !== undefined)
+    .filter((setting) => readSetting(layer, setting.split(".")) !== undefined)
     .map((setting) => `${setting} can only be set in your own devloop.json, not a project's`);
 }
 

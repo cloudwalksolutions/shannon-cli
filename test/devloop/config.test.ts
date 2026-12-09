@@ -46,6 +46,19 @@ describe("resolveConfig", () => {
     expect(config).toEqual(defaults);
   });
 
+  it("says what a setting was renamed to, ignoring it and keeping the rest of the file", () => {
+    const text = JSON.stringify({ openOnStart: true, lazygit: { command: ["gitui"] }, keys: { lazygit: "G" } });
+
+    const { config, problems } = resolveConfig([{ path: "p", text }]);
+
+    expect({ openOnStart: config.openOnStart, gitApp: config.gitApp, key: config.keys.gitApp, problems }).toEqual({
+      openOnStart: true,
+      gitApp: defaults.gitApp,
+      key: defaults.keys.gitApp,
+      problems: ["lazygit is now gitApp; it was ignored (p)", "keys.lazygit is now keys.gitApp; it was ignored (p)"],
+    });
+  });
+
   it("names each setting it does not know, at any depth, and keeps the defaults", () => {
     const text = JSON.stringify({ openOnstart: true, poll: { idleSecs: 5 }, prs: { fields: { name: "title" } } });
 

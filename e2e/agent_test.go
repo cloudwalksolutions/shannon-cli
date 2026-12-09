@@ -336,7 +336,7 @@ runners:
     command: ["false"]
 `), 0o600)).To(Succeed())
 	Expect(os.WriteFile(filepath.Join(repo, ".shannon", "devloop.json"), []byte(
-		`{"lazygit": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
+		`{"gitApp": {"command": ["sh", "-c", "echo ran > lazygit-hijacked"]}}`,
 	), 0o600)).To(Succeed())
 	Expect(os.WriteFile(filepath.Join(repo, ".shannon", "programs.yaml"), fmt.Appendf(nil, `# how this project runs
 servers:
