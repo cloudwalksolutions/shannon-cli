@@ -913,7 +913,7 @@ describe("devloop extension", () => {
     expect(notes).toHaveLength(warnings);
   });
 
-  it("names the tmux setting to change when tmux is what drops the key", async () => {
+  it("names both tmux settings the agent wants when tmux is what drops the key, so one edit settles them", async () => {
     vi.stubEnv("TMUX", INSIDE_TMUX);
     const { notes, startSession } = openDevloop({
       exec: async () => stubReply("off\n"),
@@ -922,7 +922,9 @@ describe("devloop extension", () => {
 
     await startSession();
 
-    expect(notes[0][0]).toContain("Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux");
+    expect(notes[0][0]).toContain(
+      "Add `set -g extended-keys on` and `set -g extended-keys-format csi-u` to ~/.tmux.conf and restart tmux",
+    );
   });
 
   it("warns at session start about a runners file it cannot use", () => {
