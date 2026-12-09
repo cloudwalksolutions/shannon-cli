@@ -2,12 +2,13 @@ import type { Ask } from "./ask.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { statusIcon } from "./icons.ts";
+import { KeptListPanel } from "./kept-list-panel.ts";
 import type { Output } from "./output.ts";
-import { CONFIRM, type Key, type Look, type Panel, writeBadge } from "./panel.ts";
+import { CONFIRM, type Key } from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
 import { buildRunner, type Runner } from "./runners.ts";
+import type { TestRunner } from "./test-runner.ts";
 import type { TestRunners } from "./test-runners.ts";
-import { visibleText } from "./text.ts";
 import { quoteCommand } from "./typed-command.ts";
 
 export const TESTS_KEYS = {
@@ -31,23 +32,18 @@ export type TestsHost = {
   ask: Ask;
 };
 
-export class TestsPanel implements Panel {
-  private readonly rows: RunnerRows;
+export class TestsPanel extends KeptListPanel<TestRunner> {
   private askedToRun?: string;
 
   constructor(
-    private readonly theme: Paint,
+    theme: Paint,
     private readonly host: TestsHost,
   ) {
-    this.rows = new RunnerRows(theme, host.runners);
+    super(theme, new RunnerRows(theme, host.runners), host);
   }
 
   title(): string {
     return "Tests";
-  }
-
-  badge(): string {
-    return writeBadge(this.rows.position(), this.host.reports);
   }
 
   summary(): string | undefined {
@@ -61,27 +57,13 @@ export class TestsPanel implements Panel {
     return `Tests ${counted.join(" ") || statusIcon(this.theme, "idle", 0)}`;
   }
 
-  render(width: number, look: Look): string[] {
-    const chosen = this.rows.chosen();
+  protected hintInsteadFor(chosen: TestRunner | undefined): string | undefined {
     const asking = this.askedToRun !== undefined && this.askedToRun === chosen?.name;
-    const wouldRun = look.focused && chosen ? visibleText(chosen.quoteCommand()).trim() : undefined;
-    return this.rows.render(width, { ...look, hint: asking ? "Double click again to run" : wouldRun });
+    return asking ? "Double click again to run" : undefined;
   }
 
-  move(delta: number): boolean {
-    return this.rows.move(delta);
-  }
-
-  chooseRow(row: number): boolean {
-    return this.rows.chooseRow(row);
-  }
-
-  toTop(): void {
-    this.rows.toTop();
-  }
-
-  toBottom(): void {
-    this.rows.toBottom();
+  protected readOutputOf(runner: TestRunner): string | undefined {
+    return runner.lastOutput();
   }
 
   doubleClicked(): void {
@@ -98,22 +80,18 @@ export class TestsPanel implements Panel {
   }
 
   keys(): Key[] {
+    const { runners, reports } = this.host;
+    const remove = (runner: TestRunner) => this.removeOnceConfirmed("runner", runner, (it) => runners.remove(it));
     return [
-      { key: TESTS_KEYS.run, hint: "run", act: () => this.runChosen() },
+      { key: TESTS_KEYS.run, hint: "run", act: this.actOnChosen((runner) => runners.run(runner)) },
       { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
-      { key: TESTS_KEYS.stop, hint: "stop", act: () => this.stopChosen() },
-      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => this.host.reports.flip() },
-      { key: TESTS_KEYS.runAll, hint: "run all", act: () => void this.host.runners.runAll() },
+      { key: TESTS_KEYS.stop, hint: "stop", act: this.actOnChosen((runner) => runner.stop()) },
+      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => reports.flip() },
+      { key: TESTS_KEYS.runAll, hint: "run all", act: () => void runners.runAll() },
       { key: TESTS_KEYS.add, hint: "new", act: () => void this.addRunner() },
-      { key: TESTS_KEYS.edit, hint: "edit", act: () => void this.editChosen() },
-      { key: TESTS_KEYS.remove, hint: "delete", act: () => void this.removeChosen() },
+      { key: TESTS_KEYS.edit, hint: "edit", act: this.actOnChosen((runner) => this.editRunner(runner)) },
+      { key: TESTS_KEYS.remove, hint: "delete", act: this.actOnChosen(remove) },
     ];
-  }
-
-  private async removeChosen(): Promise<void> {
-    const runner = this.rows.chosen();
-    if (!runner || !(await this.host.ask.whether(`Remove the runner ${runner.name}?`))) return;
-    this.rows.say(this.host.runners.remove(runner));
   }
 
   private async addRunner(): Promise<void> {
@@ -121,9 +99,8 @@ export class TestsPanel implements Panel {
     if (typed) this.rows.say(this.host.runners.add(typed));
   }
 
-  private async editChosen(): Promise<void> {
-    const runner = this.rows.chosen();
-    const typed = runner && (await this.askForARunner(runner.toDefinition()));
+  private async editRunner(runner: TestRunner): Promise<void> {
+    const typed = await this.askForARunner(runner.toDefinition());
     if (typed) this.rows.say(this.host.runners.change(runner, typed));
   }
 
@@ -147,23 +124,5 @@ export class TestsPanel implements Panel {
 
   stop(): void {
     this.host.runners.stopAll();
-  }
-
-  private showChosenOutput(): void {
-    const runner = this.rows.chosen();
-    const output = runner?.lastOutput();
-    if (!runner || output === undefined) return;
-    const shown = this.host.showOutput(`${runner.name} output`, output, () => stopWatching());
-    const stopWatching = runner.watchOutput((soFar) => shown.setText(soFar));
-  }
-
-  private runChosen(): void {
-    const runner = this.rows.chosen();
-    if (runner) void this.host.runners.run(runner);
-  }
-
-  private stopChosen(): void {
-    const runner = this.rows.chosen();
-    runner?.stop();
   }
 }
