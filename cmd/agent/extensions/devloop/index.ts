@@ -85,8 +85,12 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   ];
   const exec: Exec = (command, args, { cwd = ".", signal, timeout } = {}) =>
     pi.exec(command, args, { cwd: resolve(folders.cwd, cwd), signal, timeout });
-  const runInTheProject = (command: string, args: string[], given: OwnGroupOptions = {}) =>
-    runInItsOwnGroup(command, args, { ...given, cwd: resolve(folders.cwd, given.cwd ?? ".") });
+  const runSeenThroughAPipe = (command: string, args: string[], given: OwnGroupOptions = {}) =>
+    runInItsOwnGroup(command, args, {
+      ...given,
+      cwd: resolve(folders.cwd, given.cwd ?? "."),
+      env: { ...SEEN_THROUGH_A_PIPE, ...given.env },
+    });
   const quickly = (signal?: AbortSignal): Exec => {
     return (command, args) => exec(command, args, { signal, timeout: QUICK_COMMAND_MS });
   };
@@ -103,8 +107,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   let dock: Dock | undefined;
   let redrawPanels = () => {};
   const programs = new ProjectPrograms(programsWritten, {
-    exec: (command, args, options) =>
-      runInTheProject(command, args, { ...options, env: { ...SEEN_THROUGH_A_PIPE, ...options?.env } }),
+    exec: runSeenThroughAPipe,
     answersOn,
     reports: reports.programs,
     redraw: () => redrawPanels(),
@@ -115,7 +118,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     return opened.code === 0 ? undefined : `Couldn't open the browser: ${describeFailure(OPENS_AN_ADDRESS, opened)}`;
   };
   const testRunners = new TestRunners(runners, {
-    run: (runner, signal, onOutput) => runCommandOf(runInTheProject, runner, signal, onOutput),
+    run: (runner, signal, onOutput) => runCommandOf(runSeenThroughAPipe, runner, signal, onOutput),
     reports: reports.tests,
     redraw: () => redrawPanels(),
     file: runnersFile,

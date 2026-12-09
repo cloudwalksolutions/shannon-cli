@@ -702,6 +702,20 @@ describe("devloop extension", () => {
     expect(ui.screen(30).slice(0, 2)).toEqual(["╭─ jest output ────── 1-1/1 ─╮", "│ expected 2 to be 3         │"]);
   });
 
+  it("runs a runner told to print in colour, as it does a program", async () => {
+    const asked = 'echo "$FORCE_COLOR $CLICOLOR_FORCE" >&2; exit 1';
+    const { pi, ui, withKeyboardOn } = devloopIn({
+      where: withRunners(folders(), { name: "jest", command: ["sh", "-c", asked] }),
+    });
+    const window = await withKeyboardOn("tests");
+    window.handleInput(ENTER);
+    await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
+
+    window.handleInput(TESTS_KEYS.output);
+
+    expect(ui.screen(30)[1]).toBe("│ 1 1                        │");
+  });
+
   it("shows what a runner that is still running has printed, more of it as more is printed", async () => {
     const where = folders();
     const told = join(where.cwd, "go");
