@@ -172,7 +172,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       openInBrowser,
     });
     programsPanel.refresh();
-    return [prsPanel, runsPanel, testsPanel, programsPanel];
+    return [testsPanel, programsPanel, prsPanel, runsPanel];
   };
   const openLazygit = (ui: Ui) =>
     openInTerminal(

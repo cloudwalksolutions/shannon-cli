@@ -12,7 +12,7 @@ import { quoteCommand } from "./typed-command.ts";
 
 export const TESTS_KEYS = {
   run: CONFIRM,
-  output: "o",
+  output: "f",
   stop: "x",
   tellAgent: "t",
   runAll: "a",

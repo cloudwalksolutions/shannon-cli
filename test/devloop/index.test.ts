@@ -18,7 +18,7 @@ const KEYS = defaults.keys;
 
 const ENTER = "tui.select.confirm";
 
-const PANELS = ["prs", "runs", "tests", "programs"] as const;
+const PANELS = ["tests", "programs", "prs", "runs"] as const;
 
 const INSIDE_TMUX = "/tmp/tmux-501/default,1,0";
 
@@ -239,7 +239,7 @@ describe("devloop extension", () => {
 
     await startSession();
 
-    await vi.waitFor(() => expect(footer.get("devloop")).toBe("PRs 1 mine · Runs ✓ main · Tests ·"));
+    await vi.waitFor(() => expect(footer.get("devloop")).toBe("Tests · · PRs 1 mine · Runs ✓ main"));
     expect(ui.opened).toEqual([]);
   });
 
@@ -515,7 +515,7 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(listed.toSorted()).toEqual(["pr", "pr", "pr", "run", "run", "run"]));
   });
 
-  it("frames the PRs over the runs over the tests", async () => {
+  it("frames the tests over the programs over the PRs over the runs", async () => {
     const { press, window } = openDevloop({ exec: async (command) => stubReply(command === "git" ? "main\n" : "[]") });
     await press(KEYS.toggle);
 
@@ -526,14 +526,14 @@ describe("devloop extension", () => {
 
     await vi.waitFor(() =>
       expect(framed()).toEqual([
-        "PRs · mine",
-        "No open PRs",
-        "Runs · main",
-        "No runs for main",
         "Tests",
         "No runners: add .shannon/test-runners.yaml",
         "Programs",
         "No programs: add .shannon/programs.yaml",
+        "PRs · mine",
+        "No open PRs",
+        "Runs · main",
+        "No runs for main",
       ]),
     );
   });
@@ -822,7 +822,7 @@ describe("devloop extension", () => {
       [
         [
           "devloop config:",
-          "keys.wider (ok) clashes with o, which the panels use",
+          `keys.wider (${TESTS_KEYS.output}k) clashes with ${TESTS_KEYS.output}, which the panels use`,
           "keys.lazygit (j) clashes with j, which the panels use",
           "keys.mode (g) clashes with gg, which the panels use",
         ].join("\n"),

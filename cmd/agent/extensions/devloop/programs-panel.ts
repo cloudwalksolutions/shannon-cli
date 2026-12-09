@@ -11,14 +11,14 @@ import { quoteCommand } from "./typed-command.ts";
 
 export const PROGRAMS_KEYS = {
   run: CONFIRM,
-  output: "o",
+  output: "f",
   stop: "x",
   tellAgent: "t",
   add: "n",
   edit: "e",
   remove: "d",
   copy: "c",
-  open: "b",
+  open: "o",
 } as const;
 
 export type ProgramsHost = {
