@@ -7,7 +7,6 @@ import { CONFIRM, formatCommandHint, type Key, type Look, type Panel, RowsPanel,
 import { ProgramRows } from "./program-rows.ts";
 import { buildProgram, type ServerDefinition, type TypedProgram } from "./programs.ts";
 import { isCopy, isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
-import type { ServerStatus } from "./server.ts";
 import { quoteCommand } from "./typed-command.ts";
 
 export const PROGRAMS_KEYS = {
@@ -45,10 +44,7 @@ export type ProgramsHost = {
 
 const KINDS: ProgramKind[] = ["server", "job"];
 
-const ANSWERING: ServerStatus[] = ["running", "elsewhere"];
-
-const isOnItsWay = (program: Program) =>
-  isServer(program) ? program.status === "starting" || program.status === "stopping" : program.isBusy;
+const isBusy = (program: Program) => (isServer(program) ? program.isTransitioning : program.isBusy);
 
 export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Panel {
   constructor(
@@ -117,7 +113,7 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   }
 
   busy(): boolean {
-    return (this.host.programs.all ?? []).some(isOnItsWay);
+    return (this.host.programs.all ?? []).some(isBusy);
   }
 
   stop(): void {
@@ -150,10 +146,8 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   }
 
   private async openInBrowser(program: Program): Promise<void> {
-    const port = isServer(program) ? program.port : undefined;
-    if (!isServer(program) || port === undefined) return this.rows.say(`${program.name} names no port to open`);
-    if (!ANSWERING.includes(program.status)) return this.rows.say(`Start ${program.name} first`);
-    this.rows.say(await this.host.openInBrowser(`http://localhost:${port}`));
+    const found = isServer(program) ? program.findBrowserUrl() : { refusal: `${program.name} names no port to open` };
+    this.rows.say("refusal" in found ? found.refusal : await this.host.openInBrowser(found.url));
   }
 
   private async askForAProgram(kind: ProgramKind, now?: ServerDefinition): Promise<ServerDefinition | undefined> {

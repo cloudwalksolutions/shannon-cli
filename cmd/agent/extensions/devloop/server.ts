@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { describeEnding, type Ending, reportWithItsLastOutput } from "./ending.ts";
-import type { ServerDefinition } from "./programs.ts";
+import { HIGHEST_PORT, type ServerDefinition } from "./programs.ts";
 import { quoteCommand } from "./typed-command.ts";
 
 const ASK_ITS_PORT_EVERY_MS = 500;
@@ -31,6 +31,7 @@ export class Server {
   private toldToStop?: AbortController;
   private gone: Promise<void> = Promise.resolve();
   private stopFollowingItsLogs: () => Promise<void> = async () => {};
+  private copyList: Server[] = [];
 
   constructor(
     private readonly definition: ServerDefinition,
@@ -44,6 +45,52 @@ export class Server {
 
   get port(): number | undefined {
     return this.definition.port === undefined ? undefined : this.definition.port + this.instance;
+  }
+
+  get isCopy(): boolean {
+    return this.instance > 0;
+  }
+
+  get copies(): Server[] {
+    return this.copyList.toSorted((one, other) => one.instance - other.instance);
+  }
+
+  copy(instance: number): Server | string {
+    const { name, port } = this.definition;
+    if (port === undefined) return `${name} names no port, so a copy would be the same program`;
+    if (!Number.isInteger(instance) || instance < 1) return "The instance number must be a whole number from 1 up";
+    if (port + instance > HIGHEST_PORT) {
+      return `Instance ${instance} of ${name} would be past the highest port, ${HIGHEST_PORT}`;
+    }
+    const existing = this.copyList.find((copy) => copy.instance === instance);
+    if (existing) return existing;
+    const copy = new Server(this.definition, this.world, instance);
+    this.copyList.push(copy);
+    this.world.changed();
+    return copy;
+  }
+
+  findUnusedInstance(): number {
+    for (let instance = 1; ; instance++) if (!this.copyList.some((copy) => copy.instance === instance)) return instance;
+  }
+
+  forgetCopy(copy: Server): void {
+    this.copyList = this.copyList.filter((other) => other !== copy);
+    this.world.changed();
+  }
+
+  findRunning(): Server | undefined {
+    return [this, ...this.copies].find((server) => server.isOurs);
+  }
+
+  get isTransitioning(): boolean {
+    return this.state === "starting" || this.state === "stopping";
+  }
+
+  findBrowserUrl(): { url: string } | { refusal: string } {
+    if (this.port === undefined) return { refusal: `${this.name} names no port to open` };
+    const isListening = this.status === "running" || this.status === "elsewhere";
+    return isListening ? { url: `http://localhost:${this.port}` } : { refusal: `Start ${this.name} first` };
   }
 
   get status(): ServerStatus {

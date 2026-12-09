@@ -1,13 +1,7 @@
 import type { Exec } from "./command.ts";
 import type { FailureReports } from "./failure-reports.ts";
 import { Job } from "./job.ts";
-import {
-  HIGHEST_PORT,
-  type JobDefinition,
-  type ProgramDefinitions,
-  type ServerDefinition,
-  validateProgram,
-} from "./programs.ts";
+import { type JobDefinition, type ProgramDefinitions, type ServerDefinition, validateProgram } from "./programs.ts";
 import type { ProgramsFile } from "./programs-file.ts";
 import { runCommandOf } from "./runners.ts";
 import { Server } from "./server.ts";
@@ -27,7 +21,7 @@ type World = {
 
 export const isServer = (program: Program): program is Server => program instanceof Server;
 
-export const isCopy = (program: Program): boolean => isServer(program) && program.instance > 0;
+export const isCopy = (program: Program): boolean => isServer(program) && program.isCopy;
 
 const isUp = (program: Program) => (isServer(program) ? program.isOurs : program.isBusy);
 
@@ -35,7 +29,6 @@ export class ProjectPrograms {
   private readonly stoppingAll = new AbortController();
   private servers: Server[] | undefined;
   private jobs: Job[];
-  private copies: Server[] = [];
 
   constructor(
     definitions: ProgramDefinitions | undefined,
@@ -46,7 +39,7 @@ export class ProjectPrograms {
   }
 
   get all(): Program[] | undefined {
-    return this.servers && [...this.servers.flatMap((server) => [server, ...this.copiesOf(server)]), ...this.jobs];
+    return this.servers && [...this.servers.flatMap((server) => [server, ...server.copies]), ...this.jobs];
   }
 
   find(name: string): Program | undefined {
@@ -122,7 +115,10 @@ export class ProjectPrograms {
     const current = this.find(program.name);
     const refusal = current && this.refuseWhileRunning(current);
     if (refusal) return refusal;
-    if (current && isCopy(current)) return this.forgetCopy(current);
+    if (current && isServer(current) && current.isCopy) {
+      this.findOriginal(current)?.forgetCopy(current);
+      return undefined;
+    }
     return this.save(
       (this.servers ?? []).filter((server) => server !== current),
       this.jobs.filter((job) => job !== current),
@@ -130,34 +126,19 @@ export class ProjectPrograms {
   }
 
   addCopy(program: Program, instance: number): Server | string {
-    const written: ServerDefinition = program.toDefinition();
-    const { name, port } = written;
-    if (!isServer(program) || port === undefined) return `${name} names no port, so a copy would be the same program`;
-    if (!Number.isInteger(instance) || instance < 1) return "The instance number must be a whole number from 1 up";
-    if (port + instance > HIGHEST_PORT) {
-      return `Instance ${instance} of ${name} would be past the highest port, ${HIGHEST_PORT}`;
-    }
-    const held = this.copies.find((copy) => copy.toDefinition() === written && copy.instance === instance);
-    if (held) return held;
-    const copy = this.buildServer(written, instance);
-    this.copies.push(copy);
-    this.world.redraw();
-    return copy;
+    const original = isServer(program) ? this.findOriginal(program) : undefined;
+    if (!original) return `${program.name} names no port, so a copy would be the same program`;
+    return original.copy(instance);
   }
 
   findUnusedInstance(program: Program): number {
-    const used = this.copies.filter((copy) => copy.toDefinition() === program.toDefinition());
-    for (let instance = 1; ; instance++) if (!used.some((copy) => copy.instance === instance)) return instance;
+    const original = isServer(program) ? this.findOriginal(program) : undefined;
+    return original?.findUnusedInstance() ?? 1;
   }
 
-  private forgetCopy(copy: Program): undefined {
-    this.copies = this.copies.filter((other) => other !== copy);
-    this.world.redraw();
-  }
-
-  private copiesOf(server: Server): Server[] {
-    const itsCopies = this.copies.filter((copy) => copy.toDefinition() === server.toDefinition());
-    return itsCopies.sort((one, other) => one.instance - other.instance);
+  private findOriginal(server: Server): Server | undefined {
+    if (!server.isCopy) return server;
+    return (this.servers ?? []).find((each) => each.copies.includes(server));
   }
 
   private refuseWhileRunning(program: Program): string | undefined {
@@ -166,8 +147,8 @@ export class ProjectPrograms {
   }
 
   private findRunning(program: Program): Program | undefined {
-    const withItsCopies = isServer(program) && !isCopy(program) ? [program, ...this.copiesOf(program)] : [program];
-    return withItsCopies.find(isUp);
+    if (isServer(program) && !program.isCopy) return program.findRunning();
+    return isUp(program) ? program : undefined;
   }
 
   private syncWithFile(): string[] {
@@ -195,7 +176,7 @@ export class ProjectPrograms {
     return undefined;
   }
 
-  private buildServer(definition: ServerDefinition, instance = 0): Server {
+  private buildServer(definition: ServerDefinition): Server {
     const { exec, answersOn, reports, redraw } = this.world;
     const world: ConstructorParameters<typeof Server>[1] = {
       run: ([command, ...args], given) => exec(command, args, given),
@@ -203,7 +184,7 @@ export class ProjectPrograms {
       changed: redraw,
       crashed: (report) => reports.report(report),
     };
-    return new Server(definition, world, instance);
+    return new Server(definition, world);
   }
 
   private buildJob(definition: JobDefinition): Job {
