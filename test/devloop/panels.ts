@@ -155,7 +155,7 @@ type StartedCommand = {
   end(code: number): void;
 };
 
-export type ProgramsGiven = Pick<ProgramsHost, "ask"> & { programs?: ProgramDefinitions };
+export type ProgramsGiven = Pick<ProgramsHost, "ask"> & { programs?: ProgramDefinitions; browserFails?: string };
 
 export function openPrograms(given: Partial<ProgramsGiven> = {}) {
   const started: StartedCommand[] = [];
@@ -178,8 +178,14 @@ export function openPrograms(given: Partial<ProgramsGiven> = {}) {
     redraw: () => {},
     file,
   });
-  const panel = new ProgramsPanel(stubPaint, { programs, reports, showOutput, ask: given.ask ?? declining });
-  return { panel, programs, started, answering, told, remembered, shown, closeOutput: close, file };
+  const opened: string[] = [];
+  const openInBrowser = async (url: string) => {
+    opened.push(url);
+    return given.browserFails;
+  };
+  const ask = given.ask ?? declining;
+  const panel = new ProgramsPanel(stubPaint, { programs, reports, showOutput, ask, openInBrowser });
+  return { panel, programs, started, answering, told, remembered, shown, closeOutput: close, file, opened };
 }
 
 export function openTests(given: Partial<TestsGiven> = {}) {
