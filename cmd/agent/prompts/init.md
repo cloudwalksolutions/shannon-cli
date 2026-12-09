@@ -51,7 +51,7 @@ jobs:
 3. Leave out tests, linters and type checks: they are the test runners below. Leave out anything that deploys, publishes, or deletes data.
 4. Give a server a `port` only where the project plainly says which one it listens on. Shannon starts it with that port in `PORT`, so say so when a server ignores `PORT`: copies of it would all land on one port. `cwd` is the folder to run in, from the project's folder, and is left out for the project's folder itself. Every name is used once.
 5. Do not run a program to learn what it does.
-6. Show me the servers and jobs you would add, and write them only after I agree. They appear in the panel from the next session.
+6. Show me the servers and jobs you would add, and write them only after I agree.
 
 ## The project's test runners
 
@@ -75,6 +75,6 @@ runners:
 3. Prefer the command the tool itself gives (`go test ./...`, `yarn test`, `pytest`) over a wrapper, unless CI runs the wrapper.
 4. Leave out a suite that needs something deployed, a real account, or data that is not the developer's own, and say that you left it out.
 5. Do not run a runner to learn what it does.
-6. Show me the runners you would add, and write them only after I agree. They appear in the panel from the next session.
+6. Show me the runners you would add, and write them only after I agree.
 
 Change no file other than `AGENTS.md`, the programs file and the test runners file, and finish by saying what you added and what you proposed to remove.
