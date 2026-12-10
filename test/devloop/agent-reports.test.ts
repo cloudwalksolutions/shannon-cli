@@ -45,6 +45,16 @@ describe("AgentReports", () => {
     expect(sent).toEqual([[content, "interrupt"]]);
   });
 
+  it("builds a tell that asks through the prompts it is given", async () => {
+    const { reports, sent } = buildReports({ isOnByDefault: false });
+    const tell = reports.buildTell({ askToTell: async () => ({ context: "", delivery: "interrupt" }) });
+
+    tell("Test runner jest failed");
+    await Promise.resolve();
+
+    expect(sent).toEqual([["Test runner jest failed", "interrupt"]]);
+  });
+
   it("starts a row on its saved choice or the default, and saves each toggle", () => {
     const { reports, saved } = buildReports({ isOnByDefault: true, choices: { lint: false } });
     const atStart = { jest: reports.isAutoTelling("jest"), lint: reports.isAutoTelling("lint") };

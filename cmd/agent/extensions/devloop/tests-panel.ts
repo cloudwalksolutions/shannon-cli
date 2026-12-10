@@ -79,7 +79,7 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
   private showChosenOutput(): void {
     const runner = this.rows.chosen();
     const { showOutput, reports, prompts } = this.host;
-    if (runner) streamOutput(showOutput, runner, (report) => void reports.tell(report, prompts));
+    if (runner) streamOutput(showOutput, runner, reports.buildTell(prompts));
   }
 
   private async removeIfConfirmed(runner: TestRunner): Promise<void> {

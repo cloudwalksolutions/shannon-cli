@@ -34,6 +34,10 @@ export class AgentReports {
     if (this.isAutoTelling(name)) this.world.send(report, "whenFree");
   }
 
+  buildTell(prompts: Pick<Prompts, "askToTell">): (report: string) => void {
+    return (report) => void this.tell(report, prompts);
+  }
+
   async tell(report: string, prompts: Pick<Prompts, "askToTell">): Promise<void> {
     const told = await prompts.askToTell(report);
     if (!told) return;
