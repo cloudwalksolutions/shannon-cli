@@ -61,6 +61,17 @@ describe("PrsPanel", () => {
     expect(panel.render(40, idle)).toEqual(["  #1 t1", "    gh: timed out", "  #2 t2", "    No runs for b2"]);
   });
 
+  it("says why a PR could not be opened", async () => {
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("9")),
+      open: async () => "Couldn't open PR #9: no browser",
+    });
+
+    await pressAndSettle(panel, PRS_KEYS.open);
+
+    expect(panel.render(40, idle).at(-1)).toContain("no browser");
+  });
+
   it("opens the PR or the run chosen, and shows a run's logs, never a PR's", async () => {
     const opened: string[] = [];
     const logsOf: string[] = [];
@@ -112,13 +123,12 @@ describe("PrsPanel", () => {
   });
 
   it("tells the agent about a run under a PR with t, not about the PR", async () => {
-    const { reports, told } = spyReports(false);
     const { prompts, asked } = spyTellingPrompts();
+    const { reports, told } = spyReports(false, prompts);
     const panel = await openPrs({
       list: listPrsOnMain(pr("1")),
       listRuns: async (branch = "") => ({ branch, items: [{ ...run("ci", "fail"), url: "u/7" }] }),
       reports,
-      prompts,
     });
     await pressAndSettle(panel, PRS_KEYS.expand);
     panel.render(40, idle);
@@ -134,7 +144,7 @@ describe("PrsPanel", () => {
   });
 
   it("tells the agent a PR run's logs with t", async () => {
-    const { reports, told } = spyReports(false);
+    const { reports, told } = spyReports(false, spyTellingPrompts().prompts);
     const { showOutput, tellFromView } = spyOutput();
     const report = "ci logs:\nexpected 2 to be 3";
     const panel = await openPrs({
@@ -142,7 +152,6 @@ describe("PrsPanel", () => {
       listRuns: async (branch = "") => ({ branch, items: [run("ci", "fail")] }),
       reports,
       showOutput,
-      prompts: spyTellingPrompts().prompts,
     });
     await pressAndSettle(panel, PRS_KEYS.expand);
     panel.render(40, idle);
@@ -178,8 +187,13 @@ describe("PrsPanel", () => {
   it("asks before renaming a PR, and declining changes nothing", async () => {
     const renamed: string[] = [];
     const asked: string[] = [];
+    let lists = 0;
+    const listOnce = listPrsOnMain(pr("9"));
     const panel = await openPrs({
-      list: listPrsOnMain(pr("9")),
+      list: async () => {
+        lists++;
+        return listOnce();
+      },
       rename: async (_chosen, title) => void renamed.push(title),
       prompts: {
         ...decliningPrompts,
@@ -190,7 +204,7 @@ describe("PrsPanel", () => {
 
     await pressAndSettle(panel, PRS_KEYS.rename);
 
-    expect({ renamed, asked }).toEqual({ renamed: [], asked: [expect.stringContaining("#9")] });
+    expect({ renamed, asked, lists }).toEqual({ renamed: [], asked: [expect.stringContaining("#9")], lists: 1 });
   });
 
   it("renames nothing on a run under a PR", async () => {

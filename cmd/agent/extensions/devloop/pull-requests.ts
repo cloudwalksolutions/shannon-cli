@@ -16,7 +16,6 @@ export class PullRequests {
     private readonly source: PrSource,
     private readonly scopes: Pick<Scopes, "listSearches">,
     private readonly buildExec: ExecFactory,
-    private readonly notifyError: (message: string) => void,
   ) {}
 
   async list(scope: string, signal?: AbortSignal): Promise<PrsView> {
@@ -25,10 +24,10 @@ export class PullRequests {
     return new Checkout(exec).listForCurrentBranch(() => this.search(exec, searches));
   }
 
-  open(pr: Pr): Promise<void> {
+  open(pr: Pr): Promise<string | undefined> {
     return runWithVars(this.buildExec(), this.source.open, { id: pr.id, url: pr.url }).then(
       () => undefined,
-      (error: Error) => this.notifyError(`Couldn't open PR #${pr.id}: ${error.message}`),
+      (error: Error) => `Couldn't open PR #${pr.id}: ${error.message}`,
     );
   }
 

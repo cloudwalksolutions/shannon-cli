@@ -78,8 +78,8 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
 
   private showChosenOutput(): void {
     const runner = this.rows.chosen();
-    const { showOutput, reports, prompts } = this.host;
-    if (runner) streamOutput(showOutput, runner, (report) => void reports.tell(report, prompts));
+    const { showOutput, reports } = this.host;
+    if (runner) streamOutput(showOutput, runner, reports);
   }
 
   private async removeIfConfirmed(runner: TestRunner): Promise<void> {
@@ -107,7 +107,7 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
       { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: TESTS_KEYS.stop, hint: "stop", act: this.actOnChosen((runner) => runner.stop()) },
       ...buildTellKeys({
-        tell: this.actOnChosen((runner) => reports.tell(runner.buildReport(), prompts)),
+        tell: this.actOnChosen((runner) => reports.tellAgent(runner.buildReport())),
         toggle: this.actOnChosen((runner) => reports.toggleAutoTell(runner.name)),
       }),
       { key: TESTS_KEYS.runAll, hint: "run all", act: () => void runners.runAll() },

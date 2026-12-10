@@ -39,7 +39,9 @@ describe("showOutput", () => {
     const ui = fakeUi();
     const told: string[] = [];
 
-    showOutput(ui, "jest output", "FAIL fail.test.js", undefined, (report) => told.push(report));
+    showOutput(ui, "jest output", "FAIL fail.test.js", undefined, {
+      tellAgent: async (report) => void told.push(report),
+    });
     ui.opened[0].component.handleInput(OUTPUT_KEYS.tellAgent);
 
     expect(told).toEqual(["jest output:\nFAIL fail.test.js"]);
@@ -76,7 +78,7 @@ function openView(text: string, rows = 30, paint = stubPaint) {
     text,
     countRows: () => rows,
     close: () => closes.count++,
-    tell: (report) => told.push(report),
+    reports: { tellAgent: async (report) => void told.push(report) },
   });
   const readBody = (width = 20) =>
     view

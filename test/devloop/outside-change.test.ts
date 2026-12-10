@@ -14,23 +14,30 @@ describe("OutsideChange", () => {
   it("makes nothing when it is declined", async () => {
     const { change, made } = buildChange();
 
-    const said = await change.makeOnceConfirmed({ confirm: async () => false });
+    const outcome = await change.makeOnceConfirmed({ confirm: async () => false });
 
-    expect({ said, made }).toEqual({ said: undefined, made: [] });
+    expect({ outcome, made }).toEqual({ outcome: { kind: "declined" }, made: [] });
   });
 
   it("says why when it fails", async () => {
     const { change } = buildChange("gh: not logged in");
 
-    expect(await change.makeOnceConfirmed({ confirm: async () => true })).toBe("gh: not logged in");
+    expect(await change.makeOnceConfirmed({ confirm: async () => true })).toEqual({
+      kind: "failed",
+      reason: "gh: not logged in",
+    });
   });
 
   it("asks its question, then makes the change", async () => {
     const asked: string[] = [];
     const { change, made } = buildChange();
 
-    await change.makeOnceConfirmed({ confirm: async (question) => Boolean(asked.push(question)) });
+    const outcome = await change.makeOnceConfirmed({ confirm: async (question) => Boolean(asked.push(question)) });
 
-    expect({ asked, made }).toEqual({ asked: ["Rename PR #9 on GitHub?"], made: ["renamed"] });
+    expect({ asked, made, outcome }).toEqual({
+      asked: ["Rename PR #9 on GitHub?"],
+      made: ["renamed"],
+      outcome: { kind: "made" },
+    });
   });
 });

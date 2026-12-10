@@ -71,7 +71,7 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
     else this.toggleChosenRuns();
   }
 
-  private readonly showChosenLogs = this.actOnChosenRun((runs, run) => runs.showLogs(run, this.host.prompts));
+  private readonly showChosenLogs = this.actOnChosenRun((runs, run) => runs.showLogs(run));
 
   private toggleChosenRuns(): void {
     const chosen = this.rows.chosen();
@@ -91,9 +91,12 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
     const chosen = this.rows.chosen();
     if (!chosen || chosen.note) return;
     const { pr, run } = chosen;
-    if (!run) return void (await this.host.pullRequests.open(pr));
-    this.rows.setNote(run.url ? await this.host.openInBrowser(run.url) : `${run.name} has no page to open`);
+    this.rows.setNote(run ? await this.openRun(run) : await this.host.pullRequests.open(pr));
     this.host.redraw();
+  }
+
+  private openRun(run: Run): Promise<string | undefined> {
+    return run.url ? this.host.openInBrowser(run.url) : Promise.resolve(`${run.name} has no page to open`);
   }
 
   private actOnChosenRun(act: (runs: BranchRuns, run: Run) => void): () => void {
@@ -111,7 +114,7 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
       { key: PRS_KEYS.logs, hint: "logs", act: this.showChosenLogs },
       { key: PRS_KEYS.watch, hint: "watch", act: this.actOnChosenRun((runs, run) => runs.toggleWatch(run)) },
       ...buildTellKeys({
-        tell: this.actOnChosenRun((runs, run) => void runs.tellAgent(run, this.host.prompts)),
+        tell: this.actOnChosenRun((runs, run) => void runs.tellAgent(run)),
         toggle: this.actOnChosenRun((runs, run) => runs.toggleAutoTell(run)),
       }),
       { key: PRS_KEYS.nextScope, hint: "scope", act: () => this.showNextScope() },
@@ -130,10 +133,14 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
     const title = await askForNewName(prompts, pr.title);
     if (!title) return;
     const change = new OutsideChange(`Rename PR #${pr.id} to "${title}"?`, () => pullRequests.rename(pr, title));
-    const failure = await change.makeOnceConfirmed(prompts);
-    this.rows.setNote(failure);
-    if (failure) this.host.redraw();
-    else this.refresh();
+    const outcome = await change.makeOnceConfirmed(prompts);
+    switch (outcome.kind) {
+      case "made":
+        return this.refresh();
+      case "failed":
+        this.rows.setNote(outcome.reason);
+        return this.host.redraw();
+    }
   }
 
   private async removeScope(): Promise<void> {

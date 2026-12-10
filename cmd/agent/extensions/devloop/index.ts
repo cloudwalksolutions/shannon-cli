@@ -2,7 +2,7 @@ import { basename, join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { AgentReports } from "./agent-reports.ts";
-import { buildPrompts } from "./ask.ts";
+import { buildPrompts, type Prompts } from "./ask.ts";
 import { describeFailure, type Exec } from "./command.ts";
 import { DEFAULT_SCOPES, resolveConfig } from "./config.ts";
 import { DOCK_ACTIONS, Dock } from "./dock.ts";
@@ -107,17 +107,23 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const idleMs = config.poll.idleSeconds * 1000;
   const sendToAgent = (content: string, delivery: Delivery) =>
     pi.sendMessage({ customType: "devloop", content, display: true }, DELIVERY_OPTIONS[delivery]);
+  let sessionPrompts: Prompts | undefined;
+  const askToTell = async (report: string) => sessionPrompts?.askToTell(report);
   const buildSavedReports = (panel: SavingPanel) =>
     new AgentReports(
       { isOnByDefault: config[panel].autoTell, choices: preferences.readAutoTellChoices(folders.cwd, panel) },
       {
         send: sendToAgent,
         saveChoice: (name, isOn) => preferences.saveAutoTellChoice(folders.cwd, panel, name, isOn),
+        askToTell,
       },
     );
   const reports = {
     tests: buildSavedReports("tests"),
-    runs: new AgentReports({ isOnByDefault: config.runs.autoTell }, { send: sendToAgent, saveChoice: () => {} }),
+    runs: new AgentReports(
+      { isOnByDefault: config.runs.autoTell },
+      { send: sendToAgent, saveChoice: () => {}, askToTell },
+    ),
     programs: buildSavedReports("programs"),
   };
   let dock: Dock | undefined;
@@ -155,6 +161,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   };
   const buildPanels = (ui: Ui, theme: Paint, redraw: () => void): Panel[] => {
     const prompts = buildPrompts(ui);
+    sessionPrompts = prompts;
     const showOutputOverSession: ShowOutput = (...args) => showOutput(ui, ...args);
     const runsOfABranch = {
       pipeline,
@@ -173,7 +180,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     const runsPanel = new RunsPanel(theme, runsOfABranch);
     const prsPanel = new PrsPanel(theme, {
       ...runsOfABranch,
-      pullRequests: new PullRequests(config.prs, scopes, buildQuickExec, (message) => ui.notify(message, "error")),
+      pullRequests: new PullRequests(config.prs, scopes, buildQuickExec),
       scopes,
     });
     const testsPanel = new TestsPanel(theme, {

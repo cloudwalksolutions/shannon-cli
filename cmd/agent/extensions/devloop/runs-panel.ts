@@ -1,4 +1,3 @@
-import type { Prompts } from "./ask.ts";
 import { BranchRuns, type BranchRunsHost } from "./branch-runs.ts";
 import type { Paint } from "./frame.ts";
 import { buildTellKeys, type Key, type Look, type Panel, RowsPanel, TELL_KEYS } from "./panel.ts";
@@ -10,7 +9,6 @@ export const RUNS_KEYS = { logs: "f", open: "o", watch: "w", ...TELL_KEYS } as c
 export type RunsHost = BranchRunsHost & {
   openInBrowser(url: string): Promise<string | undefined>;
   redraw(): void;
-  prompts: Prompts;
 };
 
 export class RunsPanel extends RowsPanel<Run, RunRows> implements Panel {
@@ -48,7 +46,7 @@ export class RunsPanel extends RowsPanel<Run, RunRows> implements Panel {
       { key: RUNS_KEYS.open, hint: "open", act: () => void this.openChosen() },
       { key: RUNS_KEYS.watch, hint: "watch", act: () => this.toggleChosenWatch() },
       ...buildTellKeys({
-        tell: this.actOnChosen((run) => this.runs.tellAgent(run, this.host.prompts)),
+        tell: this.actOnChosen((run) => this.runs.tellAgent(run)),
         toggle: this.actOnChosen((run) => this.runs.toggleAutoTell(run)),
       }),
     ];
@@ -72,7 +70,7 @@ export class RunsPanel extends RowsPanel<Run, RunRows> implements Panel {
 
   private showChosenLogs(): void {
     const run = this.rows.chosen();
-    if (run) this.runs.showLogs(run, this.host.prompts);
+    if (run) this.runs.showLogs(run);
   }
 
   private async openChosen(): Promise<void> {

@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { AgentReports } from "../../cmd/agent/extensions/devloop/agent-reports.ts";
-import type { Delivery } from "../../cmd/agent/extensions/devloop/report-dialog.ts";
+import type { Delivery, Told } from "../../cmd/agent/extensions/devloop/report-dialog.ts";
 
-function buildReports(start: { isOnByDefault: boolean; choices?: Record<string, boolean> }) {
+function buildReports(
+  start: { isOnByDefault: boolean; choices?: Record<string, boolean> },
+  askToTell: (report: string) => Promise<Told | undefined> = async () => undefined,
+) {
   const sent: [string, Delivery][] = [];
   const saved: [string, boolean][] = [];
   const reports = new AgentReports(start, {
     send: (content, delivery) => sent.push([content, delivery]),
     saveChoice: (name, isOn) => saved.push([name, isOn]),
+    askToTell,
   });
   return { reports, sent, saved };
 }
@@ -28,7 +32,7 @@ describe("AgentReports", () => {
   it("sends nothing when the dialog is cancelled", async () => {
     const { reports, sent } = buildReports({ isOnByDefault: false });
 
-    await reports.tell("Test runner jest failed", { askToTell: async () => undefined });
+    await reports.tellAgent("Test runner jest failed");
 
     expect(sent).toEqual([]);
   });
@@ -38,9 +42,9 @@ describe("AgentReports", () => {
     ["  ", "Test runner jest failed"],
     ["it broke after the merge", "it broke after the merge\n\nTest runner jest failed"],
   ])("sends the report with the context %j", async (context, content) => {
-    const { reports, sent } = buildReports({ isOnByDefault: false });
+    const { reports, sent } = buildReports({ isOnByDefault: false }, async () => ({ context, delivery: "interrupt" }));
 
-    await reports.tell("Test runner jest failed", { askToTell: async () => ({ context, delivery: "interrupt" }) });
+    await reports.tellAgent("Test runner jest failed");
 
     expect(sent).toEqual([[content, "interrupt"]]);
   });
