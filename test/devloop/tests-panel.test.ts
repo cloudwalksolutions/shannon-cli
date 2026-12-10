@@ -79,10 +79,10 @@ describe("TestsPanel", () => {
   });
 
   it("tells the agent about the chosen runner with t", async () => {
-    const { reports, told } = spyReports(false);
     const { prompts, asked } = spyTellingPrompts();
+    const { reports, told } = spyReports(false, prompts);
     const runTest = async (): Promise<RunResult> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
-    const panel = openTests({ runTest, reports, prompts });
+    const panel = openTests({ runTest, reports });
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
 
@@ -92,10 +92,10 @@ describe("TestsPanel", () => {
   });
 
   it("tells the agent a runner's output with t", async () => {
-    const { reports, told } = spyReports(false);
+    const { reports, told } = spyReports(false, spyTellingPrompts().prompts);
     const { showOutput, tellFromView } = spyOutput();
     const report = "jest output:\nexpected 2 to be 3";
-    const panel = openTests({ reports, prompts: spyTellingPrompts().prompts, showOutput });
+    const panel = openTests({ reports, showOutput });
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
     press(panel, TESTS_KEYS.output);

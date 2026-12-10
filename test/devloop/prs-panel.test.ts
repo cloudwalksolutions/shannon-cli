@@ -123,13 +123,12 @@ describe("PrsPanel", () => {
   });
 
   it("tells the agent about a run under a PR with t, not about the PR", async () => {
-    const { reports, told } = spyReports(false);
     const { prompts, asked } = spyTellingPrompts();
+    const { reports, told } = spyReports(false, prompts);
     const panel = await openPrs({
       list: listPrsOnMain(pr("1")),
       listRuns: async (branch = "") => ({ branch, items: [{ ...run("ci", "fail"), url: "u/7" }] }),
       reports,
-      prompts,
     });
     await pressAndSettle(panel, PRS_KEYS.expand);
     panel.render(40, idle);
@@ -145,7 +144,7 @@ describe("PrsPanel", () => {
   });
 
   it("tells the agent a PR run's logs with t", async () => {
-    const { reports, told } = spyReports(false);
+    const { reports, told } = spyReports(false, spyTellingPrompts().prompts);
     const { showOutput, tellFromView } = spyOutput();
     const report = "ci logs:\nexpected 2 to be 3";
     const panel = await openPrs({
@@ -153,7 +152,6 @@ describe("PrsPanel", () => {
       listRuns: async (branch = "") => ({ branch, items: [run("ci", "fail")] }),
       reports,
       showOutput,
-      prompts: spyTellingPrompts().prompts,
     });
     await pressAndSettle(panel, PRS_KEYS.expand);
     panel.render(40, idle);

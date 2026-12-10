@@ -91,8 +91,8 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
 
   private showChosenOutput(): void {
     const program = this.rows.chosen();
-    const { showOutput, reports, prompts } = this.host;
-    if (program) streamOutput(showOutput, program, reports.bindPrompts(prompts));
+    const { showOutput, reports } = this.host;
+    if (program) streamOutput(showOutput, program, reports);
   }
 
   private async removeIfConfirmed(program: Program): Promise<void> {
@@ -107,7 +107,7 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: PROGRAMS_KEYS.stop, hint: "stop", act: this.actOnChosen((program) => programs.stop(program)) },
       ...buildTellKeys({
-        tell: this.actOnChosen((program) => reports.tell(program.buildReport(), prompts)),
+        tell: this.actOnChosen((program) => reports.tellAgent(program.buildReport())),
         toggle: this.actOnChosen((program) => reports.toggleAutoTell(program.name)),
       }),
       { key: PROGRAMS_KEYS.add, hint: "new", act: () => void this.addProgram() },

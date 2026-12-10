@@ -71,7 +71,7 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
     else this.toggleChosenRuns();
   }
 
-  private readonly showChosenLogs = this.actOnChosenRun((runs, run) => runs.showLogs(run, this.host.prompts));
+  private readonly showChosenLogs = this.actOnChosenRun((runs, run) => runs.showLogs(run));
 
   private toggleChosenRuns(): void {
     const chosen = this.rows.chosen();
@@ -114,7 +114,7 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
       { key: PRS_KEYS.logs, hint: "logs", act: this.showChosenLogs },
       { key: PRS_KEYS.watch, hint: "watch", act: this.actOnChosenRun((runs, run) => runs.toggleWatch(run)) },
       ...buildTellKeys({
-        tell: this.actOnChosenRun((runs, run) => void runs.tellAgent(run, this.host.prompts)),
+        tell: this.actOnChosenRun((runs, run) => void runs.tellAgent(run)),
         toggle: this.actOnChosenRun((runs, run) => runs.toggleAutoTell(run)),
       }),
       { key: PRS_KEYS.nextScope, hint: "scope", act: () => this.showNextScope() },

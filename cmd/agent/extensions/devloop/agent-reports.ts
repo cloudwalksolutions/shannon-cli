@@ -1,12 +1,11 @@
-import type { Prompts } from "./ask.ts";
-import type { TellAgent } from "./output.ts";
-import type { Delivery } from "./report-dialog.ts";
+import type { Delivery, Told } from "./report-dialog.ts";
 
 type Start = { isOnByDefault: boolean; choices?: Record<string, boolean> };
 
 type World = {
   send(content: string, delivery: Delivery): void;
   saveChoice(name: string, isOn: boolean): void;
+  askToTell(report: string): Promise<Told | undefined>;
 };
 
 export class AgentReports {
@@ -35,12 +34,8 @@ export class AgentReports {
     if (this.isAutoTelling(name)) this.world.send(report, "whenFree");
   }
 
-  bindPrompts(prompts: Pick<Prompts, "askToTell">): TellAgent {
-    return (report) => void this.tell(report, prompts);
-  }
-
-  async tell(report: string, prompts: Pick<Prompts, "askToTell">): Promise<void> {
-    const told = await prompts.askToTell(report);
+  async tellAgent(report: string): Promise<void> {
+    const told = await this.world.askToTell(report);
     if (!told) return;
     const context = told.context.trim();
     this.world.send(context ? `${context}\n\n${report}` : report, told.delivery);

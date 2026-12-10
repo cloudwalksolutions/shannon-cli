@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import type { ExtensionUIContext, KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import type { Component, TuiMouseEvent } from "@earendil-works/pi-tui";
+import type { AgentReports } from "./agent-reports.ts";
 import { drawFrame, drawNote, type Paint } from "./frame.ts";
 import { Highlight } from "./highlight.ts";
 import { MOVE_KEYS, matchBinding, matchKeys, Shortcuts } from "./key.ts";
@@ -25,19 +26,22 @@ const TELL_HINTS = [`${OUTPUT_KEYS.highlight} ${HIGHLIGHT_LABEL}`, `${OUTPUT_KEY
 
 export type Output = { setText(text: string): void };
 
-export type TellAgent = (report: string) => void;
-
 type OutputViewOptions = {
   title: string;
   text: string;
   countRows: () => number;
   close: () => void;
-  tell?: TellAgent;
+  reports?: Pick<AgentReports, "tellAgent">;
 };
 
 type MouseEvent = Pick<TuiMouseEvent, "type"> & Partial<Pick<TuiMouseEvent, "button" | "y" | "wheelDelta">>;
 
-export type ShowOutput = (title: string, text: string, onClose: () => void, tell?: TellAgent) => Output;
+export type ShowOutput = (
+  title: string,
+  text: string,
+  onClose: () => void,
+  reports?: Pick<AgentReports, "tellAgent">,
+) => Output;
 
 type OutputSource = {
   name: string;
@@ -45,10 +49,14 @@ type OutputSource = {
   watchOutput(watch: (output: string) => void): () => void;
 };
 
-export function streamOutput(showOutput: ShowOutput, source: OutputSource, tell: TellAgent): void {
+export function streamOutput(
+  showOutput: ShowOutput,
+  source: OutputSource,
+  reports: Pick<AgentReports, "tellAgent">,
+): void {
   const output = source.readOutput();
   if (output === undefined) return;
-  const view = showOutput(`${source.name} output`, output, () => stopWatching(), tell);
+  const view = showOutput(`${source.name} output`, output, () => stopWatching(), reports);
   const stopWatching = source.watchOutput((latest) => view.setText(latest));
 }
 
@@ -57,7 +65,7 @@ export function showOutput(
   title: string,
   text: string,
   onClose: () => void = () => {},
-  tell?: TellAgent,
+  reports?: Pick<AgentReports, "tellAgent">,
 ): Output {
   let latestText = text;
   let updateView = (_text: string) => {};
@@ -68,7 +76,7 @@ export function showOutput(
         done(undefined);
         onClose();
       };
-      const view = new OutputView(theme, keybindings, { title, text: latestText, countRows, close, tell });
+      const view = new OutputView(theme, keybindings, { title, text: latestText, countRows, close, reports });
       updateView = (newText) => {
         view.setText(newText);
         tui.requestRender();
@@ -95,18 +103,18 @@ export class OutputView implements Component {
   private readonly title: string;
   private readonly countRows: () => number;
   private readonly close: () => void;
-  private readonly tell?: TellAgent;
+  private readonly reports?: Pick<AgentReports, "tellAgent">;
 
   constructor(
     private readonly theme: Paint,
     keybindings: Pick<KeybindingsManager, "matches">,
-    { title, text, countRows, close, tell }: OutputViewOptions,
+    { title, text, countRows, close, reports }: OutputViewOptions,
   ) {
     this.title = title;
     this.countRows = countRows;
     this.viewport = new Viewport(countRows);
     this.close = close;
-    this.tell = tell;
+    this.reports = reports;
     this.shortcuts = this.buildShortcuts(keybindings);
     this.setText(text);
   }
@@ -131,7 +139,7 @@ export class OutputView implements Component {
       );
     const badge = `${first + 1}-${first + visible.length}/${total}`;
     const scrollHint = `${MOVE_KEYS.rowBelow}/${MOVE_KEYS.rowAbove} ${SCROLL_LABEL}`;
-    const footer = [scrollHint, ...(this.tell ? TELL_HINTS : []), CLOSE_HINT].join(" · ");
+    const footer = [scrollHint, ...(this.reports ? TELL_HINTS : []), CLOSE_HINT].join(" · ");
     return drawFrame(theme, { title, badge, footer, focused: true }, visible, width);
   }
 
@@ -205,7 +213,7 @@ export class OutputView implements Component {
     if (!this.lines.length) return;
     const plain = this.lines.map(stripVTControlCharacters);
     const { highlight, title } = this;
-    this.tell?.(highlight ? highlight.quote(plain, title) : `${title}:\n${plain.join("\n")}`);
+    void this.reports?.tellAgent(highlight ? highlight.quote(plain, title) : `${title}:\n${plain.join("\n")}`);
   }
 
   private dropHighlightOrClose(): void {
@@ -214,7 +222,7 @@ export class OutputView implements Component {
   }
 
   private get canHighlight(): boolean {
-    return this.tell !== undefined && this.lines.length > 0;
+    return this.reports !== undefined && this.lines.length > 0;
   }
 
   private startHighlight(): void {

@@ -1,5 +1,7 @@
 import { vi } from "vitest";
 import { AgentReports } from "../../cmd/agent/extensions/devloop/agent-reports.ts";
+import type { Prompts } from "../../cmd/agent/extensions/devloop/ask.ts";
+import type { ShowOutput } from "../../cmd/agent/extensions/devloop/output.ts";
 import type { ProgramDefinitions } from "../../cmd/agent/extensions/devloop/programs.ts";
 import { type ProgramsHost, ProgramsPanel } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
 import { ProjectPrograms } from "../../cmd/agent/extensions/devloop/project-programs.ts";
@@ -98,14 +100,13 @@ export async function openRuns({
     showOutput: () => ({ setText: () => {} }),
     openInBrowser: async () => undefined,
     redraw: () => {},
-    prompts: decliningPrompts,
     ...given,
   });
   await vi.advanceTimersByTimeAsync(0);
   return panel;
 }
 
-export function spyReports(isOnByDefault = true) {
+export function spyReports(isOnByDefault = true, prompts: Pick<Prompts, "askToTell"> = decliningPrompts) {
   const told: string[] = [];
   const remembered: [string, boolean][] = [];
   const reports = new AgentReports(
@@ -117,6 +118,7 @@ export function spyReports(isOnByDefault = true) {
       saveChoice: (name, isOn) => {
         remembered.push([name, isOn]);
       },
+      askToTell: (report) => prompts.askToTell(report),
     },
   );
   return { reports, told, remembered };
@@ -126,13 +128,13 @@ export function spyOutput() {
   const shown: string[][] = [];
   const writes: string[] = [];
   const closings: (() => void)[] = [];
-  const tellings: (((report: string) => void) | undefined)[] = [];
-  const showOutput = (title: string, text: string, onClose: () => void, tell?: (report: string) => void) => {
+  const tellings: (Pick<AgentReports, "tellAgent"> | undefined)[] = [];
+  const showOutput: ShowOutput = (title, text, onClose, reports) => {
     const view = [title, text];
     shown.push(view);
     writes.push(text);
     closings.push(onClose);
-    tellings.push(tell);
+    tellings.push(reports);
     return {
       setText: (newText: string) => {
         view[1] = newText;
@@ -145,7 +147,7 @@ export function spyOutput() {
     writes,
     showOutput,
     close: () => closings.at(-1)?.(),
-    tellFromView: (report: string) => tellings.at(-1)?.(report),
+    tellFromView: (report: string) => void tellings.at(-1)?.tellAgent(report),
   };
 }
 
@@ -191,7 +193,7 @@ export type ProgramsGiven = Pick<ProgramsHost, "prompts"> & {
 export function openPrograms(given: Partial<ProgramsGiven> = {}) {
   const started: StartedCommand[] = [];
   const openPorts = new Set<number>();
-  const { reports, told, remembered } = spyReports(given.isTellingByDefault ?? false);
+  const { reports, told, remembered } = spyReports(given.isTellingByDefault ?? false, given.prompts);
   const { shown, showOutput, close, tellFromView } = spyOutput();
   const file = fakeProgramsFile("programs" in given ? given.programs : { servers: [], jobs: [] });
   const programs = new ProjectPrograms(file.load().definitions, {

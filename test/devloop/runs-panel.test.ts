@@ -27,11 +27,11 @@ describe("RunsPanel", () => {
   });
 
   it("tells the agent a run's logs with t", async () => {
-    const { reports, told } = spyReports(false);
+    const { reports, told } = spyReports(false, spyTellingPrompts().prompts);
     const { showOutput, tellFromView } = spyOutput();
     const report = "ci logs:\nexpected 2 to be 3";
     const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "fail")] });
-    const panel = await openRuns({ listRuns, showOutput, reports, prompts: spyTellingPrompts().prompts });
+    const panel = await openRuns({ listRuns, showOutput, reports });
     press(panel, RUNS_KEYS.logs);
 
     tellFromView(report);
@@ -445,9 +445,9 @@ describe("RunsPanel", () => {
   });
 
   it("tells the agent about the chosen run with t", async () => {
-    const { reports, told } = spyReports(false);
     const { prompts, asked } = spyTellingPrompts();
-    const panel = await openRuns({ listRuns: listRunsOnMain(run("ci", "running", "u/1")), reports, prompts });
+    const { reports, told } = spyReports(false, prompts);
+    const panel = await openRuns({ listRuns: listRunsOnMain(run("ci", "running", "u/1")), reports });
 
     await pressAndSettle(panel, RUNS_KEYS.tellAgent);
 

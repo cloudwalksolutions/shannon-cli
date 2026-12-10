@@ -1,5 +1,4 @@
 import type { AgentReports } from "./agent-reports.ts";
-import type { Prompts } from "./ask.ts";
 import { LogView } from "./log-view.ts";
 import type { ShowOutput } from "./output.ts";
 import type { Pipeline } from "./pipeline.ts";
@@ -44,8 +43,8 @@ export class BranchRuns {
     return this.latest !== undefined && this.watchedRuns.includes(run, this.latest.branch);
   }
 
-  async tellAgent(run: Run, prompts: Pick<Prompts, "askToTell">): Promise<void> {
-    if (this.latest) await this.host.reports.tell(buildRunReport(run, this.latest.branch), prompts);
+  async tellAgent(run: Run): Promise<void> {
+    if (this.latest) await this.host.reports.tellAgent(buildRunReport(run, this.latest.branch));
   }
 
   isTelling(run: Run): boolean {
@@ -62,13 +61,13 @@ export class BranchRuns {
     if (this.latest && this.watchedRuns.toggle(run, this.latest.branch)) this.polling.restart();
   }
 
-  showLogs(run: Run, prompts: Pick<Prompts, "askToTell">): void {
+  showLogs(run: Run): void {
     const { host } = this;
     this.logView?.stop();
     this.logView = new LogView(run, {
       readLogs: (chosenRun, signal) => host.pipeline.readLogs(chosenRun, signal),
       showOutput: host.showOutput,
-      tell: host.reports.bindPrompts(prompts),
+      reports: host.reports,
       isRunning: ({ id }) => this.runningIds.has(id),
       intervalMs: host.watchMs,
     });
