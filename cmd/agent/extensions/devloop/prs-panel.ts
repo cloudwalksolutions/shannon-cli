@@ -130,10 +130,14 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
     const title = await askForNewName(prompts, pr.title);
     if (!title) return;
     const change = new OutsideChange(`Rename PR #${pr.id} to "${title}"?`, () => pullRequests.rename(pr, title));
-    const failure = await change.makeOnceConfirmed(prompts);
-    this.rows.setNote(failure);
-    if (failure) this.host.redraw();
-    else this.refresh();
+    const outcome = await change.makeOnceConfirmed(prompts);
+    switch (outcome.kind) {
+      case "made":
+        return this.refresh();
+      case "failed":
+        this.rows.setNote(outcome.reason);
+        return this.host.redraw();
+    }
   }
 
   private async removeScope(): Promise<void> {

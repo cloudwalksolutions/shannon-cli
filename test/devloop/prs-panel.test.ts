@@ -178,8 +178,13 @@ describe("PrsPanel", () => {
   it("asks before renaming a PR, and declining changes nothing", async () => {
     const renamed: string[] = [];
     const asked: string[] = [];
+    let lists = 0;
+    const listOnce = listPrsOnMain(pr("9"));
     const panel = await openPrs({
-      list: listPrsOnMain(pr("9")),
+      list: async () => {
+        lists++;
+        return listOnce();
+      },
       rename: async (_chosen, title) => void renamed.push(title),
       prompts: {
         ...decliningPrompts,
@@ -190,7 +195,7 @@ describe("PrsPanel", () => {
 
     await pressAndSettle(panel, PRS_KEYS.rename);
 
-    expect({ renamed, asked }).toEqual({ renamed: [], asked: [expect.stringContaining("#9")] });
+    expect({ renamed, asked, lists }).toEqual({ renamed: [], asked: [expect.stringContaining("#9")], lists: 1 });
   });
 
   it("renames nothing on a run under a PR", async () => {
