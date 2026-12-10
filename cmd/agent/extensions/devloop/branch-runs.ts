@@ -84,7 +84,7 @@ export class BranchRuns {
 
   private startPoll(): Polling {
     const { host } = this;
-    const readIntervalMs = () => (this.watchedRuns.hasAny ? host.watchMs : host.idleMs);
+    const readIntervalMs = () => (this.watchedRuns.hasAny || this.hasRunning ? host.watchMs : host.idleMs);
     return poll(
       (signal) => this.watchedRuns.refresh(this.branch, signal),
       ({ view, outcomes }) => this.show(view, outcomes),

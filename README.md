@@ -322,8 +322,8 @@ make devloop run something. A project can still choose among the providers you d
 | Setting | Default | What it sets |
 |---------|---------|--------------|
 | `openOnStart` | `false` | Whether the panels open with every session. |
-| `poll.idleSeconds` | `60` | How often PRs and runs are checked. |
-| `poll.watchSeconds` | `5` | How often a watched run is checked. |
+| `poll.idleSeconds` | `60` | How often PRs and runs are checked while nothing is running. |
+| `poll.watchSeconds` | `5` | How often runs are checked while one is running or watched. |
 | `dock.width` | `"35%"` | The panels' starting width, from `20%` to `80%`. |
 | `dock.mode` | `"float"` | The panels' starting mode: `"float"`, `"vertical"` or `"horizontal"`. |
 | `prs.scope` | `"mine"` | The PR scope shown first. |
