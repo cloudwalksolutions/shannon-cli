@@ -5,7 +5,10 @@ import type { TestRunner } from "./test-runner.ts";
 
 const MESSAGES = { loading: "No runners: add .shannon/test-runners.yaml" };
 
-type RunnerRow = Pick<TestRunner, "name" | "status" | "readElapsedMs" | "isQueued" | "readLastMs">;
+type RunnerRow = Pick<
+  TestRunner,
+  "name" | "status" | "readElapsedMs" | "isQueued" | "readLastMs" | "isOnOlderDefinition"
+>;
 
 export class RunnerRows<Row extends RunnerRow = TestRunner> extends RowList<Row> {
   constructor(
@@ -20,7 +23,12 @@ export class RunnerRows<Row extends RunnerRow = TestRunner> extends RowList<Row>
     this.show({ items: this.runners.all });
     const drawRow = ({ status, name }: Row, detail: string) =>
       drawStatusRow(this.theme, { status, name, detail }, width, look.spin);
-    return this.renderRows(width, look, MESSAGES, (runner) => drawRow(runner, this.formatTiming(runner)), look.hint);
+    return this.renderRows(width, look, MESSAGES, (runner) => drawRow(runner, this.formatDetail(runner)), look.hint);
+  }
+
+  private formatDetail(runner: Row): string {
+    const timing = this.formatTiming(runner);
+    return runner.isOnOlderDefinition ? `${timing} · older` : timing;
   }
 
   private formatTiming(runner: Row): string {
