@@ -42,6 +42,7 @@ export type TestsGiven = Pick<TestsHost, "showOutput" | "prompts" | "reports"> &
 export async function openPrs({
   list = listPrsOnMain(),
   open = async () => {},
+  rename = async () => undefined,
   scopeNames: names = ["mine", "all"],
   userScopes = {},
   saveScopes = () => {},
@@ -61,7 +62,7 @@ export async function openPrs({
   };
   const scopes = new Scopes(names[0], { defaults, user, project: {} });
   const panel = new PrsPanel(stubPaint, {
-    pullRequests: { list, open },
+    pullRequests: { list, open, rename },
     scopes,
     prompts,
     idleMs: 60_000,

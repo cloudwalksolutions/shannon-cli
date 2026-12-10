@@ -4,6 +4,7 @@ import type { Paint } from "./frame.ts";
 import { drawStatusIcon } from "./icons.ts";
 import { type ShowOutput, streamOutput } from "./output.ts";
 import {
+  askForNewName,
   buildTellKeys,
   CONFIRM,
   formatCommandHint,
@@ -28,6 +29,7 @@ export const TESTS_KEYS = {
   add: "n",
   edit: "e",
   remove: "d",
+  rename: "shift+r",
 } as const;
 
 export type TestsHost = {
@@ -112,7 +114,13 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
       { key: TESTS_KEYS.add, hint: "new", act: () => void this.addRunner() },
       { key: TESTS_KEYS.edit, hint: "edit", act: this.actOnChosen((runner) => this.editRunner(runner)) },
       { key: TESTS_KEYS.remove, hint: "delete", act: this.actOnChosen((runner) => this.removeIfConfirmed(runner)) },
+      { key: TESTS_KEYS.rename, hint: "rename", act: this.actOnChosen((runner) => this.renameRunner(runner)) },
     ];
+  }
+
+  private async renameRunner(runner: TestRunner): Promise<void> {
+    const name = await askForNewName(this.host.prompts, runner.name);
+    if (name) this.rows.setNote(this.host.runners.change(runner, { ...runner.toDefinition(), name }));
   }
 
   private async addRunner(): Promise<void> {

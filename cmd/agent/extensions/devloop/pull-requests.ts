@@ -32,6 +32,13 @@ export class PullRequests {
     );
   }
 
+  rename(pr: Pr, title: string): Promise<string | undefined> {
+    return runWithVars(this.buildExec(), this.source.rename, { id: pr.id, title }).then(
+      () => undefined,
+      (error: Error) => `Couldn't rename PR #${pr.id}: ${error.message}`,
+    );
+  }
+
   private async search(exec: Exec, searches: string[]): Promise<Pr[]> {
     const found = await Promise.all(searches.map((search) => runJsonList(exec, this.source.list, { search })));
     const prs = new Map<string, Pr>();

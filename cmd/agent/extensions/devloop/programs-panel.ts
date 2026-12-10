@@ -4,6 +4,7 @@ import type { Paint } from "./frame.ts";
 import { drawStatusIcon } from "./icons.ts";
 import { type ShowOutput, streamOutput } from "./output.ts";
 import {
+  askForNewName,
   buildTellKeys,
   CONFIRM,
   formatCommandHint,
@@ -28,6 +29,7 @@ export const PROGRAMS_KEYS = {
   remove: "d",
   copy: "c",
   open: "o",
+  rename: "shift+r",
 } as const;
 
 export type ProgramsHost = {
@@ -117,7 +119,13 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
       },
       { key: PROGRAMS_KEYS.copy, hint: "copy", act: this.actOnChosen((program) => this.startCopy(program)) },
       { key: PROGRAMS_KEYS.open, hint: "browser", act: this.actOnChosen((program) => this.openInBrowser(program)) },
+      { key: PROGRAMS_KEYS.rename, hint: "rename", act: this.actOnChosen((program) => this.renameProgram(program)) },
     ];
+  }
+
+  private async renameProgram(program: Program): Promise<void> {
+    const name = await askForNewName(this.host.prompts, program.name);
+    if (name) this.rows.setNote(this.host.programs.change(program, { ...program.toDefinition(), name }));
   }
 
   refresh(): void {

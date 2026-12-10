@@ -7,6 +7,7 @@ const source = {
   list: ["prs", "{search}"],
   fields: { id: "number", title: "title", branch: "branch", url: "url" },
   open: ["prs", "open", "{id}"],
+  rename: ["prs", "rename", "{id}", "{title}"],
 };
 
 const scopes = new Scopes("all", {
@@ -67,5 +68,22 @@ describe("PullRequests", () => {
     await pullRequests.open(pr("9"));
 
     expect(said).toEqual(["Couldn't open PR #9: no browser"]);
+  });
+
+  it("renames a PR with its command, and says why when it could not", async () => {
+    const { exec, calls } = spyExecWithReplies({ prs: { stderr: "not logged in", code: 1 } });
+    const pullRequests = new PullRequests(
+      source,
+      scopes,
+      () => exec,
+      () => {},
+    );
+
+    const said = await pullRequests.rename(pr("9"), "Better title");
+
+    expect({ said, calls }).toEqual({
+      said: "Couldn't rename PR #9: not logged in",
+      calls: [["prs", "rename", "9", "Better title"]],
+    });
   });
 });

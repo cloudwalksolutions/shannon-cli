@@ -7,7 +7,8 @@
     "scopes": { "mine": ["author:@me", "review-requested:@me"], "all": ["is:open"] },
     "list": ["gh", "pr", "list", "--search", "{search}", "-L", "30", "--json", "number,title,headRefName,url,isDraft"],
     "fields": { "id": "number", "title": "title", "branch": "headRefName", "url": "url", "draft": "isDraft" },
-    "open": ["gh", "pr", "view", "{id}", "--web"]
+    "open": ["gh", "pr", "view", "{id}", "--web"],
+    "rename": ["gh", "pr", "edit", "{id}", "--title", "{title}"]
   },
   "runs": { "provider": "github", "autoTell": false },
   "tests": { "autoTell": false },

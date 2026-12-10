@@ -14,6 +14,7 @@ export const PrSourceSchema = defineStrictObject({
     }),
   ),
   open: forbidToProjects(Type.Array(Type.String(), { minItems: 1 })),
+  rename: forbidToProjects(Type.Array(Type.String(), { minItems: 1 })),
 });
 
 export type PrSource = Static<typeof PrSourceSchema>;

@@ -457,6 +457,40 @@ describe("TestsPanel", () => {
     });
   });
 
+  it.each([
+    ["empty", ""],
+    ["unchanged", JEST.name],
+  ])("saves nothing when the new name is %s", async (_how, answer) => {
+    const file = fakeRunnersFile([JEST]);
+    const panel = openTests({ file, prompts: stubPrompts(answer) });
+
+    await pressAndSettle(panel, TESTS_KEYS.rename);
+
+    expect(file.saved).toEqual([]);
+  });
+
+  it("refuses a name another runner has, saying why", async () => {
+    const file = fakeRunnersFile(jestAndGo);
+    const panel = openTests({ file, prompts: stubPrompts(JEST.name) });
+    panel.move(1);
+
+    await pressAndSettle(panel, TESTS_KEYS.rename);
+
+    expect({ saved: file.saved, note: panel.render(60, idle).at(-1) }).toEqual({
+      saved: [],
+      note: expect.stringContaining(JEST.name),
+    });
+  });
+
+  it("renames the chosen runner, keeping the rest", async () => {
+    const file = fakeRunnersFile([{ ...JEST, cwd: "web" }]);
+    const panel = openTests({ file, prompts: stubPrompts("unit") });
+
+    await pressAndSettle(panel, TESTS_KEYS.rename);
+
+    expect(file.saved).toEqual([[{ ...JEST, cwd: "web", name: "unit" }]]);
+  });
+
   it("says under the list why a new runner was refused, until the next move", async () => {
     const file = fakeRunnersFile([JEST]);
     const panel = openTests({ prompts: stubPrompts("jest", "npx vitest", ""), file });

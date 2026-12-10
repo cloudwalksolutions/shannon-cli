@@ -260,12 +260,14 @@ Across the panels, `f` shows output or logs and `o` opens something in the brows
 | Tests | `n` | Adds a runner: asks its name, its command, and the folder to run it in. |
 | Tests | `e` | Edits the chosen runner. |
 | Tests | `d` | Removes the chosen runner, once you confirm. |
+| Tests | `R` | Renames the chosen runner. |
 | Programs | `Enter` | Starts the chosen server, or restarts it when it is up. Runs the chosen job. |
 | Programs | `f` | Shows what the chosen program has printed, following it while it runs. |
 | Programs | `x` | Stops the chosen program. |
 | Programs | `n` | Adds a program: asks whether it is a server or a job, its name, its command and its folder, and for a server its port, the command that stops it and, when it has one, the command that shows its logs. |
 | Programs | `e` | Edits the chosen program. |
 | Programs | `d` | Removes the chosen program, once you confirm. On a copy, takes it off the list. |
+| Programs | `R` | Renames the chosen program. |
 | Programs | `c` | Starts another copy of the chosen server: asks for its instance number, offering the lowest one not yet used. |
 | Programs | `o` | Opens the chosen server in your browser at `http://localhost:` and its port, once it is up or runs elsewhere. |
 | PRs | `Enter` | Shows the chosen PR's runs under it, kept up to date, or hides them. |
@@ -276,6 +278,7 @@ Across the panels, `f` shows output or logs and `o` opens something in the brows
 | PRs | `n` | Adds a scope: asks its name, then its searches, one a line. |
 | PRs | `e` | Edits the shown scope's searches. |
 | PRs | `d` | Removes the shown scope, once you confirm. |
+| PRs | `R` | Renames the chosen PR on GitHub, once you confirm, since it changes the PR for everyone. |
 | Runs | `f` | Shows the chosen run's logs, read again every few seconds while the run is running. |
 | Runs | `o` | Opens the chosen run in the browser. |
 | Runs | `w` | Watches the chosen run while it is running, as on a PR's run. |
@@ -300,7 +303,7 @@ runner's or program's choice is kept for that project; a run's lasts the session
 Set only what you want to change, in `~/.shannon/agent/devloop.yaml` for every project or in a
 project's `.shannon/devloop.yaml`. A file with a mistake is named when the session starts and left out.
 
-Commands run as you, so only your own file can set them: `prs.list`, `prs.open`, `providers` and
+Commands run as you, so only your own file can set them: `prs.list`, `prs.open`, `prs.rename`, `providers` and
 `gitApp.command`. A project's file that sets one is left out, so a repository you clone cannot
 make devloop run something. A project can still choose among the providers you defined.
 
@@ -315,6 +318,7 @@ make devloop run something. A project can still choose among the providers you d
 | `prs.scopes` | `mine`, `all` | Each scope's searches. A PR found by more than one is listed once. |
 | `prs.list`, `prs.fields` | `gh pr list` | The command that lists PRs as JSON, run once per search with `{search}`, and which of its fields are the `id`, `title`, `branch` and `url`, and optionally `draft`. |
 | `prs.open` | `gh pr view {id} --web` | The command that opens a PR. It can use `{id}` and `{url}`. |
+| `prs.rename` | `gh pr edit {id} --title {title}` | The command that renames a PR. It can use `{id}` and `{title}`. |
 | `runs.provider` | `"github"` | Which entry of `providers` lists the runs. |
 | `providers.<name>` | `github` | Where runs come from. See [Run providers](#run-providers). |
 | `runs.autoTell`, `tests.autoTell`, `programs.autoTell` | `false` | Whether a row you haven't pressed `T` on tells the agent by itself. Each one told starts an agent turn. |

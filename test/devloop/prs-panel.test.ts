@@ -175,6 +175,71 @@ describe("PrsPanel", () => {
     });
   });
 
+  it("asks before renaming a PR, and declining changes nothing", async () => {
+    const renamed: string[] = [];
+    const asked: string[] = [];
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("9")),
+      rename: async (_chosen, title) => void renamed.push(title),
+      prompts: {
+        ...decliningPrompts,
+        askText: async () => "Better title",
+        confirm: async (question) => Boolean(asked.push(question)) && false,
+      },
+    });
+
+    await pressAndSettle(panel, PRS_KEYS.rename);
+
+    expect({ renamed, asked }).toEqual({ renamed: [], asked: [expect.stringContaining("#9")] });
+  });
+
+  it("renames nothing on a run under a PR", async () => {
+    const renamed: string[] = [];
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("9")),
+      listRuns: async (branch = "") => ({ branch, items: [run("ci")] }),
+      rename: async (_chosen, title) => void renamed.push(title),
+      prompts: stubPrompts("Better title"),
+    });
+    await pressAndSettle(panel, PRS_KEYS.expand);
+    panel.render(40, idle);
+    panel.move(1);
+
+    await pressAndSettle(panel, PRS_KEYS.rename);
+
+    expect(renamed).toEqual([]);
+  });
+
+  it("says why a PR rename failed", async () => {
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("9")),
+      rename: async () => "gh: not logged in",
+      prompts: stubPrompts("Better title"),
+    });
+
+    await pressAndSettle(panel, PRS_KEYS.rename);
+
+    expect(panel.render(40, idle).at(-1)).toContain("gh: not logged in");
+  });
+
+  it("renames the chosen PR and lists the PRs again", async () => {
+    const renamed: string[][] = [];
+    let lists = 0;
+    const listOnce = listPrsOnMain(pr("9"));
+    const panel = await openPrs({
+      list: async () => {
+        lists++;
+        return listOnce();
+      },
+      rename: async (chosen, title) => void renamed.push([chosen.id, title]),
+      prompts: stubPrompts("Better title"),
+    });
+
+    await pressAndSettle(panel, PRS_KEYS.rename);
+
+    expect({ renamed, lists }).toEqual({ renamed: [["9", "Better title"]], lists: 2 });
+  });
+
   it("says whether a move went anywhere", async () => {
     const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")) });
 
