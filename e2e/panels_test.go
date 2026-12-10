@@ -406,8 +406,15 @@ var _ = Describe("shannon's panels, shown with the tests holding the keyboard: t
 		Expect(runnersFile()).To(ContainSubstring("name: quicker\n"))
 	})
 
+	It("renames the chosen runner with R", func() {
+		Eventually(session.ReadAfterTyping(rename)).Should(ContainSubstring("New name for quicker"))
+
+		Eventually(session.ReadAfterTyping("-unit", enter)).Should(ContainSubstring("· quicker-unit"))
+		Expect(runnersFile()).To(ContainSubstring("name: quicker-unit\n"))
+	})
+
 	It("removes the chosen runner with d, once that is confirmed", func() {
-		Eventually(session.ReadAfterTyping("d")).Should(ContainSubstring("Remove the runner quicker?"))
+		Eventually(session.ReadAfterTyping("d")).Should(ContainSubstring("Remove the runner quicker-unit?"))
 		session.Type(enter)
 
 		Eventually(runnersFile).ShouldNot(ContainSubstring("quick"))

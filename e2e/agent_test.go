@@ -252,6 +252,7 @@ const (
 	tellingMark   = "⇢"
 	hidePanel     = "H"
 	showPanels    = "S"
+	rename        = "R"
 	tab           = "\t"
 )
 

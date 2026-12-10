@@ -153,6 +153,28 @@ describe("the programs panel", () => {
     expect(told).toEqual([report]);
   });
 
+  it.each([
+    ["empty", ""],
+    ["unchanged", db.name],
+  ])("saves nothing when the new program name is %s", async (_how, answer) => {
+    const { panel, file } = openPrograms({ programs: { servers: [db], jobs: [] }, prompts: stubPrompts(answer) });
+
+    await pressAndSettle(panel, PROGRAMS_KEYS.rename);
+
+    expect(file.saved).toEqual([]);
+  });
+
+  it("renames the chosen program, keeping the rest", async () => {
+    const { panel, file } = openPrograms({
+      programs: { servers: [db], jobs: [migrate] },
+      prompts: stubPrompts("database"),
+    });
+
+    await pressAndSettle(panel, PROGRAMS_KEYS.rename);
+
+    expect(file.saved.at(-1)).toEqual({ servers: [{ ...db, name: "database" }], jobs: [migrate] });
+  });
+
   it("runs the chosen job to its end, timing it", async () => {
     const { panel, started } = openPrograms({ programs: { servers: [], jobs: [migrate] } });
 

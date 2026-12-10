@@ -1,7 +1,17 @@
 import type { Prompts } from "./ask.ts";
 import { BranchRuns, type BranchRunsHost } from "./branch-runs.ts";
 import type { Paint } from "./frame.ts";
-import { buildTellKeys, CONFIRM, type Key, type Look, type Panel, RowsPanel, TELL_KEYS } from "./panel.ts";
+import { OutsideChange } from "./outside-change.ts";
+import {
+  askForNewName,
+  buildTellKeys,
+  CONFIRM,
+  type Key,
+  type Look,
+  type Panel,
+  RowsPanel,
+  TELL_KEYS,
+} from "./panel.ts";
 import { type Polling, poll } from "./poll.ts";
 import { type PrRow, PrRows } from "./pr-rows.ts";
 import type { PrsView } from "./prs.ts";
@@ -19,10 +29,11 @@ export const PRS_KEYS = {
   editScope: "e",
   removeScope: "d",
   ...TELL_KEYS,
+  rename: "shift+r",
 } as const;
 
 export type PrsHost = BranchRunsHost & {
-  pullRequests: Pick<PullRequests, "list" | "open">;
+  pullRequests: Pick<PullRequests, "list" | "open" | "rename">;
   scopes: Pick<Scopes, "findNext" | "resolveName" | "add" | "change" | "remove" | "listSearches">;
   prompts: Prompts;
   openInBrowser(url: string): Promise<string | undefined>;
@@ -107,7 +118,22 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
       { key: PRS_KEYS.newScope, hint: "new scope", act: () => void this.addScope() },
       { key: PRS_KEYS.editScope, hint: "edit scope", act: () => void this.editScope() },
       { key: PRS_KEYS.removeScope, hint: "delete scope", act: () => void this.removeScope() },
+      { key: PRS_KEYS.rename, hint: "rename", act: () => void this.renameChosenPr() },
     ];
+  }
+
+  private async renameChosenPr(): Promise<void> {
+    const chosen = this.rows.chosen();
+    if (!chosen || chosen.run) return;
+    const { prompts, pullRequests } = this.host;
+    const { pr } = chosen;
+    const title = await askForNewName(prompts, pr.title);
+    if (!title) return;
+    const change = new OutsideChange(`Rename PR #${pr.id} to "${title}"?`, () => pullRequests.rename(pr, title));
+    const failure = await change.makeOnceConfirmed(prompts);
+    this.rows.setNote(failure);
+    if (failure) this.host.redraw();
+    else this.refresh();
   }
 
   private async removeScope(): Promise<void> {

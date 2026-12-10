@@ -8,6 +8,7 @@ const github: PrSource = {
   list: ["gh", "pr", "list", "--search", "{search}", "--json", "number,title,headRefName,url"],
   fields: { id: "number", title: "title", branch: "headRefName", url: "url" },
   open: ["gh", "pr", "view", "{id}", "--web"],
+  rename: ["gh", "pr", "edit", "{id}", "--title", "{title}"],
 };
 
 const scopes = new Scopes("mine", {
