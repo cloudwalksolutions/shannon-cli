@@ -16,6 +16,8 @@ var agentFiles embed.FS
 
 var backedUpFiles = []string{"extensions/pi-permission-system/config.json"}
 
+var retiredFiles = []string{"prompts/plan.md", "prompts/pr.md"}
+
 func backUpIfChanged(path string, shipped []byte) {
 	current, err := os.ReadFile(path)
 	if err != nil || bytes.Equal(current, shipped) {
@@ -38,6 +40,9 @@ func readUserRules(env Env) ([]byte, error) {
 }
 
 func (a agentFolder) writeAgentFiles(userRules []byte) error {
+	for _, name := range retiredFiles {
+		_ = os.Remove(a.path(name))
+	}
 	return fs.WalkDir(agentFiles, "agent", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
