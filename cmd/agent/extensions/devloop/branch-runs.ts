@@ -1,7 +1,7 @@
 import type { AgentReports } from "./agent-reports.ts";
 import type { Prompts } from "./ask.ts";
 import { LogView } from "./log-view.ts";
-import type { Output } from "./output.ts";
+import type { ShowOutput } from "./output.ts";
 import type { Pipeline } from "./pipeline.ts";
 import { type Polling, poll } from "./poll.ts";
 import { isRunning, type Run, type RunsView } from "./runs.ts";
@@ -13,7 +13,7 @@ export type BranchRunsHost = {
   idleMs: number;
   watchMs: number;
   reports: AgentReports;
-  showOutput(title: string, text: string, onClose: () => void): Output;
+  showOutput: ShowOutput;
 };
 
 export class BranchRuns {
@@ -62,12 +62,13 @@ export class BranchRuns {
     if (this.latest && this.watchedRuns.toggle(run, this.latest.branch)) this.polling.restart();
   }
 
-  showLogs(run: Run): void {
+  showLogs(run: Run, prompts: Pick<Prompts, "askToTell">): void {
     const { host } = this;
     this.logView?.stop();
     this.logView = new LogView(run, {
       readLogs: (chosenRun, signal) => host.pipeline.readLogs(chosenRun, signal),
       showOutput: host.showOutput,
+      tell: (report) => void host.reports.tell(report, prompts),
       isRunning: ({ id }) => this.runningIds.has(id),
       intervalMs: host.watchMs,
     });

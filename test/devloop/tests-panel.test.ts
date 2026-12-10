@@ -91,6 +91,21 @@ describe("TestsPanel", () => {
     expect({ asked, told }).toEqual({ asked: told, told: [expect.stringContaining("expected 2 to be 3")] });
   });
 
+  it("tells the agent what the runner's output shows, as the user confirms it", async () => {
+    const { reports, told } = spyReports(false);
+    const { showOutput, tellFromView } = spyOutput();
+    const report = "jest output:\nexpected 2 to be 3";
+    const panel = openTests({ reports, prompts: spyTellingPrompts().prompts, showOutput });
+    press(panel, TESTS_KEYS.run);
+    await vi.advanceTimersByTimeAsync(0);
+    press(panel, TESTS_KEYS.output);
+
+    tellFromView(report);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(told).toEqual([report]);
+  });
+
   it("tells the agent nothing about a runner it stopped, and starts none of the rest of a run-all", async () => {
     const { reports, told } = spyReports();
     const started: string[] = [];

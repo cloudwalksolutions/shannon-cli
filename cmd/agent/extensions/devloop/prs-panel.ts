@@ -59,7 +59,7 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
     else this.toggleChosenRuns();
   }
 
-  private readonly showChosenLogs = this.actOnChosenRun((runs, run) => runs.showLogs(run));
+  private readonly showChosenLogs = this.actOnChosenRun((runs, run) => runs.showLogs(run, this.host.prompts));
 
   private toggleChosenRuns(): void {
     const chosen = this.rows.chosen();

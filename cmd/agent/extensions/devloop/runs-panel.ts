@@ -71,7 +71,7 @@ export class RunsPanel extends RowsPanel<Run, RunRows> implements Panel {
 
   private showChosenLogs(): void {
     const run = this.rows.chosen();
-    if (run) this.runs.showLogs(run);
+    if (run) this.runs.showLogs(run, this.host.prompts);
   }
 
   private async openChosen(): Promise<void> {

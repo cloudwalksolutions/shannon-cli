@@ -3,7 +3,7 @@ import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { decliningPrompts, idle, pr, press, pressAndSettle, run, spyTellingPrompts, stubPrompts } from "./doubles.ts";
-import { listPrsOnMain, openPrs, spyReports } from "./panels.ts";
+import { listPrsOnMain, openPrs, spyOutput, spyReports } from "./panels.ts";
 
 const rejectingScopes = (reason: string) => ({
   findNext: () => "mine",
@@ -131,6 +131,28 @@ describe("PrsPanel", () => {
       asked: ["Pipeline run ci failed on b1: u/7"],
       told: ["Pipeline run ci failed on b1: u/7"],
     });
+  });
+
+  it("tells the agent what a PR run's logs show with t", async () => {
+    const { reports, told } = spyReports(false);
+    const { showOutput, tellFromView } = spyOutput();
+    const report = "ci logs:\nexpected 2 to be 3";
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("1")),
+      listRuns: async (branch = "") => ({ branch, items: [run("ci", "fail")] }),
+      reports,
+      showOutput,
+      prompts: spyTellingPrompts().prompts,
+    });
+    await pressAndSettle(panel, PRS_KEYS.expand);
+    panel.render(40, idle);
+    panel.move(1);
+    await pressAndSettle(panel, PRS_KEYS.logs);
+
+    tellFromView(report);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(told).toEqual([report]);
   });
 
   it("watches and marks a run under a PR with T, not the PR", async () => {

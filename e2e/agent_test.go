@@ -257,6 +257,9 @@ var (
 	runCell          = cell{column: 100, row: 17}
 	secondRunnerCell = cell{column: 100, row: 3}
 
+	secondLogLineCell = cell{column: 60, row: 20}
+	thirdLogLineCell  = cell{column: 60, row: 21}
+
 	runCellSideBySide = cell{column: 100, row: 32}
 )
 
