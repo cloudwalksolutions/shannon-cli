@@ -11,11 +11,21 @@ const AutoTellSchema = Type.Object({
   programs: Type.Optional(Type.Boolean()),
 });
 
+const ChoicesSchema = Type.Record(Type.String(), Type.Boolean());
+
+const ProjectChoicesSchema = Type.Record(
+  Type.String(),
+  Type.Object({ tests: Type.Optional(ChoicesSchema), programs: Type.Optional(ChoicesSchema) }),
+);
+
 const SavedSchema = Type.Object({
   width: Type.Optional(Type.Number()),
   mode: Type.Optional(ModeSchema),
   autoTell: Type.Optional(AutoTellSchema),
+  autoTellChoices: Type.Optional(ProjectChoicesSchema),
 });
+
+export type SavingPanel = "tests" | "programs";
 
 type Saved = Static<typeof SavedSchema>;
 
@@ -45,6 +55,19 @@ export class Preferences {
 
   isAutoTelling(panel: ReportingPanel): boolean {
     return this.saved.autoTell?.[panel] ?? this.config[panel].autoTell;
+  }
+
+  readAutoTellChoices(project: string, panel: SavingPanel): Record<string, boolean> {
+    return this.saved.autoTellChoices?.[project]?.[panel] ?? {};
+  }
+
+  saveAutoTellChoice(project: string, panel: SavingPanel, name: string, isOn: boolean): void {
+    this.save((current) => {
+      const projects = current.autoTellChoices ?? {};
+      const panels = projects[project] ?? {};
+      const choices = { ...panels[panel], [name]: isOn };
+      return { ...current, autoTellChoices: { ...projects, [project]: { ...panels, [panel]: choices } } };
+    });
   }
 
   saveWidth(width: number): void {

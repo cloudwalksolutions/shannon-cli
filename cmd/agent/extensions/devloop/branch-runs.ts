@@ -48,6 +48,12 @@ export class BranchRuns {
     if (this.latest) await this.host.reports.tell(buildRunReport(run, this.latest.branch), prompts);
   }
 
+  toggleAutoTell(run: Run): void {
+    const { reports } = this.host;
+    reports.toggleAutoTell(run.id);
+    if (reports.isAutoTelling(run.id) && !this.isWatched(run)) this.toggleWatch(run);
+  }
+
   toggleWatch(run: Run): void {
     if (this.latest && this.watchedRuns.toggle(run, this.latest.branch)) this.polling.restart();
   }
@@ -83,9 +89,9 @@ export class BranchRuns {
   }
 
   private show(view: RunsView, outcomes: Outcome[]): void {
-    for (const { message, level, report } of outcomes) {
+    for (const { message, level, runId, report } of outcomes) {
       this.host.notify(message, level);
-      if (report) this.host.reports.reportFinish(report);
+      if (runId && report) this.host.reports.reportFinish(runId, report);
     }
     this.latest = view;
     if (view.items) this.runningIds = new Set(view.items.filter(isRunning).map((run) => run.id));

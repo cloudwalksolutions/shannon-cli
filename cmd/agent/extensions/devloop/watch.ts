@@ -16,7 +16,7 @@ export function buildRunReport(run: Run, branch: string): string {
 
 type RunLookups = Map<string, Run | Error | undefined>;
 
-export type Outcome = { message: string; level: "info" | "error"; report?: string };
+export type Outcome = { message: string; level: "info" | "error"; runId?: string; report?: string };
 
 export class Watch {
   constructor(
@@ -34,7 +34,7 @@ export class Watch {
     if (isRunning(current)) return undefined;
     const message = `Run ${current.name} ${STATUS_VERBS[current.status]} on ${branch}`;
     const level = current.status === "fail" ? "error" : "info";
-    return { message, level, report: buildRunReport(current, branch) };
+    return { message, level, runId: this.run.id, report: buildRunReport(current, branch) };
   }
 }
 

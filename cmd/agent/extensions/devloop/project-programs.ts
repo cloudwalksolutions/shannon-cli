@@ -61,7 +61,7 @@ export class ProjectPrograms {
   async startOrRestart(program: Program): Promise<void> {
     if (isServer(program)) return program.isOwned ? program.restart() : program.start();
     const result = await program.run(this.stopAllController.signal);
-    if (result) this.world.reports.reportFinish(program.buildReport());
+    if (result) this.world.reports.reportFinish(program.name, program.buildReport());
     this.world.redraw();
   }
 
@@ -182,7 +182,7 @@ export class ProjectPrograms {
       run: ([command, ...args], options) => exec(command, args, options),
       isPortOpen,
       onChange: redraw,
-      onCrash: (report) => reports.reportFinish(report),
+      onCrash: (report) => reports.reportFinish(definition.name, report),
     };
     return new Server(definition, world);
   }

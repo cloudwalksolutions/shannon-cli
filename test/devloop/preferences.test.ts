@@ -57,6 +57,22 @@ describe("Preferences", () => {
     expect(readPreferences(new Preferences(path, config))).toEqual({ ...defaults, runs: otherThanDefault });
   });
 
+  it("keeps each row's choice to tell the agent by itself for its own project only, into the next session", () => {
+    const path = buildStatePath();
+    const preferences = new Preferences(path, config);
+
+    preferences.saveAutoTellChoice("/work/api", "tests", "jest", true);
+    preferences.saveAutoTellChoice("/work/api", "tests", "lint", false);
+    preferences.saveAutoTellChoice("/work/web", "tests", "jest", false);
+    const next = new Preferences(path, config);
+
+    expect({
+      api: next.readAutoTellChoices("/work/api", "tests"),
+      web: next.readAutoTellChoices("/work/web", "tests"),
+      programs: next.readAutoTellChoices("/work/api", "programs"),
+    }).toEqual({ api: { jest: true, lint: false }, web: { jest: false }, programs: {} });
+  });
+
   it("keeps what you did for this session when its file cannot be written", () => {
     const blockingFile = buildStatePath();
     writeFileSync(blockingFile, "");

@@ -104,17 +104,20 @@ export async function openRuns({
   return panel;
 }
 
-export function spyReports(isAutoTelling = true) {
+export function spyReports(isOnByDefault = true) {
   const told: string[] = [];
-  const remembered: boolean[] = [];
-  const reports = new AgentReports(isAutoTelling, {
-    send: (failure) => {
-      told.push(failure);
+  const remembered: [string, boolean][] = [];
+  const reports = new AgentReports(
+    { isOnByDefault },
+    {
+      send: (report) => {
+        told.push(report);
+      },
+      saveChoice: (name, isOn) => {
+        remembered.push([name, isOn]);
+      },
     },
-    saveAutoTell: (isOn) => {
-      remembered.push(isOn);
-    },
-  });
+  );
   return { reports, told, remembered };
 }
 
@@ -206,7 +209,7 @@ export function openTests(given: Partial<TestsGiven> = {}) {
     redraw = () => {},
     showOutput = spyOutput().showOutput,
     prompts = decliningPrompts,
-    reports = spyReports().reports,
+    reports = spyReports(false).reports,
   } = given;
   const file = given.file ?? fakeRunnersFile("runners" in given ? given.runners : [JEST]);
   const runners = new TestRunners(file.load().definitions, { run: runTest, reports, redraw, file });

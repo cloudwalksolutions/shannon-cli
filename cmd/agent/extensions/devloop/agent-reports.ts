@@ -1,28 +1,37 @@
 import type { Prompts } from "./ask.ts";
 import type { Delivery } from "./report-dialog.ts";
 
+type Start = { isOnByDefault: boolean; choices?: Record<string, boolean> };
+
 type World = {
   send(content: string, delivery: Delivery): void;
-  saveAutoTell(isOn: boolean): void;
+  saveChoice(name: string, isOn: boolean): void;
 };
 
 export class AgentReports {
+  private readonly choices: Map<string, boolean>;
+  private readonly isOnByDefault: boolean;
+
   constructor(
-    private isOn: boolean,
+    { isOnByDefault, choices = {} }: Start,
     private readonly world: World,
-  ) {}
-
-  isAutoTelling(): boolean {
-    return this.isOn;
+  ) {
+    this.isOnByDefault = isOnByDefault;
+    this.choices = new Map(Object.entries(choices));
   }
 
-  toggleAutoTell(): void {
-    this.isOn = !this.isOn;
-    this.world.saveAutoTell(this.isOn);
+  isAutoTelling(name: string): boolean {
+    return this.choices.get(name) ?? this.isOnByDefault;
   }
 
-  reportFinish(report: string): void {
-    if (this.isOn) this.world.send(report, "whenFree");
+  toggleAutoTell(name: string): void {
+    const isOn = !this.isAutoTelling(name);
+    this.choices.set(name, isOn);
+    this.world.saveChoice(name, isOn);
+  }
+
+  reportFinish(name: string, report: string): void {
+    if (this.isAutoTelling(name)) this.world.send(report, "whenFree");
   }
 
   async tell(report: string, prompts: Pick<Prompts, "askToTell">): Promise<void> {

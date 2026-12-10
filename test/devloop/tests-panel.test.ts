@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResult } from "../../cmd/agent/extensions/devloop/runners.ts";
+import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { decliningPrompts, idle, press, pressAndSettle, spyTellingPrompts, stubPrompts } from "./doubles.ts";
 import { fakeRunnersFile, JEST, openTests, spyOutput, spyReports } from "./panels.ts";
@@ -63,8 +64,8 @@ describe("TestsPanel", () => {
     ]);
   });
 
-  it("tells the agent by itself about a failed runner, and stops when that is turned off, saying so", async () => {
-    const { reports, told, remembered: saved } = spyReports();
+  it("tells the agent by itself about the chosen runner once that is turned on for it, saving the choice by its name", async () => {
+    const { reports, told, remembered: saved } = spyReports(false);
     const runTest = async (): Promise<RunResult> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
     const panel = openTests({ runTest, reports });
 
@@ -74,11 +75,7 @@ describe("TestsPanel", () => {
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect({ told: told.length, saved, badge: panel.badge() }).toEqual({
-      told: 1,
-      saved: [false],
-      badge: "1/1",
-    });
+    expect({ told: told.length, saved }).toEqual({ told: 1, saved: [[JEST.name, true]] });
   });
 
   it("tells the agent about the chosen runner, as the user confirms it, with automatic telling off", async () => {
@@ -129,10 +126,10 @@ describe("TestsPanel", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect({ waiting, started, told, rows: panel.render(16, idle) }).toEqual({
-      waiting: ["⠋ jest        0s", "· go      queued"],
+      waiting: [`⠋ jest ${TELLING_MARK}      0s`, `· go ${TELLING_MARK}    queued`],
       started: ["jest", "go"],
       told: [],
-      rows: ["■ jest      0.0s", "⠋ go          0s"],
+      rows: [`■ jest ${TELLING_MARK}    0.0s`, `⠋ go ${TELLING_MARK}        0s`],
     });
   });
 

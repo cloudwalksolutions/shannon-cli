@@ -48,7 +48,7 @@ export class RunsPanel extends RowsPanel<Run, RunRows> implements Panel {
       { key: RUNS_KEYS.watch, hint: "watch", act: () => this.toggleChosenWatch() },
       ...buildTellKeys({
         tell: this.actOnChosen((run) => this.runs.tellAgent(run, this.host.prompts)),
-        toggle: () => this.host.reports.toggleAutoTell(),
+        toggle: this.actOnChosen((run) => this.runs.toggleAutoTell(run)),
       }),
     ];
   }

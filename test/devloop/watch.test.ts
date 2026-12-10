@@ -3,7 +3,7 @@ import { Watch } from "../../cmd/agent/extensions/devloop/watch.ts";
 import { run } from "./doubles.ts";
 
 describe("Watch", () => {
-  it("goes on while its run is running, and ends saying how the run ended, with a report, or that it is no longer listed", () => {
+  it("goes on while its run is running, and ends saying how the run ended, with a report naming the run, or that it is no longer listed", () => {
     const watch = new Watch(run("ci", "running"), "main");
     const findOutcome = (...listed: ReturnType<typeof run>[]) => watch.findOutcome(listed);
 
@@ -15,11 +15,22 @@ describe("Watch", () => {
       findOutcome(run("lint")),
     ]).toEqual([
       undefined,
-      { message: "Run ci passed on main", level: "info", report: "Pipeline run ci passed on main: https://ci/1" },
-      { message: "Run ci failed on main", level: "error", report: "Pipeline run ci failed on main: https://ci/1" },
+      {
+        message: "Run ci passed on main",
+        level: "info",
+        runId: "ci",
+        report: "Pipeline run ci passed on main: https://ci/1",
+      },
+      {
+        message: "Run ci failed on main",
+        level: "error",
+        runId: "ci",
+        report: "Pipeline run ci failed on main: https://ci/1",
+      },
       {
         message: "Run ci was skipped on main",
         level: "info",
+        runId: "ci",
         report: "Pipeline run ci was skipped on main: https://ci/1",
       },
       { message: "Stopped watching ci: it is no longer listed on main", level: "info" },

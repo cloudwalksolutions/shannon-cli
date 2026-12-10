@@ -457,27 +457,20 @@ describe("RunsPanel", () => {
     });
   });
 
-  it("tells the agent by itself about a failed watched run, and stops when that is turned off, saying so", async () => {
-    const { reports, told, remembered: saved } = spyReports();
+  it("watches the chosen run once telling is turned on for it, and tells the agent by itself how it ended", async () => {
+    const { reports, told } = spyReports(false);
     let status: Status = "running";
     const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status, "u/1")] });
     const panel = await openRuns({ listRuns, reports, idleMs: 1000 });
-    const failWatched = async () => {
-      status = "running";
-      await vi.advanceTimersByTimeAsync(1000);
-      press(panel, RUNS_KEYS.watch);
-      status = "fail";
-      await vi.advanceTimersByTimeAsync(1000);
-    };
 
-    await failWatched();
     press(panel, RUNS_KEYS.autoTell);
-    await failWatched();
+    const watching = panel.render(40, idle).at(-1);
+    status = "fail";
+    await vi.advanceTimersByTimeAsync(1000);
 
-    expect({ told, saved, badge: panel.badge() }).toEqual({
+    expect({ watching, told }).toEqual({
+      watching: expect.stringContaining("watching"),
       told: ["Pipeline run ci failed on main: u/1"],
-      saved: [false],
-      badge: "1/1",
     });
   });
 

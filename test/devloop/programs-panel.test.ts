@@ -93,24 +93,23 @@ describe("the programs panel", () => {
     });
   });
 
-  it("tells the agent by itself when a server stops by itself, marks it failed, and stops once that is turned off", async () => {
+  it("tells the agent by itself when a server stops by itself, marks it failed, and stops for that program only once it is turned off", async () => {
     const { panel, started, told, remembered } = openPrograms({ programs: { servers: [db], jobs: [migrate] } });
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
 
     started[0].end(2);
     await settle();
-    const badge = panel.badge();
     press(panel, PROGRAMS_KEYS.autoTell);
+    await pressAndSettle(panel, PROGRAMS_KEYS.run);
+    started[1].end(2);
     panel.move(1);
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
-    started[1].end(1);
+    started[2].end(1);
     await settle();
 
-    expect({ badge, after: panel.badge(), told, remembered, summary: panel.summary() }).toEqual({
-      badge: `1/2 · ${AUTO_TELL_BADGE}`,
-      after: "2/2",
-      told: ["Server db could not start: make db-up exited with 2\n\n"],
-      remembered: [false],
+    expect({ told, remembered, summary: panel.summary() }).toEqual({
+      told: ["Server db could not start: make db-up exited with 2\n\n", expect.stringContaining(migrate.name)],
+      remembered: [[db.name, false]],
       summary: "Programs 2✗",
     });
   });

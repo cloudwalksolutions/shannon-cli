@@ -132,13 +132,24 @@ describe("PrsPanel", () => {
     });
   });
 
-  it("turns automatic telling about runs off and on, saying so", async () => {
-    const { reports, remembered } = spyReports();
-    const panel = await openPrs({ list: listPrsOnMain(pr("1")), reports });
+  it("turns telling on for the chosen run under a PR, watching it, and for nothing on a PR's own row", async () => {
+    const { reports, remembered } = spyReports(false);
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("1")),
+      listRuns: async (branch = "") => ({ branch, items: [run("ci", "running")] }),
+      reports,
+    });
+    await pressAndSettle(panel, PRS_KEYS.expand);
+    panel.render(40, idle);
 
     press(panel, PRS_KEYS.autoTell);
+    panel.move(1);
+    press(panel, PRS_KEYS.autoTell);
 
-    expect({ remembered, badge: panel.badge() }).toEqual({ remembered: [false], badge: "1/1" });
+    expect({ remembered, row: panel.render(40, idle).at(-1) }).toEqual({
+      remembered: [["ci", true]],
+      row: expect.stringContaining("watching"),
+    });
   });
 
   it("says whether a move went anywhere", async () => {

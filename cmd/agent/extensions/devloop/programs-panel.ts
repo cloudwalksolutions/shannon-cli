@@ -107,7 +107,7 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
       { key: PROGRAMS_KEYS.stop, hint: "stop", act: this.actOnChosen((program) => programs.stop(program)) },
       ...buildTellKeys({
         tell: this.actOnChosen((program) => reports.tell(program.buildReport(), prompts)),
-        toggle: () => reports.toggleAutoTell(),
+        toggle: this.actOnChosen((program) => reports.toggleAutoTell(program.name)),
       }),
       { key: PROGRAMS_KEYS.add, hint: "new", act: () => void this.addProgram() },
       { key: PROGRAMS_KEYS.edit, hint: "edit", act: this.actOnChosen((program) => this.editProgram(program)) },

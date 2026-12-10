@@ -99,7 +99,7 @@ export class TestRunners {
     this.world.redraw();
     const result = await running;
     if (this.stopAllController.signal.aborted) return;
-    if (result) this.world.reports.reportFinish(runner.buildReport());
+    if (result) this.world.reports.reportFinish(runner.name, runner.buildReport());
     this.world.redraw();
   }
 

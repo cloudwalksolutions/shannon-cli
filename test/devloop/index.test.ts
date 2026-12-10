@@ -8,6 +8,7 @@ import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { t
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
 import { MOVE_KEYS, REFRESH_KEY } from "../../cmd/agent/extensions/devloop/key.ts";
 import { AUTO_TELL_BADGE } from "../../cmd/agent/extensions/devloop/panel.ts";
+import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { PROGRAMS_KEYS } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
@@ -813,35 +814,37 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(ui.screen(30)[2]).toBe("│ 2 of 2                     │"));
   });
 
-  it("keeps automatic telling turned on after the panels are closed and opened again", async () => {
-    const { ui, press, focusPanel } = openDevloop();
+  it("keeps a runner telling the agent by itself, marked on its row, after the panels are closed and opened again", async () => {
+    const { ui, press, focusPanel } = openDevloop({ where: writeRunners(buildFolders(), failingRunner) });
     (await focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));
 
     await press(KEYS.toggle);
     await press(KEYS.toggle);
 
-    const titles = ui.screen(40).filter((line) => line.includes("╭"));
-    expect(titles.map((title) => title.includes(AUTO_TELL_BADGE))).toEqual([true, false, false, false]);
+    expect(ui.screen(40).find((line) => line.includes("jest"))).toContain(TELLING_MARK);
   });
 
-  it("remembers automatic telling turned off into the next session, over the config", async () => {
-    const where = buildFolders({ tests: { autoTell: true } });
+  it("remembers a runner's telling turned off into the next session, over the config", async () => {
+    const where = writeRunners(buildFolders({ tests: { autoTell: true } }), failingRunner);
 
     (await openDevloop({ where }).focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));
 
     const nextSession = await openDevloop({ where }).focusPanel("tests");
-    expect(nextSession.render(40).find((line) => line.includes("Tests"))).not.toContain(AUTO_TELL_BADGE);
+    expect(nextSession.render(40).find((line) => line.includes("jest"))).not.toContain(TELLING_MARK);
   });
 
-  it("keeps one panel's saved choice about automatic telling when the other panel's is turned on", async () => {
-    const where = buildFolders();
+  it("keeps a runner's telling for its own project, a runner of the same name elsewhere staying quiet", async () => {
+    const where = writeRunners(buildFolders(), failingRunner);
+    const elsewhere = { ...writeRunners(buildFolders(), failingRunner), agentDir: where.agentDir };
 
-    (await openDevloop({ where }).focusPanel("runs")).handleInput(encodeKeypress(RUNS_KEYS.autoTell));
     (await openDevloop({ where }).focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));
 
-    const nextSession = await openDevloop({ where }).focusPanel("prs");
-    const titles = nextSession.render(40).filter((line) => /Runs|Tests/.test(line));
-    expect(titles.map((title) => title.includes(AUTO_TELL_BADGE))).toEqual([true, true]);
+    const rowIn = async (folders: Folders) =>
+      (await openDevloop({ where: folders }).focusPanel("tests")).render(40).find((line) => line.includes("jest"));
+    expect({ here: await rowIn(where), elsewhere: await rowIn(elsewhere) }).toEqual({
+      here: expect.stringContaining(TELLING_MARK),
+      elsewhere: expect.not.stringContaining(TELLING_MARK),
+    });
   });
 
   it("opens the configured git app beside pi on the configured key, inside tmux", async () => {

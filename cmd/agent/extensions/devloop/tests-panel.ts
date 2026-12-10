@@ -63,7 +63,8 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
     const chosen = this.rows.chosen();
     const isPending = this.pendingRunName !== undefined && this.pendingRunName === chosen?.name;
     const hint = isPending ? "Double click again to run" : formatCommandHint(look, chosen);
-    return this.rows.render(width, { ...look, hint });
+    const isTelling = (runner: TestRunner) => this.host.reports.isAutoTelling(runner.name);
+    return this.rows.render(width, { ...look, hint, isTelling });
   }
 
   summary(): string | undefined {
@@ -108,7 +109,7 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
       { key: TESTS_KEYS.stop, hint: "stop", act: this.actOnChosen((runner) => runner.stop()) },
       ...buildTellKeys({
         tell: this.actOnChosen((runner) => reports.tell(runner.buildReport(), prompts)),
-        toggle: () => reports.toggleAutoTell(),
+        toggle: this.actOnChosen((runner) => reports.toggleAutoTell(runner.name)),
       }),
       { key: TESTS_KEYS.runAll, hint: "run all", act: () => void runners.runAll() },
       { key: TESTS_KEYS.add, hint: "new", act: () => void this.addRunner() },

@@ -15,7 +15,7 @@ import { runInProcessGroup } from "./own-process.ts";
 import { CONFIRM, type Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
 import { isPortOpen } from "./port.ts";
-import { Preferences, type ReportingPanel } from "./preferences.ts";
+import { Preferences, type SavingPanel } from "./preferences.ts";
 import { buildProgramTools } from "./program-tools.ts";
 import { ProgramsFile } from "./programs-file.ts";
 import { PROGRAMS_KEYS, ProgramsPanel } from "./programs-panel.ts";
@@ -107,11 +107,19 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const idleMs = config.poll.idleSeconds * 1000;
   const sendToAgent = (content: string, delivery: Delivery) =>
     pi.sendMessage({ customType: "devloop", content, display: true }, DELIVERY_OPTIONS[delivery]);
-  const buildReports = (panel: ReportingPanel) => {
-    const saveAutoTell = (isOn: boolean) => preferences.saveAutoTell(panel, isOn);
-    return new AgentReports(preferences.isAutoTelling(panel), { send: sendToAgent, saveAutoTell });
+  const buildSavedReports = (panel: SavingPanel) =>
+    new AgentReports(
+      { isOnByDefault: config[panel].autoTell, choices: preferences.readAutoTellChoices(folders.cwd, panel) },
+      {
+        send: sendToAgent,
+        saveChoice: (name, isOn) => preferences.saveAutoTellChoice(folders.cwd, panel, name, isOn),
+      },
+    );
+  const reports = {
+    tests: buildSavedReports("tests"),
+    runs: new AgentReports({ isOnByDefault: config.runs.autoTell }, { send: sendToAgent, saveChoice: () => {} }),
+    programs: buildSavedReports("programs"),
   };
-  const reports = { tests: buildReports("tests"), runs: buildReports("runs"), programs: buildReports("programs") };
   let dock: Dock | undefined;
   let redrawPanels = () => {};
   const programs = new ProjectPrograms(programDefinitions, {

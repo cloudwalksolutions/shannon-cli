@@ -104,7 +104,7 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
       { key: PRS_KEYS.watch, hint: "watch", act: this.actOnChosenRun((runs, run) => runs.toggleWatch(run)) },
       ...buildTellKeys({
         tell: this.actOnChosenRun((runs, run) => void runs.tellAgent(run, this.host.prompts)),
-        toggle: () => this.host.reports.toggleAutoTell(),
+        toggle: this.actOnChosenRun((runs, run) => runs.toggleAutoTell(run)),
       }),
       { key: PRS_KEYS.nextScope, hint: "scope", act: () => this.showNextScope() },
       { key: PRS_KEYS.newScope, hint: "new scope", act: () => void this.addScope() },
