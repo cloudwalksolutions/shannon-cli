@@ -124,21 +124,25 @@ export function spyReports(isOnByDefault = true) {
 
 export function spyOutput() {
   const shown: string[][] = [];
+  const writes: string[] = [];
   const closings: (() => void)[] = [];
   const tellings: (((report: string) => void) | undefined)[] = [];
   const showOutput = (title: string, text: string, onClose: () => void, tell?: (report: string) => void) => {
     const view = [title, text];
     shown.push(view);
+    writes.push(text);
     closings.push(onClose);
     tellings.push(tell);
     return {
       setText: (newText: string) => {
         view[1] = newText;
+        writes.push(newText);
       },
     };
   };
   return {
     shown,
+    writes,
     showOutput,
     close: () => closings.at(-1)?.(),
     tellFromView: (report: string) => tellings.at(-1)?.(report),
