@@ -30,6 +30,7 @@ export type PrsHost = BranchRunsHost & {
 };
 
 export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
+  readonly name = "prs";
   private shownScope?: string;
   private readonly runsByPr = new Map<string, BranchRuns>();
   private readonly polling: Polling;

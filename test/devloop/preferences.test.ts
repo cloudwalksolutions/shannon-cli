@@ -38,6 +38,15 @@ describe("Preferences", () => {
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ mode: "horizontal" });
   });
 
+  it("remembers hidden panels into the next session", () => {
+    const path = buildStatePath();
+    const atFirst = new Preferences(path, config).hiddenPanels;
+
+    new Preferences(path, config).saveHiddenPanels(["runs"]);
+
+    expect({ atFirst, next: new Preferences(path, config).hiddenPanels }).toEqual({ atFirst: [], next: ["runs"] });
+  });
+
   it("saves telling choices per project", () => {
     const path = buildStatePath();
     const preferences = new Preferences(path, config);

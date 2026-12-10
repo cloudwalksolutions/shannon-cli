@@ -17,6 +17,7 @@ export const buildTellKeys = ({ tell, toggle }: { tell(): void; toggle(): void }
 ];
 
 export type Panel = {
+  name: string;
   title(): string;
   badge(): string;
   summary(): string | undefined;

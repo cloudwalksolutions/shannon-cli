@@ -15,6 +15,7 @@ const ProjectChoicesSchema = Type.Record(
 const SavedSchema = Type.Object({
   width: Type.Optional(Type.Number()),
   mode: Type.Optional(ModeSchema),
+  hiddenPanels: Type.Optional(Type.Array(Type.String())),
   autoTell: Type.Optional(ProjectChoicesSchema),
 });
 
@@ -55,6 +56,14 @@ export class Preferences {
       const choices = { ...panels[panel], [name]: isOn };
       return { ...current, autoTell: { ...projects, [project]: { ...panels, [panel]: choices } } };
     });
+  }
+
+  get hiddenPanels(): string[] {
+    return this.saved.hiddenPanels ?? [];
+  }
+
+  saveHiddenPanels(hiddenPanels: string[]): void {
+    this.save((current) => ({ ...current, hiddenPanels }));
   }
 
   saveWidth(width: number): void {

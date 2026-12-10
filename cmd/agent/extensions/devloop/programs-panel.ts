@@ -54,6 +54,8 @@ export type ProgramsHost = {
 const PROGRAM_KINDS: ProgramKind[] = ["server", "job"];
 
 export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Panel {
+  readonly name = "programs";
+
   constructor(
     theme: Paint,
     private readonly host: ProgramsHost,

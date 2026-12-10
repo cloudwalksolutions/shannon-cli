@@ -216,6 +216,8 @@ These work while the panels have the keyboard:
 |-----|---------|--------------|
 | `<` `>` | `keys.narrower` `keys.wider` | Make the panels narrower or wider. Dragging their left border does the same. |
 | `m` | `keys.mode` | Changes where the panels sit: floating, then vertical, then horizontal. |
+| `H` | `keys.hide` | Hides the panel with the keyboard. Hiding the last one closes the panels, and they open again with every panel. Hidden panels stay hidden in your next session. |
+| `S` | `keys.showAll` | Shows every hidden panel again. |
 | `L` | `keys.gitApp` | Opens your git app in the project, `lazygit` unless you set `gitApp`. In tmux it opens beside the session; elsewhere it takes the terminal until you quit it. An app with its own window opens there and leaves the terminal alone. |
 
 The panels sit in one of three modes:

@@ -302,6 +302,12 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 
 		Eventually(session.ReadAfterTyping(lastRow, enter)).Should(MatchRegexp(`│ {5}gh exited with 1`))
 	})
+
+	It("hides the PRs panel with H and shows it again with S", func() {
+		Eventually(session.ReadAfterTyping(hidePanel)).Should(showRunsFocused)
+
+		Eventually(session.ReadAfterTyping(showPanels)).Should(ContainSubstring("╭─ PRs"))
+	})
 })
 
 var _ = Describe("shannon's panels, shown with the tests holding the keyboard: the test runners", Ordered, func() {

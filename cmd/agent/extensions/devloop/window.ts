@@ -61,14 +61,16 @@ export class DevloopWindow implements Component {
   private readonly doubleClick = new DoubleClick(DOUBLE_CLICK_MS);
   private readonly shortcuts = new Map<Panel, Shortcuts>();
   private readonly spinTimer: ReturnType<typeof setInterval>;
+  private readonly panels: Panel[];
 
   constructor(
     private readonly tui: Renderer,
     private readonly theme: Paint,
     private readonly keybindings: Pick<KeybindingsManager, "matches">,
-    private readonly panels: Panel[],
+    panels: Panel[],
     private readonly dock: DockLink,
   ) {
+    this.panels = [...panels];
     this.keyboard = dock.keyboard;
     this.arrangement = { lines: [], findPanelAt: () => panels.length - 1, findRowAt: () => undefined };
     this.spinTimer = setInterval(() => this.advanceSpinner(), SPIN_MS);
@@ -97,6 +99,17 @@ export class DevloopWindow implements Component {
 
   redraw(): void {
     this.tui.requestRender();
+  }
+
+  get isEmpty(): boolean {
+    return this.panels.length === 0;
+  }
+
+  hideFocusedPanel(): Panel | undefined {
+    const [hidden] = this.panels.splice(this.panelIndex, 1);
+    this.panelIndex = Math.min(this.panelIndex, this.panels.length - 1);
+    this.tui.requestRender();
+    return hidden;
   }
 
   handleInput(data: string): void {

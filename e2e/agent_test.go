@@ -250,6 +250,8 @@ const (
 	tellAgent     = "t"
 	autoTell      = "T"
 	tellingMark   = "⇢"
+	hidePanel     = "H"
+	showPanels    = "S"
 	tab           = "\t"
 )
 

@@ -52,6 +52,8 @@ const ConfigSchema = defineStrictObject({
     wider: KeySchema,
     gitApp: KeySchema,
     mode: KeySchema,
+    hide: KeySchema,
+    showAll: KeySchema,
   }),
 });
 

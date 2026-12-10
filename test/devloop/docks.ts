@@ -6,9 +6,19 @@ export type DockGiven = Omit<DockOptions, "commands"> & { gitApp(): void };
 export const options: DockGiven = {
   width: 35,
   onWidth: () => {},
+  onHidden: () => {},
   onMode: () => {},
   showKeys: () => {},
-  keys: { toggle: "alt+o", focus: "alt+n", narrower: "alt+,", wider: "alt+.", gitApp: "alt+g", mode: "alt+m" },
+  keys: {
+    toggle: "alt+o",
+    focus: "alt+n",
+    narrower: "alt+,",
+    wider: "alt+.",
+    gitApp: "alt+g",
+    mode: "alt+m",
+    hide: "alt+h",
+    showAll: "alt+s",
+  },
   gitApp: () => {},
   panels: [stubPanel("PRs"), stubPanel("Runs")],
 };

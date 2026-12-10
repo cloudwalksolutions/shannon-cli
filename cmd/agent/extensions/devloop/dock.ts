@@ -22,6 +22,8 @@ export type DockOptions = {
   showKeys(title: string, text: string): void;
   width: number;
   onWidth(width: number): void;
+  hidden?: string[];
+  onHidden(names: string[]): void;
   keys: Config["keys"];
   commands: DockCommand[];
   panels: Panel[];
@@ -70,6 +72,18 @@ export const DOCK_ACTIONS: DockAction[] = [
     description: "Change where devloop's panels sit",
     act: (dock) => dock.switchToNextMode(),
   },
+  {
+    key: "hide",
+    label: "hide this panel",
+    description: "Hide the panel that has the keyboard",
+    act: (dock) => dock.hidePanel(),
+  },
+  {
+    key: "showAll",
+    label: "show hidden panels",
+    description: "Show every hidden panel again",
+    act: (dock) => dock.showAllPanels(),
+  },
 ];
 
 export class Dock {
@@ -78,6 +92,7 @@ export class Dock {
   private width: number;
   private mode: DockMode;
   private readonly keyboard = new Keyboard();
+  private readonly hidden = new Set<Panel>();
   private readonly commands: Shortcut[];
 
   constructor(
@@ -86,6 +101,7 @@ export class Dock {
   ) {
     this.width = clampWidth(options.width);
     this.mode = options.mode ? findDockMode(options.mode) : DOCK_MODES[0];
+    this.restoreHidden(options.hidden ?? []);
     this.commands = [...this.buildOwnCommands(), ...options.commands].map(({ keys, label, act }) => ({
       triggers: [matchKeys(keys)],
       label,
@@ -123,6 +139,35 @@ export class Dock {
     this.reopen();
   }
 
+  hidePanel(): void {
+    const hidden = this.window?.hideFocusedPanel();
+    if (hidden) this.hidden.add(hidden);
+    if (this.window?.isEmpty) {
+      this.hidden.clear();
+      this.close();
+    }
+    this.reportHidden();
+  }
+
+  showAllPanels(): void {
+    if (this.hidden.size === 0) return;
+    this.hidden.clear();
+    this.reportHidden();
+    const focus = this.keyboard.isFocused();
+    this.close();
+    this.show(focus);
+  }
+
+  private restoreHidden(names: string[]): void {
+    const { panels } = this.options;
+    for (const panel of panels) if (names.includes(panel.name)) this.hidden.add(panel);
+    if (this.hidden.size === panels.length) this.hidden.clear();
+  }
+
+  private reportHidden(): void {
+    this.options.onHidden([...this.hidden].map((panel) => panel.name));
+  }
+
   switchToNextMode(): void {
     this.mode = findNextDockMode(this.mode);
     this.options.onMode(this.mode.name);
@@ -150,7 +195,8 @@ export class Dock {
   }
 
   private buildWindow(tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matches">): DevloopWindow {
-    return new DevloopWindow(tui, theme, keybindings, this.options.panels, {
+    const shown = this.options.panels.filter((panel) => !this.hidden.has(panel));
+    return new DevloopWindow(tui, theme, keybindings, shown, {
       resizeTo: (width) => this.setWidth(width),
       commands: this.commands,
       focusKey: this.options.keys.focus,

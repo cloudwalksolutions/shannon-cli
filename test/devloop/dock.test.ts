@@ -221,13 +221,15 @@ describe("Dock", () => {
 
     const [{ title, text }] = shown;
     const lines = text.split("\n");
-    expect({ title, first: lines[0], own: lines.slice(-4) }).toEqual({
+    expect({ title, first: lines[0], own: lines.slice(-6) }).toEqual({
       title: "Runs keys",
       first: "w            watch",
       own: [
         "alt+n alt+o  hide the panels",
         "alt+, alt+.  narrower or wider",
         "alt+m        float, vertical or horizontal",
+        "alt+h        hide this panel",
+        "alt+s        show hidden panels",
         "alt+g        lazygit",
       ],
     });
@@ -269,6 +271,114 @@ describe("Dock", () => {
       focusedAfter: false,
       closed: false,
     });
+  });
+
+  it("hides the focused panel", () => {
+    const row = (title: string) => stubPanel(title, { render: () => [`${title} row`] });
+    const { ui, press } = openDock("focus", { panels: [row("PRs"), row("Runs")] });
+
+    press(alt("h"));
+
+    const shown = ui.opened[0].component.render(20).map(stripVTControlCharacters);
+    expect(shown.filter((line) => line.includes("row"))).toEqual(["│ Runs row         │"]);
+  });
+
+  it("keeps a hidden panel hidden after closing and opening", () => {
+    const row = (title: string) => stubPanel(title, { render: () => [`${title} row`] });
+    const { ui, dock, press } = openDock("focus", { panels: [row("PRs"), row("Runs")] });
+
+    press(alt("h"));
+    dock.toggle();
+    dock.toggle();
+
+    const shown = ui.opened[1].component.render(20).map(stripVTControlCharacters);
+    expect(shown.filter((line) => line.includes("row"))).toEqual(["│ Runs row         │"]);
+  });
+
+  it("closes when its only panel is hidden", () => {
+    const { ui, press } = openDock("focus", { panels: [stubPanel("PRs")] });
+
+    press(alt("h"));
+
+    expect(ui.opened[0].closed).toBe(true);
+  });
+
+  it("opens with every panel after all were hidden", () => {
+    const row = (title: string) => stubPanel(title, { render: () => [`${title} row`] });
+    const { ui, dock, press } = openDock("focus", { panels: [row("PRs"), row("Runs")] });
+
+    press(alt("h"));
+    press(alt("h"));
+    dock.toggle();
+
+    const shown = ui.opened[1].component.render(20).map(stripVTControlCharacters);
+    expect(shown.filter((line) => line.includes("row"))).toEqual(["│ PRs row          │", "│ Runs row         │"]);
+  });
+
+  it("shows every hidden panel again", () => {
+    const row = (title: string) => stubPanel(title, { render: () => [`${title} row`] });
+    const { ui, press } = openDock("focus", { panels: [row("PRs"), row("Runs")] });
+
+    press(alt("h"));
+    press(alt("s"));
+
+    const shown = ui.opened.at(-1)?.component.render(20).map(stripVTControlCharacters) ?? [];
+    expect(shown.filter((line) => line.includes("row"))).toEqual(["│ PRs row          │", "│ Runs row         │"]);
+  });
+
+  it("starts with the saved panels hidden, ignoring names it has no panel for", () => {
+    const row = (title: string) => stubPanel(title, { render: () => [`${title} row`] });
+    const { ui } = openDock("toggle", { panels: [row("PRs"), row("Runs")], hidden: ["PRs", "Gone"] });
+
+    const shown = ui.opened[0].component.render(20).map(stripVTControlCharacters);
+    expect(shown.filter((line) => line.includes("row"))).toEqual(["│ Runs row         │"]);
+  });
+
+  it("starts with every panel when all were saved hidden", () => {
+    const row = (title: string) => stubPanel(title, { render: () => [`${title} row`] });
+    const { ui } = openDock("toggle", { panels: [row("PRs"), row("Runs")], hidden: ["PRs", "Runs"] });
+
+    const shown = ui.opened[0].component.render(20).map(stripVTControlCharacters);
+    expect(shown.filter((line) => line.includes("row"))).toEqual(["│ PRs row          │", "│ Runs row         │"]);
+  });
+
+  it("reports which panels are hidden", () => {
+    const reported: string[][] = [];
+    const { press } = openDock("focus", {
+      panels: [stubPanel("PRs"), stubPanel("Runs")],
+      onHidden: (names) => reported.push(names),
+    });
+
+    press(alt("h"));
+    press(alt("s"));
+    press(alt("h"));
+    press(alt("h"));
+
+    expect(reported).toEqual([["PRs"], [], ["PRs"], []]);
+  });
+
+  it("leaves the panels alone when nothing is hidden", async () => {
+    const { ui, press } = openDock("focus", { panels: [stubPanel("PRs"), stubPanel("Runs")] });
+    await waitForOverlayHandle();
+
+    press("l");
+    press(alt("s"));
+
+    expect({ windows: ui.opened.length, focusedOn: ui.opened[0].component.render(20)[2] }).toEqual({
+      windows: 1,
+      focusedOn: expect.stringContaining("Runs"),
+    });
+  });
+
+  it("focuses the panel before when the last one is hidden", async () => {
+    const { ui, press } = openDock("focus", { panels: [stubPanel("PRs"), stubPanel("Runs")] });
+    await waitForOverlayHandle();
+
+    press("l");
+    press(alt("h"));
+
+    const shown = ui.opened[0].component.render(20).map(stripVTControlCharacters);
+    expect(shown).toEqual(["╭─ PRs ────────────╮", "╰─ ? keys ─────────╯"]);
   });
 
   it("opens on the right at its width without taking the keyboard, framing its panels in order", () => {
