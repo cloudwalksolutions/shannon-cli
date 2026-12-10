@@ -6,7 +6,6 @@ import { type ShowOutput, streamOutput } from "./output.ts";
 import {
   buildTellKeys,
   CONFIRM,
-  formatBadge,
   formatCommandHint,
   type Key,
   type Look,
@@ -53,10 +52,6 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
 
   title(): string {
     return "Tests";
-  }
-
-  badge(): string {
-    return formatBadge(this.rows.position(), this.host.reports);
   }
 
   render(width: number, look: Look): string[] {

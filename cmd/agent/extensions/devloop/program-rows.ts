@@ -36,11 +36,15 @@ export class ProgramRows extends RowList<Program> {
     this.show({ items: programs.all });
   }
 
-  render(width: number, look: { focused: boolean; spin: number; rows: number; hint?: string }): string[] {
+  render(
+    width: number,
+    look: { focused: boolean; spin: number; rows: number; hint?: string; isTelling?: (program: Program) => boolean },
+  ): string[] {
     this.show({ items: this.programs.all });
     const drawRow = (program: Program) => {
       const status = isServer(program) ? pickIconStatus(program) : program.status;
-      return drawStatusRow(this.theme, { status, name: program.name, detail: formatDetail(program) }, width, look.spin);
+      const row = { status, name: program.name, detail: formatDetail(program), isTelling: look.isTelling?.(program) };
+      return drawStatusRow(this.theme, row, width, look.spin);
     };
     return this.renderRows(width, look, MESSAGES, drawRow, look.hint);
   }

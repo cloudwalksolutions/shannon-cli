@@ -7,18 +7,11 @@ import { Preferences } from "../../cmd/agent/extensions/devloop/preferences.ts";
 
 const { config } = resolveConfig([]);
 
-const defaults = { width: 35, mode: "float", tests: config.tests.autoTell, runs: config.runs.autoTell };
-
-const otherThanDefault = !config.runs.autoTell;
+const defaults = { width: 35, mode: "float" };
 
 const buildStatePath = () => join(mkdtempSync(join(tmpdir(), "devloop-")), "devloop-state.json");
 
-const readPreferences = (preferences: Preferences) => ({
-  width: preferences.width,
-  mode: preferences.mode,
-  tests: preferences.isAutoTelling("tests"),
-  runs: preferences.isAutoTelling("runs"),
-});
+const readPreferences = (preferences: Preferences) => ({ width: preferences.width, mode: preferences.mode });
 
 describe("Preferences", () => {
   it("starts from the settings, then from what you last did, at once and in the next session too", () => {
@@ -28,9 +21,8 @@ describe("Preferences", () => {
 
     first.saveWidth(45);
     first.saveMode("horizontal");
-    first.saveAutoTell("runs", otherThanDefault);
 
-    const saved = { width: 45, mode: "horizontal", tests: defaults.tests, runs: otherThanDefault };
+    const saved = { width: 45, mode: "horizontal" };
     expect([atFirst, readPreferences(first), readPreferences(new Preferences(path, config))]).toEqual([
       defaults,
       saved,
@@ -44,17 +36,6 @@ describe("Preferences", () => {
     new Preferences(path, config).saveMode("horizontal");
 
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ mode: "horizontal" });
-  });
-
-  it("remembers automatic telling for each panel apart", () => {
-    const path = buildStatePath();
-    const preferences = new Preferences(path, config);
-
-    preferences.saveAutoTell("tests", otherThanDefault);
-    preferences.saveAutoTell("runs", otherThanDefault);
-    preferences.saveAutoTell("tests", defaults.tests);
-
-    expect(readPreferences(new Preferences(path, config))).toEqual({ ...defaults, runs: otherThanDefault });
   });
 
   it("keeps each row's choice to tell the agent by itself for its own project only, into the next session", () => {
@@ -73,6 +54,13 @@ describe("Preferences", () => {
     }).toEqual({ api: { jest: true, lint: false }, web: { jest: false }, programs: {} });
   });
 
+  it("ignores telling the agent saved for a whole panel, or under its old name, before rows had choices of their own", () => {
+    const path = buildStatePath();
+    writeFileSync(path, JSON.stringify({ autoTell: { tests: true }, tellAgent: { tests: true } }));
+
+    expect(new Preferences(path, config).readAutoTellChoices("/work/api", "tests")).toEqual({});
+  });
+
   it("keeps what you did for this session when its file cannot be written", () => {
     const blockingFile = buildStatePath();
     writeFileSync(blockingFile, "");
@@ -86,17 +74,9 @@ describe("Preferences", () => {
 
   it("keeps what it can read when one thing in its file is not something it wrote", () => {
     const path = buildStatePath();
-    const saved = { width: 45, mode: "sideways", autoTell: { runs: otherThanDefault, tests: "often" } };
-    writeFileSync(path, JSON.stringify(saved));
+    writeFileSync(path, JSON.stringify({ width: 45, mode: "sideways" }));
 
-    expect(readPreferences(new Preferences(path, config))).toEqual({ ...defaults, width: 45, runs: otherThanDefault });
-  });
-
-  it("ignores telling the agent saved under its old name, which only ever added to your next message", () => {
-    const path = buildStatePath();
-    writeFileSync(path, JSON.stringify({ tellAgent: { runs: otherThanDefault } }));
-
-    expect(readPreferences(new Preferences(path, config))).toEqual(defaults);
+    expect(readPreferences(new Preferences(path, config))).toEqual({ ...defaults, width: 45 });
   });
 
   it("starts from the settings, and keeps what you do for the session, when a folder sits where its file belongs", () => {

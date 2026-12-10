@@ -1,7 +1,7 @@
 import type { Prompts } from "./ask.ts";
 import { BranchRuns, type BranchRunsHost } from "./branch-runs.ts";
 import type { Paint } from "./frame.ts";
-import { buildTellKeys, formatBadge, type Key, type Look, type Panel, RowsPanel, TELL_KEYS } from "./panel.ts";
+import { buildTellKeys, type Key, type Look, type Panel, RowsPanel, TELL_KEYS } from "./panel.ts";
 import { RunRows } from "./run-rows.ts";
 import type { Run, RunsView } from "./runs.ts";
 
@@ -29,16 +29,16 @@ export class RunsPanel extends RowsPanel<Run, RunRows> implements Panel {
     return branch ? `Runs · ${branch}` : "Runs";
   }
 
-  badge(): string {
-    return formatBadge(this.rows.position(), this.host.reports);
-  }
-
   summary(): string {
     return `Runs ${this.rows.summary()}`;
   }
 
   render(width: number, look: Look): string[] {
-    return this.rows.render(width, { ...look, isWatched: (run) => this.runs.isWatched(run) });
+    return this.rows.render(width, {
+      ...look,
+      isWatched: (run) => this.runs.isWatched(run),
+      isTelling: (run) => this.runs.isTelling(run),
+    });
   }
 
   keys(): Key[] {

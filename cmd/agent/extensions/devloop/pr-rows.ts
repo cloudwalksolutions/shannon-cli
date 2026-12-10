@@ -10,7 +10,7 @@ const RUN_INDENT = "    ";
 
 export type PrRow = { pr: Pr; run?: Run; note?: string };
 
-export type PrRuns = { view: RunsView | undefined; isWatched(run: Run): boolean };
+export type PrRuns = { view: RunsView | undefined; isWatched(run: Run): boolean; isTelling(run: Run): boolean };
 
 type Look = { focused: boolean; spin?: number; rows: number };
 
@@ -57,8 +57,10 @@ export class PrRows extends RowList<PrRow> {
   private formatRow({ pr, run, note }: PrRow, width: number, spin: number): string {
     if (note) return this.theme.fg("muted", `${RUN_INDENT}${note}`);
     if (run) {
-      const isWatched = this.runsByPr.get(pr.id)?.isWatched(run) ?? false;
-      return formatRunRow(this.theme, run, { width, spin, now: this.now(), isWatched, indent: RUN_INDENT });
+      const runs = this.runsByPr.get(pr.id);
+      const isWatched = runs?.isWatched(run) ?? false;
+      const isTelling = runs?.isTelling(run);
+      return formatRunRow(this.theme, run, { width, spin, now: this.now(), isWatched, isTelling, indent: RUN_INDENT });
     }
     const draft = pr.draft ? this.theme.fg("muted", "draft · ") : "";
     return `${this.drawMarker(pr)} #${pr.id} ${draft}${pr.title}`;

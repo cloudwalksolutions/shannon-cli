@@ -475,14 +475,15 @@ var _ = Describe("shannon's panels, shown with the tests holding the keyboard: t
 		Expect(programsFile()).To(SatisfyAll(HavePrefix("# how this project runs\n"), ContainSubstring("name: seed\n")))
 	})
 
-	It("tells the agent by itself which job failed and how its command ended, once T turns that on", func() {
+	It("tells the agent by itself which job failed and how its command ended, once T turns that on for the job and marks it", func() {
 		dev.shannon.setFirstReply(doneReply)
-		Eventually(session.ReadAfterTyping(autoTell)).Should(ContainSubstring("· auto"))
+		Eventually(session.ReadAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, rowBelow, autoTell)).
+			Should(ContainSubstring("broken " + tellingMark))
 
-		Eventually(session.ReadAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, rowBelow, enter)).Should(ContainSubstring("All done."))
+		Eventually(session.ReadAfterTyping(enter)).Should(ContainSubstring("All done."))
 
 		Expect(dev.shannon.readRequestBodies()).To(ContainSubstring("Job broken failed: false exited with 1"))
-		Eventually(session.ReadAfterTyping(autoTell)).ShouldNot(ContainSubstring("· auto"))
+		Eventually(session.ReadAfterTyping(autoTell)).Should(MatchRegexp(`broken +job`))
 		Eventually(session.ReadAfterTyping(focusChat)).Should(showChatFocused)
 	})
 

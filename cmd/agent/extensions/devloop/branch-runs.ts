@@ -48,6 +48,10 @@ export class BranchRuns {
     if (this.latest) await this.host.reports.tell(buildRunReport(run, this.latest.branch), prompts);
   }
 
+  isTelling(run: Run): boolean {
+    return this.host.reports.isAutoTelling(run.id);
+  }
+
   toggleAutoTell(run: Run): void {
     const { reports } = this.host;
     reports.toggleAutoTell(run.id);

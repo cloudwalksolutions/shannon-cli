@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
+import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { decliningPrompts, idle, pr, press, pressAndSettle, run, spyTellingPrompts, stubPrompts } from "./doubles.ts";
 import { listPrsOnMain, openPrs, spyReports } from "./panels.ts";
 
@@ -132,7 +133,7 @@ describe("PrsPanel", () => {
     });
   });
 
-  it("turns telling on for the chosen run under a PR, watching it, and for nothing on a PR's own row", async () => {
+  it("turns telling on for the chosen run under a PR, watching and marking it, and for nothing on a PR's own row", async () => {
     const { reports, remembered } = spyReports(false);
     const panel = await openPrs({
       list: listPrsOnMain(pr("1")),
@@ -148,7 +149,7 @@ describe("PrsPanel", () => {
 
     expect({ remembered, row: panel.render(40, idle).at(-1) }).toEqual({
       remembered: [["ci", true]],
-      row: expect.stringContaining("watching"),
+      row: expect.stringMatching(new RegExp(`ci ${TELLING_MARK}.*watching`)),
     });
   });
 

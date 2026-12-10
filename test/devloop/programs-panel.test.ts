@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AUTO_TELL_BADGE } from "../../cmd/agent/extensions/devloop/panel.ts";
 import { PROGRAMS_KEYS } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
+import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { decliningPrompts, idle, press, pressAndSettle, spyTellingPrompts, stubPrompts } from "./doubles.ts";
 import { openPrograms } from "./panels.ts";
 
@@ -94,7 +94,10 @@ describe("the programs panel", () => {
   });
 
   it("tells the agent by itself when a server stops by itself, marks it failed, and stops for that program only once it is turned off", async () => {
-    const { panel, started, told, remembered } = openPrograms({ programs: { servers: [db], jobs: [migrate] } });
+    const { panel, started, told, remembered } = openPrograms({
+      programs: { servers: [db], jobs: [migrate] },
+      isTellingByDefault: true,
+    });
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
 
     started[0].end(2);
@@ -112,6 +115,14 @@ describe("the programs panel", () => {
       remembered: [[db.name, false]],
       summary: "Programs 2✗",
     });
+  });
+
+  it("marks the program telling the agent by itself once that is turned on for it", () => {
+    const { panel } = openPrograms({ programs: { servers: [db], jobs: [migrate] } });
+
+    press(panel, PROGRAMS_KEYS.autoTell);
+
+    expect(panel.render(30, idle).map((row) => row.includes(TELLING_MARK))).toEqual([true, false]);
   });
 
   it("tells the agent about the chosen program, as the user confirms it", async () => {

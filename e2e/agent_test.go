@@ -249,6 +249,7 @@ const (
 	focusChat     = " "
 	tellAgent     = "t"
 	autoTell      = "T"
+	tellingMark   = "⇢"
 	tab           = "\t"
 )
 

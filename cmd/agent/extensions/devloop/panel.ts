@@ -1,5 +1,4 @@
 import type { KeyId } from "@earendil-works/pi-tui";
-import type { AgentReports } from "./agent-reports.ts";
 import type { Paint } from "./frame.ts";
 import type { RowList } from "./row-list.ts";
 import { sanitizeText } from "./text.ts";
@@ -16,11 +15,6 @@ export const buildTellKeys = ({ tell, toggle }: { tell(): void; toggle(): void }
   { key: TELL_KEYS.tellAgent, hint: "tell agent", act: tell },
   { key: TELL_KEYS.autoTell, hint: "auto-tell", act: toggle },
 ];
-
-export const AUTO_TELL_BADGE = "auto";
-
-export const formatBadge = (position: string, reports: Pick<AgentReports, "isAutoTelling">) =>
-  [position, reports.isAutoTelling() ? AUTO_TELL_BADGE : ""].filter(Boolean).join(" · ");
 
 export type Panel = {
   title(): string;

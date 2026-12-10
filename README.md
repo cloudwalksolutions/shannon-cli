@@ -278,7 +278,7 @@ Across the panels, `f` shows output or logs and `o` opens something in the brows
 | Runs | `o` | Opens the chosen run in the browser. |
 | Runs | `w` | Watches the chosen run while it is running, as on a PR's run. |
 | Tests, Programs, Runs, PRs | `t` | Tells the agent about the chosen runner, program or run. A box shows what will be sent, with a line for your own words: `Enter` sends, `Tab` picks when the agent gets it (when it is free, interrupting it, or with your next message), `Esc` sends nothing. |
-| Tests, Programs, Runs, PRs | `T` | Turns automatic telling on or off for that panel. The panel's title says `auto` while it is on. The PRs and Runs panels share one setting. |
+| Tests, Programs, Runs, PRs | `T` | Turns automatic telling on or off for the chosen runner, program or run. A row that tells by itself shows its name in the accent colour with `⇢` after it. On a run, it also watches the run. |
 
 Logs and output open over the session: `j`/`k`, `PgUp`/`PgDn`, `Home`/`End` or the mouse wheel
 scroll, and `Esc` closes. A run's logs are never sent to the agent.
@@ -287,8 +287,9 @@ If you set a key to an `alt+` chord, a Mac terminal has to send Option as Meta f
 Terminal, Settings → Profiles → Keyboard → "Use Option as Meta key"; in iTerm2, Settings → Profiles →
 Keys → Left Option key → Esc+.
 
-While automatic telling is on for a panel, a runner, job or watched run that finishes, passed or
-failed, and a server that stops by itself are told to the agent, which takes them up once it is free.
+A row that tells by itself has what it ends with told to the agent, which takes it up once it is
+free: a runner, job or watched run that passes or fails, and a server that stops by itself. A
+runner's or program's choice is kept for that project; a run's lasts the session.
 
 ### Settings
 
@@ -312,14 +313,14 @@ make devloop run something. A project can still choose among the providers you d
 | `prs.open` | `gh pr view {id} --web` | The command that opens a PR. It can use `{id}` and `{url}`. |
 | `runs.provider` | `"github"` | Which entry of `providers` lists the runs. |
 | `providers.<name>` | `github` | Where runs come from. See [Run providers](#run-providers). |
-| `runs.autoTell`, `tests.autoTell`, `programs.autoTell` | `false` | Whether what finishes is told to the agent by itself, until you press `T`. Each one starts an agent turn. |
+| `runs.autoTell`, `tests.autoTell`, `programs.autoTell` | `false` | Whether a row you haven't pressed `T` on tells the agent by itself. Each one told starts an agent turn. |
 | `gitApp.command` | `["lazygit"]` | The command the git app key runs, in the project's folder. |
 | `gitApp.runsIn` | `"terminal"` | `"terminal"` for an app that runs in the terminal, such as lazygit. `"window"` for one that opens its own window, such as Sublime Merge (`["smerge", "."]`): it is started in the background. |
 | `gitApp.tmux` | `"split"` | For a terminal app in tmux, `"split"` opens it beside the session and `"popup"` over it. |
 | `keys.*` | above | The keys, such as `"ctrl+q"` or `"g"`. |
 
 The panels' width, their mode and the `autoTell` settings are starting points: what you last did in the
-panels is remembered and wins over them.
+panels is remembered and wins over them, a row's own `T` over its panel's `autoTell`.
 
 The PRs panel's `n`, `e` and `d` save scopes to your own `~/.shannon/agent/devloop.yaml` (or `.json`), under
 `prs.scopes`, and leave the rest of that file as it was. A scope a project's file sets is the

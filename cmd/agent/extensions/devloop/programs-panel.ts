@@ -6,7 +6,6 @@ import { type ShowOutput, streamOutput } from "./output.ts";
 import {
   buildTellKeys,
   CONFIRM,
-  formatBadge,
   formatCommandHint,
   type Key,
   type Look,
@@ -66,12 +65,9 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
     return "Programs";
   }
 
-  badge(): string {
-    return formatBadge(this.rows.position(), this.host.reports);
-  }
-
   render(width: number, look: Look): string[] {
-    return this.rows.render(width, { ...look, hint: formatCommandHint(look, this.rows.chosen()) });
+    const isTelling = (program: Program) => this.host.reports.isAutoTelling(program.name);
+    return this.rows.render(width, { ...look, hint: formatCommandHint(look, this.rows.chosen()), isTelling });
   }
 
   handleDoubleClick(): void {

@@ -93,7 +93,7 @@ export async function openRuns({
     notify: () => {},
     idleMs: 60_000,
     watchMs: 1000,
-    reports: spyReports().reports,
+    reports: spyReports(false).reports,
     showOutput: () => ({ setText: () => {} }),
     openInBrowser: async () => undefined,
     redraw: () => {},
@@ -170,12 +170,16 @@ type StartedCommand = {
   end(code: number): void;
 };
 
-export type ProgramsGiven = Pick<ProgramsHost, "prompts"> & { programs?: ProgramDefinitions; browserFails?: string };
+export type ProgramsGiven = Pick<ProgramsHost, "prompts"> & {
+  programs?: ProgramDefinitions;
+  browserFails?: string;
+  isTellingByDefault?: boolean;
+};
 
 export function openPrograms(given: Partial<ProgramsGiven> = {}) {
   const started: StartedCommand[] = [];
   const openPorts = new Set<number>();
-  const { reports, told, remembered } = spyReports();
+  const { reports, told, remembered } = spyReports(given.isTellingByDefault ?? false);
   const { shown, showOutput, close } = spyOutput();
   const file = fakeProgramsFile("programs" in given ? given.programs : { servers: [], jobs: [] });
   const programs = new ProjectPrograms(file.load().definitions, {

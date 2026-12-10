@@ -7,11 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
 import { MOVE_KEYS, REFRESH_KEY } from "../../cmd/agent/extensions/devloop/key.ts";
-import { AUTO_TELL_BADGE } from "../../cmd/agent/extensions/devloop/panel.ts";
-import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { PROGRAMS_KEYS } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
+import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { type ExecOptions, type PiExec, type Reply, spyPi } from "../extension.ts";
 import { type Component, encodeKeypress, fakeUi, stubPaint, type Terminal } from "./doubles.ts";
@@ -877,15 +876,15 @@ describe("devloop extension", () => {
   });
 
   it.each([
-    [true, { runs: { autoTell: true } }],
-    [false, { runs: { autoTell: false } }],
-  ])("starts with the runs panel marked auto, %s, when the config is %j", async (marked, project) => {
-    const { press, window } = openDevloop({ where: buildFolders(project) });
+    [true, { tests: { autoTell: true } }],
+    [false, { tests: { autoTell: false } }],
+  ])("starts a runner with no choice of its own marked, %s, when the config is %j", async (marked, project) => {
+    const { press, window } = openDevloop({ where: writeRunners(buildFolders(project), failingRunner) });
 
     await press(KEYS.toggle);
 
-    const runsTitle = renderLines(window(), 60).find((line) => line.includes("Runs"));
-    expect(runsTitle?.includes(AUTO_TELL_BADGE)).toBe(marked);
+    const runnerRow = renderLines(window(), 60).find((line) => line.includes("jest"));
+    expect(runnerRow?.includes(TELLING_MARK)).toBe(marked);
   });
 
   it("says at session start which key settings are, start, or start with a key the panels already use", async () => {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AUTO_TELL_BADGE } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Run, RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
+import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { idle, press, pressAndSettle, run, spyTellingPrompts } from "./doubles.ts";
 import { listRunsOnMain, openRuns, type RunsGiven, spyReports } from "./panels.ts";
 
@@ -163,11 +163,7 @@ describe("RunsPanel", () => {
     };
     const panel = await openRuns({ listRuns });
 
-    expect({ asked, title: panel.title(), badge: panel.badge() }).toEqual({
-      asked: [undefined],
-      title: "Runs · trunk",
-      badge: AUTO_TELL_BADGE,
-    });
+    expect({ asked, title: panel.title() }).toEqual({ asked: [undefined], title: "Runs · trunk" });
   });
 
   it("chooses among its runs: the last, the first, and the one clicked", async () => {
@@ -457,7 +453,7 @@ describe("RunsPanel", () => {
     });
   });
 
-  it("watches the chosen run once telling is turned on for it, and tells the agent by itself how it ended", async () => {
+  it("watches and marks the chosen run once telling is turned on for it, and tells the agent by itself how it ended", async () => {
     const { reports, told } = spyReports(false);
     let status: Status = "running";
     const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status, "u/1")] });
@@ -469,7 +465,7 @@ describe("RunsPanel", () => {
     await vi.advanceTimersByTimeAsync(1000);
 
     expect({ watching, told }).toEqual({
-      watching: expect.stringContaining("watching"),
+      watching: expect.stringMatching(new RegExp(`ci ${TELLING_MARK}.*watching`)),
       told: ["Pipeline run ci failed on main: u/1"],
     });
   });

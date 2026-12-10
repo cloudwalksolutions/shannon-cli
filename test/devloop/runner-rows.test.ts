@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { RunnerRows } from "../../cmd/agent/extensions/devloop/runner-rows.ts";
-import type { RunnerStatus } from "../../cmd/agent/extensions/devloop/test-runner.ts";
 import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
+import type { RunnerStatus } from "../../cmd/agent/extensions/devloop/test-runner.ts";
 import { bracketedBg, idle, stubPaint, taggedFg } from "./doubles.ts";
 
 type Given = { status?: RunnerStatus; elapsed?: number; queued?: boolean; lastTook?: number; isOlder?: boolean };
@@ -32,10 +32,7 @@ describe("RunnerRows", () => {
 
     const shown = rows.render(30, { ...idle, isTelling: (runner) => runner.name === "jest" });
 
-    expect(shown.map((row) => row.trimEnd())).toEqual([
-      `<muted>· <accent>jest ${TELLING_MARK}`,
-      "<muted>· lint",
-    ]);
+    expect(shown.map((row) => row.trimEnd())).toEqual([`<muted>· <accent>jest ${TELLING_MARK}`, "<muted>· lint"]);
   });
 
   it("shows no rows when the runners file names no runner", () => {

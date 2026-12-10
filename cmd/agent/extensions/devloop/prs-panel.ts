@@ -1,7 +1,7 @@
 import type { Prompts } from "./ask.ts";
 import { BranchRuns, type BranchRunsHost } from "./branch-runs.ts";
 import type { Paint } from "./frame.ts";
-import { buildTellKeys, CONFIRM, formatBadge, type Key, type Look, type Panel, RowsPanel, TELL_KEYS } from "./panel.ts";
+import { buildTellKeys, CONFIRM, type Key, type Look, type Panel, RowsPanel, TELL_KEYS } from "./panel.ts";
 import { type Polling, poll } from "./poll.ts";
 import { type PrRow, PrRows } from "./pr-rows.ts";
 import type { PrsView } from "./prs.ts";
@@ -44,10 +44,6 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
 
   title(): string {
     return `PRs · ${this.scope}`;
-  }
-
-  badge(): string {
-    return formatBadge(this.rows.position(), this.host.reports);
   }
 
   summary(): string {
