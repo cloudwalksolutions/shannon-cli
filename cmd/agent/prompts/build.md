@@ -17,7 +17,8 @@ The rules under "How work moves", "Clean code" and "Tests" apply; this is the lo
 3. Start at the outermost layer, the one nearest the user, through the real entry point. Move inward only when a spec there needs a piece that doesn't exist yet.
 4. Take the next item. Write one spec, named in a few plain words. Run it and show the red; it must fail because the behaviour is missing.
 5. Make the simplest change that passes it, even if it is obviously not the final code (a constant, a single branch). Let the next spec force it to become general. Run the suite and show the green.
-6. Clean up under green, design first. Say what you cleaned, or that nothing was worth it.
-7. Repeat until the list is empty, then run every gate.
+6. Clean up under green, design first. As the specs get more specific, the code gets more generic: if it now holds a special case per spec, generalise it before the next one. Say what you cleaned, or that nothing was worth it.
+7. If the next spec would need a big rewrite, you are stuck: the code stayed too specific. Generalise it under the green specs first, or take a smaller spec, instead of forcing it through.
+8. Repeat until the list is empty, then run every gate.
 
 Never delete, skip or weaken a test to get green, and never copy what the code returned into what a test expects. A step that turns more than its one spec red is too big: fix forward to green, then take a smaller step.

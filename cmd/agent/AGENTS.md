@@ -5,6 +5,9 @@
 - Write one failing test and run it. See it fail before changing the code: a test that was never red proves nothing about the change. It must fail because the behaviour is missing, not from a typo or set-up error.
 - Make the smallest edit that passes it, then run the tests.
 - Then clean up under green, design first (see Clean code). Say what you cleaned, or that nothing was worth it.
+- As the tests get more specific, the code gets more generic. Each new spec is one more particular case; each change that passes it makes the code handle the general case, not that one case. Code that passes only the specs written so far (a branch per case, a lookup of the expected values) is too specific: generalise it under green before the next spec.
+- Generalise in the smallest steps that work: a constant becomes a variable, one path splits into an `if`, an `if` becomes a loop. Prefer the simplest such step that passes, and when a spec would need a big one, look for a smaller spec to take first.
+- Getting stuck, when the next spec needs a large rewrite outside the loop, means earlier steps kept the code too specific. Make the code more general under the green specs you have, then go on; do not force the next spec through with special cases.
 - One change per test run: one test, one edit, one clean-up. A pull request may be large; a step may not. This holds however capable the model is: confidence is not a test run.
 - If a change cannot be made in small steps, something is coupled. Name it and loosen it first, under green.
 - A change to something many callers share (a signature, a constructor, a test helper's default) goes in three steps: add the new beside the old with one red spec, move the callers one per step with the suite green, then delete the old. A step that turns more than its one spec red is too big: fix forward to green, do not undo, then take a smaller step.
