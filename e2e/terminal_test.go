@@ -64,6 +64,11 @@ func (t *terminal) Click(at cell) {
 	t.Type(fmt.Sprintf("\x1b[<0;%d;%dM\x1b[<0;%d;%dm", at.column, at.row, at.column, at.row))
 }
 
+func (t *terminal) Drag(from, to cell) {
+	t.Type(fmt.Sprintf("\x1b[<0;%d;%dM\x1b[<32;%d;%dM\x1b[<0;%d;%dm",
+		from.column, from.row, to.column, to.row, to.column, to.row))
+}
+
 func (t *terminal) DoubleClick(at cell) {
 	t.Click(at)
 	t.Click(at)

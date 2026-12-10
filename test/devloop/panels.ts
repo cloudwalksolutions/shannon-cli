@@ -124,17 +124,24 @@ export function spyReports(isOnByDefault = true) {
 export function spyOutput() {
   const shown: string[][] = [];
   const closings: (() => void)[] = [];
-  const showOutput = (title: string, text: string, onClose: () => void) => {
+  const tellings: (((report: string) => void) | undefined)[] = [];
+  const showOutput = (title: string, text: string, onClose: () => void, tell?: (report: string) => void) => {
     const view = [title, text];
     shown.push(view);
     closings.push(onClose);
+    tellings.push(tell);
     return {
       setText: (newText: string) => {
         view[1] = newText;
       },
     };
   };
-  return { shown, showOutput, close: () => closings.at(-1)?.() };
+  return {
+    shown,
+    showOutput,
+    close: () => closings.at(-1)?.(),
+    tellFromView: (report: string) => tellings.at(-1)?.(report),
+  };
 }
 
 export const JEST = { name: "jest", command: ["npx", "jest"] };
@@ -180,7 +187,7 @@ export function openPrograms(given: Partial<ProgramsGiven> = {}) {
   const started: StartedCommand[] = [];
   const openPorts = new Set<number>();
   const { reports, told, remembered } = spyReports(given.isTellingByDefault ?? false);
-  const { shown, showOutput, close } = spyOutput();
+  const { shown, showOutput, close, tellFromView } = spyOutput();
   const file = fakeProgramsFile("programs" in given ? given.programs : { servers: [], jobs: [] });
   const programs = new ProjectPrograms(file.load().definitions, {
     exec: (command, args, { signal, onOutput = () => {} } = {}) =>
@@ -204,7 +211,19 @@ export function openPrograms(given: Partial<ProgramsGiven> = {}) {
   };
   const prompts = given.prompts ?? decliningPrompts;
   const panel = new ProgramsPanel(stubPaint, { programs, reports, showOutput, prompts, openInBrowser });
-  return { panel, programs, started, openPorts, told, remembered, shown, closeOutput: close, file, opened };
+  return {
+    panel,
+    programs,
+    started,
+    openPorts,
+    told,
+    remembered,
+    shown,
+    closeOutput: close,
+    tellFromView,
+    file,
+    opened,
+  };
 }
 
 export function openTests(given: Partial<TestsGiven> = {}) {

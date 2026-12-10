@@ -137,6 +137,22 @@ describe("the programs panel", () => {
     });
   });
 
+  it("tells the agent a program's output with t", async () => {
+    const { panel, started, told, tellFromView } = openPrograms({
+      programs: { servers: [db], jobs: [] },
+      prompts: spyTellingPrompts().prompts,
+    });
+    const report = "db output:\nport 5432 in use";
+    await pressAndSettle(panel, PROGRAMS_KEYS.run);
+    started[0].print("port 5432 in use\n");
+    press(panel, PROGRAMS_KEYS.output);
+
+    tellFromView(report);
+    await settle();
+
+    expect(told).toEqual([report]);
+  });
+
   it("runs the chosen job to its end, timing it", async () => {
     const { panel, started } = openPrograms({ programs: { servers: [], jobs: [migrate] } });
 

@@ -10,7 +10,7 @@ import { watchFile } from "./file-follow.ts";
 import type { Paint } from "./frame.ts";
 import { findClash, isNonPrintingKey } from "./key.ts";
 import { warnOfUnsentKeys } from "./key-support.ts";
-import { showOutput } from "./output.ts";
+import { type ShowOutput, showOutput } from "./output.ts";
 import { runInProcessGroup } from "./own-process.ts";
 import { CONFIRM, type Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
@@ -155,6 +155,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   };
   const buildPanels = (ui: Ui, theme: Paint, redraw: () => void): Panel[] => {
     const prompts = buildPrompts(ui);
+    const showOutputOverSession: ShowOutput = (...args) => showOutput(ui, ...args);
     const runsOfABranch = {
       pipeline,
       notify: (message: string, level: "info" | "error") => {
@@ -164,7 +165,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       idleMs,
       watchMs: config.poll.watchSeconds * 1000,
       reports: reports.runs,
-      showOutput: (title: string, text: string, onClose: () => void) => showOutput(ui, title, text, onClose),
+      showOutput: showOutputOverSession,
       openInBrowser,
       redraw,
       prompts,
@@ -178,13 +179,13 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     const testsPanel = new TestsPanel(theme, {
       runners: testRunners,
       reports: reports.tests,
-      showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
+      showOutput: showOutputOverSession,
       prompts,
     });
     const programsPanel = new ProgramsPanel(theme, {
       programs,
       reports: reports.programs,
-      showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
+      showOutput: showOutputOverSession,
       prompts,
       openInBrowser,
     });

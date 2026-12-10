@@ -234,6 +234,35 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		Eventually(session.ReadAfterTyping(escape)).Should(showRunsFocused)
 	})
 
+	It("tells the agent a run's logs with t", func() {
+		Eventually(session.ReadAfterTyping("f")).Should(ContainSubstring("done in 6s"))
+		Eventually(session.ReadAfterTyping(tellAgent)).Should(ContainSubstring("Tell the agent"))
+
+		session.Type(enter)
+
+		Eventually(func() string { return dev.shannon.findMessage("ci logs:") }).Should(SatisfyAll(
+			ContainSubstring("installing"),
+			ContainSubstring("done in 6s"),
+		))
+		Eventually(session.ReadAfterTyping(escape)).Should(showRunsFocused)
+	})
+
+	It("tells the agent only the log lines dragged over", func() {
+		Eventually(session.ReadAfterTyping("f")).Should(ContainSubstring("done in 6s"))
+		session.Drag(secondLogLineCell, thirdLogLineCell)
+		Eventually(session.ReadAfterTyping(tellAgent)).Should(ContainSubstring("Tell the agent"))
+
+		session.Type(enter)
+
+		Eventually(func() string { return dev.shannon.findMessage("ci logs, lines 2") }).Should(SatisfyAll(
+			ContainSubstring("compiled in 4s"),
+			ContainSubstring("done in 6s"),
+			Not(ContainSubstring("installing")),
+		))
+		session.Click(secondLogLineCell)
+		Eventually(session.ReadAfterTyping(escape)).Should(showRunsFocused)
+	})
+
 	It("watches two runs at once, and says how each of them ended", func() {
 		setRunList := func(runs string) {
 			dev.tools.setReplies("passed", spyReply{"Prefix": "run list", "Out": runs})

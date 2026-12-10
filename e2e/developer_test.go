@@ -87,6 +87,20 @@ func (s *fakeShannon) readRequestBodies() string {
 	return string(text)
 }
 
+func (s *fakeShannon) findMessage(containing string) string {
+	for _, request := range s.listRequests() {
+		messages, _ := request.body["messages"].([]any)
+		for _, message := range messages {
+			text, err := json.Marshal(message)
+			Expect(err).NotTo(HaveOccurred())
+			if strings.Contains(string(text), containing) {
+				return string(text)
+			}
+		}
+	}
+	return ""
+}
+
 type developer struct {
 	home    string
 	env     cmd.Env
@@ -179,7 +193,7 @@ func (t spyTools) setReplies(runState string, first ...spyReply) {
 			spyReply{"Prefix": "pr list", "Out": prListOutput},
 			spyReply{"Prefix": "repo view", "Out": "main"},
 			spyReply{"Prefix": "run list", "Out": runListOutputs[runState]},
-			spyReply{"Prefix": "run view 1 --log", "Out": "build\tcompiled in 4s"},
+			spyReply{"Prefix": "run view 1 --log", "Out": "build\tinstalling\nbuild\tcompiled in 4s\nbuild\tdone in 6s"},
 		),
 	})
 	Expect(err).NotTo(HaveOccurred())

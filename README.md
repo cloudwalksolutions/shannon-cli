@@ -281,7 +281,9 @@ Across the panels, `f` shows output or logs and `o` opens something in the brows
 | Tests, Programs, Runs, PRs | `T` | Turns automatic telling on or off for the chosen runner, program or run. A row that tells by itself shows its name in the accent colour with `⇢` after it. On a run, it also watches the run. |
 
 Logs and output open over the session: `j`/`k`, `PgUp`/`PgDn`, `Home`/`End` or the mouse wheel
-scroll, and `Esc` closes. A run's logs are never sent to the agent.
+scroll, and `Esc` closes. `t` opens the same box as in the panels with everything shown. To send
+only part of it, drag over the lines with the mouse, or press `v` and grow the highlight with
+`j`/`k`; a click or `Esc` drops the highlight.
 
 If you set a key to an `alt+` chord, a Mac terminal has to send Option as Meta for it to arrive: in
 Terminal, Settings → Profiles → Keyboard → "Use Option as Meta key"; in iTerm2, Settings → Profiles →

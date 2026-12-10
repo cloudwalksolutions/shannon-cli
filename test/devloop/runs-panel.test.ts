@@ -8,12 +8,14 @@ import { listRunsOnMain, openRuns, type RunsGiven, spyReports } from "./panels.t
 function spyOutput() {
   const shown: string[] = [];
   const closing = { close: () => {} };
-  const showOutput: RunsGiven["showOutput"] = (title, text, onClose) => {
+  const telling = { tell: (_report: string) => {} };
+  const showOutput: RunsGiven["showOutput"] = (title, text, onClose, tell = () => {}) => {
     shown.push(`${title}: ${text}`);
     closing.close = onClose;
+    telling.tell = tell;
     return { setText: (newer) => shown.push(newer) };
   };
-  return { shown, showOutput, closing };
+  return { shown, showOutput, closing, tellFromView: (report: string) => telling.tell(report) };
 }
 
 describe("RunsPanel", () => {
@@ -34,6 +36,20 @@ describe("RunsPanel", () => {
       atOnce: ["ci logs: Loading logs…"],
       shown: ["ci logs: Loading logs…", "logs of ci"],
     });
+  });
+
+  it("tells the agent a run's logs with t", async () => {
+    const { reports, told } = spyReports(false);
+    const { showOutput, tellFromView } = spyOutput();
+    const report = "ci logs:\nexpected 2 to be 3";
+    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "fail")] });
+    const panel = await openRuns({ listRuns, showOutput, reports, prompts: spyTellingPrompts().prompts });
+    press(panel, RUNS_KEYS.logs);
+
+    tellFromView(report);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(told).toEqual([report]);
   });
 
   it("loads a running run's logs again every watch interval until it ends, or until the logs are closed", async () => {
