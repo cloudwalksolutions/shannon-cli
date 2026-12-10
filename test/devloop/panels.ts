@@ -41,7 +41,7 @@ export type TestsGiven = Pick<TestsHost, "showOutput" | "prompts" | "reports"> &
 
 export async function openPrs({
   list = listPrsOnMain(),
-  open = async () => {},
+  open = async () => undefined,
   rename = async () => undefined,
   scopeNames: names = ["mine", "all"],
   userScopes = {},

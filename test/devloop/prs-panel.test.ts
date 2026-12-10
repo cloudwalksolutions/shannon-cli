@@ -61,6 +61,17 @@ describe("PrsPanel", () => {
     expect(panel.render(40, idle)).toEqual(["  #1 t1", "    gh: timed out", "  #2 t2", "    No runs for b2"]);
   });
 
+  it("says why a PR could not be opened", async () => {
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("9")),
+      open: async () => "Couldn't open PR #9: no browser",
+    });
+
+    await pressAndSettle(panel, PRS_KEYS.open);
+
+    expect(panel.render(40, idle).at(-1)).toContain("no browser");
+  });
+
   it("opens the PR or the run chosen, and shows a run's logs, never a PR's", async () => {
     const opened: string[] = [];
     const logsOf: string[] = [];

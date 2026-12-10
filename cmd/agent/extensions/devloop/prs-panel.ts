@@ -91,9 +91,12 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
     const chosen = this.rows.chosen();
     if (!chosen || chosen.note) return;
     const { pr, run } = chosen;
-    if (!run) return void (await this.host.pullRequests.open(pr));
-    this.rows.setNote(run.url ? await this.host.openInBrowser(run.url) : `${run.name} has no page to open`);
+    this.rows.setNote(run ? await this.openRun(run) : await this.host.pullRequests.open(pr));
     this.host.redraw();
+  }
+
+  private openRun(run: Run): Promise<string | undefined> {
+    return run.url ? this.host.openInBrowser(run.url) : Promise.resolve(`${run.name} has no page to open`);
   }
 
   private actOnChosenRun(act: (runs: BranchRuns, run: Run) => void): () => void {

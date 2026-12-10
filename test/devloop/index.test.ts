@@ -308,13 +308,13 @@ describe("devloop extension", () => {
     const listing = stubGhExec({ prs: [{ number: 9, title: "SSO", headRefName: "main", url: "u" }] });
     const exec: PiExec = async (command, args) =>
       args.includes("view") ? stubFailure("gh: no browser found\n") : listing(command, args);
-    const { notes, focusPanel } = openDevloop({ exec });
+    const { focusPanel } = openDevloop({ exec });
     const window = await focusPanel("prs");
     await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("#9 SSO"));
 
     window.handleInput(PRS_KEYS.open);
 
-    await vi.waitFor(() => expect(notes).toEqual([["Couldn't open PR #9: gh: no browser found", "error"]]));
+    await vi.waitFor(() => expect(window.render(80).join("\n")).toContain("Couldn't open PR #9: gh: no browser found"));
   });
 
   it("adds a runner typed into the tests panel to the project's runners file, beside the ones it had", async () => {

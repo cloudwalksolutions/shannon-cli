@@ -17,11 +17,9 @@ const scopes = new Scopes("mine", {
   project: {},
 });
 
-const ignoreError = () => {};
-
 function buildPullRequests(replies: Parameters<typeof spyExecWithReplies>[0], source = github) {
   const { exec, calls } = spyExecWithReplies({ git: { stdout: "main\n" }, ...replies });
-  return { pullRequests: new PullRequests(source, scopes, () => exec, ignoreError), calls };
+  return { pullRequests: new PullRequests(source, scopes, () => exec), calls };
 }
 
 const listMinePrs = (replies: Parameters<typeof spyExecWithReplies>[0], source = github) =>
@@ -105,7 +103,7 @@ describe("PRs listed by the pull requests", () => {
       code: 0,
     });
 
-    const { items } = await new PullRequests(github, scopes, () => exec, ignoreError).list("both");
+    const { items } = await new PullRequests(github, scopes, () => exec).list("both");
 
     expect(items).toEqual([
       { id: "3", title: "mine", branch: "b3", url: "https://gh/3" },

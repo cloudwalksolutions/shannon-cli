@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Exec } from "../../cmd/agent/extensions/devloop/command.ts";
 import { PullRequests } from "../../cmd/agent/extensions/devloop/pull-requests.ts";
 import { Scopes } from "../../cmd/agent/extensions/devloop/scopes.ts";
 import { fakeScopesFile, pr, spyExecWithReplies } from "./doubles.ts";
@@ -16,20 +17,16 @@ const scopes = new Scopes("all", {
   project: {},
 });
 
+const buildPullRequests = (exec: Exec) => new PullRequests(source, scopes, () => exec);
+
 describe("PullRequests", () => {
   it("lists a scope's PRs beside the checked-out branch", async () => {
     const { exec, calls } = spyExecWithReplies({
       git: { stdout: "feature\n" },
       prs: { stdout: JSON.stringify([{ number: 9, title: "Sign in", branch: "feature", url: "u" }]) },
     });
-    const pullRequests = new PullRequests(
-      source,
-      scopes,
-      () => exec,
-      () => {},
-    );
 
-    const listed = await pullRequests.list("mine");
+    const listed = await buildPullRequests(exec).list("mine");
 
     expect({ listed, asked: calls.filter(([command]) => command === "prs") }).toEqual({
       listed: { branch: "feature", items: [{ id: "9", title: "Sign in", branch: "feature", url: "u" }] },
@@ -39,12 +36,7 @@ describe("PullRequests", () => {
 
   it("says why instead of listing when nothing is checked out, and keeps the branch beside a search's error", async () => {
     const listedWith = (replies: Parameters<typeof spyExecWithReplies>[0]) =>
-      new PullRequests(
-        source,
-        scopes,
-        () => spyExecWithReplies(replies).exec,
-        () => {},
-      ).list("mine");
+      buildPullRequests(spyExecWithReplies(replies).exec).list("mine");
 
     expect([
       await listedWith({ git: { stderr: "fatal: not a git repository\n", code: 128 } }),
@@ -56,30 +48,15 @@ describe("PullRequests", () => {
   });
 
   it("opens a PR, saying why when it could not", async () => {
-    const said: string[] = [];
     const { exec } = spyExecWithReplies({ prs: { stderr: "no browser", code: 1 } });
-    const pullRequests = new PullRequests(
-      source,
-      scopes,
-      () => exec,
-      (why) => said.push(why),
-    );
 
-    await pullRequests.open(pr("9"));
-
-    expect(said).toEqual(["Couldn't open PR #9: no browser"]);
+    expect(await buildPullRequests(exec).open(pr("9"))).toBe("Couldn't open PR #9: no browser");
   });
 
   it("renames a PR with its command, and says why when it could not", async () => {
     const { exec, calls } = spyExecWithReplies({ prs: { stderr: "not logged in", code: 1 } });
-    const pullRequests = new PullRequests(
-      source,
-      scopes,
-      () => exec,
-      () => {},
-    );
 
-    const said = await pullRequests.rename(pr("9"), "Better title");
+    const said = await buildPullRequests(exec).rename(pr("9"), "Better title");
 
     expect({ said, calls }).toEqual({
       said: "Couldn't rename PR #9: not logged in",

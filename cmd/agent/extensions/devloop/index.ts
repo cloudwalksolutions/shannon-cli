@@ -173,7 +173,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     const runsPanel = new RunsPanel(theme, runsOfABranch);
     const prsPanel = new PrsPanel(theme, {
       ...runsOfABranch,
-      pullRequests: new PullRequests(config.prs, scopes, buildQuickExec, (message) => ui.notify(message, "error")),
+      pullRequests: new PullRequests(config.prs, scopes, buildQuickExec),
       scopes,
     });
     const testsPanel = new TestsPanel(theme, {
