@@ -148,6 +148,28 @@ describe("RunsPanel", () => {
     });
   });
 
+  it("checks a running run often until it ends", async () => {
+    let status: Status = "running";
+    let lists = 0;
+    await openRuns({
+      listRuns: async () => {
+        lists++;
+        return { branch: "main", items: [run("ci", status)] };
+      },
+      idleMs: 60_000,
+      watchMs: 1000,
+    });
+
+    await vi.advanceTimersByTimeAsync(3000);
+    const whileRunning = lists;
+    status = "pass";
+    await vi.advanceTimersByTimeAsync(1000);
+    const atEnd = lists;
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect({ whileRunning, afterEnd: lists - atEnd }).toEqual({ whileRunning: 4, afterEnd: 0 });
+  });
+
   it("opens the chosen run's logs when it is double-clicked", async () => {
     const { writes, showOutput } = spyOutput();
     const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "fail")] });
@@ -221,23 +243,15 @@ describe("RunsPanel", () => {
     expect({ whileWatching, afterItEnded: loads }).toEqual({ whileWatching: 5, afterItEnded: 6 });
   });
 
-  it("stops watching the watched run when asked to watch it again, loading idly again", async () => {
-    let loads = 0;
-    const listRuns = async (): Promise<RunsView> => {
-      loads++;
-      return { branch: "main", items: [run("ci", "running")] };
-    };
+  it("stops watching the watched run when asked to watch it again", async () => {
+    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "running")] });
     const panel = await openRuns({ listRuns });
     press(panel, RUNS_KEYS.watch);
     await vi.advanceTimersByTimeAsync(2000);
 
     press(panel, RUNS_KEYS.watch);
-    const unmarked = panel.render(30, idle);
-    await vi.advanceTimersByTimeAsync(0);
-    const whenStopped = loads;
-    await vi.advanceTimersByTimeAsync(5000);
 
-    expect({ unmarked, loadsAfter: loads - whenStopped }).toEqual({ unmarked: ["⠋ ci"], loadsAfter: 0 });
+    expect(panel.render(30, idle)).toEqual(["⠋ ci"]);
   });
 
   it("loads the runs again at once when told to reload", async () => {
@@ -296,7 +310,7 @@ describe("RunsPanel", () => {
     };
     const panel = await openRuns({ listRuns, notify: (message, level) => notes.push([message, level]) });
     press(panel, RUNS_KEYS.watch);
-    listed = [run("deploy", "running")];
+    listed = [run("deploy", "pass")];
 
     await vi.advanceTimersByTimeAsync(1000);
     const whenDropped = loads;
@@ -322,7 +336,7 @@ describe("RunsPanel", () => {
     const notify = (message: string, level: string) => notes.push([message, level]);
     const panel = await openRuns({ listRuns, lookUp, notify });
     press(panel, RUNS_KEYS.watch);
-    listed = [run("deploy", "running")];
+    listed = [run("deploy", "pass")];
 
     await vi.advanceTimersByTimeAsync(1000);
     const whenDropped = loads;
