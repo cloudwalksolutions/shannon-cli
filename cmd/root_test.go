@@ -261,6 +261,7 @@ var _ = Describe("shannon", func() {
 			dir := filepath.Join(home, ".shannon", "agent")
 			shippedFiles := []string{
 				"AGENTS.md",
+				"SYSTEM.md",
 				"edit-guard.json",
 				"extensions/pi-permission-system/config.json",
 				"extensions/block-unreviewable-edits.ts",
@@ -270,10 +271,12 @@ var _ = Describe("shannon", func() {
 				"extensions/devloop/defaults.json",
 				"agents/shannon.md",
 				"prompts/build.md",
+				"prompts/cleanup.md",
+				"prompts/fix.md",
 				"prompts/init.md",
-				"prompts/plan.md",
-				"prompts/pr.md",
 				"prompts/refactor.md",
+				"prompts/requirements.md",
+				"prompts/scope.md",
 			}
 			Expect(run()).To(Succeed())
 			for _, file := range shippedFiles {
@@ -287,6 +290,20 @@ var _ = Describe("shannon", func() {
 				Expect(err).NotTo(HaveOccurred())
 				Expect(os.ReadFile(filepath.Join(dir, file))).To(Equal(shipped), file)
 			}
+		})
+
+		It("removes the prompts Shannon no longer ships, keeping the developer's own", func() {
+			prompts := filepath.Join(home, ".shannon", "agent", "prompts")
+			Expect(os.MkdirAll(prompts, 0o700)).To(Succeed())
+			for _, name := range []string{"plan.md", "pr.md", "mine.md"} {
+				Expect(os.WriteFile(filepath.Join(prompts, name), []byte("old"), 0o600)).To(Succeed())
+			}
+
+			Expect(run()).To(Succeed())
+
+			Expect(filepath.Join(prompts, "plan.md")).NotTo(BeAnExistingFile())
+			Expect(filepath.Join(prompts, "pr.md")).NotTo(BeAnExistingFile())
+			Expect(filepath.Join(prompts, "mine.md")).To(BeAnExistingFile())
 		})
 
 		It("does not start without the developer's own rules when their file is there but cannot be read, and names it", func() {

@@ -41,6 +41,18 @@ yours. When it lapses in the middle of a session, the session opens the browser 
 sends your message again once you are signed in, so you keep your place. A run with nobody at the
 terminal (`shannon -p`) says to run `shannon login` instead.
 
+In a session, these commands drive the work tests-first:
+
+| Command | What it does |
+|---------|--------------|
+| `/scope <idea>` | Shapes work into stories with given/when/then behaviours and points, and writes them to `specs/` or your board. |
+| `/build <behaviour>` | Builds one behaviour outside-in, one failing spec at a time. |
+| `/fix <bug>` | Catches the bug with a failing test first, then fixes it. |
+| `/refactor <what>` | Changes structure only, proven by the outer tests passing unedited. |
+| `/cleanup [area]` | Finds dead code, stale docs and loose abstractions, and does the ones you pick. |
+| `/requirements [area]` | Says what the program does from its tests, noting what they can't answer in `specs/tech-debt.md`. |
+| `/init` | Fills in the project's `AGENTS.md`, programs and test runners. |
+
 Sessions start without the agent's list of loaded extensions and packages. To see it again, set
 `"quietStartup": false` in `~/.shannon/agent/settings.json`, or start once with `--verbose`.
 
@@ -174,7 +186,7 @@ Any other tool server is added the long way, for example
 | Path | Holds |
 |------|-------|
 | `~/.shannon/AGENTS.md` | Your own rules, if you write the file. Shannon loads them after its own in every session and never changes the file. |
-| `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's rules (`AGENTS.md`), its edit guard, sign-in and devloop extensions, the `shannon` subagent and the `/plan`, `/build`, `/refactor`, `/cleanup`, `/pr` and `/init` prompts and its permissions (`extensions/pi-permission-system/config.json`) are restored on every start; your settings and extra packages are kept. Put permissions of your own in `config.local.json` beside Shannon's: they are applied after Shannon's and Shannon never changes that file. A `config.json` changed by hand is replaced at the next start; what it held is kept, once, in `config.json.replaced`, which nothing applies. A permission file in a project you have trusted is applied after both, so it can allow what they deny. |
+| `~/.shannon/agent/` | The agent's settings, sessions and extensions. Shannon's identity (`SYSTEM.md`) and rules (`AGENTS.md`), its edit guard, sign-in and devloop extensions, the `shannon` subagent and its commands and its permissions (`extensions/pi-permission-system/config.json`) are restored on every start; your settings and extra packages are kept. Put permissions of your own in `config.local.json` beside Shannon's: they are applied after Shannon's and Shannon never changes that file. A `config.json` changed by hand is replaced at the next start; what it held is kept, once, in `config.json.replaced`, which nothing applies. A permission file in a project you have trusted is applied after both, so it can allow what they deny. |
 | `~/.shannon/agent/shell-judge.json` | Yours to write. A shell command that is not on Shannon's short list of plainly safe ones is put to a model before it runs: the model allows it, refuses it, or leaves it to you. By default that is your local model when you have one, then Shannon's. `{"model": "provider/id"}` names another to ask first, by the name `/model` shows. To let a command run unjudged, allow it in `config.local.json` (see above), for example `{"permission": {"bash": {"terraform plan *": "allow"}}}`. Before any model is asked, a command that names a path your `path` rules deny, wherever in the command it is written, is refused; change those rules in `config.local.json` to change what counts as secret. |
 | `~/.shannon/agent/env-keys.json` | Yours to write. The agent learns what the project's env files hold through its `list_env_keys` tool: each file's keys, whether each is set or empty, and for a long value its first few characters and its length. Shannon's defaults (which file names it reads, which folders it skips, how many characters it shows) are in `~/.shannon/agent/extensions/env-keys/defaults.json`; any of them set here wins. `{"showValuePrefix": false}` leaves out the characters, so no part of any value is read to the agent. |
 | `~/.shannon/agent/devloop.yaml`, then a project's `.shannon/devloop.yaml` | Your [devloop](#devloop) settings. The project's win, key by key. |

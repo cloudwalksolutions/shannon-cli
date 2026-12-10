@@ -1,20 +1,16 @@
 ---
-description: Build one behavior, red → green → refactor
-argument-hint: "<behavior>"
+description: Build one behaviour outside-in, one failing spec at a time
+argument-hint: "<behaviour>"
 ---
-Build this behavior: $@
+Build this behaviour: $@
 
-The test comes first because it is the code's first user: write it the way a caller would want to use the code, and let that decide the interface.
+The rules under "How work moves", "Clean code" and "Tests" apply; this is the loop.
 
-1. Find the test file and suite that already cover this seam; extend it rather than adding a low-value test.
-2. Before any test, show me the list of what can go wrong at each edge this behavior touches (see "How work moves" in the rules): its input, its files, the programs and servers it calls, two of it at once, the user interrupting, and outside text reaching the screen or a command. Mark any case you will leave without a test and say why. The slices are taken from this list, errors and edge cases first, the happy path last.
-3. Write ONE failing test for the next slice on the list. Run only that package and show me the red output.
-4. Write the minimal code that makes it pass, with the domain apart from presentation: the rule goes on the type it is about and answers with data; the code that prints or draws only shows that data. Run the package again and show the green output.
-5. On green, look over what this slice touched, design before lines, using the list under "Clean code" in the rules. Then the smaller things: names that no longer fit, a spec in the wrong file, setup repeated across specs, a test double named for what it is not. Fix what is worth fixing now without editing the tests that describe the behaviour, run the package once more, and tell me what you cleaned up or that nothing was worth it.
-6. Repeat from step 3 for the next slice until the list is done, then run the full suite and lint.
+1. Find the suite that covers this seam and extend it. Write the test list first: behaviours only, the edges from "How work moves" first, the happy path last. Show it to me.
+2. Start outside: the first spec is the one nearest the user, through the real entry point.
+3. Take one item. Write one spec, named in a few plain words. Run it and show the red; it must fail because the behaviour is missing.
+4. Make the smallest change that passes it. Run the suite and show the green.
+5. Clean up under green, design first. Say what you cleaned, or that nothing was worth it.
+6. Repeat until the list is empty, then run every gate.
 
-Step 5 is part of every cycle, not something to collect for a later pull request: clean-up that waits for its own pull request tends not to happen, or to be reviewed with less urgency.
-
-One step is one change. Never write a second test before the first is green, and never make an edit you have not run the tests after. If the next step seems to need many edits at once, stop: that is rigidity, so name what is known in too many places and put it in one first.
-
-Stop and ask if the expected behavior is ambiguous.
+Never delete, skip or weaken a test to get green, and never copy what the code returned into what a test expects. A step that turns more than its one spec red is too big: fix forward to green, then take a smaller step.
