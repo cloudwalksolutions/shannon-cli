@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AgentReports } from "../../cmd/agent/extensions/devloop/agent-reports.ts";
-import type { Delivery } from "../../cmd/agent/extensions/devloop/tell-box.ts";
+import type { Delivery } from "../../cmd/agent/extensions/devloop/report-dialog.ts";
 
 function buildReports(isAutoTelling: boolean) {
   const sent: [string, Delivery][] = [];

@@ -1,5 +1,5 @@
 import type { Prompts } from "./ask.ts";
-import type { Delivery } from "./tell-box.ts";
+import type { Delivery } from "./report-dialog.ts";
 
 type World = {
   send(content: string, delivery: Delivery): void;

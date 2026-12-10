@@ -5,9 +5,9 @@ import type { DockUi } from "../../cmd/agent/extensions/devloop/dock.ts";
 import type { Paint } from "../../cmd/agent/extensions/devloop/frame.ts";
 import type { Panel } from "../../cmd/agent/extensions/devloop/panel.ts";
 import type { Pr } from "../../cmd/agent/extensions/devloop/prs.ts";
+import type { Told } from "../../cmd/agent/extensions/devloop/report-dialog.ts";
 import type { Run, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import type { ScopesByName } from "../../cmd/agent/extensions/devloop/scopes.ts";
-import type { Told } from "../../cmd/agent/extensions/devloop/tell-box.ts";
 
 export const stubPaint: Paint = { fg: (_token, text) => text, bg: (_token, text) => text };
 

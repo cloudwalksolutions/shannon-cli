@@ -14,7 +14,7 @@ const TITLE = "Tell the agent";
 
 const HINTS = "enter send · tab change · esc cancel";
 
-export class TellBox implements Component {
+export class ReportDialog implements Component {
   private readonly input = new Input({ placeholder: "add context (optional)" });
   private chosen = 0;
 
