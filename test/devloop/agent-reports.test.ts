@@ -45,11 +45,11 @@ describe("AgentReports", () => {
     expect(sent).toEqual([[content, "interrupt"]]);
   });
 
-  it("builds a tell that asks through the prompts it is given", async () => {
+  it("tells the agent through the prompts it is bound to", async () => {
     const { reports, sent } = buildReports({ isOnByDefault: false });
-    const tell = reports.buildTell({ askToTell: async () => ({ context: "", delivery: "interrupt" }) });
+    const tellAgent = reports.bindPrompts({ askToTell: async () => ({ context: "", delivery: "interrupt" }) });
 
-    tell("Test runner jest failed");
+    tellAgent("Test runner jest failed");
     await Promise.resolve();
 
     expect(sent).toEqual([["Test runner jest failed", "interrupt"]]);

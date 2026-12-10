@@ -1,4 +1,5 @@
 import type { Prompts } from "./ask.ts";
+import type { TellAgent } from "./output.ts";
 import type { Delivery } from "./report-dialog.ts";
 
 type Start = { isOnByDefault: boolean; choices?: Record<string, boolean> };
@@ -34,7 +35,7 @@ export class AgentReports {
     if (this.isAutoTelling(name)) this.world.send(report, "whenFree");
   }
 
-  buildTell(prompts: Pick<Prompts, "askToTell">): (report: string) => void {
+  bindPrompts(prompts: Pick<Prompts, "askToTell">): TellAgent {
     return (report) => void this.tell(report, prompts);
   }
 

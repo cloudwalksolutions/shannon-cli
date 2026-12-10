@@ -68,7 +68,7 @@ export class BranchRuns {
     this.logView = new LogView(run, {
       readLogs: (chosenRun, signal) => host.pipeline.readLogs(chosenRun, signal),
       showOutput: host.showOutput,
-      tell: host.reports.buildTell(prompts),
+      tell: host.reports.bindPrompts(prompts),
       isRunning: ({ id }) => this.runningIds.has(id),
       intervalMs: host.watchMs,
     });

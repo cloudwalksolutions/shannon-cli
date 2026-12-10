@@ -25,19 +25,19 @@ const TELL_HINTS = [`${OUTPUT_KEYS.highlight} ${HIGHLIGHT_LABEL}`, `${OUTPUT_KEY
 
 export type Output = { setText(text: string): void };
 
-type Tell = (report: string) => void;
+export type TellAgent = (report: string) => void;
 
 type OutputViewOptions = {
   title: string;
   text: string;
   countRows: () => number;
   close: () => void;
-  tell?: Tell;
+  tell?: TellAgent;
 };
 
 type MouseEvent = Pick<TuiMouseEvent, "type"> & Partial<Pick<TuiMouseEvent, "button" | "y" | "wheelDelta">>;
 
-export type ShowOutput = (title: string, text: string, onClose: () => void, tell?: Tell) => Output;
+export type ShowOutput = (title: string, text: string, onClose: () => void, tell?: TellAgent) => Output;
 
 type OutputSource = {
   name: string;
@@ -45,7 +45,7 @@ type OutputSource = {
   watchOutput(watch: (output: string) => void): () => void;
 };
 
-export function streamOutput(showOutput: ShowOutput, source: OutputSource, tell: Tell): void {
+export function streamOutput(showOutput: ShowOutput, source: OutputSource, tell: TellAgent): void {
   const output = source.readOutput();
   if (output === undefined) return;
   const view = showOutput(`${source.name} output`, output, () => stopWatching(), tell);
@@ -57,7 +57,7 @@ export function showOutput(
   title: string,
   text: string,
   onClose: () => void = () => {},
-  tell?: Tell,
+  tell?: TellAgent,
 ): Output {
   let latestText = text;
   let updateView = (_text: string) => {};
@@ -95,7 +95,7 @@ export class OutputView implements Component {
   private readonly title: string;
   private readonly countRows: () => number;
   private readonly close: () => void;
-  private readonly tell?: Tell;
+  private readonly tell?: TellAgent;
 
   constructor(
     private readonly theme: Paint,

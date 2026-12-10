@@ -92,7 +92,7 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   private showChosenOutput(): void {
     const program = this.rows.chosen();
     const { showOutput, reports, prompts } = this.host;
-    if (program) streamOutput(showOutput, program, reports.buildTell(prompts));
+    if (program) streamOutput(showOutput, program, reports.bindPrompts(prompts));
   }
 
   private async removeIfConfirmed(program: Program): Promise<void> {
