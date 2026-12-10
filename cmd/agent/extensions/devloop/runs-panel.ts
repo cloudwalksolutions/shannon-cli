@@ -14,6 +14,7 @@ export type RunsHost = BranchRunsHost & {
 };
 
 export class RunsPanel extends RowsPanel<Run, RunRows> implements Panel {
+  readonly name = "runs";
   private readonly runs: BranchRuns;
 
   constructor(

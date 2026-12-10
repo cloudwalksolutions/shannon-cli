@@ -217,6 +217,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       showKeys: (title, text) => void showOutput(ui, title, text),
       width: preferences.width,
       onWidth: (width) => preferences.saveWidth(width),
+      hidden: preferences.hiddenPanels,
+      onHidden: (names) => preferences.saveHiddenPanels(names),
       keys: config.keys,
       commands: toolCommands.map(({ key, label, act }) => ({ keys: key, label, act: () => void act(ui) })),
       panels: getPanels(ui),

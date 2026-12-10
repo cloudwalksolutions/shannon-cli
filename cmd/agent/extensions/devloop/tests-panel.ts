@@ -41,6 +41,7 @@ export type TestsHost = {
 };
 
 export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Panel {
+  readonly name = "tests";
   private pendingRunName?: string;
 
   constructor(

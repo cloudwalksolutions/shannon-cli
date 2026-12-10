@@ -813,6 +813,17 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(ui.screen(30)[2]).toBe("│ 2 of 2                     │"));
   });
 
+  it("keeps a hidden panel hidden next session", async () => {
+    const where = buildFolders();
+    (await openDevloop({ where }).focusPanel("tests")).handleInput(KEYS.hide);
+
+    const { press, window } = openDevloop({ where });
+    await press(KEYS.toggle);
+
+    const titles = renderLines(window(), 60).filter((line) => line.includes("╭"));
+    expect(titles.some((title) => title.includes("Tests"))).toBe(false);
+  });
+
   it("keeps a runner marked after the panels reopen", async () => {
     const { ui, press, focusPanel } = openDevloop({ where: writeRunners(buildFolders(), failingRunner) });
     (await focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));

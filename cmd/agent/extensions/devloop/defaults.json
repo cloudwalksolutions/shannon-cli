@@ -44,5 +44,5 @@
     }
   },
   "gitApp": { "command": ["lazygit"], "runsIn": "terminal", "tmux": "split" },
-  "keys": { "toggle": "ctrl+q", "focus": "ctrl+,", "narrower": "<", "wider": ">", "gitApp": "L", "mode": "m" }
+  "keys": { "toggle": "ctrl+q", "focus": "ctrl+,", "narrower": "<", "wider": ">", "gitApp": "L", "mode": "m", "hide": "H", "showAll": "S" }
 }

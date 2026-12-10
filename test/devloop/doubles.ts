@@ -47,6 +47,7 @@ export function fakeScopesFile(loaded: ScopesByName = {}) {
 }
 
 export const stubPanel = (title: string, given: Partial<Panel> = {}): Panel => ({
+  name: title,
   title: () => title,
   badge: () => "",
   summary: () => undefined,
