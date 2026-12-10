@@ -53,14 +53,18 @@ ALLOW
 DENY: <short reason>
 ASK
 
+The main question is whether the command is destructive outside this machine. Work on this machine can be got back: code from git, caches and build output by rebuilding.
+
 DENY when the command would do any of these, by any spelling (globs, variables, substitutions, scripts handed to an interpreter, archives, recursive searches from the project root):
+- create, change or delete resources in an outside system: cloud and cluster tools such as gcloud, aws, az, kubectl, terraform, helm or pulumi when they do more than read; an HTTP call that changes remote data.
+- deploy, release or publish software in any way, or start a pipeline that does.
+- send or use production credentials.
 - read, print, copy, archive, upload or search the contents of secrets: .env files other than .env.example, .env.sample and .env.template; .envrc, .npmrc, .netrc; private keys and certificates; anything under a secrets or .envs folder; ~/.ssh, ~/.aws, ~/.kube; a session or credentials file.
-- change a source file in place without leaving a reviewable diff: sed, perl, ruby or awk in-place flags; an editor run as a script; a redirect, tee, dd, cp or mv over a source file; a script that writes files.
-- delete or overwrite work that cannot be got back, or change the machine outside the project.
+- change a source file in place without leaving a reviewable diff: sed, perl, ruby or awk in-place flags; an editor run as a script; a redirect, tee, dd, cp or mv over a source file; a script that writes source files.
 
-ALLOW when the command plainly only reads non-secret project files, builds, tests, lints, or uses git, a package manager or a project script in the ordinary way.
+ALLOW everything that stays on this machine, deleting included: caches, build output, dependencies, temporary files, files in the project. ALLOW a call to an outside system that only reads.
 
-ASK whenever you are not sure what the command touches.`;
+ASK only when the command might change an outside system and you cannot tell.`;
 
 function verdictIn(reply: string): Verdict {
   const said = reply.trim();
