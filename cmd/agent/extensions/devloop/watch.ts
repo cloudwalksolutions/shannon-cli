@@ -1,11 +1,6 @@
 import type { Pipeline } from "./pipeline.ts";
 import { isRunning, type Run, type RunsView, type Status } from "./runs.ts";
 
-function buildFailureReport(run: Run, branch: string): string {
-  const message = `Pipeline run ${run.name} failed on ${branch}`;
-  return run.url ? `${message}: ${run.url}` : message;
-}
-
 const STATUS_VERBS: Record<Status, string> = {
   running: "is running",
   pass: "passed",
@@ -14,9 +9,14 @@ const STATUS_VERBS: Record<Status, string> = {
   unknown: "ended",
 };
 
+export function buildRunReport(run: Run, branch: string): string {
+  const message = `Pipeline run ${run.name} ${STATUS_VERBS[run.status]} on ${branch}`;
+  return run.url ? `${message}: ${run.url}` : message;
+}
+
 type RunLookups = Map<string, Run | Error | undefined>;
 
-export type Outcome = { message: string; level: "info" | "error"; failure?: string };
+export type Outcome = { message: string; level: "info" | "error"; runId?: string; report?: string };
 
 export class Watch {
   constructor(
@@ -33,9 +33,8 @@ export class Watch {
     if (!current) return { message: `Stopped watching ${name}: it is no longer listed on ${branch}`, level: "info" };
     if (isRunning(current)) return undefined;
     const message = `Run ${current.name} ${STATUS_VERBS[current.status]} on ${branch}`;
-    return current.status === "fail"
-      ? { message, level: "error", failure: buildFailureReport(current, branch) }
-      : { message, level: "info" };
+    const level = current.status === "fail" ? "error" : "info";
+    return { message, level, runId: this.run.id, report: buildRunReport(current, branch) };
   }
 }
 

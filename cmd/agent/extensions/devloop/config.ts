@@ -40,9 +40,9 @@ const ConfigSchema = defineStrictObject({
     scope: Type.String(),
     scopes: Type.Record(Type.String(), SearchesSchema),
   }),
-  runs: defineStrictObject({ provider: Type.String(), tellAgent: Type.Boolean() }),
-  tests: defineStrictObject({ tellAgent: Type.Boolean() }),
-  programs: defineStrictObject({ tellAgent: Type.Boolean() }),
+  runs: defineStrictObject({ provider: Type.String(), autoTell: Type.Boolean() }),
+  tests: defineStrictObject({ autoTell: Type.Boolean() }),
+  programs: defineStrictObject({ autoTell: Type.Boolean() }),
   providers: forbidToProjects(Type.Record(Type.String(), ProviderSchema)),
   gitApp: GitAppSchema,
   keys: defineStrictObject({
@@ -61,7 +61,10 @@ export const DEFAULT_SCOPES: Config["prs"]["scopes"] = defaults.prs.scopes;
 
 type Layer = SettingsText & { isProject?: boolean };
 
-export function resolveConfig(layers: Layer[]): { config: Config; problems: string[]; skippedPaths: string[] } {
+export function resolveConfig(
+  layers: Layer[],
+  renamed: Record<string, string> = RENAMED_SETTINGS,
+): { config: Config; problems: string[]; skippedPaths: string[] } {
   const problems: string[] = [];
   const skippedPaths: string[] = [];
   const { default: _moduleDefault, ...defaultValues }: Record<string, unknown> = defaults;
@@ -73,7 +76,7 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
     }
     if (text === undefined) continue;
     const parsed = parseSettings(path, text);
-    problems.push(...removeRenamedSettings(parsed).map(appendFilePath(path)));
+    problems.push(...removeRenamedSettings(parsed, renamed).map(appendFilePath(path)));
     const forbidden = isProject ? describeForbiddenSettings(parsed) : [];
     const layerProblems = parsed === undefined ? [`The file is not valid ${detectFormat(path)}`] : forbidden;
     const validated = layerProblems.length ? layerProblems : validateConfig(mergeLayer(config, parsed));
@@ -85,23 +88,23 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
   return { config, problems, skippedPaths };
 }
 
-const RENAMED_SETTINGS = { lazygit: "gitApp", "keys.lazygit": "keys.gitApp" };
+const RENAMED_SETTINGS: Record<string, string> = {};
 
 function readSetting(settings: unknown, path: string[]): unknown {
   return path.reduce<unknown>((value, key) => (isPlainObject(value) ? value[key] : undefined), settings);
 }
 
-function removeRenamedSettings(settings: unknown): string[] {
-  const renamed: string[] = [];
-  for (const [old, current] of Object.entries(RENAMED_SETTINGS)) {
+function removeRenamedSettings(settings: unknown, renames: Record<string, string>): string[] {
+  const notices: string[] = [];
+  for (const [old, current] of Object.entries(renames)) {
     const path = old.split(".");
     const parent = readSetting(settings, path.slice(0, -1));
     const name = path.at(-1) ?? old;
     if (!isPlainObject(parent) || !Object.hasOwn(parent, name)) continue;
     delete parent[name];
-    renamed.push(`${old} is now ${current}; it was ignored`);
+    notices.push(`${old} is now ${current}; it was ignored`);
   }
-  return renamed;
+  return notices;
 }
 
 function describeForbiddenSettings(layer: unknown): string[] {

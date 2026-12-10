@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import { FailureReports } from "../../cmd/agent/extensions/devloop/failure-reports.ts";
+import { AgentReports } from "../../cmd/agent/extensions/devloop/agent-reports.ts";
 import type { ProgramDefinitions } from "../../cmd/agent/extensions/devloop/programs.ts";
 import { type ProgramsHost, ProgramsPanel } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
 import { ProjectPrograms } from "../../cmd/agent/extensions/devloop/project-programs.ts";
@@ -72,7 +72,7 @@ export async function openPrs({
       lookUp: async () => undefined,
     },
     notify: () => {},
-    reports: spyReports().reports,
+    reports: spyReports(false).reports,
     showOutput: () => ({ setText: () => {} }),
     openInBrowser: async () => undefined,
     redraw: () => {},
@@ -93,27 +93,31 @@ export async function openRuns({
     notify: () => {},
     idleMs: 60_000,
     watchMs: 1000,
-    reports: spyReports().reports,
+    reports: spyReports(false).reports,
     showOutput: () => ({ setText: () => {} }),
     openInBrowser: async () => undefined,
     redraw: () => {},
+    prompts: decliningPrompts,
     ...given,
   });
   await vi.advanceTimersByTimeAsync(0);
   return panel;
 }
 
-export function spyReports() {
+export function spyReports(isOnByDefault = true) {
   const told: string[] = [];
-  const remembered: boolean[] = [];
-  const reports = new FailureReports(true, {
-    send: (failure) => {
-      told.push(failure);
+  const remembered: [string, boolean][] = [];
+  const reports = new AgentReports(
+    { isOnByDefault },
+    {
+      send: (report) => {
+        told.push(report);
+      },
+      saveChoice: (name, isOn) => {
+        remembered.push([name, isOn]);
+      },
     },
-    saveEnabled: (enabled) => {
-      remembered.push(enabled);
-    },
-  });
+  );
   return { reports, told, remembered };
 }
 
@@ -166,12 +170,16 @@ type StartedCommand = {
   end(code: number): void;
 };
 
-export type ProgramsGiven = Pick<ProgramsHost, "prompts"> & { programs?: ProgramDefinitions; browserFails?: string };
+export type ProgramsGiven = Pick<ProgramsHost, "prompts"> & {
+  programs?: ProgramDefinitions;
+  browserFails?: string;
+  isTellingByDefault?: boolean;
+};
 
 export function openPrograms(given: Partial<ProgramsGiven> = {}) {
   const started: StartedCommand[] = [];
   const openPorts = new Set<number>();
-  const { reports, told, remembered } = spyReports();
+  const { reports, told, remembered } = spyReports(given.isTellingByDefault ?? false);
   const { shown, showOutput, close } = spyOutput();
   const file = fakeProgramsFile("programs" in given ? given.programs : { servers: [], jobs: [] });
   const programs = new ProjectPrograms(file.load().definitions, {
@@ -205,7 +213,7 @@ export function openTests(given: Partial<TestsGiven> = {}) {
     redraw = () => {},
     showOutput = spyOutput().showOutput,
     prompts = decliningPrompts,
-    reports = spyReports().reports,
+    reports = spyReports(false).reports,
   } = given;
   const file = given.file ?? fakeRunnersFile("runners" in given ? given.runners : [JEST]);
   const runners = new TestRunners(file.load().definitions, { run: runTest, reports, redraw, file });

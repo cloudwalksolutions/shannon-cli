@@ -1,11 +1,11 @@
 import { basename, join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
+import { AgentReports } from "./agent-reports.ts";
 import { buildPrompts } from "./ask.ts";
 import { describeFailure, type Exec } from "./command.ts";
 import { DEFAULT_SCOPES, resolveConfig } from "./config.ts";
 import { DOCK_ACTIONS, Dock } from "./dock.ts";
-import { FailureReports } from "./failure-reports.ts";
 import { watchFile } from "./file-follow.ts";
 import type { Paint } from "./frame.ts";
 import { findClash, isNonPrintingKey } from "./key.ts";
@@ -15,13 +15,14 @@ import { runInProcessGroup } from "./own-process.ts";
 import { CONFIRM, type Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
 import { isPortOpen } from "./port.ts";
-import { Preferences, type ReportingPanel } from "./preferences.ts";
+import { Preferences, type SavingPanel } from "./preferences.ts";
 import { buildProgramTools } from "./program-tools.ts";
 import { ProgramsFile } from "./programs-file.ts";
 import { PROGRAMS_KEYS, ProgramsPanel } from "./programs-panel.ts";
 import { ProjectPrograms } from "./project-programs.ts";
 import { PRS_KEYS, PrsPanel } from "./prs-panel.ts";
 import { PullRequests } from "./pull-requests.ts";
+import type { Delivery } from "./report-dialog.ts";
 import { runDefinition } from "./runners.ts";
 import { RunnersFile } from "./runners-file.ts";
 import { RUNS_KEYS, RunsPanel } from "./runs-panel.ts";
@@ -47,6 +48,12 @@ type ProcessGroupOptions = NonNullable<Parameters<typeof runInProcessGroup>[2]>;
 type Folders = { agentDir: string; cwd: string };
 
 const STATUS_KEY = "devloop";
+
+const DELIVERY_OPTIONS = {
+  whenFree: { deliverAs: "followUp", triggerTurn: true },
+  interrupt: { deliverAs: "steer", triggerTurn: true },
+  nextMessage: { deliverAs: "nextTurn" },
+} as const satisfies Record<Delivery, Parameters<ExtensionAPI["sendMessage"]>[1]>;
 
 type Ui = Pick<
   ExtensionUIContext,
@@ -98,13 +105,21 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const pipeline = new Pipeline(config.providers[config.runs.provider], buildQuickExec);
   const preferences = new Preferences(join(folders.agentDir, "devloop-state.json"), config);
   const idleMs = config.poll.idleSeconds * 1000;
-  const sendToAgent = (content: string) =>
-    pi.sendMessage({ customType: "devloop", content, display: true }, { deliverAs: "nextTurn" });
-  const buildReports = (panel: ReportingPanel) => {
-    const saveEnabled = (enabled: boolean) => preferences.saveTellAgent(panel, enabled);
-    return new FailureReports(preferences.isTellingAgent(panel), { send: sendToAgent, saveEnabled });
+  const sendToAgent = (content: string, delivery: Delivery) =>
+    pi.sendMessage({ customType: "devloop", content, display: true }, DELIVERY_OPTIONS[delivery]);
+  const buildSavedReports = (panel: SavingPanel) =>
+    new AgentReports(
+      { isOnByDefault: config[panel].autoTell, choices: preferences.readAutoTellChoices(folders.cwd, panel) },
+      {
+        send: sendToAgent,
+        saveChoice: (name, isOn) => preferences.saveAutoTellChoice(folders.cwd, panel, name, isOn),
+      },
+    );
+  const reports = {
+    tests: buildSavedReports("tests"),
+    runs: new AgentReports({ isOnByDefault: config.runs.autoTell }, { send: sendToAgent, saveChoice: () => {} }),
+    programs: buildSavedReports("programs"),
   };
-  const reports = { tests: buildReports("tests"), runs: buildReports("runs"), programs: buildReports("programs") };
   let dock: Dock | undefined;
   let redrawPanels = () => {};
   const programs = new ProjectPrograms(programDefinitions, {
@@ -139,6 +154,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     return panels;
   };
   const buildPanels = (ui: Ui, theme: Paint, redraw: () => void): Panel[] => {
+    const prompts = buildPrompts(ui);
     const runsOfABranch = {
       pipeline,
       notify: (message: string, level: "info" | "error") => {
@@ -151,25 +167,25 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       showOutput: (title: string, text: string, onClose: () => void) => showOutput(ui, title, text, onClose),
       openInBrowser,
       redraw,
+      prompts,
     };
     const runsPanel = new RunsPanel(theme, runsOfABranch);
     const prsPanel = new PrsPanel(theme, {
       ...runsOfABranch,
       pullRequests: new PullRequests(config.prs, scopes, buildQuickExec, (message) => ui.notify(message, "error")),
       scopes,
-      prompts: buildPrompts(ui),
     });
     const testsPanel = new TestsPanel(theme, {
       runners: testRunners,
       reports: reports.tests,
       showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
-      prompts: buildPrompts(ui),
+      prompts,
     });
     const programsPanel = new ProgramsPanel(theme, {
       programs,
       reports: reports.programs,
       showOutput: (title, text, onClose) => showOutput(ui, title, text, onClose),
-      prompts: buildPrompts(ui),
+      prompts,
       openInBrowser,
     });
     programsPanel.refresh();

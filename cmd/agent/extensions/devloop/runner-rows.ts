@@ -19,10 +19,15 @@ export class RunnerRows<Row extends RunnerRow = TestRunner> extends RowList<Row>
     this.show({ items: runners.all });
   }
 
-  render(width: number, look: { focused: boolean; spin: number; rows: number; hint?: string }): string[] {
+  render(
+    width: number,
+    look: { focused: boolean; spin: number; rows: number; hint?: string; isTelling?: (row: Row) => boolean },
+  ): string[] {
     this.show({ items: this.runners.all });
-    const drawRow = ({ status, name }: Row, detail: string) =>
-      drawStatusRow(this.theme, { status, name, detail }, width, look.spin);
+    const drawRow = (runner: Row, detail: string) => {
+      const { status, name } = runner;
+      return drawStatusRow(this.theme, { status, name, detail, isTelling: look.isTelling?.(runner) }, width, look.spin);
+    };
     return this.renderRows(width, look, MESSAGES, (runner) => drawRow(runner, this.formatDetail(runner)), look.hint);
   }
 

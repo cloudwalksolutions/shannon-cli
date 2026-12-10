@@ -1,9 +1,18 @@
+import type { AgentReports } from "./agent-reports.ts";
 import type { Prompts } from "./ask.ts";
-import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { drawStatusIcon } from "./icons.ts";
 import { type ShowOutput, streamOutput } from "./output.ts";
-import { CONFIRM, formatBadge, formatCommandHint, type Key, type Look, type Panel, RowsPanel } from "./panel.ts";
+import {
+  buildTellKeys,
+  CONFIRM,
+  formatCommandHint,
+  type Key,
+  type Look,
+  type Panel,
+  RowsPanel,
+  TELL_KEYS,
+} from "./panel.ts";
 import { ProgramRows } from "./program-rows.ts";
 import { buildProgram, type ProgramInput, type ServerDefinition } from "./programs.ts";
 import { isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
@@ -13,7 +22,7 @@ export const PROGRAMS_KEYS = {
   run: CONFIRM,
   output: "f",
   stop: "x",
-  tellAgent: "t",
+  ...TELL_KEYS,
   add: "n",
   edit: "e",
   remove: "d",
@@ -36,7 +45,7 @@ export type ProgramsHost = {
     | "addCopy"
     | "findUnusedInstance"
   >;
-  reports: FailureReports;
+  reports: AgentReports;
   showOutput: ShowOutput;
   prompts: Prompts;
   openInBrowser(url: string): Promise<string | undefined>;
@@ -56,12 +65,9 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
     return "Programs";
   }
 
-  badge(): string {
-    return formatBadge(this.rows.position(), this.host.reports);
-  }
-
   render(width: number, look: Look): string[] {
-    return this.rows.render(width, { ...look, hint: formatCommandHint(look, this.rows.chosen()) });
+    const isTelling = (program: Program) => this.host.reports.isAutoTelling(program.name);
+    return this.rows.render(width, { ...look, hint: formatCommandHint(look, this.rows.chosen()), isTelling });
   }
 
   handleDoubleClick(): void {
@@ -90,12 +96,15 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   }
 
   keys(): Key[] {
-    const { programs, reports } = this.host;
+    const { programs, reports, prompts } = this.host;
     return [
       { key: PROGRAMS_KEYS.run, hint: "start", act: this.actOnChosen((program) => programs.startOrRestart(program)) },
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: PROGRAMS_KEYS.stop, hint: "stop", act: this.actOnChosen((program) => programs.stop(program)) },
-      { key: PROGRAMS_KEYS.tellAgent, hint: "tell agent", act: () => reports.toggle() },
+      ...buildTellKeys({
+        tell: this.actOnChosen((program) => reports.tell(program.buildReport(), prompts)),
+        toggle: this.actOnChosen((program) => reports.toggleAutoTell(program.name)),
+      }),
       { key: PROGRAMS_KEYS.add, hint: "new", act: () => void this.addProgram() },
       { key: PROGRAMS_KEYS.edit, hint: "edit", act: this.actOnChosen((program) => this.editProgram(program)) },
       {

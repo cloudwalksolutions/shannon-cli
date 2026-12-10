@@ -48,8 +48,9 @@ describe("resolveConfig", () => {
 
   it("says what a setting was renamed to, ignoring it and keeping the rest of the file", () => {
     const text = JSON.stringify({ openOnStart: true, lazygit: { command: ["gitui"] }, keys: { lazygit: "G" } });
+    const renamed = { lazygit: "gitApp", "keys.lazygit": "keys.gitApp" };
 
-    const { config, problems } = resolveConfig([{ path: "p", text }]);
+    const { config, problems } = resolveConfig([{ path: "p", text }], renamed);
 
     expect({ openOnStart: config.openOnStart, gitApp: config.gitApp, key: config.keys.gitApp, problems }).toEqual({
       openOnStart: true,

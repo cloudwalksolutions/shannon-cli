@@ -2,8 +2,15 @@ import { justifyRow, type Paint } from "./frame.ts";
 import { drawStatusIcon } from "./icons.ts";
 import { RowList } from "./row-list.ts";
 import { findWorstStatus, type Run, type RunsView } from "./runs.ts";
+import { drawRowName } from "./status-row.ts";
 
-type Look = { focused: boolean; spin: number; rows: number; isWatched?(run: Run): boolean };
+type Look = {
+  focused: boolean;
+  spin: number;
+  rows: number;
+  isWatched?(run: Run): boolean;
+  isTelling?(run: Run): boolean;
+};
 
 const MINUTE_MS = 60_000;
 
@@ -18,14 +25,23 @@ function formatAge(ms: number): string {
   return unitMs ? `${Math.floor(ms / unitMs)}${unit}` : "now";
 }
 
-export type RunRowLook = { width: number; spin: number; now: number; isWatched: boolean; indent?: string };
+export type RunRowLook = {
+  width: number;
+  spin: number;
+  now: number;
+  isWatched: boolean;
+  isTelling?: boolean;
+  indent?: string;
+};
 
-export function formatRunRow(theme: Paint, run: Run, { width, spin, now, isWatched, indent = "" }: RunRowLook): string {
+export function formatRunRow(theme: Paint, run: Run, look: RunRowLook): string {
+  const { width, spin, now, isWatched, isTelling, indent = "" } = look;
   const mute = (text: string) => theme.fg("muted", text);
   const title = run.title ? mute(` ${run.title}`) : "";
   const watchLabel = isWatched ? mute(" · watching") : "";
   const age = run.started === undefined ? "" : mute(formatAge(now - run.started));
-  return justifyRow(`${indent}${drawStatusIcon(theme, run.status, spin)} ${run.name}${watchLabel}${title}`, age, width);
+  const name = drawRowName(theme, run.name, isTelling);
+  return justifyRow(`${indent}${drawStatusIcon(theme, run.status, spin)} ${name}${watchLabel}${title}`, age, width);
 }
 
 export class RunRows extends RowList<Run> {
@@ -53,7 +69,14 @@ export class RunRows extends RowList<Run> {
     return this.renderRows(width, look, messages, (run) => this.renderRow(run, width, look));
   }
 
-  private renderRow(run: Run, width: number, { spin, isWatched }: Look): string {
-    return formatRunRow(this.theme, run, { width, spin, now: this.now(), isWatched: isWatched?.(run) ?? false });
+  private renderRow(run: Run, width: number, { spin, isWatched, isTelling }: Look): string {
+    const now = this.now();
+    return formatRunRow(this.theme, run, {
+      width,
+      spin,
+      now,
+      isWatched: isWatched?.(run) ?? false,
+      isTelling: isTelling?.(run),
+    });
   }
 }

@@ -247,6 +247,10 @@ const (
 	openLazygit   = "L"
 	refresh       = "r"
 	focusChat     = " "
+	tellAgent     = "t"
+	autoTell      = "T"
+	tellingMark   = "⇢"
+	tab           = "\t"
 )
 
 var (

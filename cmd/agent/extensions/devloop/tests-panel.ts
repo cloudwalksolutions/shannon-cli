@@ -1,9 +1,18 @@
+import type { AgentReports } from "./agent-reports.ts";
 import type { Prompts } from "./ask.ts";
-import type { FailureReports } from "./failure-reports.ts";
 import type { Paint } from "./frame.ts";
 import { drawStatusIcon } from "./icons.ts";
 import { type ShowOutput, streamOutput } from "./output.ts";
-import { CONFIRM, formatBadge, formatCommandHint, type Key, type Look, type Panel, RowsPanel } from "./panel.ts";
+import {
+  buildTellKeys,
+  CONFIRM,
+  formatCommandHint,
+  type Key,
+  type Look,
+  type Panel,
+  RowsPanel,
+  TELL_KEYS,
+} from "./panel.ts";
 import { RunnerRows } from "./runner-rows.ts";
 import { buildRunner, type RunnerDefinition } from "./runners.ts";
 import type { TestRunner } from "./test-runner.ts";
@@ -14,7 +23,7 @@ export const TESTS_KEYS = {
   run: CONFIRM,
   output: "f",
   stop: "x",
-  tellAgent: "t",
+  ...TELL_KEYS,
   runAll: "a",
   add: "n",
   edit: "e",
@@ -26,7 +35,7 @@ export type TestsHost = {
     TestRunners,
     "all" | "count" | "run" | "runAll" | "add" | "change" | "remove" | "isAnyRunning" | "stopAll"
   >;
-  reports: FailureReports;
+  reports: AgentReports;
   showOutput: ShowOutput;
   prompts: Prompts;
 };
@@ -45,15 +54,12 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
     return "Tests";
   }
 
-  badge(): string {
-    return formatBadge(this.rows.position(), this.host.reports);
-  }
-
   render(width: number, look: Look): string[] {
     const chosen = this.rows.chosen();
     const isPending = this.pendingRunName !== undefined && this.pendingRunName === chosen?.name;
     const hint = isPending ? "Double click again to run" : formatCommandHint(look, chosen);
-    return this.rows.render(width, { ...look, hint });
+    const isTelling = (runner: TestRunner) => this.host.reports.isAutoTelling(runner.name);
+    return this.rows.render(width, { ...look, hint, isTelling });
   }
 
   summary(): string | undefined {
@@ -91,12 +97,15 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
   }
 
   keys(): Key[] {
-    const { runners, reports } = this.host;
+    const { runners, reports, prompts } = this.host;
     return [
       { key: TESTS_KEYS.run, hint: "run", act: this.actOnChosen((runner) => runners.run(runner)) },
       { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
       { key: TESTS_KEYS.stop, hint: "stop", act: this.actOnChosen((runner) => runner.stop()) },
-      { key: TESTS_KEYS.tellAgent, hint: "tell agent", act: () => reports.toggle() },
+      ...buildTellKeys({
+        tell: this.actOnChosen((runner) => reports.tell(runner.buildReport(), prompts)),
+        toggle: this.actOnChosen((runner) => reports.toggleAutoTell(runner.name)),
+      }),
       { key: TESTS_KEYS.runAll, hint: "run all", act: () => void runners.runAll() },
       { key: TESTS_KEYS.add, hint: "new", act: () => void this.addRunner() },
       { key: TESTS_KEYS.edit, hint: "edit", act: this.actOnChosen((runner) => this.editRunner(runner)) },

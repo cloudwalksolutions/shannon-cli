@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Run, RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
-import { idle, press, run } from "./doubles.ts";
+import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
+import { idle, press, pressAndSettle, run, spyTellingPrompts } from "./doubles.ts";
 import { listRunsOnMain, openRuns, type RunsGiven, spyReports } from "./panels.ts";
 
 function spyOutput() {
@@ -162,11 +163,7 @@ describe("RunsPanel", () => {
     };
     const panel = await openRuns({ listRuns });
 
-    expect({ asked, title: panel.title(), badge: panel.badge() }).toEqual({
-      asked: [undefined],
-      title: "Runs · trunk",
-      badge: "tells",
-    });
+    expect({ asked, title: panel.title() }).toEqual({ asked: [undefined], title: "Runs · trunk" });
   });
 
   it("chooses among its runs: the last, the first, and the one clicked", async () => {
@@ -443,27 +440,33 @@ describe("RunsPanel", () => {
     });
   });
 
-  it("tells the agent about a failed watched run, and stops telling it when that is turned off, saying so", async () => {
-    const { reports, told, remembered: saved } = spyReports();
+  it("tells the agent about the chosen run with t", async () => {
+    const { reports, told } = spyReports(false);
+    const { prompts, asked } = spyTellingPrompts();
+    const panel = await openRuns({ listRuns: listRunsOnMain(run("ci", "running", "u/1")), reports, prompts });
+
+    await pressAndSettle(panel, RUNS_KEYS.tellAgent);
+
+    expect({ asked, told }).toEqual({
+      asked: ["Pipeline run ci is running on main: u/1"],
+      told: ["Pipeline run ci is running on main: u/1"],
+    });
+  });
+
+  it("watches and marks a run with T, then tells the agent how it ended", async () => {
+    const { reports, told } = spyReports(false);
     let status: Status = "running";
     const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status, "u/1")] });
     const panel = await openRuns({ listRuns, reports, idleMs: 1000 });
-    const failWatched = async () => {
-      status = "running";
-      await vi.advanceTimersByTimeAsync(1000);
-      press(panel, RUNS_KEYS.watch);
-      status = "fail";
-      await vi.advanceTimersByTimeAsync(1000);
-    };
 
-    await failWatched();
-    press(panel, RUNS_KEYS.tellAgent);
-    await failWatched();
+    press(panel, RUNS_KEYS.autoTell);
+    const watching = panel.render(40, idle).at(-1);
+    status = "fail";
+    await vi.advanceTimersByTimeAsync(1000);
 
-    expect({ told, saved, badge: panel.badge() }).toEqual({
+    expect({ watching, told }).toEqual({
+      watching: expect.stringMatching(new RegExp(`ci ${TELLING_MARK}.*watching`)),
       told: ["Pipeline run ci failed on main: u/1"],
-      saved: [false],
-      badge: "1/1 · quiet",
     });
   });
 

@@ -3,6 +3,7 @@
 package e2e_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -293,12 +294,12 @@ var _ = Describe("shannon's panels, shown with the tests holding the keyboard: t
 	AfterEach(func() { session.PrintOutputIfFailed() })
 
 	It("moves to the last row of the tests and back to their first", func() {
-		Eventually(session.ReadAfterTyping(lastRow)).Should(ContainSubstring("2/2 · tells"))
-		Eventually(session.ReadAfterTyping(firstRow)).Should(ContainSubstring("1/2 · tells"))
+		Eventually(session.ReadAfterTyping(lastRow)).Should(ContainSubstring("2/2"))
+		Eventually(session.ReadAfterTyping(firstRow)).Should(ContainSubstring("1/2"))
 	})
 
 	It("chooses the runner that is clicked", func() {
-		Eventually(session.ReadAfterClicking(secondRunnerCell)).Should(ContainSubstring("2/2 · tells"))
+		Eventually(session.ReadAfterClicking(secondRunnerCell)).Should(ContainSubstring("2/2"))
 	})
 
 	It("asks for a second double-click before it runs a runner that has no output yet", func() {
@@ -313,13 +314,29 @@ var _ = Describe("shannon's panels, shown with the tests holding the keyboard: t
 		))
 	})
 
-	It("tells the agent, on its next turn, which runner failed and how its command ended", func() {
+	It("tells the agent a runner failed with t and enter", func() {
 		dev.shannon.setFirstReply(doneReply)
-		session.Type(focusChat)
+		Eventually(session.ReadAfterTyping(lastRow, tellAgent)).Should(ContainSubstring("Test runner broken failed"))
 
-		Eventually(session.ReadAfterTyping("which test failed?", enter)).Should(ContainSubstring("All done."))
+		Eventually(session.ReadAfterTyping(enter)).Should(ContainSubstring("All done."))
 
 		Expect(dev.shannon.readRequestBodies()).To(ContainSubstring("Test runner broken failed: false exited with 1"))
+		Eventually(session.ReadAfterTyping(firstRow)).Should(ContainSubstring("1/2"))
+	})
+
+	It("holds a tell for the user's next message when they pick that", func() {
+		before := len(dev.shannon.listRequests())
+		Eventually(session.ReadAfterTyping(lastRow, tellAgent)).Should(ContainSubstring("Tell the agent"))
+		Eventually(session.ReadAfterTyping("held for later", tab, tab)).Should(ContainSubstring("[next message]"))
+		session.Type(enter, focusChat)
+
+		Eventually(session.ReadAfterTyping("and now?", enter)).Should(ContainSubstring("and now?"))
+
+		Eventually(dev.shannon.listRequests).Should(HaveLen(before + 1))
+		Expect(fmt.Sprint(dev.shannon.listRequests()[before].body)).To(SatisfyAll(
+			ContainSubstring("held for later"),
+			ContainSubstring("and now?"),
+		))
 		Eventually(session.ReadAfterTyping(ctrlComma)).Should(showTestsFocused)
 	})
 
@@ -458,16 +475,16 @@ var _ = Describe("shannon's panels, shown with the tests holding the keyboard: t
 		Expect(programsFile()).To(SatisfyAll(HavePrefix("# how this project runs\n"), ContainSubstring("name: seed\n")))
 	})
 
-	It("tells the agent, on its next turn, which job failed and how its command ended", func() {
-		Eventually(session.ReadAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, rowBelow, enter)).Should(ContainSubstring("✗ broken"))
+	It("marks a job with T and tells the agent when it fails", func() {
 		dev.shannon.setFirstReply(doneReply)
-		session.Type(focusChat)
+		Eventually(session.ReadAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, rowBelow, autoTell)).
+			Should(ContainSubstring("broken " + tellingMark))
 
-		replyOutput := session.ReadAfterTyping("which job failed?", enter)
-		Eventually(replyOutput).Should(ContainSubstring("All done."))
+		Eventually(session.ReadAfterTyping(enter)).Should(ContainSubstring("All done."))
 
-		Expect(replyOutput()).To(MatchRegexp(`Thinking \(\S+ to interrupt\)`))
 		Expect(dev.shannon.readRequestBodies()).To(ContainSubstring("Job broken failed: false exited with 1"))
+		Eventually(session.ReadAfterTyping(autoTell)).Should(MatchRegexp(`broken +job`))
+		Eventually(session.ReadAfterTyping(focusChat)).Should(showChatFocused)
 	})
 
 	It("shows, with f, what the logs command of a server that returns once it is up prints", func() {

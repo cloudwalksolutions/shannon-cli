@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, it } from "vitest";
 import { RunRows } from "../../cmd/agent/extensions/devloop/run-rows.ts";
+import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { bracketedBg, idle, run, stubPaint, taggedFg } from "./doubles.ts";
 
 const focused = { focused: true, spin: 0, rows: 8 };
@@ -25,6 +26,15 @@ describe("RunRows", () => {
     });
 
     expect(rows.render(80, idle)).toEqual(["<success>✓ ci", "<error>✗ lint", "<muted>⊘ docs", "<warning>? deploy"]);
+  });
+
+  it("marks a run that tells the agent", () => {
+    const rows = new RunRows(taggedFg);
+    rows.show({ branch: "main", items: [run("ci", "pass"), run("lint", "fail")] });
+
+    const shown = rows.render(80, { ...idle, isTelling: ({ id }) => id === "ci" });
+
+    expect(shown).toEqual([`<success>✓ <accent>ci ${TELLING_MARK}`, "<error>✗ lint"]);
   });
 
   it("spins the icon of a running run, starting over after the last frame", () => {

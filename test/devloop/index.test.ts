@@ -10,9 +10,10 @@ import { MOVE_KEYS, REFRESH_KEY } from "../../cmd/agent/extensions/devloop/key.t
 import { PROGRAMS_KEYS } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import { RUNS_KEYS } from "../../cmd/agent/extensions/devloop/runs-panel.ts";
+import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
 import { type ExecOptions, type PiExec, type Reply, spyPi } from "../extension.ts";
-import { type Component, fakeUi, stubPaint, type Terminal } from "./doubles.ts";
+import { type Component, encodeKeypress, fakeUi, stubPaint, type Terminal } from "./doubles.ts";
 
 const KEYS = defaults.keys;
 
@@ -417,9 +418,9 @@ describe("devloop extension", () => {
     );
   });
 
-  it("tells the agent on its next turn when a test runner fails", async () => {
+  it("tells the agent when a marked runner fails", async () => {
     const { pi, focusPanel } = openDevloop({
-      where: writeRunners(buildFolders(), failingRunner),
+      where: writeRunners(buildFolders({ tests: { autoTell: true } }), failingRunner),
     });
     const window = await focusPanel("tests");
 
@@ -428,7 +429,25 @@ describe("devloop extension", () => {
 
     expect(pi.sent[0]).toEqual([
       { customType: "devloop", content: expect.stringContaining("expected 2 to be 3"), display: true },
-      { deliverAs: "nextTurn" },
+      { deliverAs: "followUp", triggerTurn: true },
+    ]);
+  });
+
+  it("tells the agent about the chosen runner with t", async () => {
+    const { pi, ui, focusPanel } = openDevloop({
+      where: writeRunners(buildFolders({ tests: { autoTell: false } }), failingRunner),
+    });
+    const window = await focusPanel("tests");
+    window.handleInput(ENTER);
+    await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("✗ jest"));
+
+    window.handleInput(TESTS_KEYS.tellAgent);
+    ui.type("tui.select.confirm");
+
+    await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
+    expect(pi.sent[0]).toEqual([
+      { customType: "devloop", content: expect.stringContaining("expected 2 to be 3"), display: true },
+      { deliverAs: "followUp", triggerTurn: true },
     ]);
   });
 
@@ -476,12 +495,13 @@ describe("devloop extension", () => {
     expect(output()).toBe(shown);
   });
 
-  it("rings the bell, says so, and tells the agent on its next turn when a watched run fails", async () => {
+  it("rings, notifies and tells the agent when a watched run fails", async () => {
     const rung = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     const ci = { databaseId: 7, name: "ci", url: "u/7", status: "in_progress", conclusion: "" };
     let runs = [ci];
     const exec: PiExec = (command, args) => stubGhExec({ runs, branch: "main" })(command, args);
-    const { pi, notes, focusPanel } = openDevloop({ where: buildFolders({}, { poll: { watchSeconds: 1 } }), exec });
+    const where = buildFolders({ runs: { autoTell: true } }, { poll: { watchSeconds: 1 } });
+    const { pi, notes, focusPanel } = openDevloop({ where, exec });
     const window = await focusPanel("runs");
     await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("ci"));
 
@@ -494,7 +514,7 @@ describe("devloop extension", () => {
       notes: [["Run ci failed on main", "error"]],
       told: [
         { customType: "devloop", content: "Pipeline run ci failed on main: u/7", display: true },
-        { deliverAs: "nextTurn" },
+        { deliverAs: "followUp", triggerTurn: true },
       ],
     });
   });
@@ -751,12 +771,12 @@ describe("devloop extension", () => {
   });
 
   it("shows a runner's last output over the session", async () => {
-    const { pi, ui, focusPanel } = openDevloop({
+    const { ui, focusPanel } = openDevloop({
       where: writeRunners(buildFolders(), failingRunner),
     });
     const window = await focusPanel("tests");
     window.handleInput(ENTER);
-    await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
+    await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("✗ jest"));
 
     window.handleInput(TESTS_KEYS.output);
 
@@ -765,12 +785,12 @@ describe("devloop extension", () => {
 
   it("runs a runner told to print in colour, as it does a program", async () => {
     const asked = 'echo "$FORCE_COLOR $CLICOLOR_FORCE" >&2; exit 1';
-    const { pi, ui, focusPanel } = openDevloop({
+    const { ui, focusPanel } = openDevloop({
       where: writeRunners(buildFolders(), { name: "jest", command: ["sh", "-c", asked] }),
     });
     const window = await focusPanel("tests");
     window.handleInput(ENTER);
-    await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
+    await vi.waitFor(() => expect(window.render(40).join("\n")).toContain("✗ jest"));
 
     window.handleInput(TESTS_KEYS.output);
 
@@ -793,35 +813,37 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(ui.screen(30)[2]).toBe("│ 2 of 2                     │"));
   });
 
-  it("keeps telling the agent turned off with t after the panels are closed and opened again", async () => {
-    const { ui, press, focusPanel } = openDevloop();
-    (await focusPanel("tests")).handleInput(TESTS_KEYS.tellAgent);
+  it("keeps a runner marked after the panels reopen", async () => {
+    const { ui, press, focusPanel } = openDevloop({ where: writeRunners(buildFolders(), failingRunner) });
+    (await focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));
 
     await press(KEYS.toggle);
     await press(KEYS.toggle);
 
-    const titles = ui.screen(40).filter((line) => line.includes("╭"));
-    expect(titles.map((title) => title.includes("tells"))).toEqual([false, true, false, true]);
+    expect(ui.screen(40).find((line) => line.includes("jest"))).toContain(TELLING_MARK);
   });
 
-  it("remembers telling the agent turned off with t into the next session, over the config", async () => {
-    const where = buildFolders({ tests: { tellAgent: true } });
+  it("keeps a runner unmarked next session, over the config", async () => {
+    const where = writeRunners(buildFolders({ tests: { autoTell: true } }), failingRunner);
 
-    (await openDevloop({ where }).focusPanel("tests")).handleInput(TESTS_KEYS.tellAgent);
+    (await openDevloop({ where }).focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));
 
     const nextSession = await openDevloop({ where }).focusPanel("tests");
-    expect(nextSession.render(40).find((line) => line.includes("Tests"))).toContain("quiet");
+    expect(nextSession.render(40).find((line) => line.includes("jest"))).not.toContain(TELLING_MARK);
   });
 
-  it("keeps one panel's saved choice about telling the agent when the other panel's is changed", async () => {
-    const where = buildFolders();
+  it("keeps marks per project", async () => {
+    const where = writeRunners(buildFolders(), failingRunner);
+    const elsewhere = { ...writeRunners(buildFolders(), failingRunner), agentDir: where.agentDir };
 
-    (await openDevloop({ where }).focusPanel("runs")).handleInput(RUNS_KEYS.tellAgent);
-    (await openDevloop({ where }).focusPanel("tests")).handleInput(TESTS_KEYS.tellAgent);
+    (await openDevloop({ where }).focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));
 
-    const nextSession = await openDevloop({ where }).focusPanel("prs");
-    const titles = nextSession.render(40).filter((line) => /Runs|Tests/.test(line));
-    expect(titles.map((title) => title.includes("quiet"))).toEqual([true, true]);
+    const rowIn = async (folders: Folders) =>
+      (await openDevloop({ where: folders }).focusPanel("tests")).render(40).find((line) => line.includes("jest"));
+    expect({ here: await rowIn(where), elsewhere: await rowIn(elsewhere) }).toEqual({
+      here: expect.stringContaining(TELLING_MARK),
+      elsewhere: expect.not.stringContaining(TELLING_MARK),
+    });
   });
 
   it("opens the configured git app beside pi on the configured key, inside tmux", async () => {
@@ -854,15 +876,15 @@ describe("devloop extension", () => {
   });
 
   it.each([
-    ["tells", {}],
-    ["quiet", { runs: { tellAgent: false } }],
-  ])("starts with the runs panel marked %s about telling the agent when the config is %j", async (marked, project) => {
-    const { press, window } = openDevloop({ where: buildFolders(project) });
+    [true, { tests: { autoTell: true } }],
+    [false, { tests: { autoTell: false } }],
+  ])("starts new runners marked: %s, with %j", async (marked, project) => {
+    const { press, window } = openDevloop({ where: writeRunners(buildFolders(project), failingRunner) });
 
     await press(KEYS.toggle);
 
-    const runsTitle = renderLines(window(), 60).find((line) => line.includes("Runs"));
-    expect(runsTitle).toContain(marked);
+    const runnerRow = renderLines(window(), 60).find((line) => line.includes("jest"));
+    expect(runnerRow?.includes(TELLING_MARK)).toBe(marked);
   });
 
   it("says at session start which key settings are, start, or start with a key the panels already use", async () => {
