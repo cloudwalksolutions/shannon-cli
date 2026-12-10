@@ -234,7 +234,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		Eventually(session.ReadAfterTyping(escape)).Should(showRunsFocused)
 	})
 
-	It("tells the agent what the run's logs show from the box t opens over them, with nothing typed in the chat", func() {
+	It("tells the agent a run's logs with t", func() {
 		Eventually(session.ReadAfterTyping("f")).Should(ContainSubstring("done in 6s"))
 		Eventually(session.ReadAfterTyping(tellAgent)).Should(ContainSubstring("Tell the agent"))
 
@@ -247,7 +247,7 @@ var _ = Describe("shannon's panels, shown with the PRs holding the keyboard: the
 		Eventually(session.ReadAfterTyping(escape)).Should(showRunsFocused)
 	})
 
-	It("tells the agent only the lines of the run's logs dragged over with the mouse, a click dropping the highlight", func() {
+	It("tells the agent only the log lines dragged over", func() {
 		Eventually(session.ReadAfterTyping("f")).Should(ContainSubstring("done in 6s"))
 		session.Drag(secondLogLineCell, thirdLogLineCell)
 		Eventually(session.ReadAfterTyping(tellAgent)).Should(ContainSubstring("Tell the agent"))

@@ -91,7 +91,7 @@ describe("TestsPanel", () => {
     expect({ asked, told }).toEqual({ asked: told, told: [expect.stringContaining("expected 2 to be 3")] });
   });
 
-  it("tells the agent what the runner's output shows, as the user confirms it", async () => {
+  it("tells the agent a runner's output with t", async () => {
     const { reports, told } = spyReports(false);
     const { showOutput, tellFromView } = spyOutput();
     const report = "jest output:\nexpected 2 to be 3";

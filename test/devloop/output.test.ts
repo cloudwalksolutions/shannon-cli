@@ -35,7 +35,7 @@ describe("showOutput", () => {
     });
   });
 
-  it("tells the agent what it shows", () => {
+  it("tells the agent what it shows with t", () => {
     const ui = fakeUi();
     const told: string[] = [];
 
@@ -87,7 +87,7 @@ function openView(text: string, rows = 30, paint = stubPaint) {
 }
 
 describe("OutputView", () => {
-  it("tells the agent nothing when there is no output", () => {
+  it("tells nothing when empty", () => {
     const { view, told } = openView("\n");
 
     view.handleInput(OUTPUT_KEYS.tellAgent);
@@ -95,7 +95,7 @@ describe("OutputView", () => {
     expect(told).toEqual([]);
   });
 
-  it("highlights up from the last line shown, telling the agent only those lines, numbered", () => {
+  it("tells only the highlighted lines, numbered", () => {
     const { view, told } = openView(buildLines(5));
 
     view.handleInput(OUTPUT_KEYS.highlight);
@@ -105,7 +105,7 @@ describe("OutputView", () => {
     expect(told).toEqual(["jest output, lines 4–5:\nline 4\nline 5"]);
   });
 
-  it("stops a highlight at the first line, however far it is pushed up", () => {
+  it("stops the highlight at the first line", () => {
     const { view, told } = openView(buildLines(2));
 
     view.handleInput(OUTPUT_KEYS.highlight);
@@ -115,7 +115,7 @@ describe("OutputView", () => {
     expect(told).toEqual(["jest output, lines 1–2:\nline 1\nline 2"]);
   });
 
-  it("pulls a highlight back down, stopping at the last line", () => {
+  it("stops the highlight at the last line", () => {
     const { view, told } = openView(buildLines(3));
 
     view.handleInput(OUTPUT_KEYS.highlight);
@@ -126,7 +126,7 @@ describe("OutputView", () => {
     expect(told).toEqual(["jest output, line 3:\nline 3"]);
   });
 
-  it("highlights nothing in a view that cannot tell the agent", () => {
+  it("does not highlight where it cannot tell", () => {
     const view = new OutputView(bracketedBg, literalKeybindings, {
       title: "keys",
       text: "j down",
@@ -139,7 +139,7 @@ describe("OutputView", () => {
     expect(stripVTControlCharacters(view.render(20)[1])).toEqual("│ j down           │");
   });
 
-  it("marks the highlighted lines, every row a wrapped line takes", () => {
+  it("colours every row of a highlighted line", () => {
     const { view, readBody } = openView("short\nexpected the login page to show", 30, bracketedBg);
 
     view.handleInput(OUTPUT_KEYS.highlight);
@@ -147,7 +147,7 @@ describe("OutputView", () => {
     expect(readBody()).toEqual(["short", "[expected the]", "[login page to]", "[show]"]);
   });
 
-  it("scrolls to keep the moving end of a highlight on screen", () => {
+  it("scrolls with the highlight", () => {
     const { view, readBody } = openView(buildLines(50));
     readBody();
 
@@ -159,7 +159,7 @@ describe("OutputView", () => {
     expect({ pushedUp, pulledDown: readBody().at(-1) }).toEqual({ pushedUp: "line 15", pulledDown: "line 50" });
   });
 
-  it("drops a highlight on a click that drags nothing", () => {
+  it("drops the highlight on a click", () => {
     const { view, readBody, told } = openView(buildLines(3));
     readBody();
     view.handleInput(OUTPUT_KEYS.highlight);
@@ -171,7 +171,7 @@ describe("OutputView", () => {
     expect(told).toEqual(["jest output:\nline 1\nline 2\nline 3"]);
   });
 
-  it("keeps a drag that leaves the box to the lines on screen", () => {
+  it("stops a drag at the edge of the box", () => {
     const { view, readBody, told } = openView(buildLines(40));
     readBody();
 
@@ -190,7 +190,7 @@ describe("OutputView", () => {
     ]);
   });
 
-  it("highlights the lines dragged over with the mouse", () => {
+  it("highlights the lines dragged over", () => {
     const { view, readBody, told } = openView(buildLines(5));
     readBody();
 
@@ -202,7 +202,7 @@ describe("OutputView", () => {
     expect(told).toEqual(["jest output, lines 2–4:\nline 2\nline 3\nline 4"]);
   });
 
-  it("highlights nothing while there is no output", () => {
+  it("does not highlight when empty", () => {
     const { view, told } = openView("\n");
     view.handleInput(OUTPUT_KEYS.highlight);
 
@@ -212,7 +212,7 @@ describe("OutputView", () => {
     expect(told).toEqual(["jest output:\nline 1\nline 2"]);
   });
 
-  it("drops a highlight that new, shorter text no longer reaches", () => {
+  it("drops the highlight when the output shrinks past it", () => {
     const { view, told } = openView(buildLines(5));
     view.handleInput(OUTPUT_KEYS.highlight);
 
@@ -222,7 +222,7 @@ describe("OutputView", () => {
     expect(told).toEqual(["jest output:\nline 1\nline 2"]);
   });
 
-  it("starts a highlight at the last line on screen when scrolled up", () => {
+  it("starts the highlight at the last line on screen", () => {
     const { view, readBody, told } = openView(buildLines(50));
     readBody();
     view.handleInput(MOVE_KEYS.rowAbove);
@@ -234,7 +234,7 @@ describe("OutputView", () => {
     expect(told).toEqual(["jest output, line 48:\nline 48"]);
   });
 
-  it("drops a highlight on escape, closing only on the next one", () => {
+  it("drops the highlight on escape, then closes", () => {
     const { view, told, closes } = openView(buildLines(2));
 
     view.handleInput(OUTPUT_KEYS.highlight);
@@ -250,7 +250,7 @@ describe("OutputView", () => {
     });
   });
 
-  it("tells the agent the whole output, as plain text under its title", () => {
+  it("tells the whole output as plain text", () => {
     const { view, told } = openView("\x1b[31mFAIL\x1b[0m login\nexpected 2 to be 3\n");
 
     view.handleInput(OUTPUT_KEYS.tellAgent);
@@ -326,7 +326,7 @@ describe("OutputView", () => {
     });
   });
 
-  it("says which lines of how many are on screen, and how to scroll, highlight, tell the agent and close", () => {
+  it("shows the lines on screen and its keys", () => {
     const { view } = openView(buildLines(100));
     const edges = () => {
       const shown = view.render(60).map(stripVTControlCharacters);

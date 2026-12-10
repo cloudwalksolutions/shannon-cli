@@ -137,7 +137,7 @@ describe("the programs panel", () => {
     });
   });
 
-  it("tells the agent what the chosen program's output shows, as the user confirms it", async () => {
+  it("tells the agent a program's output with t", async () => {
     const { panel, started, told, tellFromView } = openPrograms({
       programs: { servers: [db], jobs: [] },
       prompts: spyTellingPrompts().prompts,

@@ -133,7 +133,7 @@ describe("PrsPanel", () => {
     });
   });
 
-  it("tells the agent what a PR run's logs show with t", async () => {
+  it("tells the agent a PR run's logs with t", async () => {
     const { reports, told } = spyReports(false);
     const { showOutput, tellFromView } = spyOutput();
     const report = "ci logs:\nexpected 2 to be 3";

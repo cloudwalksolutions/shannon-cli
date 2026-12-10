@@ -38,7 +38,7 @@ describe("RunsPanel", () => {
     });
   });
 
-  it("tells the agent what the chosen run's logs show, as the user confirms it", async () => {
+  it("tells the agent a run's logs with t", async () => {
     const { reports, told } = spyReports(false);
     const { showOutput, tellFromView } = spyOutput();
     const report = "ci logs:\nexpected 2 to be 3";
