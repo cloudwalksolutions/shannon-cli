@@ -3,14 +3,18 @@ import { RunnerRows } from "../../cmd/agent/extensions/devloop/runner-rows.ts";
 import type { RunnerStatus } from "../../cmd/agent/extensions/devloop/test-runner.ts";
 import { bracketedBg, idle, stubPaint } from "./doubles.ts";
 
-type Given = { status?: RunnerStatus; elapsed?: number; queued?: boolean; lastTook?: number };
+type Given = { status?: RunnerStatus; elapsed?: number; queued?: boolean; lastTook?: number; isOlder?: boolean };
 
-const stubRunner = (name: string, { status = "idle", elapsed, queued = false, lastTook }: Given = {}) => ({
+const stubRunner = (
+  name: string,
+  { status = "idle", elapsed, queued = false, lastTook, isOlder = false }: Given = {},
+) => ({
   name,
   status,
   readElapsedMs: () => elapsed,
   isQueued: queued,
   readLastMs: () => lastTook,
+  isOnOlderDefinition: isOlder,
 });
 
 const buildRows = (...all: ReturnType<typeof stubRunner>[]) => new RunnerRows(stubPaint, { all });
@@ -35,6 +39,12 @@ describe("RunnerRows", () => {
     );
 
     expect(rows.render(16, idle)).toEqual(["· idle", "⠋ jest        0s", "✓ go        1.5s", "✗ lint      0.2s"]);
+  });
+
+  it("marks a running runner whose file has changed since it started as running an older definition", () => {
+    const rows = buildRows(stubRunner("jest", { status: "running", elapsed: 3000, isOlder: true }));
+
+    expect(rows.render(20, idle)).toEqual(["⠋ jest    3s · older"]);
   });
 
   it("marks a stopped runner as neither passed nor failed, with how long it ran", () => {
