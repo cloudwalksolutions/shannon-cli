@@ -46,7 +46,7 @@ In a session, these commands drive the work tests-first:
 | Command | What it does |
 |---------|--------------|
 | `/scope <idea>` | Shapes work into stories with given/when/then behaviours and points, and writes them to `specs/` or your board. |
-| `/build <behaviour>` | Builds one behaviour outside-in, one failing spec at a time. |
+| `/build <behaviour>` | Builds one behaviour outside-in, one failing spec at a time: errors and edge cases first, the happy path last. |
 | `/fix <bug>` | Catches the bug with a failing test first, then fixes it. |
 | `/refactor <what>` | Changes structure only, proven by the outer tests passing unedited. |
 | `/cleanup [area]` | Finds dead code, stale docs and loose abstractions, and does the ones you pick. |
