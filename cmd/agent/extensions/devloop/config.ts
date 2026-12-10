@@ -88,9 +88,6 @@ export function resolveConfig(layers: Layer[]): { config: Config; problems: stri
 const RENAMED_SETTINGS = {
   lazygit: "gitApp",
   "keys.lazygit": "keys.gitApp",
-  "runs.tellAgent": "runs.autoTell",
-  "tests.tellAgent": "tests.autoTell",
-  "programs.tellAgent": "programs.autoTell",
 };
 
 function readSetting(settings: unknown, path: string[]): unknown {

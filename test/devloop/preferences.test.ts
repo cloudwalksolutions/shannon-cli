@@ -54,13 +54,6 @@ describe("Preferences", () => {
     }).toEqual({ api: { jest: true, lint: false }, web: { jest: false }, programs: {} });
   });
 
-  it("ignores telling the agent saved for a whole panel, or under its old name, before rows had choices of their own", () => {
-    const path = buildStatePath();
-    writeFileSync(path, JSON.stringify({ autoTell: { tests: true }, tellAgent: { tests: true } }));
-
-    expect(new Preferences(path, config).readAutoTellChoices("/work/api", "tests")).toEqual({});
-  });
-
   it("keeps what you did for this session when its file cannot be written", () => {
     const blockingFile = buildStatePath();
     writeFileSync(blockingFile, "");
