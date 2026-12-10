@@ -78,7 +78,7 @@ describe("TestRunners", () => {
     ]);
   });
 
-  it("reports each finished run to the agent, failed or passed, once for a runner started twice", async () => {
+  it("reports each finished run once, even when started twice", async () => {
     const results = [failed, passed];
     const { runners, findRunner, told } = buildTestRunners(() => resolveAfter(100, results.shift() ?? passed));
     const reports: string[] = [];

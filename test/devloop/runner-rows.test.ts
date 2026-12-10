@@ -27,7 +27,7 @@ describe("RunnerRows", () => {
     expect(rows.render(60, idle)).toEqual(["No runners: add .shannon/test-runners.yaml"]);
   });
 
-  it("marks the name of a runner that tells the agent by itself, in the accent colour", () => {
+  it("marks a runner that tells the agent", () => {
     const rows = new RunnerRows(taggedFg, { all: [stubRunner("jest"), stubRunner("lint")] });
 
     const shown = rows.render(30, { ...idle, isTelling: (runner) => runner.name === "jest" });

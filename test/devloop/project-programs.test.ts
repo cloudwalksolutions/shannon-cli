@@ -56,7 +56,7 @@ describe("a project's programs", () => {
     expect(buildPrograms(undefined).programs.all).toBeUndefined();
   });
 
-  it("tell the agent when a server stops by itself and when a job finishes, failed or passed", async () => {
+  it("tell the agent when a server crashes or a job finishes", async () => {
     const { programs, findProgram, started, told } = buildPrograms();
     void programs.startOrRestart(findProgram("api"));
     await settle();

@@ -64,7 +64,7 @@ describe("TestsPanel", () => {
     ]);
   });
 
-  it("tells the agent by itself about the chosen runner once that is turned on for it, saving the choice by its name", async () => {
+  it("marks the chosen runner with T and tells the agent when it fails", async () => {
     const { reports, told, remembered: saved } = spyReports(false);
     const runTest = async (): Promise<RunResult> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
     const panel = openTests({ runTest, reports });
@@ -78,7 +78,7 @@ describe("TestsPanel", () => {
     expect({ told: told.length, saved }).toEqual({ told: 1, saved: [[JEST.name, true]] });
   });
 
-  it("tells the agent about the chosen runner, as the user confirms it, with automatic telling off", async () => {
+  it("tells the agent about the chosen runner with t", async () => {
     const { reports, told } = spyReports(false);
     const { prompts, asked } = spyTellingPrompts();
     const runTest = async (): Promise<RunResult> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });

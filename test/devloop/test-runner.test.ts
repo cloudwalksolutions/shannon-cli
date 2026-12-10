@@ -287,13 +287,13 @@ describe("TestRunner", () => {
       },
       ["Test runner jest was stopped: npx jest", "", "bye"],
     ],
-  ])("describes, by its command and what it printed, a run that %s", async (_how, reach, said) => {
+  ])("reports a run that %s", async (_how, reach, said) => {
     const runner = await reach();
 
     expect(runner.buildReport()?.split("\n")).toEqual(said);
   });
 
-  it("describes its failure by its command and the last 40 lines it printed, and says when it has not run yet", async () => {
+  it("reports a failure with its last 40 lines, or that it has not run", async () => {
     const output = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join("\n");
     const runner = buildRunner(async () => ({ status: "fail", output, ms: 10 }));
     const before = runner.buildReport();

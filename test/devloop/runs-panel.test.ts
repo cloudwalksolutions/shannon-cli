@@ -440,7 +440,7 @@ describe("RunsPanel", () => {
     });
   });
 
-  it("tells the agent about the chosen run, as the user confirms it, watched or not, with automatic telling off", async () => {
+  it("tells the agent about the chosen run with t", async () => {
     const { reports, told } = spyReports(false);
     const { prompts, asked } = spyTellingPrompts();
     const panel = await openRuns({ listRuns: listRunsOnMain(run("ci", "running", "u/1")), reports, prompts });
@@ -453,7 +453,7 @@ describe("RunsPanel", () => {
     });
   });
 
-  it("watches and marks the chosen run once telling is turned on for it, and tells the agent by itself how it ended", async () => {
+  it("watches and marks a run with T, then tells the agent how it ended", async () => {
     const { reports, told } = spyReports(false);
     let status: Status = "running";
     const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status, "u/1")] });

@@ -13,7 +13,7 @@ function buildReports(start: { isOnByDefault: boolean; choices?: Record<string, 
 }
 
 describe("AgentReports", () => {
-  it("sends a row's finish to the agent, for when it is free, only while that row tells by itself", () => {
+  it("sends a finish only for rows that tell by themselves", () => {
     const { reports, sent } = buildReports({ isOnByDefault: false });
 
     reports.toggleAutoTell("jest");
@@ -25,7 +25,7 @@ describe("AgentReports", () => {
     expect(sent).toEqual([["first", "whenFree"]]);
   });
 
-  it("sends nothing when the user closes the box without telling", async () => {
+  it("sends nothing when the dialog is cancelled", async () => {
     const { reports, sent } = buildReports({ isOnByDefault: false });
 
     await reports.tell("Test runner jest failed", { askToTell: async () => undefined });
@@ -37,7 +37,7 @@ describe("AgentReports", () => {
     ["", "Test runner jest failed"],
     ["  ", "Test runner jest failed"],
     ["it broke after the merge", "it broke after the merge\n\nTest runner jest failed"],
-  ])("sends, with the context %j, as the user chose, automatic telling off", async (context, content) => {
+  ])("sends the report with the context %j", async (context, content) => {
     const { reports, sent } = buildReports({ isOnByDefault: false });
 
     await reports.tell("Test runner jest failed", { askToTell: async () => ({ context, delivery: "interrupt" }) });
@@ -45,7 +45,7 @@ describe("AgentReports", () => {
     expect(sent).toEqual([[content, "interrupt"]]);
   });
 
-  it("starts each row on its own saved choice, else on the default, and has each flip saved by its name", () => {
+  it("starts a row on its saved choice or the default, and saves each toggle", () => {
     const { reports, saved } = buildReports({ isOnByDefault: true, choices: { lint: false } });
     const atStart = { jest: reports.isAutoTelling("jest"), lint: reports.isAutoTelling("lint") };
 

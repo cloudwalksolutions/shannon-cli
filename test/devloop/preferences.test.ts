@@ -38,7 +38,7 @@ describe("Preferences", () => {
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ mode: "horizontal" });
   });
 
-  it("keeps each row's choice to tell the agent by itself for its own project only, into the next session", () => {
+  it("saves telling choices per project", () => {
     const path = buildStatePath();
     const preferences = new Preferences(path, config);
 

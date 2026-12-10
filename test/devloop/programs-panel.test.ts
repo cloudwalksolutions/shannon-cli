@@ -93,7 +93,7 @@ describe("the programs panel", () => {
     });
   });
 
-  it("tells the agent by itself when a server stops by itself, marks it failed, and stops for that program only once it is turned off", async () => {
+  it("tells the agent when a marked server crashes, until T unmarks it", async () => {
     const { panel, started, told, remembered } = openPrograms({
       programs: { servers: [db], jobs: [migrate] },
       isTellingByDefault: true,
@@ -117,7 +117,7 @@ describe("the programs panel", () => {
     });
   });
 
-  it("marks the program telling the agent by itself once that is turned on for it", () => {
+  it("marks the chosen program with T", () => {
     const { panel } = openPrograms({ programs: { servers: [db], jobs: [migrate] } });
 
     press(panel, PROGRAMS_KEYS.autoTell);
@@ -125,7 +125,7 @@ describe("the programs panel", () => {
     expect(panel.render(30, idle).map((row) => row.includes(TELLING_MARK))).toEqual([true, false]);
   });
 
-  it("tells the agent about the chosen program, as the user confirms it", async () => {
+  it("tells the agent about the chosen program with t", async () => {
     const { prompts, asked } = spyTellingPrompts("why is it down?");
     const { panel, told } = openPrograms({ programs: { servers: [db], jobs: [] }, prompts });
 

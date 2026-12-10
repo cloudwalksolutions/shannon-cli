@@ -314,7 +314,7 @@ var _ = Describe("shannon's panels, shown with the tests holding the keyboard: t
 		))
 	})
 
-	It("tells the agent which runner failed and how its command ended from the box t opens, with nothing typed in the chat", func() {
+	It("tells the agent a runner failed with t and enter", func() {
 		dev.shannon.setFirstReply(doneReply)
 		Eventually(session.ReadAfterTyping(lastRow, tellAgent)).Should(ContainSubstring("Test runner broken failed"))
 
@@ -324,7 +324,7 @@ var _ = Describe("shannon's panels, shown with the tests holding the keyboard: t
 		Eventually(session.ReadAfterTyping(firstRow)).Should(ContainSubstring("1/2"))
 	})
 
-	It("holds what it tells the agent, with the user's own words, for their next message when that is chosen in the box", func() {
+	It("holds a tell for the user's next message when they pick that", func() {
 		before := len(dev.shannon.listRequests())
 		Eventually(session.ReadAfterTyping(lastRow, tellAgent)).Should(ContainSubstring("Tell the agent"))
 		Eventually(session.ReadAfterTyping("held for later", tab, tab)).Should(ContainSubstring("[next message]"))
@@ -475,7 +475,7 @@ var _ = Describe("shannon's panels, shown with the tests holding the keyboard: t
 		Expect(programsFile()).To(SatisfyAll(HavePrefix("# how this project runs\n"), ContainSubstring("name: seed\n")))
 	})
 
-	It("tells the agent by itself which job failed and how its command ended, once T turns that on for the job and marks it", func() {
+	It("marks a job with T and tells the agent when it fails", func() {
 		dev.shannon.setFirstReply(doneReply)
 		Eventually(session.ReadAfterTyping(firstRow, rowBelow, rowBelow, rowBelow, rowBelow, autoTell)).
 			Should(ContainSubstring("broken " + tellingMark))

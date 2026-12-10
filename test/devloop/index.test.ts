@@ -418,7 +418,7 @@ describe("devloop extension", () => {
     );
   });
 
-  it("tells the agent by itself, starting a turn once it is free, when a test runner fails", async () => {
+  it("tells the agent when a marked runner fails", async () => {
     const { pi, focusPanel } = openDevloop({
       where: writeRunners(buildFolders({ tests: { autoTell: true } }), failingRunner),
     });
@@ -433,7 +433,7 @@ describe("devloop extension", () => {
     ]);
   });
 
-  it("tells the agent about the chosen runner from a box over the session, starting a turn once it is free", async () => {
+  it("tells the agent about the chosen runner with t", async () => {
     const { pi, ui, focusPanel } = openDevloop({
       where: writeRunners(buildFolders({ tests: { autoTell: false } }), failingRunner),
     });
@@ -495,7 +495,7 @@ describe("devloop extension", () => {
     expect(output()).toBe(shown);
   });
 
-  it("rings the bell, says so, and tells the agent by itself once it is free when a watched run fails", async () => {
+  it("rings, notifies and tells the agent when a watched run fails", async () => {
     const rung = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     const ci = { databaseId: 7, name: "ci", url: "u/7", status: "in_progress", conclusion: "" };
     let runs = [ci];
@@ -813,7 +813,7 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(ui.screen(30)[2]).toBe("│ 2 of 2                     │"));
   });
 
-  it("keeps a runner telling the agent by itself, marked on its row, after the panels are closed and opened again", async () => {
+  it("keeps a runner marked after the panels reopen", async () => {
     const { ui, press, focusPanel } = openDevloop({ where: writeRunners(buildFolders(), failingRunner) });
     (await focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));
 
@@ -823,7 +823,7 @@ describe("devloop extension", () => {
     expect(ui.screen(40).find((line) => line.includes("jest"))).toContain(TELLING_MARK);
   });
 
-  it("remembers a runner's telling turned off into the next session, over the config", async () => {
+  it("keeps a runner unmarked next session, over the config", async () => {
     const where = writeRunners(buildFolders({ tests: { autoTell: true } }), failingRunner);
 
     (await openDevloop({ where }).focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));
@@ -832,7 +832,7 @@ describe("devloop extension", () => {
     expect(nextSession.render(40).find((line) => line.includes("jest"))).not.toContain(TELLING_MARK);
   });
 
-  it("keeps a runner's telling for its own project, a runner of the same name elsewhere staying quiet", async () => {
+  it("keeps marks per project", async () => {
     const where = writeRunners(buildFolders(), failingRunner);
     const elsewhere = { ...writeRunners(buildFolders(), failingRunner), agentDir: where.agentDir };
 
@@ -878,7 +878,7 @@ describe("devloop extension", () => {
   it.each([
     [true, { tests: { autoTell: true } }],
     [false, { tests: { autoTell: false } }],
-  ])("starts a runner with no choice of its own marked, %s, when the config is %j", async (marked, project) => {
+  ])("starts new runners marked: %s, with %j", async (marked, project) => {
     const { press, window } = openDevloop({ where: writeRunners(buildFolders(project), failingRunner) });
 
     await press(KEYS.toggle);

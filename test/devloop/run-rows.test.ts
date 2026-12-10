@@ -28,7 +28,7 @@ describe("RunRows", () => {
     expect(rows.render(80, idle)).toEqual(["<success>✓ ci", "<error>✗ lint", "<muted>⊘ docs", "<warning>? deploy"]);
   });
 
-  it("marks the name of a run that tells the agent by itself, in the accent colour", () => {
+  it("marks a run that tells the agent", () => {
     const rows = new RunRows(taggedFg);
     rows.show({ branch: "main", items: [run("ci", "pass"), run("lint", "fail")] });
 

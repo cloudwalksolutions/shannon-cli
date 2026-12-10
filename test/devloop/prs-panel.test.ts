@@ -111,7 +111,7 @@ describe("PrsPanel", () => {
     });
   });
 
-  it("tells the agent about the chosen run under a PR, as the user confirms it, and nothing on a PR's own row", async () => {
+  it("tells the agent about a run under a PR with t, not about the PR", async () => {
     const { reports, told } = spyReports(false);
     const { prompts, asked } = spyTellingPrompts();
     const panel = await openPrs({
@@ -133,7 +133,7 @@ describe("PrsPanel", () => {
     });
   });
 
-  it("turns telling on for the chosen run under a PR, watching and marking it, and for nothing on a PR's own row", async () => {
+  it("watches and marks a run under a PR with T, not the PR", async () => {
     const { reports, remembered } = spyReports(false);
     const panel = await openPrs({
       list: listPrsOnMain(pr("1")),

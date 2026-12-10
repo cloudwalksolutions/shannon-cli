@@ -199,7 +199,7 @@ describe("a server", () => {
     });
   });
 
-  it("describes itself by what it is doing, its command and what it has printed", async () => {
+  it("reports its state, command and output", async () => {
     const { server, started, port } = buildServer(api);
     const beforeStarting = server.buildReport();
 
@@ -214,7 +214,7 @@ describe("a server", () => {
     ]);
   });
 
-  it("describes itself as running elsewhere when its port answers and it is not ours", async () => {
+  it("reports running elsewhere when its port answers", async () => {
     const { server } = buildServer(api, { isOpen: true });
 
     await server.checkPort();

@@ -10,7 +10,7 @@ function openReportDialog(report = "Test runner jest failed") {
 }
 
 describe("ReportDialog", () => {
-  it("gives nothing when it is closed with escape", () => {
+  it("cancels on escape", () => {
     const { dialog, answers } = openReportDialog();
 
     dialog.handleInput("tui.select.cancel");
@@ -18,7 +18,7 @@ describe("ReportDialog", () => {
     expect(answers).toEqual([undefined]);
   });
 
-  it("gives no context, to be sent when the agent is free, on enter with nothing typed", () => {
+  it("sends when free, with no context, on enter alone", () => {
     const { dialog, answers } = openReportDialog();
 
     dialog.handleInput("tui.select.confirm");
@@ -26,7 +26,7 @@ describe("ReportDialog", () => {
     expect(answers).toEqual([{ context: "", delivery: "whenFree" }]);
   });
 
-  it("gives what was typed as the context", () => {
+  it("sends what was typed as context", () => {
     const { dialog, answers } = openReportDialog();
 
     for (const key of "it broke after the merge") dialog.handleInput(key);
@@ -39,7 +39,7 @@ describe("ReportDialog", () => {
     [1, "interrupt"],
     [2, "nextMessage"],
     [3, "whenFree"],
-  ])("gives, after tab %i times, the delivery %s", (tabs, delivery) => {
+  ])("after %i tabs, picks %s", (tabs, delivery) => {
     const { dialog, answers } = openReportDialog();
 
     for (let pressed = 0; pressed < tabs; pressed++) dialog.handleInput("\t");
@@ -48,7 +48,7 @@ describe("ReportDialog", () => {
     expect(answers).toEqual([{ context: "", delivery }]);
   });
 
-  it("places the terminal's cursor on the context line while it holds the keyboard", () => {
+  it("puts the cursor on the context line", () => {
     const { dialog } = openReportDialog("jest failed");
 
     dialog.focused = true;
@@ -56,7 +56,7 @@ describe("ReportDialog", () => {
     expect(dialog.render(48).findIndex((line) => line.includes(CURSOR_MARKER))).toBe(3);
   });
 
-  it("shows the report wrapped to its width, a line for context, and which delivery is chosen", () => {
+  it("shows the report, a context line and the chosen delivery", () => {
     const { dialog } = openReportDialog("Test runner jest failed: npm test exited with 1");
 
     dialog.handleInput("\t");

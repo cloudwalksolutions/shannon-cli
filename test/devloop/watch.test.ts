@@ -3,7 +3,7 @@ import { Watch } from "../../cmd/agent/extensions/devloop/watch.ts";
 import { run } from "./doubles.ts";
 
 describe("Watch", () => {
-  it("goes on while its run is running, and ends saying how the run ended, with a report naming the run, or that it is no longer listed", () => {
+  it("ends with how the run went, or that it is gone", () => {
     const watch = new Watch(run("ci", "running"), "main");
     const findOutcome = (...listed: ReturnType<typeof run>[]) => watch.findOutcome(listed);
 
@@ -37,7 +37,7 @@ describe("Watch", () => {
     ]);
   });
 
-  it("reports a run without a page to read by its name and branch alone", () => {
+  it("reports a run with no URL by name and branch", () => {
     const watch = new Watch(run("ci", "running"), "main");
 
     expect(watch.findOutcome([run("ci", "fail")])?.report).toBe("Pipeline run ci failed on main");
