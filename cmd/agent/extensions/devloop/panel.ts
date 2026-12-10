@@ -10,6 +10,13 @@ export type Look = { focused: boolean; spin: number; rows: number };
 
 export type Key = { key: KeyId | typeof CONFIRM; hint: string; act(): void };
 
+export const TELL_KEYS = { tellAgent: "t", autoTell: "shift+t" } as const;
+
+export const buildTellKeys = ({ tell, toggle }: { tell(): void; toggle(): void }): Key[] => [
+  { key: TELL_KEYS.tellAgent, hint: "tell agent", act: tell },
+  { key: TELL_KEYS.autoTell, hint: "auto-tell", act: toggle },
+];
+
 export const AUTO_TELL_BADGE = "auto";
 
 export const formatBadge = (position: string, reports: Pick<AgentReports, "isAutoTelling">) =>
