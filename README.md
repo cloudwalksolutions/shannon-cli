@@ -464,6 +464,9 @@ Then remove `~/.shannon` to forget your session and settings.
 | Test runners against the fixtures, after `npm ci --prefix test/fixtures` | `npm run test:integration` |
 | Extension types | `npm run typecheck` |
 
+`make preshannon` builds this checkout as `preshannon` in `~/.local/bin` (or `BIN=<dir>`), so it
+can be tried in other folders beside the installed `shannon`.
+
 Every merge to `main` releases the next patch: a GitHub Release, the cask in
 `cloudwalksolutions/homebrew-tap` and the manifest in `cloudwalksolutions/scoop-bucket`, each then
 installed and checked on macOS, Linux and Windows. Merges touching only Markdown, `docs/` or
