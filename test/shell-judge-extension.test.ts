@@ -104,6 +104,37 @@ describe("the shell judge, plugged into the permission system", () => {
     expect(failures).toEqual([]);
   });
 
+  it("leaves an ask from a written rule to the user", async () => {
+    const { emitReady, registered, asked } = startJudgeSession([{ provider: "local", id: "qwen", answers: "ALLOW" }]);
+    emitReady();
+    await settle();
+
+    const verdict = await registered[LINK]({
+      surface: "bash",
+      command: "gh pr create --fill",
+      payload: { request: { matchedPattern: "gh pr create *" } },
+    });
+
+    expect({ verdict, asked }).toEqual({ verdict: { kind: "defer" }, asked: [] });
+  });
+
+  it.each([
+    ["the catch-all", "*"],
+    ["an unclear wrapper", "<indirection-bash-wrapper>"],
+  ])("puts an ask from %s to the model", async (_what, matchedPattern) => {
+    const { emitReady, registered, asked } = startJudgeSession([{ provider: "local", id: "qwen", answers: "ALLOW" }]);
+    emitReady();
+    await settle();
+
+    const verdict = await registered[LINK]({
+      surface: "bash",
+      command: "find . -name .cache -exec rm -rf {} +",
+      payload: { request: { matchedPattern } },
+    });
+
+    expect({ verdict, asked }).toEqual({ verdict: { kind: "allow" }, asked: ["local/qwen"] });
+  });
+
   it("answers nothing about an ask that is not a shell command, and asks no model", async () => {
     const { emitReady, registered, asked } = startJudgeSession([
       { provider: "shannon", id: "coder", answers: "ALLOW" },

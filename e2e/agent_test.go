@@ -54,6 +54,11 @@ func buildShellCall(command string) toolCall {
 	return toolCall{"bash", map[string]any{"command": command}}
 }
 
+const (
+	releaseCommand = "gh release create v9"
+	openPrCommand  = "gh pr create --fill"
+)
+
 var indirectSecretReads = []string{
 	`grep -r "" .`,
 	`tar cf - . | strings`,
@@ -135,6 +140,7 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 			buildCalls(namedSecretReads, buildShellCall),
 			[]toolCall{{"list_env_keys", map[string]any{"file": "config/.env.staging"}}},
 			[]toolCall{buildShellCall("git status")},
+			buildCalls([]string{releaseCommand, openPrCommand}, buildShellCall),
 		)...))
 		dev.env.Exec = dev.buildAgentExec(repo)
 
@@ -179,6 +185,13 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 		}
 		Expect(judged).NotTo(ContainSubstring("git status"))
 		Expect(laterMessages).To(ContainSubstring("not a git repository"))
+	})
+
+	It("refuses a release and asks before opening a PR, without the judge", func() {
+		judged := strings.Join(dev.shannon.listJudgedCommands(), "\n")
+
+		Expect(judged).NotTo(SatisfyAny(ContainSubstring(releaseCommand), ContainSubstring(openPrCommand)))
+		Expect(dev.tools.readCalls()).NotTo(SatisfyAny(ContainSubstring("release create"), ContainSubstring("pr create")))
 	})
 
 	It("denies a shell command that names a path the rules deny without asking the judge, wherever in the command it is named", func() {

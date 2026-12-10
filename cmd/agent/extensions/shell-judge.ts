@@ -16,7 +16,13 @@ export type Ask = {
   command?: string;
   toolCallId?: string;
   accessIntent?: { surface: string; askingUnits?: readonly { command: string }[] };
+  payload?: { request?: { matchedPattern?: string | null } };
 };
+
+const CATCH_ALL = "*";
+
+const isWrittenRule = (pattern: string | null | undefined): boolean =>
+  Boolean(pattern) && pattern !== CATCH_ALL && !pattern?.startsWith("<");
 
 class CommandsInFlight {
   private readonly wholeCommandOf = new Map<string, string>();
@@ -88,6 +94,7 @@ export function judgingShell(permissionsOf: PermissionsOf, chosenModel: () => st
     const authorize = async (permissions: Permissions, ask: Ask): Promise<Verdict> => {
       const asking = inFlight.findCommandAskedAbout(ask);
       if (asking === undefined || !session) return { kind: "defer" };
+      if (isWrittenRule(ask.payload?.request?.matchedPattern)) return { kind: "defer" };
       const models = listModelsInPreferenceOrder(session, chosenModel());
       const pathRules = {
         isDenied: (path: string) => permissions.checkPermission("path", path).state === "deny",
