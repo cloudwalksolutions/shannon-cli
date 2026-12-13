@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/claude-code/defaults.json" with { type: "json" };
 import claudeCode, { COMMAND } from "../../cmd/agent/extensions/claude-code/index.ts";
 import { LEVELS } from "../../cmd/agent/extensions/claude-code/use.ts";
@@ -28,6 +28,8 @@ function startShannon(written: Written = {}, claude?: PiExec) {
 }
 
 type Folders = { cwd: string; agentDir: string };
+
+type Turn = { systemPrompt: string } | undefined;
 
 type Answer = { content: { text: string }[] } | undefined;
 
@@ -63,7 +65,11 @@ async function startSession({ cwd, agentDir }: Folders, paths: Required<Written>
     pi.handlerOf<(event: object) => Promise<unknown>>("tool_call")({ toolName: "subagent", input });
   const runCommand = (args: string) => pi.runCommand(COMMAND, args, ctx);
   const restart = () => startSession({ cwd, agentDir }, paths, claude);
-  return { pi, paths, warnings, callSubagent, runCommand, restart, finishTestRun };
+  const startTurn = async (systemPrompt: string) =>
+    (await pi.handlerOf<(event: object) => Promise<Turn>>("before_agent_start")({ systemPrompt }))?.systemPrompt;
+  const announceFailure = (failure: object = FAILED.failure) =>
+    pi.listenerOn<(failure: object) => void>(defaults.diagnose.channel)(failure);
+  return { pi, paths, warnings, callSubagent, runCommand, restart, finishTestRun, startTurn, announceFailure };
 }
 
 const { researcher: RESEARCHER, writer: WRITER } = defaults.agents;
@@ -240,6 +246,61 @@ describe("a test run that fails unexpectedly at max", () => {
     const answer = await finishTestRun();
 
     expect({ answer, calls: claude.calls }).toEqual({ answer: undefined, calls: [] });
+  });
+});
+
+describe("a failure the agent was told of by itself", () => {
+  it("is followed by the cause Claude Code found", async () => {
+    const { pi, announceFailure } = await startShannon({}, claudeSpy("the lockfile is stale").exec);
+
+    announceFailure();
+
+    await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
+    expect(pi.sent[0][0]).toMatchObject({ content: expect.stringContaining("the lockfile is stale") });
+  });
+
+  it("waits for the diagnosis already running on the same thing", async () => {
+    let running = 0;
+    const { announceFailure } = await startShannon({}, () => new Promise(() => running++));
+
+    announceFailure();
+    announceFailure();
+
+    expect(running).toBe(1);
+  });
+
+  it("is not followed up below max", async () => {
+    const claude = claudeSpy("the cause");
+    const { announceFailure } = await startShannon({ user: JSON.stringify({ level: "research" }) }, claude.exec);
+
+    announceFailure();
+
+    expect(claude.calls).toEqual([]);
+  });
+});
+
+describe("the system prompt", () => {
+  const RULES = "You are Shannon.";
+
+  it("gains the Claude Code agents to delegate to at max", async () => {
+    const { startTurn } = await startShannon();
+
+    const prompt = await startTurn(RULES);
+
+    expect(prompt?.startsWith(RULES)).toBe(true);
+    expect(prompt).toContain(RESEARCHER);
+  });
+
+  it("leaves the writer out when writes are off", async () => {
+    const { startTurn } = await startShannon({ user: JSON.stringify({ writes: false }) });
+
+    expect(await startTurn(RULES)).not.toContain(WRITER);
+  });
+
+  it("is left as it is below max", async () => {
+    const { startTurn } = await startShannon({ user: JSON.stringify({ level: "research" }) });
+
+    expect(await startTurn(RULES)).toBeUndefined();
   });
 });
 

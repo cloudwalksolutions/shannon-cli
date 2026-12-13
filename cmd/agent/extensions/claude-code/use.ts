@@ -28,6 +28,13 @@ export class ClaudeCodeUse {
     this.writes = writes;
   }
 
+  advise(): string | undefined {
+    if (this.level !== "max") return undefined;
+    const { researcher, writer } = this.agents;
+    const forEdits = this.writes ? `, or to \`${writer}\` when the task is to change files` : ". Change files yourself";
+    return `When you hand a task to another agent, hand it to the \`${researcher}\` agent${forEdits}. Use another agent only when the user names it.`;
+  }
+
   shouldDiagnose(failure: { isExpected: boolean }): boolean {
     return this.level === "max" && !failure.isExpected;
   }

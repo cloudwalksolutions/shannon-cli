@@ -2,6 +2,7 @@ import { Checkout, listForBranch } from "./checkout.ts";
 import {
   type Exec,
   type ExecFactory,
+  fillPlaceholders,
   type Row,
   readField,
   readRequiredField,
@@ -42,6 +43,10 @@ export class Pipeline {
     const row = parseJson(await runWithVars(this.buildExec(signal), view, { id: run.id }));
     if (!isPlainObject(row)) throw new Error(`${view[0]} did not print a JSON object`);
     return this.parseRun(row);
+  }
+
+  buildLogsCommand(runId: string): string[] {
+    return fillPlaceholders(this.provider.logs ?? [], { id: runId });
   }
 
   async readLogs(run: Run, signal?: AbortSignal): Promise<string> {

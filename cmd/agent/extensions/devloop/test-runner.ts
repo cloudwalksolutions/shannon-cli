@@ -3,6 +3,8 @@ import type { RunResult } from "./runners.ts";
 
 export type RunnerStatus = JobStatus;
 
+export type Failure = { name: string; command: string[]; report: string; isExpected: boolean };
+
 export class TestRunner extends Job {
   protected readonly label = "Test runner";
   private queued = false;
@@ -23,5 +25,12 @@ export class TestRunner extends Job {
   stop(): void {
     this.queued = false;
     super.stop();
+  }
+
+  buildFailure(expectedFailure?: string): Failure | undefined {
+    if (this.status !== "fail") return undefined;
+    const expected = expectedFailure?.trim();
+    const isExpected = !!expected && (this.readOutput() ?? "").includes(expected);
+    return { name: this.name, command: this.toDefinition().command, report: this.buildReport(), isExpected };
   }
 }

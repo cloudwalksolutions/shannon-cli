@@ -70,11 +70,24 @@ export default function (pi: ExtensionAPI, folders: Folders = { cwd: process.cwd
       (printed) => printed.trim() || "Claude Code looked for the cause and printed nothing.",
       (error: Error) => `Claude Code did not find the cause: ${error.message}`,
     );
+  const diagnosing = new Set<string>();
+  pi.events.on(diagnose.channel, async (data) => {
+    const failure = data as Failure;
+    if (!use.shouldDiagnose(failure) || diagnosing.has(failure.name)) return;
+    diagnosing.add(failure.name);
+    const content = `${failure.report}\n\n${await findCause(failure)}`;
+    diagnosing.delete(failure.name);
+    pi.sendMessage({ customType: COMMAND, content, display: true }, { deliverAs: "followUp", triggerTurn: true });
+  });
   pi.on("tool_result", async (event) => {
     if (event.toolName !== diagnose.tool) return;
     const { failure } = event.details as { failure?: Failure };
     if (!failure || !use.shouldDiagnose(failure)) return;
     return { content: [...event.content, { type: "text", text: `\n\n${await findCause(failure)}` }] };
+  });
+  pi.on("before_agent_start", async (event) => {
+    const advice = use.advise();
+    if (advice) return { systemPrompt: `${event.systemPrompt}\n\n${advice}` };
   });
   pi.on("tool_call", async (event) => {
     if (event.toolName !== "subagent") return;

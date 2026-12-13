@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FAILURE_CHANNEL } from "../../cmd/agent/extensions/devloop/agent-reports.ts";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
 import { MOVE_KEYS, REFRESH_KEY } from "../../cmd/agent/extensions/devloop/key.ts";
@@ -433,6 +434,18 @@ describe("devloop extension", () => {
     ]);
   });
 
+  it("announces a marked runner's failure to other extensions", async () => {
+    const { pi, focusPanel } = openDevloop({
+      where: writeRunners(buildFolders({ tests: { autoTell: true } }), failingRunner),
+    });
+    const window = await focusPanel("tests");
+
+    window.handleInput(ENTER);
+    await vi.waitFor(() => expect(pi.emitted).toHaveLength(1));
+
+    expect(pi.emitted[0]).toEqual([FAILURE_CHANNEL, expect.objectContaining({ ...failingRunner, isExpected: false })]);
+  });
+
   it("tells the agent about the chosen runner with t", async () => {
     const { pi, ui, focusPanel } = openDevloop({
       where: writeRunners(buildFolders({ tests: { autoTell: false } }), failingRunner),
@@ -517,6 +530,9 @@ describe("devloop extension", () => {
         { deliverAs: "followUp", triggerTurn: true },
       ],
     });
+    expect(pi.emitted).toEqual([
+      [FAILURE_CHANNEL, expect.objectContaining({ command: ["gh", "run", "view", "7", "--log"], isExpected: false })],
+    ]);
   });
 
   it("lists both the PRs and the runs again on refresh, from either panel", async () => {

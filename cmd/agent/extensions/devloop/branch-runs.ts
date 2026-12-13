@@ -7,7 +7,7 @@ import { isRunning, type Run, type RunsView } from "./runs.ts";
 import { buildRunReport, type Outcome, WatchedRuns } from "./watch.ts";
 
 export type BranchRunsHost = {
-  pipeline: Pick<Pipeline, "listRuns" | "readLogs" | "lookUp">;
+  pipeline: Pick<Pipeline, "listRuns" | "readLogs" | "lookUp" | "buildLogsCommand">;
   notify(message: string, level: "info" | "error"): void;
   idleMs: number;
   watchMs: number;
@@ -95,7 +95,10 @@ export class BranchRuns {
   private show(view: RunsView, outcomes: Outcome[]): void {
     for (const { message, level, runId, report } of outcomes) {
       this.host.notify(message, level);
-      if (runId && report) this.host.reports.reportFinish(runId, report);
+      if (!runId || !report) continue;
+      const command = this.host.pipeline.buildLogsCommand(runId);
+      const failure = level === "error" ? { name: runId, command, report, isExpected: false } : undefined;
+      this.host.reports.reportFinish(runId, report, failure);
     }
     this.latest = view;
     if (view.items) this.runningIds = new Set(view.items.filter(isRunning).map((run) => run.id));

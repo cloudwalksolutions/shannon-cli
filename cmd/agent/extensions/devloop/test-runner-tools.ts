@@ -26,13 +26,9 @@ export function buildTestRunnerTools(runners: TestRunners): AgentTool[] {
     }
     await runners.runForAgent(runner);
     if (runner.status === "pass") return `${name} passed`;
-    const output = runner.readOutput() ?? "";
-    const expected = expectedFailure?.trim();
-    const isExpected = !!expected && output.includes(expected);
-    const failure = { name, command: runner.toDefinition().command, report: runner.buildReport(), isExpected };
     return {
-      text: `${name} failed. What it printed last:\n${takeLastLines(output, DEFAULT_LOG_LINES)}`,
-      details: { failure },
+      text: `${name} failed. What it printed last:\n${takeLastLines(runner.readOutput() ?? "", DEFAULT_LOG_LINES)}`,
+      details: { failure: runner.buildFailure(expectedFailure) },
     };
   };
   const tools: AgentTool<TObject>[] = [

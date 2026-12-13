@@ -1,7 +1,7 @@
 import { basename, join, resolve } from "node:path";
 import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
-import { AgentReports } from "./agent-reports.ts";
+import { AgentReports, FAILURE_CHANNEL } from "./agent-reports.ts";
 import { buildPrompts, type Prompts } from "./ask.ts";
 import { describeFailure, type Exec } from "./command.ts";
 import { DEFAULT_SCOPES, resolveConfig } from "./config.ts";
@@ -30,6 +30,7 @@ import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
 import { SettingsFile } from "./settings-file.ts";
 import { buildScreenPause, launchInBackground, openInTerminal, spawnInTerminal } from "./terminal.ts";
+import type { Failure } from "./test-runner.ts";
 import { buildTestRunnerTools } from "./test-runner-tools.ts";
 import { TestRunners } from "./test-runners.ts";
 import { TESTS_KEYS, TestsPanel } from "./tests-panel.ts";
@@ -109,6 +110,7 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
     pi.sendMessage({ customType: "devloop", content, display: true }, DELIVERY_OPTIONS[delivery]);
   let sessionPrompts: Prompts | undefined;
   const askToTell = async (report: string) => sessionPrompts?.askToTell(report);
+  const announceFailure = (failure: Failure) => pi.events.emit(FAILURE_CHANNEL, failure);
   const buildSavedReports = (panel: SavingPanel) =>
     new AgentReports(
       { isOnByDefault: config[panel].autoTell, choices: preferences.readAutoTellChoices(folders.cwd, panel) },
@@ -116,13 +118,14 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         send: sendToAgent,
         saveChoice: (name, isOn) => preferences.saveAutoTellChoice(folders.cwd, panel, name, isOn),
         askToTell,
+        announceFailure,
       },
     );
   const reports = {
     tests: buildSavedReports("tests"),
     runs: new AgentReports(
       { isOnByDefault: config.runs.autoTell },
-      { send: sendToAgent, saveChoice: () => {}, askToTell },
+      { send: sendToAgent, saveChoice: () => {}, askToTell, announceFailure },
     ),
     programs: buildSavedReports("programs"),
   };

@@ -51,6 +51,6 @@ export function describeFailure(command: string, { stderr, code, killed }: ExecR
   return sanitizeText(stderr).trim() || `${command} exited with ${code}`;
 }
 
-function fillPlaceholders(argv: string[], vars: Record<string, string>): string[] {
+export function fillPlaceholders(argv: string[], vars: Record<string, string>): string[] {
   return argv.map((part) => part.replace(/\{(\w+)\}/g, (placeholder, name: string) => vars[name] ?? placeholder));
 }

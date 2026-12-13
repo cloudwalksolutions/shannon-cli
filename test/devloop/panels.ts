@@ -73,6 +73,7 @@ export async function openPrs({
       listRuns: given.listRuns ?? (async (branch = "") => ({ branch, items: [] })),
       readLogs: given.readLogs ?? (async () => ""),
       lookUp: async () => undefined,
+      buildLogsCommand: () => [],
     },
     notify: () => {},
     reports: spyReports(false).reports,
@@ -92,7 +93,7 @@ export async function openRuns({
   ...given
 }: Partial<RunsGiven> = {}) {
   const panel = new RunsPanel(stubPaint, {
-    pipeline: { listRuns, readLogs, lookUp },
+    pipeline: { listRuns, readLogs, lookUp, buildLogsCommand: () => [] },
     notify: () => {},
     idleMs: 60_000,
     watchMs: 1000,
