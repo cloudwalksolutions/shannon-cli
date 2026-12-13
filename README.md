@@ -161,7 +161,8 @@ out, `shannon` says to run `claude auth login`.
 
 ### How much Shannon uses it
 
-`/claude-code` shows the level, and `/claude-code off`, `research` or `max` sets it:
+`/claude-code` shows the level, and `/claude-code level off`, `level research` or `level max` sets
+it. Typing `/claude-code` and a space lists every subcommand.
 
 | Level | What Shannon does |
 |-------|-------------------|

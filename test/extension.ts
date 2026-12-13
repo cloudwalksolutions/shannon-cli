@@ -4,7 +4,12 @@ type Handler = (...given: never[]) => unknown;
 
 type Lifecycle = (event: unknown, ctx: unknown) => unknown;
 
-type Command = (args: string, ctx: unknown) => Promise<void>;
+type Completion = { value: string };
+
+type Command = {
+  handler(args: string, ctx: unknown): Promise<void>;
+  getArgumentCompletions?(typed: string): Completion[] | null;
+};
 
 type Tool = { name: string; execute(callId: string, params: object): Promise<{ content: { text: string }[] }> };
 
@@ -39,8 +44,8 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
     registerTool: (tool: Tool) => {
       tools[tool.name] = tool;
     },
-    registerCommand: (name: string, options: { handler: Command }) => {
-      commands[name] = options.handler;
+    registerCommand: (name: string, command: Command) => {
+      commands[name] = command;
     },
     exec,
   } as unknown as ExtensionAPI;
@@ -67,8 +72,10 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
     },
     runCommand: async (name: string, args: string, ctx: unknown) => {
       if (!commands[name]) throw new Error(`the extension has no command ${name}`);
-      await commands[name](args, ctx);
+      await commands[name].handler(args, ctx);
     },
+    listCompletions: (name: string, typed: string) =>
+      (commands[name]?.getArgumentCompletions?.(typed) ?? []).map((completion) => completion.value),
     pressShortcut: async (key: string, ctx: unknown) => {
       if (!pressed[key]) throw new Error(`the extension has no shortcut ${key}`);
       await pressed[key](ctx);

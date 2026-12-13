@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/claude-code/defaults.json" with { type: "json" };
 import claudeCode, { COMMAND } from "../../cmd/agent/extensions/claude-code/index.ts";
-import { LEVELS } from "../../cmd/agent/extensions/claude-code/settings.ts";
+import { LEVELS } from "../../cmd/agent/extensions/claude-code/policy.ts";
 import { type PiExec, spyPi } from "../extension.ts";
 
 type Written = { user?: string; project?: string };
@@ -64,17 +64,20 @@ async function startSession({ cwd, agentDir }: Folders, paths: Required<Written>
   const callSubagent = (input: object) =>
     pi.handlerOf<(event: object) => Promise<unknown>>("tool_call")({ toolName: "subagent", input });
   const runCommand = (args: string) => pi.runCommand(COMMAND, args, ctx);
+  const setLevel = (level: string) => runCommand(`level ${level}`);
+  const setWrites = (position: "on" | "off") => runCommand(`writes ${position}`);
   const restart = () => startSession({ cwd, agentDir }, paths, claude);
   const startTurn = async (systemPrompt: string) =>
     (await pi.handlerOf<(event: object) => Promise<Turn>>("before_agent_start")({ systemPrompt }))?.systemPrompt;
   const announceFailure = (failure: object = FAILED.failure) =>
     pi.listenerOn<(failure: object) => void>(defaults.diagnose.channel)(failure);
-  return { pi, paths, warnings, callSubagent, runCommand, restart, finishTestRun, startTurn, announceFailure };
+  const commands = { runCommand, setLevel, setWrites };
+  return { pi, paths, warnings, callSubagent, ...commands, restart, finishTestRun, startTurn, announceFailure };
 }
 
 const { researcher: RESEARCHER, writer: WRITER } = defaults.agents;
 
-describe("the Claude Code settings", () => {
+describe("the settings", () => {
   it("warn of a file that is not JSON, naming it", async () => {
     const { paths, warnings } = await startShannon({ user: "{ level:" });
 
@@ -103,20 +106,20 @@ describe("the Claude Code settings", () => {
   });
 });
 
-describe("with Claude Code off", () => {
-  it("blocks a task handed to a Claude Code agent", async () => {
+describe("at off", () => {
+  it("blocks a task handed to the researcher", async () => {
     const { callSubagent } = await startShannon({ user: JSON.stringify({ level: "off" }) });
 
     expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
   });
 
-  it("blocks a task handed to the Claude Code writer", async () => {
+  it("blocks a task handed to the writer", async () => {
     const { callSubagent } = await startShannon({ user: JSON.stringify({ level: "off" }) });
 
     expect(await callSubagent({ agent: WRITER, task: "rename the flag" })).toMatchObject({ block: true });
   });
 
-  it("blocks a Claude Code agent among parallel tasks or chain steps", async () => {
+  it("blocks the researcher among parallel tasks or chain steps", async () => {
     const { callSubagent } = await startShannon({ user: JSON.stringify({ level: "off" }) });
     const survey = { agent: RESEARCHER, task: "survey the code" };
     const scout = { agent: "scout", task: "find the callers" };
@@ -129,28 +132,57 @@ describe("with Claude Code off", () => {
   });
 });
 
-describe("the Claude Code command", () => {
+describe("the command", () => {
   it("refuses a level that does not exist, listing the levels", async () => {
-    const { warnings, runCommand } = await startShannon();
+    const { warnings, setLevel } = await startShannon();
 
-    await runCommand("everything");
+    await setLevel("everything");
 
     for (const level of LEVELS) expect(warnings.join("\n")).toContain(level);
   });
 
-  it("says the level was not saved when the user's file is broken", async () => {
-    const { warnings, runCommand } = await startShannon({ user: "{ level:" });
-    const before = warnings.length;
+  it("offers subcommands that work as you type", async () => {
+    const { pi, warnings, runCommand } = await startShannon();
+
+    const offered = pi.listCompletions(COMMAND, "");
+    for (const subcommand of offered) await runCommand(subcommand);
+
+    expect({ offered: offered.length > 0, warnings }).toEqual({ offered: true, warnings: [] });
+  });
+
+  it("narrows the subcommands to what was typed", async () => {
+    const { pi } = await startShannon();
+    const all = pi.listCompletions(COMMAND, "");
+    const typed = all[0].slice(0, 3);
+
+    const offered = pi.listCompletions(COMMAND, typed);
+
+    expect(offered).toEqual(all.filter((subcommand) => subcommand.startsWith(typed)));
+    expect(offered.length).toBeLessThan(all.length);
+  });
+
+  it("refuses a value given without its setting", async () => {
+    const { warnings, callSubagent, runCommand } = await startShannon();
 
     await runCommand("off");
+
+    expect(warnings).toHaveLength(1);
+    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toBeUndefined();
+  });
+
+  it("says the level was not saved when the user's file is broken", async () => {
+    const { warnings, setLevel } = await startShannon({ user: "{ level:" });
+    const before = warnings.length;
+
+    await setLevel("off");
 
     expect(warnings.length).toBeGreaterThan(before);
   });
 
   it("keeps the level for the next session", async () => {
-    const { runCommand, restart } = await startShannon();
+    const { setLevel, restart } = await startShannon();
 
-    await runCommand("off");
+    await setLevel("off");
     const { callSubagent } = await restart();
 
     expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
@@ -166,35 +198,35 @@ describe("the Claude Code command", () => {
   });
 
   it("leaves a level the project sets, naming the project's file", async () => {
-    const { paths, warnings, callSubagent, runCommand } = await startShannon({
+    const { paths, warnings, callSubagent, setLevel } = await startShannon({
       project: JSON.stringify({ level: "research" }),
     });
 
-    await runCommand("off");
+    await setLevel("off");
 
     expect(warnings.join("\n")).toContain(paths.project);
     expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toBeUndefined();
   });
 
   it("turns writes off at once", async () => {
-    const { callSubagent, runCommand } = await startShannon();
+    const { callSubagent, setWrites } = await startShannon();
 
-    await runCommand("writes off");
+    await setWrites("off");
 
     expect(await callSubagent({ agent: WRITER, task: "rename the flag" })).toMatchObject({ block: true });
   });
 
   it("sets the level at once", async () => {
-    const { callSubagent, runCommand } = await startShannon();
+    const { callSubagent, setLevel } = await startShannon();
 
-    await runCommand("off");
+    await setLevel("off");
 
     expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
   });
 });
 
 describe("a test run that fails unexpectedly at max", () => {
-  it("keeps the failure and says why no cause was found when Claude Code cannot run", async () => {
+  it("keeps the failure and says why when the diagnosis cannot run", async () => {
     const { finishTestRun } = await startShannon({}, async () => ({
       stdout: "",
       stderr: "claude: command not found",
@@ -207,7 +239,7 @@ describe("a test run that fails unexpectedly at max", () => {
     expect(answer).toContain("claude: command not found");
   });
 
-  it("lets Claude Code run only the failing runner's command", async () => {
+  it("lets the diagnosis run only the failing runner's command", async () => {
     const claude = claudeSpy("the cause");
     const { finishTestRun } = await startShannon({}, claude.exec);
 
@@ -218,7 +250,7 @@ describe("a test run that fails unexpectedly at max", () => {
     ]);
   });
 
-  it("says so when Claude Code prints nothing", async () => {
+  it("says so when the diagnosis prints nothing", async () => {
     const { finishTestRun } = await startShannon({}, claudeSpy(" \n").exec);
 
     expect((await finishTestRun())?.trim()).not.toBe(FAILED.text);
@@ -233,7 +265,7 @@ describe("a test run that fails unexpectedly at max", () => {
     expect({ answer, calls: claude.calls }).toEqual({ answer: undefined, calls: [] });
   });
 
-  it("comes back with the cause Claude Code found", async () => {
+  it("comes back with the cause found", async () => {
     const { finishTestRun } = await startShannon({}, claudeSpy("add() rounds before it sums\n").exec);
 
     expect(await finishTestRun()).toBe(`${FAILED.text}\n\nadd() rounds before it sums`);
@@ -250,7 +282,7 @@ describe("a test run that fails unexpectedly at max", () => {
 });
 
 describe("a failure the agent was told of by itself", () => {
-  it("is followed by the cause Claude Code found", async () => {
+  it("is followed by the cause found", async () => {
     const { pi, announceFailure } = await startShannon({}, claudeSpy("the lockfile is stale").exec);
 
     announceFailure();
@@ -282,7 +314,7 @@ describe("a failure the agent was told of by itself", () => {
 describe("the system prompt", () => {
   const RULES = "You are Shannon.";
 
-  it("gains the Claude Code agents to delegate to at max", async () => {
+  it("gains the agents to delegate to at max", async () => {
     const { startTurn } = await startShannon();
 
     const prompt = await startTurn(RULES);
@@ -304,7 +336,7 @@ describe("the system prompt", () => {
   });
 });
 
-describe("with Claude Code writes off", () => {
+describe("with writes off", () => {
   it("blocks the writer and lets the researcher run", async () => {
     const { callSubagent } = await startShannon({ user: JSON.stringify({ writes: false }) });
 

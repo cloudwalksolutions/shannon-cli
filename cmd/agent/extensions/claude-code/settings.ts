@@ -3,12 +3,9 @@ import { Type } from "typebox";
 import { defineStrictObject, listSchemaProblems, type Validated } from "../devloop/schema.ts";
 import { SettingsFile } from "../devloop/settings-file.ts";
 import defaults from "./defaults.json" with { type: "json" };
+import { LEVELS, type Level, type Use } from "./policy.ts";
 
-export const LEVELS = ["off", "research", "max"] as const;
-
-export type Level = (typeof LEVELS)[number];
-
-export type Change = { level?: Level; writes?: boolean };
+export type Change = Partial<Use>;
 
 export type ProjectSetting = { name: string; path: string };
 
@@ -35,7 +32,7 @@ export class Settings {
     private readonly userFile: SettingsFile,
     private readonly projectFile: SettingsFile,
     private readonly setByProject: Change,
-    private chosen: Required<Change>,
+    private chosen: Use,
     readonly problems: string[],
   ) {}
 
