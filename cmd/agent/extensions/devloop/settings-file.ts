@@ -111,16 +111,16 @@ export class ValidatedFile<Loaded> {
   }
 
   load(): { loaded?: Loaded; problems: string[] } {
-    const nameFile = appendFilePath(this.path);
+    const appendPath = appendFilePath(this.path);
 
     const { value, problem } = this.file.parse();
-    if (problem) return { problems: [nameFile(problem)] };
+    if (problem) return { problems: [appendPath(problem)] };
     if (value === undefined) return { problems: [] };
 
     const validated = this.validate(value);
     if ("loaded" in validated) return { loaded: validated.loaded, problems: [] };
 
-    return { problems: validated.problems.map(nameFile) };
+    return { problems: validated.problems.map(appendPath) };
   }
 
   save(value: unknown): string | undefined {
