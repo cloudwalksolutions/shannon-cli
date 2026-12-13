@@ -6,10 +6,14 @@ type Agents = { researcher: string; writer: string };
 
 export class ClaudeCodeUse {
   constructor(
-    private readonly level: Level,
+    private level: Level,
     private readonly writes: boolean,
     private readonly agents: Agents,
   ) {}
+
+  setLevel(level: Level) {
+    this.level = level;
+  }
 
   refuse(agent: string): string | undefined {
     if (!Object.values(this.agents).includes(agent)) return undefined;

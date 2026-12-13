@@ -3,10 +3,13 @@ import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent"
 import { type Static, Type } from "typebox";
 import { defineStrictObject, listSchemaProblems, type Validated } from "../devloop/schema.ts";
 import { SettingsFile } from "../devloop/settings-file.ts";
+import { formatChoices } from "../devloop/text.ts";
 import defaults from "./defaults.json" with { type: "json" };
 import { ClaudeCodeUse, LEVELS, type Level } from "./use.ts";
 
 type Folders = { cwd: string; agentDir: string };
+
+export const COMMAND = "claude-code";
 
 const SettingsSchema = Type.Partial(
   defineStrictObject({
@@ -31,14 +34,24 @@ function listAgents(input: unknown): string[] {
 }
 
 export default function (pi: ExtensionAPI, folders: Folders = { cwd: process.cwd(), agentDir: getAgentDir() }) {
-  const layers = [folders.agentDir, join(folders.cwd, ".shannon")].map((folder) =>
-    SettingsFile.find(folder, "claude-code").validate(validateSettings),
-  );
+  const userFile = SettingsFile.find(folders.agentDir, "claude-code");
+  const projectFile = SettingsFile.find(join(folders.cwd, ".shannon"), "claude-code");
+  const layers = [userFile, projectFile].map((file) => file.validate(validateSettings));
   const problems = layers.flatMap((layer) => layer.problems);
   const { level, writes, agents } = Object.assign({}, defaults, ...layers.map((layer) => layer.loaded));
   const use = new ClaudeCodeUse(level as Level, writes, agents);
   pi.on("session_start", async (_event, ctx) => {
     if (problems.length) ctx.ui.notify(["Claude Code settings:", ...problems].join("\n"), "warning");
+  });
+  pi.registerCommand(COMMAND, {
+    description: "Set how much Shannon uses Claude Code agents",
+    handler: async (args, ctx) => {
+      const level = LEVELS.find((each) => each === args.trim());
+      if (!level) return ctx.ui.notify(`The level is ${formatChoices([...LEVELS])}`, "warning");
+      use.setLevel(level);
+      const problem = userFile.replace(validateSettings, { ...userFile.validate(validateSettings).loaded, level });
+      if (problem) ctx.ui.notify(`The level is ${level} for this session only. ${problem}`, "warning");
+    },
   });
   pi.on("tool_call", async (event) => {
     if (event.toolName !== "subagent") return;

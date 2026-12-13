@@ -4,6 +4,8 @@ type Handler = (...given: never[]) => unknown;
 
 type Lifecycle = (event: unknown, ctx: unknown) => unknown;
 
+type Command = (args: string, ctx: unknown) => Promise<void>;
+
 type Tool = { name: string; execute(callId: string, params: object): Promise<{ content: { text: string }[] }> };
 
 export type Reply = { stdout: string; stderr: string; code: number };
@@ -20,6 +22,7 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
   const sent: unknown[][] = [];
   const sentAsUser: unknown[] = [];
   const tools: Record<string, Tool> = {};
+  const commands: Record<string, Command> = {};
   const api = {
     on: (name: string, handler: Handler) => (handlers[name] = handler),
     sendUserMessage: async (content: unknown) => void sentAsUser.push(content),
@@ -31,6 +34,9 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
     sendMessage: (...args: unknown[]) => sent.push(args),
     registerTool: (tool: Tool) => {
       tools[tool.name] = tool;
+    },
+    registerCommand: (name: string, options: { handler: Command }) => {
+      commands[name] = options.handler;
     },
     exec,
   } as unknown as ExtensionAPI;
@@ -53,6 +59,10 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
       if (!tools[name]) throw new Error(`the extension gives the agent no tool ${name}`);
       const { content } = await tools[name].execute("call-1", params);
       return content.map((part) => part.text).join("");
+    },
+    runCommand: async (name: string, args: string, ctx: unknown) => {
+      if (!commands[name]) throw new Error(`the extension has no command ${name}`);
+      await commands[name](args, ctx);
     },
     pressShortcut: async (key: string, ctx: unknown) => {
       if (!pressed[key]) throw new Error(`the extension has no shortcut ${key}`);

@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import defaults from "../../cmd/agent/extensions/claude-code/defaults.json" with { type: "json" };
-import claudeCode from "../../cmd/agent/extensions/claude-code/index.ts";
+import claudeCode, { COMMAND } from "../../cmd/agent/extensions/claude-code/index.ts";
+import { LEVELS } from "../../cmd/agent/extensions/claude-code/use.ts";
 import { spyPi } from "../extension.ts";
 
 type Written = { user?: string; project?: string };
@@ -16,20 +17,29 @@ function writeSettings(folder: string, text?: string) {
   return path;
 }
 
-async function startShannon(written: Written = {}) {
+function startShannon(written: Written = {}) {
   const cwd = mkdtempSync(join(tmpdir(), "project-"));
   const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
   const paths = {
     user: writeSettings(agentDir, written.user),
     project: writeSettings(join(cwd, ".shannon"), written.project),
   };
+  return startSession({ cwd, agentDir }, paths);
+}
+
+type Folders = { cwd: string; agentDir: string };
+
+async function startSession({ cwd, agentDir }: Folders, paths: Required<Written>) {
   const pi = spyPi();
   claudeCode(pi.api, { cwd, agentDir });
   const warnings: string[] = [];
-  await pi.startSession({ ui: { notify: (text: string) => warnings.push(text) } });
+  const ctx = { ui: { notify: (text: string) => warnings.push(text) } };
+  await pi.startSession(ctx);
   const callSubagent = (input: object) =>
     pi.handlerOf<(event: object) => Promise<unknown>>("tool_call")({ toolName: "subagent", input });
-  return { pi, paths, warnings, callSubagent };
+  const runCommand = (args: string) => pi.runCommand(COMMAND, args, ctx);
+  const restart = () => startSession({ cwd, agentDir }, paths);
+  return { pi, paths, warnings, callSubagent, runCommand, restart };
 }
 
 const { researcher: RESEARCHER, writer: WRITER } = defaults.agents;
@@ -86,6 +96,42 @@ describe("with Claude Code off", () => {
       await callSubagent({ chain: [scout, survey] }),
       await callSubagent({ chain: [scout, { parallel: [scout, survey] }] }),
     ]).toMatchObject([{ block: true }, { block: true }, { block: true }]);
+  });
+});
+
+describe("the Claude Code command", () => {
+  it("refuses a level that does not exist, listing the levels", async () => {
+    const { warnings, runCommand } = await startShannon();
+
+    await runCommand("everything");
+
+    for (const level of LEVELS) expect(warnings.join("\n")).toContain(level);
+  });
+
+  it("says the level was not saved when the user's file is broken", async () => {
+    const { warnings, runCommand } = await startShannon({ user: "{ level:" });
+    const before = warnings.length;
+
+    await runCommand("off");
+
+    expect(warnings.length).toBeGreaterThan(before);
+  });
+
+  it("keeps the level for the next session", async () => {
+    const { runCommand, restart } = await startShannon();
+
+    await runCommand("off");
+    const { callSubagent } = await restart();
+
+    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
+  });
+
+  it("sets the level at once", async () => {
+    const { callSubagent, runCommand } = await startShannon();
+
+    await runCommand("off");
+
+    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
   });
 });
 
