@@ -4,15 +4,28 @@ export type Level = (typeof LEVELS)[number];
 
 type Agents = { researcher: string; writer: string };
 
+export type Change = { level?: Level; writes?: boolean };
+
+const SWITCH: Record<string, boolean> = { on: true, off: false };
+
+export function parseChange(text: string): Change | undefined {
+  const words = text.trim().split(/\s+/);
+  const level = LEVELS.find((each) => each === words[0]);
+  if (level && words.length === 1) return { level };
+  if (words[0] === "writes" && words[1] in SWITCH && words.length === 2) return { writes: SWITCH[words[1]] };
+  return undefined;
+}
+
 export class ClaudeCodeUse {
   constructor(
     private level: Level,
-    private readonly writes: boolean,
+    private writes: boolean,
     private readonly agents: Agents,
   ) {}
 
-  setLevel(level: Level) {
+  changeSettings({ level = this.level, writes = this.writes }: Change) {
     this.level = level;
+    this.writes = writes;
   }
 
   refuse(agent: string): string | undefined {

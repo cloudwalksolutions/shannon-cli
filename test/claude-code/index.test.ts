@@ -126,6 +126,14 @@ describe("the Claude Code command", () => {
     expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
   });
 
+  it("turns writes off at once", async () => {
+    const { callSubagent, runCommand } = await startShannon();
+
+    await runCommand("writes off");
+
+    expect(await callSubagent({ agent: WRITER, task: "rename the flag" })).toMatchObject({ block: true });
+  });
+
   it("sets the level at once", async () => {
     const { callSubagent, runCommand } = await startShannon();
 

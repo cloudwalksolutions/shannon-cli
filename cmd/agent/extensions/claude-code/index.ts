@@ -5,7 +5,7 @@ import { defineStrictObject, listSchemaProblems, type Validated } from "../devlo
 import { SettingsFile } from "../devloop/settings-file.ts";
 import { formatChoices } from "../devloop/text.ts";
 import defaults from "./defaults.json" with { type: "json" };
-import { ClaudeCodeUse, LEVELS, type Level } from "./use.ts";
+import { ClaudeCodeUse, LEVELS, type Level, parseChange } from "./use.ts";
 
 type Folders = { cwd: string; agentDir: string };
 
@@ -46,11 +46,11 @@ export default function (pi: ExtensionAPI, folders: Folders = { cwd: process.cwd
   pi.registerCommand(COMMAND, {
     description: "Set how much Shannon uses Claude Code agents",
     handler: async (args, ctx) => {
-      const level = LEVELS.find((each) => each === args.trim());
-      if (!level) return ctx.ui.notify(`The level is ${formatChoices([...LEVELS])}`, "warning");
-      use.setLevel(level);
-      const problem = userFile.replace(validateSettings, { ...userFile.validate(validateSettings).loaded, level });
-      if (problem) ctx.ui.notify(`The level is ${level} for this session only. ${problem}`, "warning");
+      const change = parseChange(args);
+      if (!change) return ctx.ui.notify(`Give ${formatChoices([...LEVELS, "writes on", "writes off"])}`, "warning");
+      use.changeSettings(change);
+      const problem = userFile.replace(validateSettings, { ...userFile.validate(validateSettings).loaded, ...change });
+      if (problem) ctx.ui.notify(`That holds for this session only. ${problem}`, "warning");
     },
   });
   pi.on("tool_call", async (event) => {
