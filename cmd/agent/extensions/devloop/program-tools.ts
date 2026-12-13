@@ -29,12 +29,17 @@ const StartParams = Type.Object({
 
 type ToolParams = Static<typeof LogsParams> & Static<typeof StartParams>;
 
+export type ToolAnswer = { text: string; details: object };
+
 export type AgentTool<Params extends TObject = TObject> = {
   name: string;
   description: string;
   parameters: Params;
-  execute(params: Static<Params>): Promise<string>;
+  execute(params: Static<Params>): Promise<string | ToolAnswer>;
 };
+
+export const toToolAnswer = (answer: string | ToolAnswer): ToolAnswer =>
+  typeof answer === "string" ? { text: answer, details: {} } : answer;
 
 type Programs = Pick<ProjectPrograms, "all" | "find" | "startOrRestart" | "stop" | "checkPorts" | "addCopy">;
 

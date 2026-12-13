@@ -28,6 +28,10 @@ export class ClaudeCodeUse {
     this.writes = writes;
   }
 
+  describe(): string {
+    return `Claude Code is at ${this.level}, writes ${this.writes ? "on" : "off"}`;
+  }
+
   refuse(agent: string): string | undefined {
     if (!Object.values(this.agents).includes(agent)) return undefined;
     if (this.level === "off") return `Claude Code is off, so ${agent} is not used. Do this task yourself.`;

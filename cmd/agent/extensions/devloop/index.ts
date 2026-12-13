@@ -16,7 +16,7 @@ import { CONFIRM, type Panel } from "./panel.ts";
 import { Pipeline } from "./pipeline.ts";
 import { isPortOpen } from "./port.ts";
 import { Preferences, type SavingPanel } from "./preferences.ts";
-import { buildProgramTools } from "./program-tools.ts";
+import { buildProgramTools, toToolAnswer } from "./program-tools.ts";
 import { ProgramsFile } from "./programs-file.ts";
 import { PROGRAMS_KEYS, ProgramsPanel } from "./programs-panel.ts";
 import { ProjectPrograms } from "./project-programs.ts";
@@ -241,7 +241,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       description,
       promptSnippet: description,
       parameters,
-      execute: async (_callId, params) => ({ content: [{ type: "text", text: await execute(params) }], details: {} }),
+      execute: async (_callId, params) => {
+        const { text, details } = toToolAnswer(await execute(params));
+        return { content: [{ type: "text", text }], details };
+      },
     });
   }
 

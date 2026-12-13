@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toToolAnswer } from "../../cmd/agent/extensions/devloop/program-tools.ts";
 import type { RunnerDefinition, RunResult } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { buildTestRunnerTools } from "../../cmd/agent/extensions/devloop/test-runner-tools.ts";
 import { TestRunners } from "../../cmd/agent/extensions/devloop/test-runners.ts";
@@ -16,12 +17,14 @@ function buildTools(given: Given = {}) {
     file,
   });
   const tools = buildTestRunnerTools(runners);
-  const callTool = (name: string, params: object = {}) => {
+  const answerWith = async (name: string, params: object) => {
     const tool = tools.find((candidate) => candidate.name === name);
     if (!tool) throw new Error(`no tool called ${name}`);
-    return tool.execute(params as never);
+    return toToolAnswer(await tool.execute(params as never));
   };
-  return { runners, told, callTool };
+  const callTool = async (name: string, params: object = {}) => (await answerWith(name, params)).text;
+  const readDetails = async (name: string, params: object = {}) => (await answerWith(name, params)).details;
+  return { runners, told, callTool, readDetails };
 }
 
 describe("the tools the agent has for a project's test runners", () => {
@@ -74,6 +77,33 @@ describe("the tools the agent has for a project's test runners", () => {
       answer: "jest failed. What it printed last:\nPASS a.test.ts\nFAIL b.test.ts\n  expected 2, got 3",
       status: "fail",
       told: [],
+    });
+  });
+
+  it("hand back a failing run as data", async () => {
+    const { readDetails } = buildTools({ result: { status: "fail", output: "FAIL b.test.ts\n", ms: 1200 } });
+
+    expect(await readDetails("run_test_runner", { name: JEST.name })).toMatchObject({
+      failure: { name: JEST.name, command: JEST.command, isExpected: false },
+    });
+  });
+
+  it("call a failure expected only when the named test is in the output", async () => {
+    const { readDetails } = buildTools({ result: { status: "fail", output: "FAIL adds two numbers\n", ms: 1200 } });
+    const runExpecting = (expectedFailure: string) =>
+      readDetails("run_test_runner", { name: JEST.name, expectedFailure });
+
+    expect([await runExpecting("adds two numbers"), await runExpecting("subtracts")]).toMatchObject([
+      { failure: { isExpected: true } },
+      { failure: { isExpected: false } },
+    ]);
+  });
+
+  it("never call a failure expected for a blank name", async () => {
+    const { readDetails } = buildTools({ result: { status: "fail", output: "FAIL adds two numbers\n", ms: 1200 } });
+
+    expect(await readDetails("run_test_runner", { name: JEST.name, expectedFailure: " " })).toMatchObject({
+      failure: { isExpected: false },
     });
   });
 });

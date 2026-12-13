@@ -6,8 +6,18 @@ const NameParams = Type.Object({
   name: Type.String({ description: "The test runner's name, as list_test_runners gives it" }),
 });
 
+const RunParams = Type.Object({
+  ...NameParams.properties,
+  expectedFailure: Type.Optional(
+    Type.String({
+      description:
+        "The name of the one test you expect to fail, as the runner prints it. Give it when the run should be red because that test's behaviour is not written yet.",
+    }),
+  ),
+});
+
 export function buildTestRunnerTools(runners: TestRunners): AgentTool[] {
-  const run = async ({ name }: Static<typeof NameParams>) => {
+  const run = async ({ name, expectedFailure }: Static<typeof RunParams>) => {
     const runner = runners.all?.find((candidate) => candidate.name === name);
     const names = (runners.all ?? []).map((other) => other.name).join(", ");
     if (!runner) return `There is no test runner called ${name}. The test runners are: ${names}`;
@@ -16,7 +26,14 @@ export function buildTestRunnerTools(runners: TestRunners): AgentTool[] {
     }
     await runners.runForAgent(runner);
     if (runner.status === "pass") return `${name} passed`;
-    return `${name} failed. What it printed last:\n${takeLastLines(runner.readOutput() ?? "", DEFAULT_LOG_LINES)}`;
+    const output = runner.readOutput() ?? "";
+    const expected = expectedFailure?.trim();
+    const isExpected = !!expected && output.includes(expected);
+    const failure = { name, command: runner.toDefinition().command, report: runner.buildReport(), isExpected };
+    return {
+      text: `${name} failed. What it printed last:\n${takeLastLines(output, DEFAULT_LOG_LINES)}`,
+      details: { failure },
+    };
   };
   const tools: AgentTool<TObject>[] = [
     {
@@ -34,7 +51,7 @@ export function buildTestRunnerTools(runners: TestRunners): AgentTool[] {
       name: "run_test_runner",
       description:
         "Run one of the project's test runners to its end, in the Tests panel where the user can follow it. Answers whether it passed, and what it printed last when it did not.",
-      parameters: NameParams,
+      parameters: RunParams,
       execute: run,
     },
   ];

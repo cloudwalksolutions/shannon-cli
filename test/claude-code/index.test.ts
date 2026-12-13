@@ -126,6 +126,26 @@ describe("the Claude Code command", () => {
     expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
   });
 
+  it("shows the level when given nothing", async () => {
+    const { warnings, runCommand } = await startShannon({ user: JSON.stringify({ level: "research" }) });
+
+    await runCommand("");
+
+    expect(warnings).toEqual([expect.stringContaining("research")]);
+    expect(warnings.join("\n")).not.toContain("max");
+  });
+
+  it("leaves a level the project sets, naming the project's file", async () => {
+    const { paths, warnings, callSubagent, runCommand } = await startShannon({
+      project: JSON.stringify({ level: "research" }),
+    });
+
+    await runCommand("off");
+
+    expect(warnings.join("\n")).toContain(paths.project);
+    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toBeUndefined();
+  });
+
   it("turns writes off at once", async () => {
     const { callSubagent, runCommand } = await startShannon();
 

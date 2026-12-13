@@ -36,9 +36,10 @@ function listAgents(input: unknown): string[] {
 export default function (pi: ExtensionAPI, folders: Folders = { cwd: process.cwd(), agentDir: getAgentDir() }) {
   const userFile = SettingsFile.find(folders.agentDir, "claude-code");
   const projectFile = SettingsFile.find(join(folders.cwd, ".shannon"), "claude-code");
-  const layers = [userFile, projectFile].map((file) => file.validate(validateSettings));
-  const problems = layers.flatMap((layer) => layer.problems);
-  const { level, writes, agents } = Object.assign({}, defaults, ...layers.map((layer) => layer.loaded));
+  const user = userFile.validate(validateSettings);
+  const project = projectFile.validate(validateSettings);
+  const problems = [...user.problems, ...project.problems];
+  const { level, writes, agents } = { ...defaults, ...user.loaded, ...project.loaded };
   const use = new ClaudeCodeUse(level as Level, writes, agents);
   pi.on("session_start", async (_event, ctx) => {
     if (problems.length) ctx.ui.notify(["Claude Code settings:", ...problems].join("\n"), "warning");
@@ -46,8 +47,13 @@ export default function (pi: ExtensionAPI, folders: Folders = { cwd: process.cwd
   pi.registerCommand(COMMAND, {
     description: "Set how much Shannon uses Claude Code agents",
     handler: async (args, ctx) => {
+      if (!args.trim()) return ctx.ui.notify(use.describe(), "info");
       const change = parseChange(args);
       if (!change) return ctx.ui.notify(`Give ${formatChoices([...LEVELS, "writes on", "writes off"])}`, "warning");
+      const setByProject = Object.keys(change).find((name) => name in (project.loaded ?? {}));
+      if (setByProject) {
+        return ctx.ui.notify(`This project sets ${setByProject} in ${projectFile.path}. Change it there.`, "warning");
+      }
       use.changeSettings(change);
       const problem = userFile.replace(validateSettings, { ...userFile.validate(validateSettings).loaded, ...change });
       if (problem) ctx.ui.notify(`That holds for this session only. ${problem}`, "warning");
