@@ -28,6 +28,10 @@ export class ClaudeCodeUse {
     this.writes = writes;
   }
 
+  shouldDiagnose(failure: { isExpected: boolean }): boolean {
+    return this.level === "max" && !failure.isExpected;
+  }
+
   describe(): string {
     return `Claude Code is at ${this.level}, writes ${this.writes ? "on" : "off"}`;
   }

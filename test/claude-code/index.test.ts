@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import defaults from "../../cmd/agent/extensions/claude-code/defaults.json" with { type: "json" };
 import claudeCode, { COMMAND } from "../../cmd/agent/extensions/claude-code/index.ts";
 import { LEVELS } from "../../cmd/agent/extensions/claude-code/use.ts";
-import { spyPi } from "../extension.ts";
+import { type PiExec, spyPi } from "../extension.ts";
 
 type Written = { user?: string; project?: string };
 
@@ -17,20 +17,44 @@ function writeSettings(folder: string, text?: string) {
   return path;
 }
 
-function startShannon(written: Written = {}) {
+function startShannon(written: Written = {}, claude?: PiExec) {
   const cwd = mkdtempSync(join(tmpdir(), "project-"));
   const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
   const paths = {
     user: writeSettings(agentDir, written.user),
     project: writeSettings(join(cwd, ".shannon"), written.project),
   };
-  return startSession({ cwd, agentDir }, paths);
+  return startSession({ cwd, agentDir }, paths, claude);
 }
 
 type Folders = { cwd: string; agentDir: string };
 
-async function startSession({ cwd, agentDir }: Folders, paths: Required<Written>) {
-  const pi = spyPi();
+type Answer = { content: { text: string }[] } | undefined;
+
+const FAILED = {
+  text: "jest failed. What it printed last:\nFAIL adds two numbers",
+  failure: { name: "jest", command: ["npx", "jest"], report: "Test runner jest failed: npx jest", isExpected: false },
+};
+
+function claudeSpy(stdout: string) {
+  const calls: string[][] = [];
+  const exec: PiExec = async (command, args) => {
+    calls.push([command, ...args]);
+    return { stdout, stderr: "", code: 0 };
+  };
+  return { calls, exec };
+}
+
+async function startSession({ cwd, agentDir }: Folders, paths: Required<Written>, claude?: PiExec) {
+  const pi = spyPi(claude);
+  const finishTestRun = async (failure: object = FAILED.failure) => {
+    const answer = await pi.handlerOf<(event: object) => Promise<Answer>>("tool_result")({
+      toolName: defaults.diagnose.tool,
+      content: [{ type: "text", text: FAILED.text }],
+      details: { failure },
+    });
+    return answer?.content.map((part) => part.text).join("");
+  };
   claudeCode(pi.api, { cwd, agentDir });
   const warnings: string[] = [];
   const ctx = { ui: { notify: (text: string) => warnings.push(text) } };
@@ -38,8 +62,8 @@ async function startSession({ cwd, agentDir }: Folders, paths: Required<Written>
   const callSubagent = (input: object) =>
     pi.handlerOf<(event: object) => Promise<unknown>>("tool_call")({ toolName: "subagent", input });
   const runCommand = (args: string) => pi.runCommand(COMMAND, args, ctx);
-  const restart = () => startSession({ cwd, agentDir }, paths);
-  return { pi, paths, warnings, callSubagent, runCommand, restart };
+  const restart = () => startSession({ cwd, agentDir }, paths, claude);
+  return { pi, paths, warnings, callSubagent, runCommand, restart, finishTestRun };
 }
 
 const { researcher: RESEARCHER, writer: WRITER } = defaults.agents;
@@ -160,6 +184,62 @@ describe("the Claude Code command", () => {
     await runCommand("off");
 
     expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
+  });
+});
+
+describe("a test run that fails unexpectedly at max", () => {
+  it("keeps the failure and says why no cause was found when Claude Code cannot run", async () => {
+    const { finishTestRun } = await startShannon({}, async () => ({
+      stdout: "",
+      stderr: "claude: command not found",
+      code: 127,
+    }));
+
+    const answer = await finishTestRun();
+
+    expect(answer).toContain(FAILED.text);
+    expect(answer).toContain("claude: command not found");
+  });
+
+  it("lets Claude Code run only the failing runner's command", async () => {
+    const claude = claudeSpy("the cause");
+    const { finishTestRun } = await startShannon({}, claude.exec);
+
+    await finishTestRun({ ...FAILED.failure, command: ["npm", "test", "--", "-t", "adds, then rounds"] });
+
+    expect(claude.calls[0].filter((arg) => arg.startsWith("Bash"))).toEqual([
+      "Bash(npm test -- -t 'adds, then rounds')",
+    ]);
+  });
+
+  it("says so when Claude Code prints nothing", async () => {
+    const { finishTestRun } = await startShannon({}, claudeSpy(" \n").exec);
+
+    expect((await finishTestRun())?.trim()).not.toBe(FAILED.text);
+  });
+
+  it("is left alone when the agent expected it", async () => {
+    const claude = claudeSpy("the cause");
+    const { finishTestRun } = await startShannon({}, claude.exec);
+
+    const answer = await finishTestRun({ ...FAILED.failure, isExpected: true });
+
+    expect({ answer, calls: claude.calls }).toEqual({ answer: undefined, calls: [] });
+  });
+
+  it("comes back with the cause Claude Code found", async () => {
+    const { finishTestRun } = await startShannon({}, claudeSpy("add() rounds before it sums\n").exec);
+
+    expect(await finishTestRun()).toBe(`${FAILED.text}\n\nadd() rounds before it sums`);
+  });
+
+  it("is left alone below max", async () => {
+    const claude = claudeSpy("the cause");
+    const { finishTestRun } = await startShannon({ user: JSON.stringify({ level: "research" }) }, claude.exec);
+
+    const answer = await finishTestRun();
+
+    expect({ answer, calls: claude.calls }).toEqual({ answer: undefined, calls: [] });
   });
 });
 
