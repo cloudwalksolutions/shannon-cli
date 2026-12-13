@@ -101,7 +101,7 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   }
 
   keys(): Key[] {
-    const { programs, reports, prompts } = this.host;
+    const { programs, reports } = this.host;
     return [
       { key: PROGRAMS_KEYS.run, hint: "start", act: this.actOnChosen((program) => programs.startOrRestart(program)) },
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },

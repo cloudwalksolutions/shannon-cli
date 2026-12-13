@@ -101,7 +101,7 @@ export class TestsPanel extends RowsPanel<TestRunner, RunnerRows> implements Pan
   }
 
   keys(): Key[] {
-    const { runners, reports, prompts } = this.host;
+    const { runners, reports } = this.host;
     return [
       { key: TESTS_KEYS.run, hint: "run", act: this.actOnChosen((runner) => runners.run(runner)) },
       { key: TESTS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
