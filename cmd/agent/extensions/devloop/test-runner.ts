@@ -27,7 +27,7 @@ export class TestRunner extends Job {
     super.stop();
   }
 
-  buildFailure(expectedFailure?: string): Failure | undefined {
+  findFailure(expectedFailure?: string): Failure | undefined {
     if (this.status !== "fail") return undefined;
     const expected = expectedFailure?.trim();
     const isExpected = !!expected && (this.readOutput() ?? "").includes(expected);

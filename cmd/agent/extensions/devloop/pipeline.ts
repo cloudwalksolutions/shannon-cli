@@ -12,6 +12,7 @@ import {
 } from "./command.ts";
 import { isPlainObject, parseJson } from "./json.ts";
 import type { Provider, Run, RunsView } from "./runs.ts";
+import type { Failure } from "./test-runner.ts";
 
 export class Pipeline {
   constructor(
@@ -45,8 +46,9 @@ export class Pipeline {
     return this.parseRun(row);
   }
 
-  buildLogsCommand(runId: string): string[] {
-    return fillPlaceholders(this.provider.logs ?? [], { id: runId });
+  buildFailure(runId: string, report: string): Failure {
+    const command = fillPlaceholders(this.provider.logs ?? [], { id: runId });
+    return { name: runId, command, report, isExpected: false };
   }
 
   async readLogs(run: Run, signal?: AbortSignal): Promise<string> {

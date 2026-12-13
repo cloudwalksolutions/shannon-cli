@@ -8,32 +8,22 @@ export const LEVELS = ["off", "research", "max"] as const;
 
 export type Level = (typeof LEVELS)[number];
 
+export type Change = { level?: Level; writes?: boolean };
+
+export type ProjectSetting = { name: string; path: string };
+
+export type ChangeResult = { setByProject?: ProjectSetting; saveProblem?: string };
+
+export type Folders = { cwd: string; agentDir: string };
+
+const FILE_NAME = "claude-code";
+
 const ChangeSchema = Type.Partial(
   defineStrictObject({
     level: Type.Union(LEVELS.map((level) => Type.Literal(level))),
     writes: Type.Boolean(),
   }),
 );
-
-export type Change = { level?: Level; writes?: boolean };
-
-type Chosen = Required<Change>;
-
-export type Folders = { cwd: string; agentDir: string };
-
-const FILE_NAME = "claude-code";
-
-const SWITCH: Record<string, boolean> = { on: true, off: false };
-
-export const CHANGES = [...LEVELS, ...Object.keys(SWITCH).map((position) => `writes ${position}`)];
-
-export function parseChange(text: string): Change | undefined {
-  const words = text.trim().split(/\s+/);
-  const level = LEVELS.find((each) => each === words[0]);
-  if (level && words.length === 1) return { level };
-  if (words[0] === "writes" && words[1] in SWITCH && words.length === 2) return { writes: SWITCH[words[1]] };
-  return undefined;
-}
 
 function validate(value: unknown): Validated<Change> {
   const problems = listSchemaProblems(ChangeSchema, value);
@@ -45,7 +35,7 @@ export class Settings {
     private readonly userFile: SettingsFile,
     private readonly projectFile: SettingsFile,
     private readonly setByProject: Change,
-    private chosen: Chosen,
+    private chosen: Required<Change>,
     readonly problems: string[],
   ) {}
 
@@ -67,15 +57,14 @@ export class Settings {
     return this.chosen.writes;
   }
 
-  describe(): string {
-    return `Claude Code is at ${this.level}, writes ${this.writes ? "on" : "off"}`;
+  change(change: Change): ChangeResult {
+    const name = Object.keys(change).find((each) => each in this.setByProject);
+    if (name) return { setByProject: { name, path: this.projectFile.path } };
+    this.chosen = { ...this.chosen, ...change };
+    return { saveProblem: this.save(change) };
   }
 
-  change(change: Change): string | undefined {
-    const heldByProject = Object.keys(change).find((name) => name in this.setByProject);
-    if (heldByProject) return `This project sets ${heldByProject} in ${this.projectFile.path}. Change it there.`;
-    this.chosen = { ...this.chosen, ...change };
-    const problem = this.userFile.replace(validate, { ...this.userFile.validate(validate).loaded, ...change });
-    return problem && `That holds for this session only. ${problem}`;
+  private save(change: Change): string | undefined {
+    return this.userFile.replace(validate, { ...this.userFile.validate(validate).loaded, ...change });
   }
 }

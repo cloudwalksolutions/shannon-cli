@@ -24,6 +24,8 @@ export type PrsGiven = Omit<PrsHost, "pullRequests" | "pipeline"> &
     userScopes: ScopesByName;
   };
 
+const stubFailure = (name: string, report: string) => ({ name, command: [], report, isExpected: false });
+
 export const listPrsOnMain =
   (...items: Pr[]) =>
   async (): Promise<PrsView> => ({ branch: "main", items });
@@ -73,7 +75,7 @@ export async function openPrs({
       listRuns: given.listRuns ?? (async (branch = "") => ({ branch, items: [] })),
       readLogs: given.readLogs ?? (async () => ""),
       lookUp: async () => undefined,
-      buildLogsCommand: () => [],
+      buildFailure: stubFailure,
     },
     notify: () => {},
     reports: spyReports(false).reports,
@@ -93,7 +95,7 @@ export async function openRuns({
   ...given
 }: Partial<RunsGiven> = {}) {
   const panel = new RunsPanel(stubPaint, {
-    pipeline: { listRuns, readLogs, lookUp, buildLogsCommand: () => [] },
+    pipeline: { listRuns, readLogs, lookUp, buildFailure: stubFailure },
     notify: () => {},
     idleMs: 60_000,
     watchMs: 1000,

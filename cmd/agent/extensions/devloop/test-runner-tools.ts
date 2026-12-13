@@ -28,7 +28,7 @@ export function buildTestRunnerTools(runners: TestRunners): AgentTool[] {
     if (runner.status === "pass") return `${name} passed`;
     return {
       text: `${name} failed. What it printed last:\n${takeLastLines(runner.readOutput() ?? "", DEFAULT_LOG_LINES)}`,
-      details: { failure: runner.buildFailure(expectedFailure) },
+      details: { failure: runner.findFailure(expectedFailure) },
     };
   };
   const tools: AgentTool<TObject>[] = [
