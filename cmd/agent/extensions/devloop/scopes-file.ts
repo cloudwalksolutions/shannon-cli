@@ -50,7 +50,7 @@ export class ScopesFile {
   }
 
   private loadSettings(): Record<string, unknown> | undefined {
-    const { value, problem } = this.file.load();
+    const { value, problem } = this.file.parse();
     if (value === undefined) return problem === undefined ? {} : undefined;
     return isPlainObject(value) ? value : undefined;
   }

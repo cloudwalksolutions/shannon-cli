@@ -60,26 +60,19 @@ export class SettingsFile {
     return statSync(this.path, { throwIfNoEntry: false })?.mtimeMs;
   }
 
-  load(): { value?: unknown; problem?: string } {
+  parse(): { value?: unknown; problem?: string } {
     const { text, readError } = this.read();
     if (readError !== undefined) return { problem: `The file could not be read: ${readError}` };
     if (text === undefined) return {};
+
     const value = parseSettings(this.path, text);
-    return value === undefined ? { problem: `The file is not valid ${this.format}` } : { value };
+    if (value === undefined) return { problem: `The file is not valid ${this.format}` };
+
+    return { value };
   }
 
-  validate<Loaded>(validate: Validator<Loaded>): { loaded?: Loaded; problems: string[] } {
-    const { value, problem } = this.load();
-    if (value === undefined && problem === undefined) return { problems: [] };
-    const validated = problem ? { problems: [problem] } : validate(value);
-    if ("loaded" in validated) return { loaded: validated.loaded, problems: [] };
-    return { problems: validated.problems.map(appendFilePath(this.path)) };
-  }
-
-  replace<Loaded>(validate: Validator<Loaded>, value: unknown): string | undefined {
-    if (this.validate(validate).problems.length > 0)
-      return `${basename(this.path)} could not be read; fix it first`;
-    return this.write(value);
+  validatedBy<Loaded>(validate: Validator<Loaded>): ValidatedFile<Loaded> {
+    return new ValidatedFile(this, validate);
   }
 
   get format(): "YAML" | "JSON" {
@@ -104,5 +97,36 @@ export class SettingsFile {
   private serialize(value: unknown): string {
     if (!isYaml(this.path)) return `${JSON.stringify(value, null, 2)}\n`;
     return rewriteYaml(this.read().text ?? "", value);
+  }
+}
+
+export class ValidatedFile<Loaded> {
+  constructor(
+    private readonly file: SettingsFile,
+    private readonly validate: Validator<Loaded>,
+  ) {}
+
+  get path(): string {
+    return this.file.path;
+  }
+
+  load(): { loaded?: Loaded; problems: string[] } {
+    const nameFile = appendFilePath(this.path);
+
+    const { value, problem } = this.file.parse();
+    if (problem) return { problems: [nameFile(problem)] };
+    if (value === undefined) return { problems: [] };
+
+    const validated = this.validate(value);
+    if ("loaded" in validated) return { loaded: validated.loaded, problems: [] };
+
+    return { problems: validated.problems.map(nameFile) };
+  }
+
+  save(value: unknown): string | undefined {
+    const isUnreadable = this.load().problems.length > 0;
+    if (isUnreadable) return `${basename(this.path)} could not be read; fix it first`;
+
+    return this.file.write(value);
   }
 }

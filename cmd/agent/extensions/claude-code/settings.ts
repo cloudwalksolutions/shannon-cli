@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { Type } from "typebox";
 import { defineStrictObject, listSchemaProblems, type Validated } from "../devloop/schema.ts";
-import { SettingsFile } from "../devloop/settings-file.ts";
+import { SettingsFile, type ValidatedFile } from "../devloop/settings-file.ts";
 import defaults from "./defaults.json" with { type: "json" };
 import { LEVELS, type Level, type Use } from "./policy.ts";
 
@@ -29,18 +29,18 @@ function validate(value: unknown): Validated<Change> {
 
 export class Settings {
   private constructor(
-    private readonly userFile: SettingsFile,
-    private readonly projectFile: SettingsFile,
+    private readonly userFile: ValidatedFile<Change>,
+    private readonly projectFile: ValidatedFile<Change>,
     private readonly setByProject: Change,
     private chosen: Use,
     readonly problems: string[],
   ) {}
 
   static load({ cwd, agentDir }: Folders): Settings {
-    const userFile = SettingsFile.find(agentDir, FILE_NAME);
-    const projectFile = SettingsFile.find(join(cwd, ".shannon"), FILE_NAME);
-    const user = userFile.validate(validate);
-    const project = projectFile.validate(validate);
+    const userFile = SettingsFile.find(agentDir, FILE_NAME).validatedBy(validate);
+    const projectFile = SettingsFile.find(join(cwd, ".shannon"), FILE_NAME).validatedBy(validate);
+    const user = userFile.load();
+    const project = projectFile.load();
     const shipped = { level: defaults.level as Level, writes: defaults.writes };
     const chosen = { ...shipped, ...user.loaded, ...project.loaded };
     return new Settings(userFile, projectFile, project.loaded ?? {}, chosen, [
@@ -65,9 +65,6 @@ export class Settings {
   }
 
   private save(change: Change): string | undefined {
-    return this.userFile.replace(validate, {
-      ...this.userFile.validate(validate).loaded,
-      ...change,
-    });
+    return this.userFile.save({ ...this.userFile.load().loaded, ...change });
   }
 }

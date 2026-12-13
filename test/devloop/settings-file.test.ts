@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { Validator } from "../../cmd/agent/extensions/devloop/schema.ts";
 import { SettingsFile } from "../../cmd/agent/extensions/devloop/settings-file.ts";
 
 function writeFolder(files: Record<string, string> = {}) {
@@ -119,5 +120,41 @@ describe("a settings file written as YAML", () => {
     expect(readFileSync(path, "utf8")).toBe(
       "runners:\n  - name: go\n    command: [go, test, ./...]\n    cwd: api\n",
     );
+  });
+});
+
+describe("a settings file given its validator", () => {
+  const acceptNumbers: Validator<number> = (value) =>
+    typeof value === "number" ? { loaded: value } : { problems: ["is not a number"] };
+
+  const findCount = (text?: string) => {
+    const folder = writeFolder(text === undefined ? {} : { "count.json": text });
+
+    return new SettingsFile(join(folder, "count.json")).validatedBy(acceptNumbers);
+  };
+
+  it("names the file in a problem the validator finds", () => {
+    const count = findCount('"three"');
+
+    expect(count.load()).toEqual({ problems: [expect.stringContaining(count.path)] });
+  });
+
+  it("leaves a file it cannot read when asked to save", () => {
+    const count = findCount("{ broken");
+
+    const problem = count.save(4);
+
+    expect({ problem, text: readFileSync(count.path, "utf8") }).toEqual({
+      problem: expect.any(String),
+      text: "{ broken",
+    });
+  });
+
+  it("loads what it saved", () => {
+    const count = findCount();
+
+    count.save(4);
+
+    expect(count.load()).toEqual({ loaded: 4, problems: [] });
   });
 });
