@@ -2,6 +2,7 @@ import { Checkout, listForBranch } from "./checkout.ts";
 import {
   type Exec,
   type ExecFactory,
+  fillPlaceholders,
   type Row,
   readField,
   readRequiredField,
@@ -11,6 +12,7 @@ import {
 } from "./command.ts";
 import { isPlainObject, parseJson } from "./json.ts";
 import type { Provider, Run, RunsView } from "./runs.ts";
+import type { Failure } from "./test-runner.ts";
 
 export class Pipeline {
   constructor(
@@ -23,7 +25,9 @@ export class Pipeline {
     const list = (name: string) => this.list(exec, name);
     if (branch !== undefined) return listForBranch({ name: branch }, list);
     const defaultBranch = await this.readDefaultBranch(exec);
-    return defaultBranch ? listForBranch({ name: defaultBranch }, list) : new Checkout(exec).listForCurrentBranch(list);
+    return defaultBranch
+      ? listForBranch({ name: defaultBranch }, list)
+      : new Checkout(exec).listForCurrentBranch(list);
   }
 
   private async readDefaultBranch(exec: Exec): Promise<string | undefined> {
@@ -44,6 +48,11 @@ export class Pipeline {
     return this.parseRun(row);
   }
 
+  buildFailure(runId: string, report: string): Failure {
+    const command = fillPlaceholders(this.provider.logs ?? [], { id: runId });
+    return { name: runId, command, report, isExpected: false };
+  }
+
   async readLogs(run: Run, signal?: AbortSignal): Promise<string> {
     const { logs } = this.provider;
     if (!logs) throw new Error("This provider has no logs command");
@@ -51,12 +60,16 @@ export class Pipeline {
   }
 
   private async list(exec: Exec, branch: string): Promise<Run[]> {
-    return (await runJsonList(exec, this.provider.list, { branch })).map((row) => this.parseRun(row));
+    return (await runJsonList(exec, this.provider.list, { branch })).map((row) =>
+      this.parseRun(row),
+    );
   }
 
   private parseRun(row: Row): Run {
     const { list, fields, status } = this.provider;
-    const statusText = String(fields.status.map((field) => row[field]).find((value) => value) ?? "");
+    const statusText = String(
+      fields.status.map((field) => row[field]).find((value) => value) ?? "",
+    );
     const source = { command: list[0], item: "a run" };
     return {
       id: readRequiredField(row, fields.id, source),

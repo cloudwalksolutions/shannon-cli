@@ -96,7 +96,9 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
   }
 
   private openRun(run: Run): Promise<string | undefined> {
-    return run.url ? this.host.openInBrowser(run.url) : Promise.resolve(`${run.name} has no page to open`);
+    return run.url
+      ? this.host.openInBrowser(run.url)
+      : Promise.resolve(`${run.name} has no page to open`);
   }
 
   private actOnChosenRun(act: (runs: BranchRuns, run: Run) => void): () => void {
@@ -112,7 +114,11 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
       { key: PRS_KEYS.expand, hint: "runs", act: () => this.toggleChosenRuns() },
       { key: PRS_KEYS.open, hint: "open", act: () => void this.openChosen() },
       { key: PRS_KEYS.logs, hint: "logs", act: this.showChosenLogs },
-      { key: PRS_KEYS.watch, hint: "watch", act: this.actOnChosenRun((runs, run) => runs.toggleWatch(run)) },
+      {
+        key: PRS_KEYS.watch,
+        hint: "watch",
+        act: this.actOnChosenRun((runs, run) => runs.toggleWatch(run)),
+      },
       ...buildTellKeys({
         tell: this.actOnChosenRun((runs, run) => void runs.tellAgent(run)),
         toggle: this.actOnChosenRun((runs, run) => runs.toggleAutoTell(run)),
@@ -132,7 +138,9 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
     const { pr } = chosen;
     const title = await askForNewName(prompts, pr.title);
     if (!title) return;
-    const change = new OutsideChange(`Rename PR #${pr.id} to "${title}"?`, () => pullRequests.rename(pr, title));
+    const change = new OutsideChange(`Rename PR #${pr.id} to "${title}"?`, () =>
+      pullRequests.rename(pr, title),
+    );
     const outcome = await change.makeOnceConfirmed(prompts);
     switch (outcome.kind) {
       case "made":
@@ -155,7 +163,10 @@ export class PrsPanel extends RowsPanel<PrRow, PrRows> implements Panel {
   private async editScope(): Promise<void> {
     const { prompts, scopes } = this.host;
     const { scope } = this;
-    const searches = await prompts.askText(`Searches of ${scope}, one a line`, scopes.listSearches(scope).join("\n"));
+    const searches = await prompts.askText(
+      `Searches of ${scope}, one a line`,
+      scopes.listSearches(scope).join("\n"),
+    );
     if (searches === undefined) return;
     const refusal = scopes.change(scope, parseSearches(searches));
     this.rows.setNote(refusal);

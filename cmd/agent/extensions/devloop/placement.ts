@@ -1,4 +1,8 @@
-import type { ExtensionUIContext, KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionUIContext,
+  KeybindingsManager,
+  Theme,
+} from "@earendil-works/pi-coding-agent";
 import { type Component, getKeybindings, type TUI } from "@earendil-works/pi-tui";
 import type { FocusHandle, Keyboard } from "./keyboard.ts";
 import type { DevloopWindow } from "./window.ts";
@@ -9,7 +13,11 @@ const WIDGET_KEY = "devloop";
 
 export type PlacementUi = Pick<ExtensionUIContext, "custom" | "setWidget">;
 
-type BuildWindow = (tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matches">) => DevloopWindow;
+type BuildWindow = (
+  tui: TUI,
+  theme: Theme,
+  keybindings: Pick<KeybindingsManager, "matches">,
+) => DevloopWindow;
 
 type Hide = () => void;
 
@@ -41,7 +49,12 @@ export const placeFloating: Place = (ui, buildWindow, { focus, width, keyboard }
     },
     {
       overlay: true,
-      overlayOptions: { anchor: "top-right", width: `${width}%`, minWidth: MIN_COLUMNS, nonCapturing: true },
+      overlayOptions: {
+        anchor: "top-right",
+        width: `${width}%`,
+        minWidth: MIN_COLUMNS,
+        nonCapturing: true,
+      },
       onHandle: (handle) => {
         keyboard.attach(handle, { focus });
       },

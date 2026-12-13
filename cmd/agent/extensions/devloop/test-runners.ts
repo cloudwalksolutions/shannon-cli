@@ -5,7 +5,11 @@ import { syncWithDefinitions } from "./sync-with-definitions.ts";
 import { type RunnerStatus, TestRunner } from "./test-runner.ts";
 
 type World = {
-  run(runner: RunnerDefinition, signal: AbortSignal, onOutput: (output: string) => void): Promise<RunResult>;
+  run(
+    runner: RunnerDefinition,
+    signal: AbortSignal,
+    onOutput: (output: string) => void,
+  ): Promise<RunResult>;
   reports: AgentReports;
   redraw(): void;
   file: Pick<RunnersFile, "load" | "save">;
@@ -13,7 +17,8 @@ type World = {
 
 const isRunning = (runner: TestRunner) => runner.status === "running";
 
-const validateStopped = (runner: TestRunner) => (isRunning(runner) ? `Stop ${runner.name} first` : undefined);
+const validateStopped = (runner: TestRunner) =>
+  isRunning(runner) ? `Stop ${runner.name} first` : undefined;
 
 export class TestRunners {
   private readonly stopAllController = new AbortController();
@@ -49,9 +54,12 @@ export class TestRunners {
     const current = this.runners.find((runner) => runner.name === name);
     if (!current) return `${name} is no longer in the file`;
     const others = this.runners.filter((other) => other !== current);
-    const refusal = validateStopped(current) ?? validateRunner(definition, this.listDefinitions(others));
+    const refusal =
+      validateStopped(current) ?? validateRunner(definition, this.listDefinitions(others));
     if (refusal) return refusal;
-    return this.save(this.runners.map((other) => (other === current ? this.buildRunner(definition) : other)));
+    return this.save(
+      this.runners.map((other) => (other === current ? this.buildRunner(definition) : other)),
+    );
   }
 
   remove({ name }: TestRunner): string | undefined {
@@ -73,7 +81,12 @@ export class TestRunners {
   private syncWithFile(): string[] {
     const { definitions, problems } = this.world.file.load();
     if (!definitions || problems.length > 0) return problems;
-    this.list = syncWithDefinitions(this.runners, definitions, (definition) => this.buildRunner(definition), isRunning);
+    this.list = syncWithDefinitions(
+      this.runners,
+      definitions,
+      (definition) => this.buildRunner(definition),
+      isRunning,
+    );
     return [];
   }
 
@@ -99,7 +112,8 @@ export class TestRunners {
     this.world.redraw();
     const result = await running;
     if (this.stopAllController.signal.aborted) return;
-    if (result) this.world.reports.reportFinish(runner.name, runner.buildReport());
+    if (result)
+      this.world.reports.reportFinish(runner.name, runner.buildReport(), runner.findFailure());
     this.world.redraw();
   }
 

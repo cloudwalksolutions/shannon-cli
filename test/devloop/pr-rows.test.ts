@@ -9,7 +9,10 @@ const idle = { focused: false, rows: 8 };
 describe("PrRows", () => {
   it("shows why PRs could not be listed, within the width", () => {
     const rows = new PrRows(stubPaint);
-    rows.showPrs({ branch: "main", error: "gh: not logged in to any hosts. Run gh auth login to authenticate." });
+    rows.showPrs({
+      branch: "main",
+      error: "gh: not logged in to any hosts. Run gh auth login to authenticate.",
+    });
 
     const lines = rows.render(30, idle);
 
@@ -44,7 +47,10 @@ describe("PrRows", () => {
     const rows = new PrRows(stubPaint);
     rows.showPrs({
       branch: "feat/login",
-      items: [pr("12", "Speed up the build cache", "perf/cache"), pr("9", "Sign in with SSO", "feat/login")],
+      items: [
+        pr("12", "Speed up the build cache", "perf/cache"),
+        pr("9", "Sign in with SSO", "feat/login"),
+      ],
     });
 
     expect(rows.render(24, idle).map(stripVTControlCharacters)).toEqual([
@@ -55,13 +61,19 @@ describe("PrRows", () => {
 
   it("shows at most eight PRs, scrolling to keep the chosen one in view", () => {
     const rows = new PrRows(stubPaint);
-    rows.showPrs({ branch: "main", items: Array.from({ length: 12 }, (_, i) => pr(String(i + 1), "t")) });
+    rows.showPrs({
+      branch: "main",
+      items: Array.from({ length: 12 }, (_, i) => pr(String(i + 1), "t")),
+    });
     const first = rows.render(40, idle);
 
     rows.move(9);
     const lines = rows.render(40, idle);
 
-    expect({ first: [first.length, first[0]], scrolled: [lines.length, lines[0], lines.at(-1)] }).toEqual({
+    expect({
+      first: [first.length, first[0]],
+      scrolled: [lines.length, lines[0], lines.at(-1)],
+    }).toEqual({
       first: [8, "  #1 t"],
       scrolled: [8, "  #3 t", "  #10 t"],
     });
@@ -82,12 +94,19 @@ describe("PrRows", () => {
 
   it("starts on the pinned PR and moves the selection, showing it while focused", () => {
     const rows = new PrRows(bracketedBg);
-    rows.showPrs({ branch: "feat/login", items: [pr("12", "Cache", "perf/cache"), pr("9", "SSO", "feat/login")] });
+    rows.showPrs({
+      branch: "feat/login",
+      items: [pr("12", "Cache", "perf/cache"), pr("9", "SSO", "feat/login")],
+    });
     const first = rows.chosen()?.pr.id;
 
     rows.move(1);
 
-    expect({ first, next: rows.chosen()?.pr.id, lines: rows.render(40, { ...idle, focused: true }) }).toEqual({
+    expect({
+      first,
+      next: rows.chosen()?.pr.id,
+      lines: rows.render(40, { ...idle, focused: true }),
+    }).toEqual({
       first: "9",
       next: "12",
       lines: ["● #9 SSO", "[  #12 Cache]"],

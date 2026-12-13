@@ -217,6 +217,8 @@ const claudeHelpOutput = "Claude Code - starts an interactive session --print --
 
 const claudeResultOutput = `{"type":"result","subtype":"success","is_error":false,"result":"Claude Code says the build is fine."}`
 
+const claudeCause = "The runner only ever exits with 1."
+
 func installSpyClaude() (readCalls func() string) {
 	dir := GinkgoT().TempDir()
 	claude := filepath.Join(dir, nameExecutable("claude"))
@@ -578,5 +580,29 @@ var _ = Describe("shannon, with its agent", func() {
 		Expect(readClaudeCalls()).To(ContainSubstring(
 			" --settings " + filepath.Join(dev.home, ".shannon", "bin", "claude-denials.json") + "\n",
 		))
+	})
+
+	It("has Claude Code find the cause of a test run that fails on the model, under Shannon's denials and able to run only that runner", func() {
+		if runtime.GOOS == "windows" {
+			Skip("no pseudo-terminal to drive on Windows")
+		}
+		GinkgoT().Setenv("TMUX", "")
+		installSpyClaude()
+		dev.tools.setReplies("", spyReply{"Prefix": "-p", "Out": claudeCause})
+		dev.shannon.setFirstReply(formatToolCallReply(toolCall{"run_test_runner", map[string]any{"name": "broken"}}))
+		repo := createTestProject()
+		var session *terminal
+		dev.env.Exec = buildTerminalExec(repo, &session)
+		Expect(cmd.Run(nil, dev.env)).To(Succeed())
+		Eventually(session.ReadOutput, packageInstallTimeout).Should(ContainSubstring("This terminal does not send"))
+
+		Eventually(session.ReadAfterTyping("run the broken tests")).Should(ContainSubstring("broken"))
+		session.Type(enter)
+
+		Eventually(dev.tools.readCalls, time.Minute).Should(SatisfyAll(
+			ContainSubstring(" Bash(false) "),
+			ContainSubstring(" --settings "+filepath.Join(dev.home, ".shannon", "bin", "claude-denials.json")+"\n"),
+		))
+		Eventually(dev.shannon.readRequestBodies, time.Minute).Should(ContainSubstring(claudeCause))
 	})
 })

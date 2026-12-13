@@ -9,7 +9,8 @@ export const innerWidth = (width: number) => Math.max(width - 4, 0);
 
 export const footerWidth = (width: number) => Math.max(innerWidth(width) - 1, 0);
 
-export const truncate = (text: string, width: number, pad = false) => truncateToWidth(text, width, "…", pad);
+export const truncate = (text: string, width: number, pad = false) =>
+  truncateToWidth(text, width, "…", pad);
 
 const MIN_BOX_WIDTH = "╭─  ╮".length;
 
@@ -25,7 +26,9 @@ export function drawFrame(theme: Paint, edges: Edges, body: string[], width: num
   const badgeWidth = badge ? visibleWidth(badge) + 4 : 0;
   const heading = truncate(title, Math.max(inner - 1 - badgeWidth, 0));
   const titleRule = repeatDash(width - 5 - visibleWidth(heading) - badgeWidth);
-  const corner = badge ? `${paintBorder("─ ")}${theme.fg("muted", badge)}${paintBorder(" ─╮")}` : paintBorder("╮");
+  const corner = badge
+    ? `${paintBorder("─ ")}${theme.fg("muted", badge)}${paintBorder(" ─╮")}`
+    : paintBorder("╮");
   const hints = truncate(footer ?? "", footerWidth(width));
   const bottom = footer
     ? `${paintBorder("╰─ ")}${theme.fg("muted", hints)} ${paintBorder(`${repeatDash(width - 5 - visibleWidth(hints))}╯`)}`

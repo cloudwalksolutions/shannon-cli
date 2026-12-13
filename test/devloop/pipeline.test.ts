@@ -23,7 +23,10 @@ describe("Pipeline", () => {
 
     expect({ named, checkedOut, asked: calls.filter(([command]) => command === "ci") }).toEqual({
       named: { branch: "main", items: [{ id: "1", name: "build", url: "", status: "pass" }] },
-      checkedOut: { branch: "feature", items: [{ id: "1", name: "build", url: "", status: "pass" }] },
+      checkedOut: {
+        branch: "feature",
+        items: [{ id: "1", name: "build", url: "", status: "pass" }],
+      },
       asked: [
         ["ci", "runs", "main"],
         ["ci", "runs", "feature"],
@@ -37,11 +40,17 @@ describe("Pipeline", () => {
     const answering = (defaultBranch: { stdout: string; code: number }) =>
       spyExec(async (command, args) => {
         if (command === "git") return { stdout: "feature\n", stderr: "", code: 0 };
-        return args[0] === "default-branch" ? { ...defaultBranch, stderr: "" } : { stdout: runs, stderr: "", code: 0 };
+        return args[0] === "default-branch"
+          ? { ...defaultBranch, stderr: "" }
+          : { stdout: runs, stderr: "", code: 0 };
       }).exec;
 
-    const named = await new Pipeline(naming, () => answering({ stdout: "trunk\n", code: 0 })).listRuns(undefined);
-    const failing = await new Pipeline(naming, () => answering({ stdout: "", code: 1 })).listRuns(undefined);
+    const named = await new Pipeline(naming, () =>
+      answering({ stdout: "trunk\n", code: 0 }),
+    ).listRuns(undefined);
+    const failing = await new Pipeline(naming, () => answering({ stdout: "", code: 1 })).listRuns(
+      undefined,
+    );
 
     expect([named.branch, failing.branch]).toEqual(["trunk", "feature"]);
   });
@@ -61,7 +70,10 @@ describe("Pipeline", () => {
 
     expect([
       await runsWith({ git: { stderr: "fatal: not a git repository\n", code: 128 } }),
-      await runsWith({ git: { stdout: "feat/login\n" }, ci: { stderr: "ci: please log in\n", code: 4 } }),
+      await runsWith({
+        git: { stdout: "feat/login\n" },
+        ci: { stderr: "ci: please log in\n", code: 4 },
+      }),
     ]).toEqual([
       { branch: "", error: "Not a git repository" },
       { branch: "feat/login", error: "ci: please log in" },
@@ -79,13 +91,21 @@ describe("Pipeline", () => {
       broken: await failure(new Pipeline(provider, () => broken.exec).readLogs(run("7"))),
       none: await failure(new Pipeline(withoutLogs, () => working.exec).readLogs(run("7"))),
       ran: working.calls.length,
-    }).toEqual({ logs: "compiled\n", broken: "no such run", none: "This provider has no logs command", ran: 1 });
+    }).toEqual({
+      logs: "compiled\n",
+      broken: "no such run",
+      none: "This provider has no logs command",
+      ran: 1,
+    });
   });
 
   it("looks up nothing, running nothing, when its provider has no command to look up a run", async () => {
     const { exec, calls } = spyExecWithReplies({});
 
-    expect({ found: await new Pipeline(provider, () => exec).lookUp(run("7")), ran: calls }).toEqual({
+    expect({
+      found: await new Pipeline(provider, () => exec).lookUp(run("7")),
+      ran: calls,
+    }).toEqual({
       found: undefined,
       ran: [],
     });

@@ -32,7 +32,9 @@ describe("OutsideChange", () => {
     const asked: string[] = [];
     const { change, made } = buildChange();
 
-    const outcome = await change.makeOnceConfirmed({ confirm: async (question) => Boolean(asked.push(question)) });
+    const outcome = await change.makeOnceConfirmed({
+      confirm: async (question) => Boolean(asked.push(question)),
+    });
 
     expect({ asked, made, outcome }).toEqual({
       asked: ["Rename PR #9 on GitHub?"],

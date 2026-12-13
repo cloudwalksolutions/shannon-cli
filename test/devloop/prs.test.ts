@@ -72,11 +72,14 @@ describe("PRs listed by the pull requests", () => {
     ["id", { title: "SSO", headRefName: "feat/login", url: "u" }, "gh printed a PR with no number"],
     ["title", { number: 4, headRefName: "feat/login", url: "u" }, "gh printed a PR with no title"],
     ["branch", { number: 4, title: "SSO", url: "u" }, "gh printed a PR with no headRefName"],
-  ])("fail naming the field when a PR has no %s, in place of a PR called undefined", async (_field, row, why) => {
-    const listed = await listMinePrs({ gh: { stdout: JSON.stringify([row]) } });
+  ])(
+    "fail naming the field when a PR has no %s, in place of a PR called undefined",
+    async (_field, row, why) => {
+      const listed = await listMinePrs({ gh: { stdout: JSON.stringify([row]) } });
 
-    expect(listed.error).toBe(why);
-  });
+      expect(listed.error).toBe(why);
+    },
+  );
 
   it("leave a PR's page empty when the row names none", async () => {
     const row = { number: 4, title: "SSO", headRefName: "feat/login" };
@@ -98,7 +101,8 @@ describe("PRs listed by the pull requests", () => {
       "review-requested:@me": [pr(2, "both"), pr(1, "theirs")],
     };
     const exec = async (command: string, args: string[]) => ({
-      stdout: command === "git" ? "main\n" : JSON.stringify(found[args[args.indexOf("--search") + 1]]),
+      stdout:
+        command === "git" ? "main\n" : JSON.stringify(found[args[args.indexOf("--search") + 1]]),
       stderr: "",
       code: 0,
     });

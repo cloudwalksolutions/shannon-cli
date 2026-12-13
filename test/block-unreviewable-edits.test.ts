@@ -2,7 +2,11 @@ import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import editGuard, { denialReason, loadRules, USE_TOOLS } from "../cmd/agent/extensions/block-unreviewable-edits.ts";
+import editGuard, {
+  denialReason,
+  loadRules,
+  USE_TOOLS,
+} from "../cmd/agent/extensions/block-unreviewable-edits.ts";
 import { loadExtension } from "./extension.ts";
 
 const agentDir = resolve(import.meta.dirname, "../cmd/agent");
@@ -12,12 +16,15 @@ type ToolCall = { toolName: string; input: object };
 
 function onToolCall(call: ToolCall, installedIn = agentDir) {
   vi.stubEnv("PI_CODING_AGENT_DIR", installedIn);
-  return loadExtension(editGuard).handlerOf<(event: ToolCall) => Promise<unknown>>("tool_call")(call);
+  return loadExtension(editGuard).handlerOf<(event: ToolCall) => Promise<unknown>>("tool_call")(
+    call,
+  );
 }
 
 describe("the shipped edit guard rules", () => {
   it("block each way of changing a file that leaves no reviewable diff, saying which", () => {
-    const blocked = (command: string) => denialReason(command, shipped)?.replace(`. ${USE_TOOLS}`, "");
+    const blocked = (command: string) =>
+      denialReason(command, shipped)?.replace(`. ${USE_TOOLS}`, "");
 
     expect({
       sed: blocked("sed -i s/red/green/ notes.txt"),
@@ -60,12 +67,15 @@ describe("the shipped edit guard rules", () => {
     ];
 
     expect(
-      edits.filter((command) => !denialReason(command, shipped)?.startsWith("Blocked: sed in-place edit")),
+      edits.filter(
+        (command) => !denialReason(command, shipped)?.startsWith("Blocked: sed in-place edit"),
+      ),
     ).toEqual([]);
   });
 
   it("block perl's, ruby's and awk's in-place edits however their flags are written, and editors run as scripts", () => {
-    const blocked = (command: string) => denialReason(command, shipped)?.replace(`. ${USE_TOOLS}`, "");
+    const blocked = (command: string) =>
+      denialReason(command, shipped)?.replace(`. ${USE_TOOLS}`, "");
 
     expect({
       perlAfterARecordSeparator: blocked("perl -0pi -e 's/a/b/' main.go"),
@@ -117,9 +127,13 @@ describe("the shipped edit guard rules", () => {
       "python3 manage.py test; grep -rn write_text .",
       "python3 -c \"print(open('main.py').read())\"",
     ];
-    const denied = (command: string) => denialReason(command, shipped)?.startsWith("Blocked: script that writes files");
+    const denied = (command: string) =>
+      denialReason(command, shipped)?.startsWith("Blocked: script that writes files");
 
-    expect({ missed: writes.filter((command) => !denied(command)), wronglyBlocked: reads.filter(denied) }).toEqual({
+    expect({
+      missed: writes.filter((command) => !denied(command)),
+      wronglyBlocked: reads.filter(denied),
+    }).toEqual({
       missed: [],
       wronglyBlocked: [],
     });
@@ -169,7 +183,10 @@ describe("the shipped edit guard rules", () => {
     ];
     const denied = (command: string) => denialReason(command, shipped) !== undefined;
 
-    expect({ missed: writes.filter((command) => !denied(command)), wronglyBlocked: harmless.filter(denied) }).toEqual({
+    expect({
+      missed: writes.filter((command) => !denied(command)),
+      wronglyBlocked: harmless.filter(denied),
+    }).toEqual({
       missed: [],
       wronglyBlocked: [],
     });
@@ -192,20 +209,29 @@ describe("the shipped edit guard rules", () => {
       "echo done > notes.txt",
     ];
 
-    expect(allowed.map((command) => denialReason(command, shipped))).toEqual(allowed.map(() => undefined));
+    expect(allowed.map((command) => denialReason(command, shipped))).toEqual(
+      allowed.map(() => undefined),
+    );
   });
 });
 
 describe("the edit guard extension", () => {
   it("blocks a bash call the rules deny, telling the agent what to use instead", async () => {
-    expect(await onToolCall({ toolName: "bash", input: { command: "sed -i s/a/b/ main.go" } })).toEqual({
+    expect(
+      await onToolCall({ toolName: "bash", input: { command: "sed -i s/a/b/ main.go" } }),
+    ).toEqual({
       block: true,
       reason: `Blocked: sed in-place edit. ${USE_TOOLS}`,
     });
   });
 
   it("blocks the same edit sent through the background-task tool, which is a shell too", async () => {
-    expect(await onToolCall({ toolName: "bg_run", input: { name: "x", command: "sed -i s/a/b/ main.go" } })).toEqual({
+    expect(
+      await onToolCall({
+        toolName: "bg_run",
+        input: { name: "x", command: "sed -i s/a/b/ main.go" },
+      }),
+    ).toEqual({
       block: true,
       reason: `Blocked: sed in-place edit. ${USE_TOOLS}`,
     });
@@ -216,14 +242,19 @@ describe("the edit guard extension", () => {
     copyFileSync(resolve(agentDir, "edit-guard.json"), join(withoutPermissions, "edit-guard.json"));
 
     expect(
-      await onToolCall({ toolName: "bash", input: { command: "sed -i s/a/b/ main.go" } }, withoutPermissions),
+      await onToolCall(
+        { toolName: "bash", input: { command: "sed -i s/a/b/ main.go" } },
+        withoutPermissions,
+      ),
     ).toMatchObject({ block: true });
   });
 
   it("blocks every shell call, saying why, when its own rules cannot be read", async () => {
     const withoutRules = mkdtempSync(join(tmpdir(), "guard-"));
 
-    expect(await onToolCall({ toolName: "bash", input: { command: "go test ./..." } }, withoutRules)).toEqual({
+    expect(
+      await onToolCall({ toolName: "bash", input: { command: "go test ./..." } }, withoutRules),
+    ).toEqual({
       block: true,
       reason: expect.stringContaining(join(withoutRules, "edit-guard.json")),
     });
@@ -231,10 +262,18 @@ describe("the edit guard extension", () => {
 
   it("blocks every shell call, naming the sign, when its rules hold a sign of no kind it knows", async () => {
     const withAnUnknownSign = mkdtempSync(join(tmpdir(), "guard-"));
-    const rules = { ...shipped, rules: [{ reason: "x", commands: ["sed"], signs: [{ flg: "i" }] }] };
+    const rules = {
+      ...shipped,
+      rules: [{ reason: "x", commands: ["sed"], signs: [{ flg: "i" }] }],
+    };
     writeFileSync(join(withAnUnknownSign, "edit-guard.json"), JSON.stringify(rules));
 
-    expect(await onToolCall({ toolName: "bash", input: { command: "go test ./..." } }, withAnUnknownSign)).toEqual({
+    expect(
+      await onToolCall(
+        { toolName: "bash", input: { command: "go test ./..." } },
+        withAnUnknownSign,
+      ),
+    ).toEqual({
       block: true,
       reason: expect.stringContaining('{"flg":"i"}'),
     });

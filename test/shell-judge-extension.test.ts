@@ -2,7 +2,12 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type Ask, judgingShell, LINK, modelChosenIn } from "../cmd/agent/extensions/shell-judge.ts";
+import {
+  type Ask,
+  judgingShell,
+  LINK,
+  modelChosenIn,
+} from "../cmd/agent/extensions/shell-judge.ts";
 import { loadExtension } from "./extension.ts";
 
 type Authorizes = (ask: Ask) => Promise<unknown>;
@@ -21,7 +26,9 @@ function startJudgeSession(models: Answering[], { chosen }: { chosen?: string } 
       registered[name] = authorize;
       return () => delete registered[name];
     },
-    checkPermission: (_surface: string, path = "") => ({ state: path === "/project/.env" ? "deny" : "allow" }),
+    checkPermission: (_surface: string, path = "") => ({
+      state: path === "/project/.env" ? "deny" : "allow",
+    }),
   };
   const judging = judgingShell(
     async () => permissions,
@@ -41,7 +48,8 @@ function startJudgeSession(models: Answering[], { chosen }: { chosen?: string } 
       },
     },
   });
-  const emitReady = () => session.listenerOn<(data: unknown) => void>("permissions:ready")({ sessionId: "s1" });
+  const emitReady = () =>
+    session.listenerOn<(data: unknown) => void>("permissions:ready")({ sessionId: "s1" });
   return { session, emitReady, registered, asked, sent, registrations: () => registrations };
 }
 
@@ -90,22 +98,28 @@ describe("the shell judge, plugged into the permission system", () => {
     ["has no service for the session", async () => undefined],
     ["is not installed", async () => Promise.reject(new Error("Cannot find module"))],
     ["announces a session with no id", async () => Promise.reject(new Error("never asked"))],
-  ])("does nothing, and fails nothing, when the permission system %s", async (_state, permissionsOf) => {
-    const failures: unknown[] = [];
-    const noted = (failure: unknown) => failures.push(failure);
-    process.on("unhandledRejection", noted);
-    const judging = judgingShell(permissionsOf, () => undefined);
-    const listen = loadExtension(judging).listenerOn<(data: unknown) => void>("permissions:ready");
+  ])(
+    "does nothing, and fails nothing, when the permission system %s",
+    async (_state, permissionsOf) => {
+      const failures: unknown[] = [];
+      const noted = (failure: unknown) => failures.push(failure);
+      process.on("unhandledRejection", noted);
+      const judging = judgingShell(permissionsOf, () => undefined);
+      const listen =
+        loadExtension(judging).listenerOn<(data: unknown) => void>("permissions:ready");
 
-    listen({ sessionId: _state.includes("no id") ? null : "s1" });
-    await settle();
-    process.off("unhandledRejection", noted);
+      listen({ sessionId: _state.includes("no id") ? null : "s1" });
+      await settle();
+      process.off("unhandledRejection", noted);
 
-    expect(failures).toEqual([]);
-  });
+      expect(failures).toEqual([]);
+    },
+  );
 
   it("leaves an ask from a written rule to the user", async () => {
-    const { emitReady, registered, asked } = startJudgeSession([{ provider: "local", id: "qwen", answers: "ALLOW" }]);
+    const { emitReady, registered, asked } = startJudgeSession([
+      { provider: "local", id: "qwen", answers: "ALLOW" },
+    ]);
     emitReady();
     await settle();
 
@@ -122,7 +136,9 @@ describe("the shell judge, plugged into the permission system", () => {
     ["the catch-all", "*"],
     ["an unclear wrapper", "<indirection-bash-wrapper>"],
   ])("puts an ask from %s to the model", async (_what, matchedPattern) => {
-    const { emitReady, registered, asked } = startJudgeSession([{ provider: "local", id: "qwen", answers: "ALLOW" }]);
+    const { emitReady, registered, asked } = startJudgeSession([
+      { provider: "local", id: "qwen", answers: "ALLOW" },
+    ]);
     emitReady();
     await settle();
 
@@ -143,7 +159,10 @@ describe("the shell judge, plugged into the permission system", () => {
     await settle();
 
     expect({
-      aPath: await registered[LINK]({ command: "cat .env", accessIntent: { surface: "path_read" } }),
+      aPath: await registered[LINK]({
+        command: "cat .env",
+        accessIntent: { surface: "path_read" },
+      }),
       aTool: await registered[LINK]({ surface: "write" }),
       asked,
     }).toEqual({ aPath: { kind: "defer" }, aTool: { kind: "defer" }, asked: [] });
@@ -165,24 +184,34 @@ describe("the shell judge, plugged into the permission system", () => {
   });
 
   it("refuses a command that names a path the permission rules deny, read from the session's folder, and asks no model", async () => {
-    const { emitReady, registered, asked } = startJudgeSession([{ provider: "local", id: "qwen", answers: "ALLOW" }]);
+    const { emitReady, registered, asked } = startJudgeSession([
+      { provider: "local", id: "qwen", answers: "ALLOW" },
+    ]);
     emitReady();
     await settle();
 
     expect({
       verdict: await registered[LINK]({ surface: "bash", command: `sh -c "head -1 '.env'"` }),
       asked,
-    }).toEqual({ verdict: { kind: "deny", reason: "it names .env, which your path rules deny" }, asked: [] });
+    }).toEqual({
+      verdict: { kind: "deny", reason: "it names .env, which your path rules deny" },
+      asked: [],
+    });
   });
 
   it("shows the model every part of a chain that needs a decision, since its answer covers them all", async () => {
-    const { emitReady, registered, sent } = startJudgeSession([{ provider: "shannon", id: "coder", answers: "ALLOW" }]);
+    const { emitReady, registered, sent } = startJudgeSession([
+      { provider: "shannon", id: "coder", answers: "ALLOW" },
+    ]);
     emitReady();
     await settle();
 
     await registered[LINK]({
       command: "f=notes.txt",
-      accessIntent: { surface: "bash", askingUnits: [{ command: "f=notes.txt" }, { command: 'cat "$f"' }] },
+      accessIntent: {
+        surface: "bash",
+        askingUnits: [{ command: "f=notes.txt" }, { command: 'cat "$f"' }],
+      },
     });
 
     expect(sent).toEqual(['f=notes.txt\ncat "$f"']);
@@ -195,13 +224,20 @@ describe("the shell judge, plugged into the permission system", () => {
     emitReady();
     await settle();
     const called = session.handlerOf<(event: unknown) => void>("tool_call");
-    called({ toolCallId: "c1", toolName: "bash", input: { command: 'f=notes.txt; git status; cat "$f"' } });
+    called({
+      toolCallId: "c1",
+      toolName: "bash",
+      input: { command: 'f=notes.txt; git status; cat "$f"' },
+    });
     called({ toolCallId: "c2", toolName: "read", input: { path: "README.md" } });
 
     await registered[LINK]({
       toolCallId: "c1",
       command: "f=notes.txt",
-      accessIntent: { surface: "bash", askingUnits: [{ command: "f=notes.txt" }, { command: 'cat "$f"' }] },
+      accessIntent: {
+        surface: "bash",
+        askingUnits: [{ command: "f=notes.txt" }, { command: 'cat "$f"' }],
+      },
     });
 
     expect(sent).toEqual(['f=notes.txt; git status; cat "$f"']);
@@ -240,22 +276,25 @@ describe("the shell judge, plugged into the permission system", () => {
     ["names one", "anthropic/small", ["anthropic/small"]],
     ["names one that is not connected", "acme/missing", ["local/shannon-qwen"]],
     ["names none", undefined, ["local/shannon-qwen"]],
-  ])("asks the model the developer chose first, when their setting %s", async (_state, chosen, firstAsked) => {
-    const { emitReady, registered, asked } = startJudgeSession(
-      [
-        { provider: "anthropic", id: "small", answers: "ALLOW" },
-        { provider: "local", id: "shannon-qwen", answers: "ALLOW" },
-        { provider: "shannon", id: "coder", answers: "ALLOW" },
-      ],
-      { chosen },
-    );
-    emitReady();
-    await settle();
+  ])(
+    "asks the model the developer chose first, when their setting %s",
+    async (_state, chosen, firstAsked) => {
+      const { emitReady, registered, asked } = startJudgeSession(
+        [
+          { provider: "anthropic", id: "small", answers: "ALLOW" },
+          { provider: "local", id: "shannon-qwen", answers: "ALLOW" },
+          { provider: "shannon", id: "coder", answers: "ALLOW" },
+        ],
+        { chosen },
+      );
+      emitReady();
+      await settle();
 
-    await registered[LINK]({ surface: "bash", command: "cat notes.txt" });
+      await registered[LINK]({ surface: "bash", command: "cat notes.txt" });
 
-    expect(asked).toEqual(firstAsked);
-  });
+      expect(asked).toEqual(firstAsked);
+    },
+  );
 
   it("falls back to the session's own model when the local one cannot be reached", async () => {
     const { emitReady, registered, asked } = startJudgeSession([
@@ -268,6 +307,9 @@ describe("the shell judge, plugged into the permission system", () => {
     expect({
       verdict: await registered[LINK]({ accessIntent: { surface: "bash" }, command: "cat .en?" }),
       asked,
-    }).toEqual({ verdict: { kind: "deny", reason: "it reads .env" }, asked: ["local/down", "shannon/coder"] });
+    }).toEqual({
+      verdict: { kind: "deny", reason: "it reads .env" },
+      asked: ["local/down", "shannon/coder"],
+    });
   });
 });

@@ -12,7 +12,10 @@ const NameParams = Type.Object({
 const LogsParams = Type.Object({
   ...NameParams.properties,
   lines: Type.Optional(
-    Type.Integer({ minimum: 1, description: `How many of its last lines, ${DEFAULT_LOG_LINES} if left out` }),
+    Type.Integer({
+      minimum: 1,
+      description: `How many of its last lines, ${DEFAULT_LOG_LINES} if left out`,
+    }),
   ),
 });
 
@@ -29,18 +32,27 @@ const StartParams = Type.Object({
 
 type ToolParams = Static<typeof LogsParams> & Static<typeof StartParams>;
 
+export type ToolAnswer = { text: string; details: object };
+
 export type AgentTool<Params extends TObject = TObject> = {
   name: string;
   description: string;
   parameters: Params;
-  execute(params: Static<Params>): Promise<string>;
+  execute(params: Static<Params>): Promise<string | ToolAnswer>;
 };
 
-type Programs = Pick<ProjectPrograms, "all" | "find" | "startOrRestart" | "stop" | "checkPorts" | "addCopy">;
+export const toToolAnswer = (answer: string | ToolAnswer): ToolAnswer =>
+  typeof answer === "string" ? { text: answer, details: {} } : answer;
+
+type Programs = Pick<
+  ProjectPrograms,
+  "all" | "find" | "startOrRestart" | "stop" | "checkPorts" | "addCopy"
+>;
 
 function describeStatus(program: Program): string {
   if (program.status === "elsewhere") return "runs elsewhere";
-  if (program.isOnOlderDefinition) return `${program.status} an older definition (restart it to use the file's)`;
+  if (program.isOnOlderDefinition)
+    return `${program.status} an older definition (restart it to use the file's)`;
   return program.status;
 }
 
@@ -74,7 +86,8 @@ export function buildProgramTools(programs: Programs): AgentTool[] {
     const program = instance === undefined ? found : programs.addCopy(found, instance);
     if (typeof program === "string") return program;
     await programs.startOrRestart(program);
-    if (!isServer(program)) return `${program.name} ${program.status === "pass" ? "passed" : describeFailure(program)}`;
+    if (!isServer(program))
+      return `${program.name} ${program.status === "pass" ? "passed" : describeFailure(program)}`;
     if (program.status === "elsewhere") return describeRunningElsewhere(program);
     return program.status === "running" ? `${program.name} is running` : describeFailure(program);
   };
@@ -92,16 +105,20 @@ export function buildProgramTools(programs: Programs): AgentTool[] {
       parameters: Type.Object({}),
       execute: async () => {
         await programs.checkPorts();
-        if (!programs.all) return "This project has no .shannon/programs.yaml, so there are no programs to start.";
+        if (!programs.all)
+          return "This project has no .shannon/programs.yaml, so there are no programs to start.";
         return programs.all.map(describeProgram).join("\n");
       },
     },
     {
       name: "read_program_logs",
-      description: "Read the last lines one of the project's programs has printed since Shannon started it.",
+      description:
+        "Read the last lines one of the project's programs has printed since Shannon started it.",
       parameters: LogsParams,
       execute: findThenRun((program, { lines = DEFAULT_LOG_LINES }) => {
-        return takeLastLines(program.readOutput() ?? "", lines) || `${program.name} has printed nothing`;
+        return (
+          takeLastLines(program.readOutput() ?? "", lines) || `${program.name} has printed nothing`
+        );
       }),
     },
     {

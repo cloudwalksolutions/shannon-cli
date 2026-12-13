@@ -15,13 +15,19 @@ export class Checkout {
     try {
       const git = await this.exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]);
       if (git.code === 0) return parseBranch(git.stdout.trim());
-      return { error: /not a git repository/i.test(git.stderr) ? "Not a git repository" : describeFailure("git", git) };
+      return {
+        error: /not a git repository/i.test(git.stderr)
+          ? "Not a git repository"
+          : describeFailure("git", git),
+      };
     } catch (error) {
       return { error: (error as Error).message };
     }
   }
 
-  async listForCurrentBranch<T>(list: (name: string) => Promise<T[]>): Promise<{ branch: string } & Listing<T>> {
+  async listForCurrentBranch<T>(
+    list: (name: string) => Promise<T[]>,
+  ): Promise<{ branch: string } & Listing<T>> {
     return listForBranch(await this.readCurrentBranch(), list);
   }
 }

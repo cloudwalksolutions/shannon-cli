@@ -19,7 +19,11 @@ describe("TestRunner", () => {
 
   it("is idle until it runs, then running with its time so far, then as its run went", async () => {
     const runner = buildRunner(() => resolveAfter(1000, passed));
-    const readState = () => ({ status: runner.status, elapsed: runner.readElapsedMs(), lastMs: runner.readLastMs() });
+    const readState = () => ({
+      status: runner.status,
+      elapsed: runner.readElapsedMs(),
+      lastMs: runner.readLastMs(),
+    });
     const before = readState();
 
     void runner.run();
@@ -57,7 +61,10 @@ describe("TestRunner", () => {
     const whileItEnds = { status: runner.status, commandStopped: signals[0].aborted };
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect([whileItEnds, runner.status]).toEqual([{ status: "stopping", commandStopped: true }, "stopped"]);
+    expect([whileItEnds, runner.status]).toEqual([
+      { status: "stopping", commandStopped: true },
+      "stopped",
+    ]);
   });
 
   it("holds what its command has printed so far while it runs, and not the run before's", async () => {
@@ -101,7 +108,9 @@ describe("TestRunner", () => {
     const runner = buildRunner(
       (signal) =>
         new Promise<RunResult>((resolve) =>
-          signal.addEventListener("abort", () => resolve({ status: "fail", output: "3 of 9 specs\n", ms: 300 })),
+          signal.addEventListener("abort", () =>
+            resolve({ status: "fail", output: "3 of 9 specs\n", ms: 300 }),
+          ),
         ),
     );
     void runner.run();
@@ -110,17 +119,22 @@ describe("TestRunner", () => {
     runner.stop();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect({ status: runner.status, output: runner.readOutput(), ms: runner.readLastMs() }).toEqual({
-      status: "stopped",
-      output: "3 of 9 specs\n",
-      ms: 300,
-    });
+    expect({ status: runner.status, output: runner.readOutput(), ms: runner.readLastMs() }).toEqual(
+      {
+        status: "stopped",
+        output: "3 of 9 specs\n",
+        ms: 300,
+      },
+    );
   });
 
   it("does not start again while its stopped command is still ending, and does once that has ended", async () => {
     const endings: (() => void)[] = [];
     const runner = buildRunner(
-      () => new Promise<RunResult>((resolve) => endings.push(() => resolve({ status: "fail", output: "", ms: 0 }))),
+      () =>
+        new Promise<RunResult>((resolve) =>
+          endings.push(() => resolve({ status: "fail", output: "", ms: 0 })),
+        ),
     );
     void runner.run();
     runner.stop();
@@ -148,7 +162,10 @@ describe("TestRunner", () => {
     const ran = [runner.run(), runner.run()];
     await vi.advanceTimersByTimeAsync(100);
 
-    expect({ starts, ran: await Promise.all(ran) }).toEqual({ starts: 1, ran: [passed, undefined] });
+    expect({ starts, ran: await Promise.all(ran) }).toEqual({
+      starts: 1,
+      ran: [passed, undefined],
+    });
   });
 
   it("waits its turn once queued, until it runs or is stopped", () => {
@@ -179,7 +196,11 @@ describe("TestRunner", () => {
     everything.abort();
     await vi.advanceTimersByTimeAsync(100);
 
-    expect({ commandStopped: signals[0].aborted, ran: await running, kept: runner.readOutput() }).toEqual({
+    expect({
+      commandStopped: signals[0].aborted,
+      ran: await running,
+      kept: runner.readOutput(),
+    }).toEqual({
       commandStopped: true,
       ran: undefined,
       kept: undefined,
@@ -193,20 +214,28 @@ describe("TestRunner", () => {
 
     void runner.run();
 
-    expect({ status: runner.status, lastMs: runner.readLastMs() }).toEqual({ status: "running", lastMs: passed.ms });
+    expect({ status: runner.status, lastMs: runner.readLastMs() }).toEqual({
+      status: "running",
+      lastMs: passed.ms,
+    });
   });
 
   it("quotes a part of its command that holds spaces when it describes its failure, as the panel shows it", async () => {
-    const shellRunner = new TestRunner({ name: "all", command: ["sh", "-c", "npm test"] }, async () => ({
-      status: "fail",
-      output: "",
-      ms: 10,
-      code: 1,
-    }));
+    const shellRunner = new TestRunner(
+      { name: "all", command: ["sh", "-c", "npm test"] },
+      async () => ({
+        status: "fail",
+        output: "",
+        ms: 10,
+        code: 1,
+      }),
+    );
 
     await shellRunner.run();
 
-    expect(shellRunner.buildReport()?.split("\n")[0]).toBe("Test runner all failed: sh -c 'npm test' exited with 1");
+    expect(shellRunner.buildReport()?.split("\n")[0]).toBe(
+      "Test runner all failed: sh -c 'npm test' exited with 1",
+    );
   });
 
   it("describes its failure as a job's when it runs one of the project's jobs", async () => {
@@ -219,7 +248,9 @@ describe("TestRunner", () => {
 
     await migrate.run();
 
-    expect(migrate.buildReport()?.split("\n")[0]).toBe("Job migrate failed: make migrate exited with 2");
+    expect(migrate.buildReport()?.split("\n")[0]).toBe(
+      "Job migrate failed: make migrate exited with 2",
+    );
   });
 
   it("describes its failure in plain text and at most 4000 characters of what it printed, however long its last line", async () => {
@@ -255,7 +286,12 @@ describe("TestRunner", () => {
     [
       "passed",
       async () => {
-        const runner = buildRunner(async () => ({ status: "pass", output: "12 passed\n", ms: 10, code: 0 }));
+        const runner = buildRunner(async () => ({
+          status: "pass",
+          output: "12 passed\n",
+          ms: 10,
+          code: 0,
+        }));
         await runner.run();
         return runner;
       },
@@ -278,7 +314,9 @@ describe("TestRunner", () => {
       async () => {
         const runner = buildRunner(
           (signal) =>
-            new Promise((resolve) => signal.addEventListener("abort", () => resolve({ ...passed, output: "bye\n" }))),
+            new Promise((resolve) =>
+              signal.addEventListener("abort", () => resolve({ ...passed, output: "bye\n" })),
+            ),
         );
         const running = runner.run();
         runner.stop();
@@ -302,7 +340,11 @@ describe("TestRunner", () => {
 
     expect([before, runner.buildReport()?.split("\n")]).toEqual([
       "Test runner jest has not run: npx jest",
-      ["Test runner jest failed: npx jest", "", ...Array.from({ length: 40 }, (_, i) => `line ${i + 11}`)],
+      [
+        "Test runner jest failed: npx jest",
+        "",
+        ...Array.from({ length: 40 }, (_, i) => `line ${i + 11}`),
+      ],
     ]);
   });
 });

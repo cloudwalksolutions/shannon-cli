@@ -30,7 +30,11 @@ export function formatUnsentKeysAdvice(
 
 type Ui = Pick<ExtensionUIContext, "setWidget" | "notify">;
 
-export async function warnOfUnsentKeys(ui: Ui, keys: Record<string, string>, tmux?: Exec): Promise<void> {
+export async function warnOfUnsentKeys(
+  ui: Ui,
+  keys: Record<string, string>,
+  tmux?: Exec,
+): Promise<void> {
   const unsent = Object.entries(keys).filter(([, key]) => isExtendedKey(key));
   if (!unsent.length || (await hasExtendedKeys(await probeTerminal(ui), tmux))) return;
   ui.notify(formatUnsentKeysAdvice(unsent, keys.toggle, tmux !== undefined), "warning");

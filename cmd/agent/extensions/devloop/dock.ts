@@ -102,11 +102,13 @@ export class Dock {
     this.width = clampWidth(options.width);
     this.mode = options.mode ? findDockMode(options.mode) : DOCK_MODES[0];
     this.restoreHidden(options.hidden ?? []);
-    this.commands = [...this.buildOwnCommands(), ...options.commands].map(({ keys, label, act }) => ({
-      triggers: [matchKeys(keys)],
-      label,
-      act,
-    }));
+    this.commands = [...this.buildOwnCommands(), ...options.commands].map(
+      ({ keys, label, act }) => ({
+        triggers: [matchKeys(keys)],
+        label,
+        act,
+      }),
+    );
   }
 
   redraw(): void {
@@ -191,10 +193,18 @@ export class Dock {
   }
 
   private buildOwnCommands(): DockCommand[] {
-    return DOCK_ACTIONS.map(({ key, label, act }) => ({ keys: this.options.keys[key], label, act: () => act(this) }));
+    return DOCK_ACTIONS.map(({ key, label, act }) => ({
+      keys: this.options.keys[key],
+      label,
+      act: () => act(this),
+    }));
   }
 
-  private buildWindow(tui: TUI, theme: Theme, keybindings: Pick<KeybindingsManager, "matches">): DevloopWindow {
+  private buildWindow(
+    tui: TUI,
+    theme: Theme,
+    keybindings: Pick<KeybindingsManager, "matches">,
+  ): DevloopWindow {
     const shown = this.options.panels.filter((panel) => !this.hidden.has(panel));
     return new DevloopWindow(tui, theme, keybindings, shown, {
       resizeTo: (width) => this.setWidth(width),
@@ -211,6 +221,10 @@ export class Dock {
       this.window = existingWindow ?? this.buildWindow(...args);
       return this.window;
     };
-    this.hide = this.mode.place(this.ui, buildWindow, { focus, width: this.width, keyboard: this.keyboard });
+    this.hide = this.mode.place(this.ui, buildWindow, {
+      focus,
+      width: this.width,
+      keyboard: this.keyboard,
+    });
   }
 }

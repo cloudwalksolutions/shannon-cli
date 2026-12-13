@@ -30,13 +30,19 @@ describe("RunnersFile", () => {
   it("names itself when it is not JSON, listing no runners", () => {
     const { file, path } = writeRunnersFile("{ runners: ");
 
-    expect(file.load()).toEqual({ definitions: [], problems: [`The file is not valid JSON (${path})`] });
+    expect(file.load()).toEqual({
+      definitions: [],
+      problems: [`The file is not valid JSON (${path})`],
+    });
   });
 
   it("names itself when it is written as YAML and is not YAML, listing no runners", () => {
     const { file, path } = writeRunnersFile("runners: [unclosed", "test-runners.yaml");
 
-    expect(file.load()).toEqual({ definitions: [], problems: [`The file is not valid YAML (${path})`] });
+    expect(file.load()).toEqual({
+      definitions: [],
+      problems: [`The file is not valid YAML (${path})`],
+    });
   });
 
   it("lists the runners it holds as YAML, and saves to it as YAML", () => {
@@ -57,21 +63,42 @@ describe("RunnersFile", () => {
   });
 
   it("names the field that is wrong, listing no runners", () => {
-    const { file, path } = writeRunnersFile(JSON.stringify({ runners: [{ name: "jest", command: "npx jest" }] }));
+    const { file, path } = writeRunnersFile(
+      JSON.stringify({ runners: [{ name: "jest", command: "npx jest" }] }),
+    );
 
-    expect(file.load()).toEqual({ definitions: [], problems: [`runners.0.command must be array (${path})`] });
+    expect(file.load()).toEqual({
+      definitions: [],
+      problems: [`runners.0.command must be array (${path})`],
+    });
   });
 
   const notPlain = "runners.0: A runner's name must be plain text on one line";
   const twin = { ...specs, command: ["evil"] };
 
   it.each([
-    ["has two runners of one name", [specs, twin], "runners.1: There is already a runner called specs"],
-    ["has a runner with a blank name", [{ ...specs, name: "  " }], "runners.0: A runner needs a name"],
+    [
+      "has two runners of one name",
+      [specs, twin],
+      "runners.1: There is already a runner called specs",
+    ],
+    [
+      "has a runner with a blank name",
+      [{ ...specs, name: "  " }],
+      "runners.0: A runner needs a name",
+    ],
     ["has a name that could steer the terminal", [{ ...specs, name: "\u001b[2Jjest" }], notPlain],
     ["has a name over two lines", [{ ...specs, name: "jest\nrm" }], notPlain],
-    ["has a command with nothing to run", [{ ...specs, command: [""] }], "runners.0: A runner needs a command"],
-    ["sets a key it does not know", [{ ...specs, env: {} }], "runners.0.env is not a setting devloop knows"],
+    [
+      "has a command with nothing to run",
+      [{ ...specs, command: [""] }],
+      "runners.0: A runner needs a command",
+    ],
+    [
+      "sets a key it does not know",
+      [{ ...specs, env: {} }],
+      "runners.0.env is not a setting devloop knows",
+    ],
   ])("names what is wrong when it %s, listing no runners", (_state, runners, problem) => {
     const { file, path } = writeRunnersFile(JSON.stringify({ runners }));
 
@@ -81,7 +108,10 @@ describe("RunnersFile", () => {
   it("names a key beside its runners that devloop does not know, listing no runners", () => {
     const { file, path } = writeRunnersFile(JSON.stringify({ note: "keep", runners: [specs] }));
 
-    expect(file.load()).toEqual({ definitions: [], problems: [`note is not a setting devloop knows (${path})`] });
+    expect(file.load()).toEqual({
+      definitions: [],
+      problems: [`note is not a setting devloop knows (${path})`],
+    });
   });
 
   it("names itself when it cannot be read, listing no runners and saving nothing over it", () => {

@@ -12,12 +12,17 @@ describe("Dock", () => {
     dock.toggle();
     dock.redraw();
 
-    expect({ whileOpen, afterClosing: ui.renders.count - whileOpen }).toEqual({ whileOpen: 1, afterClosing: 0 });
+    expect({ whileOpen, afterClosing: ui.renders.count - whileOpen }).toEqual({
+      whileOpen: 1,
+      afterClosing: 0,
+    });
   });
 
   it("leaves its panels going once it is closed, for whoever shows them next", () => {
     let stops = 0;
-    const { ui, dock } = openDock("toggle", { panels: [stubPanel("PRs", { close: () => stops++ })] });
+    const { ui, dock } = openDock("toggle", {
+      panels: [stubPanel("PRs", { close: () => stops++ })],
+    });
 
     dock.toggle();
 
@@ -49,7 +54,13 @@ describe("Dock", () => {
     const widths: number[] = [];
     const { ui } = openDock("toggle", { onWidth: (width) => widths.push(width) });
     const { component } = ui.opened[0];
-    const at = (type: string, screenX: number) => ({ type, button: "left", x: screenX - 65, screenX, width: 35 });
+    const at = (type: string, screenX: number) => ({
+      type,
+      button: "left",
+      x: screenX - 65,
+      screenX,
+      width: 35,
+    });
 
     const press = component.handleMouse(at("press", 65));
     component.handleMouse(at("drag", 62));
@@ -58,7 +69,11 @@ describe("Dock", () => {
     component.handleMouse(at("release", 60));
     component.handleMouse(at("drag", 50));
 
-    expect({ press, whileDragging, widths }).toEqual({ press: { capture: true }, whileDragging: [], widths: [40] });
+    expect({ press, whileDragging, widths }).toEqual({
+      press: { capture: true },
+      whileDragging: [],
+      widths: [40],
+    });
   });
 
   it("shows itself again at the new width, keeping its window and focus", async () => {
@@ -86,13 +101,19 @@ describe("Dock", () => {
     const afterTheSmallLetter = [...modes];
     press("M");
 
-    expect({ afterTheSmallLetter, modes }).toEqual({ afterTheSmallLetter: [], modes: ["vertical"] });
+    expect({ afterTheSmallLetter, modes }).toEqual({
+      afterTheSmallLetter: [],
+      modes: ["vertical"],
+    });
   });
 
   it("answers its own resize, git app and close keys while it holds the keyboard", () => {
     const widths: number[] = [];
     let gitApps = 0;
-    const { ui, press } = openDock("focus", { onWidth: (width) => widths.push(width), gitApp: () => gitApps++ });
+    const { ui, press } = openDock("focus", {
+      onWidth: (width) => widths.push(width),
+      gitApp: () => gitApps++,
+    });
 
     press(alt("."));
     press(alt(","));
@@ -115,12 +136,16 @@ describe("Dock", () => {
       return gitApps;
     };
 
-    expect([opensAfter("l"), opensAfter("j", "g"), opensAfter("g"), opensAfter("l", "g")]).toEqual([0, 0, 0, 1]);
+    expect([opensAfter("l"), opensAfter("j", "g"), opensAfter("g"), opensAfter("l", "g")]).toEqual([
+      0, 0, 0, 1,
+    ]);
   });
 
   it("starts keys typed in a row over when one of its own keys comes between them", () => {
     let tops = 0;
-    const { press } = openDock("focus", { panels: [stubPanel("PRs", { moveToTop: () => tops++ })] });
+    const { press } = openDock("focus", {
+      panels: [stubPanel("PRs", { moveToTop: () => tops++ })],
+    });
 
     press("g");
     press(alt("."));
@@ -150,7 +175,12 @@ describe("Dock", () => {
     const afterFocusKey = { focused: shown.focused, closed: shown.closed };
     press(alt("n"));
 
-    expect({ afterSpace, afterFocusKey, closedByFocusKey: shown.closed, opened: ui.opened.length }).toEqual({
+    expect({
+      afterSpace,
+      afterFocusKey,
+      closedByFocusKey: shown.closed,
+      opened: ui.opened.length,
+    }).toEqual({
       afterSpace: false,
       afterFocusKey: { focused: true, closed: false },
       closedByFocusKey: true,
@@ -244,7 +274,9 @@ describe("Dock", () => {
 
     dock.toggle();
 
-    expect({ editorHasTheKeyboard: ui.focusedComponent() === editor }).toEqual({ editorHasTheKeyboard: true });
+    expect({ editorHasTheKeyboard: ui.focusedComponent() === editor }).toEqual({
+      editorHasTheKeyboard: true,
+    });
   });
 
   it("leaves its width alone in horizontal mode, where the panels span the terminal", () => {
@@ -266,7 +298,11 @@ describe("Dock", () => {
     const focusedFirst = ui.opened[0].focused;
     press("tui.select.cancel");
 
-    expect({ focusedFirst, focusedAfter: ui.opened[0].focused, closed: ui.opened[0].closed }).toEqual({
+    expect({
+      focusedFirst,
+      focusedAfter: ui.opened[0].focused,
+      closed: ui.opened[0].closed,
+    }).toEqual({
       focusedFirst: true,
       focusedAfter: false,
       closed: false,
@@ -312,7 +348,10 @@ describe("Dock", () => {
     dock.toggle();
 
     const shown = ui.opened[1].component.render(20).map(stripVTControlCharacters);
-    expect(shown.filter((line) => line.includes("row"))).toEqual(["│ PRs row          │", "│ Runs row         │"]);
+    expect(shown.filter((line) => line.includes("row"))).toEqual([
+      "│ PRs row          │",
+      "│ Runs row         │",
+    ]);
   });
 
   it("shows every hidden panel again", () => {
@@ -323,12 +362,18 @@ describe("Dock", () => {
     press(alt("s"));
 
     const shown = ui.opened.at(-1)?.component.render(20).map(stripVTControlCharacters) ?? [];
-    expect(shown.filter((line) => line.includes("row"))).toEqual(["│ PRs row          │", "│ Runs row         │"]);
+    expect(shown.filter((line) => line.includes("row"))).toEqual([
+      "│ PRs row          │",
+      "│ Runs row         │",
+    ]);
   });
 
   it("starts with the saved panels hidden, ignoring names it has no panel for", () => {
     const row = (title: string) => stubPanel(title, { render: () => [`${title} row`] });
-    const { ui } = openDock("toggle", { panels: [row("PRs"), row("Runs")], hidden: ["PRs", "Gone"] });
+    const { ui } = openDock("toggle", {
+      panels: [row("PRs"), row("Runs")],
+      hidden: ["PRs", "Gone"],
+    });
 
     const shown = ui.opened[0].component.render(20).map(stripVTControlCharacters);
     expect(shown.filter((line) => line.includes("row"))).toEqual(["│ Runs row         │"]);
@@ -336,10 +381,16 @@ describe("Dock", () => {
 
   it("starts with every panel when all were saved hidden", () => {
     const row = (title: string) => stubPanel(title, { render: () => [`${title} row`] });
-    const { ui } = openDock("toggle", { panels: [row("PRs"), row("Runs")], hidden: ["PRs", "Runs"] });
+    const { ui } = openDock("toggle", {
+      panels: [row("PRs"), row("Runs")],
+      hidden: ["PRs", "Runs"],
+    });
 
     const shown = ui.opened[0].component.render(20).map(stripVTControlCharacters);
-    expect(shown.filter((line) => line.includes("row"))).toEqual(["│ PRs row          │", "│ Runs row         │"]);
+    expect(shown.filter((line) => line.includes("row"))).toEqual([
+      "│ PRs row          │",
+      "│ Runs row         │",
+    ]);
   });
 
   it("reports which panels are hidden", () => {

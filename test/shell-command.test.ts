@@ -7,8 +7,14 @@ describe("a shell command, read into the commands it runs", () => {
   });
 
   it("keeps quoted text as one word, whatever operators and commands it mentions", () => {
-    expect(readShell(`git commit -m "fix: a->b.go; stop using sed -i" --no-verify`).commands).toEqual([
-      { name: "git", given: ["commit", "-m", "fix: a->b.go; stop using sed -i", "--no-verify"], writesTo: [] },
+    expect(
+      readShell(`git commit -m "fix: a->b.go; stop using sed -i" --no-verify`).commands,
+    ).toEqual([
+      {
+        name: "git",
+        given: ["commit", "-m", "fix: a->b.go; stop using sed -i", "--no-verify"],
+        writesTo: [],
+      },
     ]);
   });
 
@@ -29,7 +35,8 @@ describe("a shell command, read into the commands it runs", () => {
   });
 
   it("reads past a comment and a trailing backslash without taking either for a command", () => {
-    const run = (typed: string) => readShell(typed).commands.map(({ name, given }) => [name, ...given].join(" "));
+    const run = (typed: string) =>
+      readShell(typed).commands.map(({ name, given }) => [name, ...given].join(" "));
 
     expect({
       comment: run("go test ./... # > main.go; rm -rf /\necho after"),
@@ -95,7 +102,8 @@ describe("a shell command, read into the commands it runs", () => {
   });
 
   it("names a command for the program it runs, whatever path, escape or setting it is written with", () => {
-    const run = (typed: string) => readShell(typed).commands.map(({ name, given }) => [name, ...given].join(" "));
+    const run = (typed: string) =>
+      readShell(typed).commands.map(({ name, given }) => [name, ...given].join(" "));
 
     expect({
       path: run("/usr/bin/sed -n 1p a"),
@@ -143,13 +151,21 @@ describe("a shell command, read into the commands it runs", () => {
       "python3 - <<'EOF'\nopen('a.py', 'w').write('x'); rm -rf /\nEOF\ncat > main.go <<-END\n\tpackage main\n\tEND\necho after";
 
     expect(readShell(script).commands).toEqual([
-      { name: "python3", given: ["-"], writesTo: [], fed: "open('a.py', 'w').write('x'); rm -rf /\n" },
+      {
+        name: "python3",
+        given: ["-"],
+        writesTo: [],
+        fed: "open('a.py', 'w').write('x'); rm -rf /\n",
+      },
       { name: "cat", given: [], writesTo: ["main.go"], fed: "\tpackage main\n" },
       { name: "echo", given: ["after"], writesTo: [] },
     ]);
   });
 
   it("says it cannot be read when a here-document never ends", () => {
-    expect(readShell("cat <<EOF\nnever ended")).toEqual({ commands: [], unreadable: "a here-document is never ended" });
+    expect(readShell("cat <<EOF\nnever ended")).toEqual({
+      commands: [],
+      unreadable: "a here-document is never ended",
+    });
   });
 });

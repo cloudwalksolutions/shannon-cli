@@ -30,7 +30,9 @@ export class Command {
   }
 
   hasWords(sequence: string[]): boolean {
-    return this.given.some((_, at) => sequence.every((word, next) => this.given[at + next] === word));
+    return this.given.some((_, at) =>
+      sequence.every((word, next) => this.given[at + next] === word),
+    );
   }
 
   paths(): string[] {
@@ -157,7 +159,8 @@ class Reading {
     }
     this.commands = outer;
     const command = named(words, redirected);
-    if (command.name || command.writesTo.length > 0) this.commands.push(command, ...findCommandsRunInside(command));
+    if (command.name || command.writesTo.length > 0)
+      this.commands.push(command, ...findCommandsRunInside(command));
     this.commands.push(...substituted);
   }
 

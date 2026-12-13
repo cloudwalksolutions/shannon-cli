@@ -2,7 +2,12 @@ import { spawn } from "node:child_process";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import { describeFailure, type Exec } from "./command.ts";
 
-export type Tool = { name: string; command: string[]; tmux: "split" | "popup"; runsIn: "terminal" | "window" };
+export type Tool = {
+  name: string;
+  command: string[];
+  tmux: "split" | "popup";
+  runsIn: "terminal" | "window";
+};
 
 export type SpawnResult = { error?: Error; code?: number | null; signal?: string | null };
 
@@ -41,8 +46,12 @@ const TMUX_ARGS = {
 };
 
 async function openInTmux(tool: Tool, terminal: Terminal): Promise<string | undefined> {
-  if (!(await terminal.hasProgram(tool.command[0]))) return formatStartFailure(tool, "it is not installed");
-  const result = await terminal.exec("tmux", [...TMUX_ARGS[tool.tmux](terminal.cwd), ...tool.command]);
+  if (!(await terminal.hasProgram(tool.command[0])))
+    return formatStartFailure(tool, "it is not installed");
+  const result = await terminal.exec("tmux", [
+    ...TMUX_ARGS[tool.tmux](terminal.cwd),
+    ...tool.command,
+  ]);
   return result.code === 0 ? undefined : formatStartFailure(tool, describeFailure("tmux", result));
 }
 
@@ -54,7 +63,11 @@ async function openInForeground(tool: Tool, terminal: Terminal): Promise<string 
   return code ? `${tool.name} exited with ${code}` : undefined;
 }
 
-export function launchInBackground(command: string, args: string[], cwd: string): Promise<SpawnResult> {
+export function launchInBackground(
+  command: string,
+  args: string[],
+  cwd: string,
+): Promise<SpawnResult> {
   return new Promise((resolve) => {
     const app = spawn(command, args, { cwd, detached: true, stdio: "ignore" });
     app.on("error", (error) => resolve({ error }));
@@ -65,7 +78,11 @@ export function launchInBackground(command: string, args: string[], cwd: string)
   });
 }
 
-export function spawnInTerminal(command: string, args: string[], cwd: string): Promise<SpawnResult> {
+export function spawnInTerminal(
+  command: string,
+  args: string[],
+  cwd: string,
+): Promise<SpawnResult> {
   return new Promise((resolve) => {
     const tool = spawn(command, args, { cwd, stdio: "inherit" });
     tool.on("error", (error) => resolve({ error }));

@@ -4,7 +4,8 @@ const QUOTES = ["'", '"'];
 
 const DOUBLE_QUOTE_ESCAPABLE = ['"', "\\"];
 
-const quoteIfNeeded = (part: string) => (SAFE_UNQUOTED.test(part) ? part : `'${part.replaceAll("'", "'\\''")}'`);
+const quoteIfNeeded = (part: string) =>
+  SAFE_UNQUOTED.test(part) ? part : `'${part.replaceAll("'", "'\\''")}'`;
 
 export const quoteCommand = (parts: string[]) => parts.map(quoteIfNeeded).join(" ");
 

@@ -2,7 +2,12 @@ import { listNamedPaths } from "./named-paths.ts";
 
 export type Verdict = { kind: "allow" } | { kind: "deny"; reason: string } | { kind: "defer" };
 
-export type Asks<Model> = (model: Model, rules: string, command: string, giveUp: AbortSignal) => Promise<string>;
+export type Asks<Model> = (
+  model: Model,
+  rules: string,
+  command: string,
+  giveUp: AbortSignal,
+) => Promise<string>;
 
 export type PathRules = { isDenied(path: string): boolean; cwd: string; home: string };
 
@@ -18,8 +23,11 @@ export class ShellJudge<Model> {
 
   async judge(command: string): Promise<Verdict> {
     const { cwd, home, isDenied } = this.pathRules;
-    const denied = listNamedPaths(command, cwd, home).find((named) => named.candidates.some(isDenied));
-    if (denied) return { kind: "deny", reason: `it names ${denied.written}, which your path rules deny` };
+    const denied = listNamedPaths(command, cwd, home).find((named) =>
+      named.candidates.some(isDenied),
+    );
+    if (denied)
+      return { kind: "deny", reason: `it names ${denied.written}, which your path rules deny` };
     if (command.length > LONGEST_JUDGED) return UNDECIDED;
     for (const model of this.models) {
       try {

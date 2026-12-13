@@ -44,7 +44,10 @@ describe("the tools the agent has for a project's programs", () => {
     const { callTool, openPorts, started } = buildTools();
     openPorts.add(8100);
 
-    const answers = [await callTool("start_program", { name: "api" }), await callTool("stop_program", { name: "api" })];
+    const answers = [
+      await callTool("start_program", { name: "api" }),
+      await callTool("stop_program", { name: "api" }),
+    ];
 
     expect({ answers, started }).toEqual({
       answers: Array(2).fill(
@@ -72,7 +75,8 @@ describe("the tools the agent has for a project's programs", () => {
     const answer = await callTool("start_program", { name: "api", instance: 1 });
 
     expect({ answer, started }).toEqual({
-      answer: "api #1 already runs outside Shannon: its port 8101 answers. It is the user's, so it was left alone.",
+      answer:
+        "api #1 already runs outside Shannon: its port 8101 answers. It is the user's, so it was left alone.",
       started: [],
     });
   });
@@ -97,7 +101,9 @@ describe("the tools the agent has for a project's programs", () => {
   });
 
   it("say a program is not running when it is asked to stop one that is not", async () => {
-    expect(await buildTools().callTool("stop_program", { name: "worker" })).toBe("worker is not running");
+    expect(await buildTools().callTool("stop_program", { name: "worker" })).toBe(
+      "worker is not running",
+    );
   });
 
   it("list a program running on an older definition than its file's as one, saying a restart takes the file's", async () => {
@@ -142,7 +148,10 @@ describe("the tools the agent has for a project's programs", () => {
     started[1].end(1);
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect([up, await again]).toEqual(["api is running", "api has failed. What it printed last:\nImportError: app"]);
+    expect([up, await again]).toEqual([
+      "api is running",
+      "api has failed. What it printed last:\nImportError: app",
+    ]);
   });
 
   it("run a job to its end and answer with how it went", async () => {

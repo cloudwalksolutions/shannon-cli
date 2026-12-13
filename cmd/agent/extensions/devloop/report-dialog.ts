@@ -2,7 +2,11 @@ import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, Input, matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { drawFrame, innerWidth, type Paint } from "./frame.ts";
 
-const DELIVERY_LABELS = { whenFree: "when free", interrupt: "interrupt", nextMessage: "next message" } as const;
+const DELIVERY_LABELS = {
+  whenFree: "when free",
+  interrupt: "interrupt",
+  nextMessage: "next message",
+} as const;
 
 const DELIVERIES = Object.keys(DELIVERY_LABELS) as Delivery[];
 

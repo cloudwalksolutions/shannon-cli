@@ -7,7 +7,9 @@ export type Prompts = {
   confirm(question: string): Promise<boolean>;
 };
 
-export function buildPrompts(ui: Pick<ExtensionUIContext, "input" | "editor" | "confirm" | "custom">): Prompts {
+export function buildPrompts(
+  ui: Pick<ExtensionUIContext, "input" | "editor" | "confirm" | "custom">,
+): Prompts {
   return {
     askText: (question, initialText) =>
       initialText === undefined ? ui.input(question) : ui.editor(question, initialText),

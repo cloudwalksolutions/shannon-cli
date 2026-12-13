@@ -42,7 +42,8 @@ function buildPrograms(...given: [(ProgramDefinitions | undefined)?]) {
     if (!program) throw new Error(`no program called ${name}`);
     return program;
   };
-  const statuses = () => Object.fromEntries((programs.all ?? []).map((program) => [program.name, program.status]));
+  const statuses = () =>
+    Object.fromEntries((programs.all ?? []).map((program) => [program.name, program.status]));
   return { programs, findProgram, statuses, started, told, openPorts, file, changes };
 }
 
@@ -79,22 +80,43 @@ describe("a project's programs", () => {
   });
 
   it.each([
-    ["a server that names no port", "api", 1, "api names no port, so a copy would be the same program"],
+    [
+      "a server that names no port",
+      "api",
+      1,
+      "api names no port, so a copy would be the same program",
+    ],
     ["a job", "migrate", 1, "migrate names no port, so a copy would be the same program"],
     ["a server numbered 0", "web", 0, "The instance number must be a whole number from 1 up"],
-    ["a server numbered with a fraction", "web", 1.5, "The instance number must be a whole number from 1 up"],
-    ["a server past the last port", "web", 60263, "Instance 60263 of web would be past the highest port, 65535"],
+    [
+      "a server numbered with a fraction",
+      "web",
+      1.5,
+      "The instance number must be a whole number from 1 up",
+    ],
+    [
+      "a server past the last port",
+      "web",
+      60263,
+      "Instance 60263 of web would be past the highest port, 65535",
+    ],
   ])("refuse a copy of %s, listing none", (_what, name, instance, refusal) => {
     const { programs, findProgram } = buildPrograms({ servers: [api, web], jobs: [migrate] });
 
-    expect({ refused: programs.addCopy(findProgram(name), instance), listed: programs.all?.length }).toEqual({
+    expect({
+      refused: programs.addCopy(findProgram(name), instance),
+      listed: programs.all?.length,
+    }).toEqual({
       refused: refusal,
       listed: 3,
     });
   });
 
   it("list a copy of a server right after it, one port up for each number, the same copy when its number is asked for again", async () => {
-    const { programs, findProgram, started, statuses } = buildPrograms({ servers: [web, api], jobs: [migrate] });
+    const { programs, findProgram, started, statuses } = buildPrograms({
+      servers: [web, api],
+      jobs: [migrate],
+    });
 
     const second = programs.addCopy(findProgram("web"), 2);
     const first = programs.addCopy(findProgram("web"), 1);
@@ -102,21 +124,38 @@ describe("a project's programs", () => {
     void programs.startOrRestart(findProgram("web #2"));
     await settle();
 
-    expect({ same: again === second, first: typeof first, env: started[0].env, statuses: statuses() }).toEqual({
+    expect({
+      same: again === second,
+      first: typeof first,
+      env: started[0].env,
+      statuses: statuses(),
+    }).toEqual({
       same: true,
       first: "object",
       env: { PORT: "5275" },
-      statuses: { web: "idle", "web #1": "idle", "web #2": "starting", api: "idle", migrate: "idle" },
+      statuses: {
+        web: "idle",
+        "web #1": "idle",
+        "web #2": "starting",
+        api: "idle",
+        migrate: "idle",
+      },
     });
   });
 
   it("refuse to change or remove a server while a copy of it is up, and drop its copies with it once none is", async () => {
-    const { programs, findProgram, started, statuses } = buildPrograms({ servers: [web], jobs: [] });
+    const { programs, findProgram, started, statuses } = buildPrograms({
+      servers: [web],
+      jobs: [],
+    });
     programs.addCopy(findProgram("web"), 1);
     void programs.startOrRestart(findProgram("web #1"));
     await settle();
 
-    const whileUp = [programs.change(findProgram("web"), { ...web, port: 3000 }), programs.remove(findProgram("web"))];
+    const whileUp = [
+      programs.change(findProgram("web"), { ...web, port: 3000 }),
+      programs.remove(findProgram("web")),
+    ];
     void programs.stop(findProgram("web #1"));
     started[0].end({ code: 143 });
     await settle();
@@ -142,7 +181,10 @@ describe("a project's programs", () => {
   });
 
   it("stop the copies too when everything is stopped, and find which of them already run elsewhere", async () => {
-    const { programs, findProgram, started, statuses, openPorts } = buildPrograms({ servers: [web], jobs: [] });
+    const { programs, findProgram, started, statuses, openPorts } = buildPrograms({
+      servers: [web],
+      jobs: [],
+    });
     programs.addCopy(findProgram("web"), 1);
     programs.addCopy(findProgram("web"), 2);
     openPorts.add(5275);
@@ -183,7 +225,10 @@ describe("a project's programs", () => {
   });
 
   it("start a server that names a port with that port in PORT", async () => {
-    const { programs, findProgram, started } = buildPrograms({ servers: [{ ...api, port: 8100 }], jobs: [] });
+    const { programs, findProgram, started } = buildPrograms({
+      servers: [{ ...api, port: 8100 }],
+      jobs: [],
+    });
 
     void programs.startOrRestart(findProgram("api"));
     await settle();
@@ -202,7 +247,11 @@ describe("a project's programs", () => {
     started[0].end({ code: 143 });
     await settle();
 
-    expect({ told, started: started.length, api: statuses().api }).toEqual({ told: true, started: 2, api: "running" });
+    expect({ told, started: started.length, api: statuses().api }).toEqual({
+      told: true,
+      started: 2,
+      api: "running",
+    });
   });
 
   it("stop one program, and say whether any is still running", async () => {
@@ -248,7 +297,10 @@ describe("a project's programs", () => {
   });
 
   it("find which servers already run elsewhere when they are checked", async () => {
-    const { programs, statuses, openPorts } = buildPrograms({ servers: [{ ...api, port: 8100 }, db], jobs: [] });
+    const { programs, statuses, openPorts } = buildPrograms({
+      servers: [{ ...api, port: 8100 }, db],
+      jobs: [],
+    });
     openPorts.add(8100);
 
     await programs.checkPorts();
@@ -257,12 +309,25 @@ describe("a project's programs", () => {
   });
 
   it.each([
-    ["a server named as a job is", "server" as const, { ...migrate }, "There is already a program called migrate"],
-    ["a job with nothing to run", "job" as const, { name: "seed", command: [] }, "A program needs a command"],
+    [
+      "a server named as a job is",
+      "server" as const,
+      { ...migrate },
+      "There is already a program called migrate",
+    ],
+    [
+      "a job with nothing to run",
+      "job" as const,
+      { name: "seed", command: [] },
+      "A program needs a command",
+    ],
   ])("refuse %s, saving nothing", (_what, kind, definition, refusal) => {
     const { programs, file } = buildPrograms();
 
-    expect({ refused: programs.add(kind, definition), saved: file.saved }).toEqual({ refused: refusal, saved: [] });
+    expect({ refused: programs.add(kind, definition), saved: file.saved }).toEqual({
+      refused: refusal,
+      saved: [],
+    });
   });
 
   it("take in a new server and a new job, saving each to the file, the ones already up staying up", async () => {
@@ -299,17 +364,25 @@ describe("a project's programs", () => {
       isOnOlderDefinition,
     }));
 
-    expect(rows).toEqual([{ name: "web", port: 5273, status: "starting", isOnOlderDefinition: true }]);
+    expect(rows).toEqual([
+      { name: "web", port: 5273, status: "starting", isOnOlderDefinition: true },
+    ]);
   });
 
   it("keep one row for a job running when its command changed in the file, and run the new command next time", async () => {
-    const { programs, findProgram, file, started } = buildPrograms({ servers: [], jobs: [migrate] });
+    const { programs, findProgram, file, started } = buildPrograms({
+      servers: [],
+      jobs: [migrate],
+    });
     void programs.startOrRestart(findProgram("migrate"));
     await settle();
     file.saved.push({ servers: [], jobs: [{ ...migrate, command: ["make", "migrate-all"] }] });
 
     programs.reload();
-    const whileRunning = (programs.all ?? []).map(({ name, isOnOlderDefinition }) => ({ name, isOnOlderDefinition }));
+    const whileRunning = (programs.all ?? []).map(({ name, isOnOlderDefinition }) => ({
+      name,
+      isOnOlderDefinition,
+    }));
     started[0].end({ code: 0 });
     await settle();
     void programs.startOrRestart(findProgram("migrate"));
@@ -333,7 +406,10 @@ describe("a project's programs", () => {
     started[0].end({ code: 143 });
     await settle();
 
-    expect({ port: findProgram("web").port, isOnOlderDefinition: findProgram("web").isOnOlderDefinition }).toEqual({
+    expect({
+      port: findProgram("web").port,
+      isOnOlderDefinition: findProgram("web").isOnOlderDefinition,
+    }).toEqual({
       port: 10000,
       isOnOlderDefinition: false,
     });
@@ -348,7 +424,11 @@ describe("a project's programs", () => {
 
     programs.reload();
 
-    expect({ statuses: statuses(), redrawn: changes.count > before, saved: file.saved.length }).toEqual({
+    expect({
+      statuses: statuses(),
+      redrawn: changes.count > before,
+      saved: file.saved.length,
+    }).toEqual({
       statuses: { web: "idle", api: "running", migrate: "idle" },
       redrawn: true,
       saved: 1,
@@ -357,7 +437,10 @@ describe("a project's programs", () => {
 
   it("take in what another session saved to the file since, when one is added", () => {
     const { programs, file } = buildPrograms();
-    file.saved.push({ servers: [api], jobs: [migrate, { name: "seed", command: ["make", "seed"] }] });
+    file.saved.push({
+      servers: [api],
+      jobs: [migrate, { name: "seed", command: ["make", "seed"] }],
+    });
 
     programs.add("server", { name: "web", command: ["yarn", "dev"] });
 
@@ -373,7 +456,10 @@ describe("a project's programs", () => {
     await settle();
     const quicker = { name: "api", command: ["make", "run"] };
 
-    const whileUp = [programs.change(findProgram("api"), quicker), programs.remove(findProgram("api"))];
+    const whileUp = [
+      programs.change(findProgram("api"), quicker),
+      programs.remove(findProgram("api")),
+    ];
     void programs.stop(findProgram("api"));
     started[0].end({ code: 143 });
     await settle();

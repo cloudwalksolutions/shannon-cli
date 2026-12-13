@@ -23,13 +23,18 @@ describe("PullRequests", () => {
   it("lists a scope's PRs beside the checked-out branch", async () => {
     const { exec, calls } = spyExecWithReplies({
       git: { stdout: "feature\n" },
-      prs: { stdout: JSON.stringify([{ number: 9, title: "Sign in", branch: "feature", url: "u" }]) },
+      prs: {
+        stdout: JSON.stringify([{ number: 9, title: "Sign in", branch: "feature", url: "u" }]),
+      },
     });
 
     const listed = await buildPullRequests(exec).list("mine");
 
     expect({ listed, asked: calls.filter(([command]) => command === "prs") }).toEqual({
-      listed: { branch: "feature", items: [{ id: "9", title: "Sign in", branch: "feature", url: "u" }] },
+      listed: {
+        branch: "feature",
+        items: [{ id: "9", title: "Sign in", branch: "feature", url: "u" }],
+      },
       asked: [["prs", "author:@me"]],
     });
   });
@@ -40,7 +45,10 @@ describe("PullRequests", () => {
 
     expect([
       await listedWith({ git: { stderr: "fatal: not a git repository\n", code: 128 } }),
-      await listedWith({ git: { stdout: "feat/login\n" }, prs: { stderr: "gh: not logged in\n", code: 4 } }),
+      await listedWith({
+        git: { stdout: "feat/login\n" },
+        prs: { stderr: "gh: not logged in\n", code: 4 },
+      }),
     ]).toEqual([
       { branch: "", error: "Not a git repository" },
       { branch: "feat/login", error: "gh: not logged in" },

@@ -2,7 +2,14 @@ import type { KeybindingsManager } from "@earendil-works/pi-coding-agent";
 import { type Component, type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import type { DockMode } from "./dock-mode.ts";
 import { drawFrame, footerWidth, innerWidth, type Paint } from "./frame.ts";
-import { MOVE_KEYS, matchBinding, matchKeys, REFRESH_KEY, type Shortcut, Shortcuts } from "./key.ts";
+import {
+  MOVE_KEYS,
+  matchBinding,
+  matchKeys,
+  REFRESH_KEY,
+  type Shortcut,
+  Shortcuts,
+} from "./key.ts";
 import type { Keyboard } from "./keyboard.ts";
 import type { Arrangement, Layout } from "./layout.ts";
 import { BorderDrag, DoubleClick } from "./mouse.ts";
@@ -31,7 +38,14 @@ const BOTTOM_KEY = "G";
 
 const CHAT_KEY = "space";
 
-export const WINDOW_KEYS = [...Object.values(MOVE_KEYS), TOP_KEY, BOTTOM_KEY, REFRESH_KEY, HELP_KEY, CHAT_KEY];
+export const WINDOW_KEYS = [
+  ...Object.values(MOVE_KEYS),
+  TOP_KEY,
+  BOTTOM_KEY,
+  REFRESH_KEY,
+  HELP_KEY,
+  CHAT_KEY,
+];
 
 const HELP_LABEL = `${HELP_KEY} keys`;
 
@@ -72,7 +86,11 @@ export class DevloopWindow implements Component {
   ) {
     this.panels = [...panels];
     this.keyboard = dock.keyboard;
-    this.arrangement = { lines: [], findPanelAt: () => panels.length - 1, findRowAt: () => undefined };
+    this.arrangement = {
+      lines: [],
+      findPanelAt: () => panels.length - 1,
+      findRowAt: () => undefined,
+    };
     this.spinTimer = setInterval(() => this.advanceSpinner(), SPIN_MS);
   }
 
@@ -83,14 +101,21 @@ export class DevloopWindow implements Component {
     const panelWidth = layout.countColumns(width, this.panels.length);
     const isPanelFocused = (index: number) => isFocused && index === this.panelIndex;
     const bodies = this.panels.map((panel, index) =>
-      panel.render(innerWidth(panelWidth), { focused: isPanelFocused(index), spin: this.spin, rows }).slice(0, rows),
+      panel
+        .render(innerWidth(panelWidth), { focused: isPanelFocused(index), spin: this.spin, rows })
+        .slice(0, rows),
     );
     const fillRows = layout.countFillRows(rows, Math.max(...bodies.map((body) => body.length)));
     const frames = this.panels.map((panel, index) => {
       const focused = isPanelFocused(index);
-      const footer = focused ? fitHints(panel.keys(), footerWidth(panelWidth)) : `${this.dock.focusKey} focus`;
+      const footer = focused
+        ? fitHints(panel.keys(), footerWidth(panelWidth))
+        : `${this.dock.focusKey} focus`;
       const edges = { title: panel.title(), badge: panel.badge(), footer, focused };
-      const body = [...bodies[index], ...Array(Math.max(fillRows - bodies[index].length, 0)).fill("")];
+      const body = [
+        ...bodies[index],
+        ...Array(Math.max(fillRows - bodies[index].length, 0)).fill(""),
+      ];
       return drawFrame(this.theme, edges, body, panelWidth);
     });
     this.arrangement = layout.arrange(frames, panelWidth);
@@ -173,14 +198,20 @@ export class DevloopWindow implements Component {
 
   private buildPanelShortcuts(panel: Panel): Shortcut[] {
     const enter = matchBinding(this.keybindings, CONFIRM, "enter");
-    return panel
-      .keys()
-      .map(({ key, hint, act }) => ({ triggers: [key === CONFIRM ? enter : matchKeys(key)], label: hint, act }));
+    return panel.keys().map(({ key, hint, act }) => ({
+      triggers: [key === CONFIRM ? enter : matchKeys(key)],
+      label: hint,
+      act,
+    }));
   }
 
   private buildMoveShortcuts(panel: Panel): Shortcut[] {
     const matchArrow = (
-      binding: "tui.select.down" | "tui.select.up" | "tui.editor.cursorLeft" | "tui.editor.cursorRight",
+      binding:
+        | "tui.select.down"
+        | "tui.select.up"
+        | "tui.editor.cursorLeft"
+        | "tui.editor.cursorRight",
     ) => matchBinding(this.keybindings, binding);
     const unfocus = () => this.keyboard.unfocus();
     return [
@@ -208,7 +239,11 @@ export class DevloopWindow implements Component {
       { triggers: [matchKeys(BOTTOM_KEY)], label: JUMP_ROW_LABEL, act: () => panel.moveToBottom() },
       { triggers: [matchKeys(REFRESH_KEY)], label: "refresh", act: () => this.refreshPanels() },
       { triggers: [matchKeys(CHAT_KEY)], label: CHAT_LABEL, act: unfocus },
-      { triggers: [matchBinding(this.keybindings, "tui.select.cancel", "esc")], label: CHAT_LABEL, act: unfocus },
+      {
+        triggers: [matchBinding(this.keybindings, "tui.select.cancel", "esc")],
+        label: CHAT_LABEL,
+        act: unfocus,
+      },
     ];
   }
 

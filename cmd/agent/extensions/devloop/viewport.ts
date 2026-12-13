@@ -21,7 +21,11 @@ export class Viewport {
   layout(width: number): { shown: ShownRow[]; first: number; total: number } {
     if (width !== this.wrappedWidth) this.wrap(width);
     if (this.isAtEnd) this.top = this.lastTop;
-    return { shown: this.rows.slice(this.top, this.top + this.countRows()), first: this.top, total: this.rows.length };
+    return {
+      shown: this.rows.slice(this.top, this.top + this.countRows()),
+      first: this.top,
+      total: this.rows.length,
+    };
   }
 
   scroll(delta: number): void {
@@ -55,7 +59,10 @@ export class Viewport {
     const inner = Math.max(innerWidth(width), 1);
     this.wrappedWidth = width;
     this.rows = this.lines.flatMap((text, line) =>
-      (text ? wrapTextWithAnsi(text, inner).map(appendReset) : [""]).map((row) => ({ text: row, line })),
+      (text ? wrapTextWithAnsi(text, inner).map(appendReset) : [""]).map((row) => ({
+        text: row,
+        line,
+      })),
     );
   }
 }

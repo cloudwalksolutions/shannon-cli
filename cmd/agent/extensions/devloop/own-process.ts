@@ -33,7 +33,11 @@ export function killRunningChildren(): void {
 
 process.on("exit", killRunningChildren);
 
-export function runInProcessGroup(command: string, args: string[], options: Options = {}): Promise<ProcessResult> {
+export function runInProcessGroup(
+  command: string,
+  args: string[],
+  options: Options = {},
+): Promise<ProcessResult> {
   const { cwd, env, signal, killAfterMs = KILL_AFTER_MS, onOutput } = options;
   return new Promise((resolve) => {
     const child = spawn(command, args, {
@@ -63,11 +67,18 @@ export function runInProcessGroup(command: string, args: string[], options: Opti
     child.stderr?.on("data", appendOutput);
     child.on("error", (error) => {
       const isCwdMissing = cwd !== undefined && !existsSync(cwd);
-      const message = isCwdMissing ? `There is no folder ${cwd} to run ${command} in` : error.message;
+      const message = isCwdMissing
+        ? `There is no folder ${cwd} to run ${command} in`
+        : error.message;
       finish({ stdout: output, stderr: message, code: 1 });
     });
     child.on("close", (code, exitSignal) =>
-      finish({ stdout: output, stderr: "", code: code ?? SIGNAL_EXIT_CODE, signal: exitSignal ?? undefined }),
+      finish({
+        stdout: output,
+        stderr: "",
+        code: code ?? SIGNAL_EXIT_CODE,
+        signal: exitSignal ?? undefined,
+      }),
     );
     if (signal?.aborted) stop();
     else signal?.addEventListener("abort", stop, { once: true });

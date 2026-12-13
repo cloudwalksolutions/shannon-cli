@@ -54,11 +54,17 @@ type Session = Pick<ExtensionContext, "model" | "modelRegistry" | "cwd">;
 type Model = NonNullable<Session["model"]>;
 
 async function installedPermissions(sessionId: string): Promise<Permissions | undefined> {
-  const service = join(agentDir(), "npm/node_modules/@gotgenes/pi-permission-system/src/service.ts");
+  const service = join(
+    agentDir(),
+    "npm/node_modules/@gotgenes/pi-permission-system/src/service.ts",
+  );
   return (await import(service)).getPermissionsService(sessionId);
 }
 
-function listModelsInPreferenceOrder({ model: own, modelRegistry }: Session, chosen: string | undefined): Model[] {
+function listModelsInPreferenceOrder(
+  { model: own, modelRegistry }: Session,
+  chosen: string | undefined,
+): Model[] {
   const connected = modelRegistry.getAvailable();
   const preferred = [
     connected.find((model) => `${model.provider}/${model.id}` === chosen),
@@ -69,10 +75,19 @@ function listModelsInPreferenceOrder({ model: own, modelRegistry }: Session, cho
 }
 
 function askThrough(modelRegistry: Session["modelRegistry"]) {
-  return async (model: Model, rules: string, command: string, giveUp: AbortSignal): Promise<string> => {
+  return async (
+    model: Model,
+    rules: string,
+    command: string,
+    giveUp: AbortSignal,
+  ): Promise<string> => {
     const content = [{ type: "text" as const, text: command }];
     const typed = { role: "user" as const, content, timestamp: Date.now() };
-    const reply = await modelRegistry.complete(model, { systemPrompt: rules, messages: [typed] }, { signal: giveUp });
+    const reply = await modelRegistry.complete(
+      model,
+      { systemPrompt: rules, messages: [typed] },
+      { signal: giveUp },
+    );
     return reply.content.map((part) => (part.type === "text" ? part.text : "")).join("");
   };
 }
@@ -101,7 +116,12 @@ export function judgingShell(permissionsOf: PermissionsOf, chosenModel: () => st
         cwd: session.cwd,
         home: homedir(),
       };
-      return new ShellJudge(models, askThrough(session.modelRegistry), PATIENCE_MS, pathRules).judge(asking);
+      return new ShellJudge(
+        models,
+        askThrough(session.modelRegistry),
+        PATIENCE_MS,
+        pathRules,
+      ).judge(asking);
     };
     pi.on("session_start", (_event, ctx) => {
       session = ctx;
@@ -118,7 +138,9 @@ export function judgingShell(permissionsOf: PermissionsOf, chosenModel: () => st
       const { sessionId } = data as { sessionId: string | null };
       if (registered || !sessionId) return;
       registered = permissionsOf(sessionId)
-        .then((permissions) => permissions?.registerAuthorizer(LINK, (ask) => authorize(permissions, ask)))
+        .then((permissions) =>
+          permissions?.registerAuthorizer(LINK, (ask) => authorize(permissions, ask)),
+        )
         .catch(() => undefined);
     });
     pi.on("session_shutdown", () => {

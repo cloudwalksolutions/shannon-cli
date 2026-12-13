@@ -2,7 +2,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { type RunnerDefinition, RunnerSchema, validateRunner } from "./runners.ts";
 import { defineStrictObject, listSchemaProblems, type Validated } from "./schema.ts";
-import type { SettingsFile } from "./settings-file.ts";
+import type { SettingsFile, ValidatedFile } from "./settings-file.ts";
 
 const Schema = defineStrictObject({ runners: Type.Array(RunnerSchema) });
 
@@ -20,14 +20,18 @@ function validateRunnersFile(value: unknown): Validated<RunnerDefinition[]> {
 }
 
 export class RunnersFile {
-  constructor(private readonly file: SettingsFile) {}
+  private readonly file: ValidatedFile<RunnerDefinition[]>;
+
+  constructor(file: SettingsFile) {
+    this.file = file.validatedBy(validateRunnersFile);
+  }
 
   load(): { definitions?: RunnerDefinition[]; problems: string[] } {
-    const { loaded, problems } = this.file.validate(validateRunnersFile);
+    const { loaded, problems } = this.file.load();
     return problems.length ? { definitions: [], problems } : { definitions: loaded, problems };
   }
 
   save(runners: RunnerDefinition[]): string | undefined {
-    return this.file.replace(validateRunnersFile, { runners });
+    return this.file.save({ runners });
   }
 }

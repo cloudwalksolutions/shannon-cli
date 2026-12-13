@@ -16,7 +16,12 @@ import {
 } from "./panel.ts";
 import { ProgramRows } from "./program-rows.ts";
 import { buildProgram, type ProgramInput, type ServerDefinition } from "./programs.ts";
-import { isServer, type Program, type ProgramKind, type ProjectPrograms } from "./project-programs.ts";
+import {
+  isServer,
+  type Program,
+  type ProgramKind,
+  type ProjectPrograms,
+} from "./project-programs.ts";
 import { quoteCommand } from "./typed-command.ts";
 
 export const PROGRAMS_KEYS = {
@@ -71,7 +76,11 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
 
   render(width: number, look: Look): string[] {
     const isTelling = (program: Program) => this.host.reports.isAutoTelling(program.name);
-    return this.rows.render(width, { ...look, hint: formatCommandHint(look, this.rows.chosen()), isTelling });
+    return this.rows.render(width, {
+      ...look,
+      hint: formatCommandHint(look, this.rows.chosen()),
+      isTelling,
+    });
   }
 
   handleDoubleClick(): void {
@@ -82,10 +91,14 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
     const { programs } = this.host;
     if (!programs.all) return undefined;
     const starting = programs.count("starting");
-    if (starting > 0) return `Programs ${drawStatusIcon(this.theme, "running", 0)} ${starting} starting`;
+    if (starting > 0)
+      return `Programs ${drawStatusIcon(this.theme, "running", 0)} ${starting} starting`;
     const up = programs.count("running");
     const failed = programs.count("fail");
-    const counts = [up > 0 && `${up} up`, failed > 0 && `${failed}${drawStatusIcon(this.theme, "fail", 0)}`];
+    const counts = [
+      up > 0 && `${up} up`,
+      failed > 0 && `${failed}${drawStatusIcon(this.theme, "fail", 0)}`,
+    ];
     return `Programs ${counts.filter(Boolean).join(" ") || drawStatusIcon(this.theme, "idle", 0)}`;
   }
 
@@ -101,31 +114,56 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   }
 
   keys(): Key[] {
-    const { programs, reports, prompts } = this.host;
+    const { programs, reports } = this.host;
     return [
-      { key: PROGRAMS_KEYS.run, hint: "start", act: this.actOnChosen((program) => programs.startOrRestart(program)) },
+      {
+        key: PROGRAMS_KEYS.run,
+        hint: "start",
+        act: this.actOnChosen((program) => programs.startOrRestart(program)),
+      },
       { key: PROGRAMS_KEYS.output, hint: "output", act: () => this.showChosenOutput() },
-      { key: PROGRAMS_KEYS.stop, hint: "stop", act: this.actOnChosen((program) => programs.stop(program)) },
+      {
+        key: PROGRAMS_KEYS.stop,
+        hint: "stop",
+        act: this.actOnChosen((program) => programs.stop(program)),
+      },
       ...buildTellKeys({
         tell: this.actOnChosen((program) => reports.tellAgent(program.buildReport())),
         toggle: this.actOnChosen((program) => reports.toggleAutoTell(program.name)),
       }),
       { key: PROGRAMS_KEYS.add, hint: "new", act: () => void this.addProgram() },
-      { key: PROGRAMS_KEYS.edit, hint: "edit", act: this.actOnChosen((program) => this.editProgram(program)) },
+      {
+        key: PROGRAMS_KEYS.edit,
+        hint: "edit",
+        act: this.actOnChosen((program) => this.editProgram(program)),
+      },
       {
         key: PROGRAMS_KEYS.remove,
         hint: "delete",
         act: this.actOnChosen((program) => this.removeIfConfirmed(program)),
       },
-      { key: PROGRAMS_KEYS.copy, hint: "copy", act: this.actOnChosen((program) => this.startCopy(program)) },
-      { key: PROGRAMS_KEYS.open, hint: "browser", act: this.actOnChosen((program) => this.openInBrowser(program)) },
-      { key: PROGRAMS_KEYS.rename, hint: "rename", act: this.actOnChosen((program) => this.renameProgram(program)) },
+      {
+        key: PROGRAMS_KEYS.copy,
+        hint: "copy",
+        act: this.actOnChosen((program) => this.startCopy(program)),
+      },
+      {
+        key: PROGRAMS_KEYS.open,
+        hint: "browser",
+        act: this.actOnChosen((program) => this.openInBrowser(program)),
+      },
+      {
+        key: PROGRAMS_KEYS.rename,
+        hint: "rename",
+        act: this.actOnChosen((program) => this.renameProgram(program)),
+      },
     ];
   }
 
   private async renameProgram(program: Program): Promise<void> {
     const name = await askForNewName(this.host.prompts, program.name);
-    if (name) this.rows.setNote(this.host.programs.change(program, { ...program.toDefinition(), name }));
+    if (name)
+      this.rows.setNote(this.host.programs.change(program, { ...program.toDefinition(), name }));
   }
 
   refresh(): void {
@@ -158,7 +196,10 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   private async startCopy(program: Program): Promise<void> {
     const { prompts, programs } = this.host;
     const unusedInstance = String(programs.findUnusedInstance(program));
-    const answer = await prompts.askText(`Instance number for another ${program.toDefinition().name}`, unusedInstance);
+    const answer = await prompts.askText(
+      `Instance number for another ${program.toDefinition().name}`,
+      unusedInstance,
+    );
     if (answer === undefined) return;
     const copy = programs.addCopy(program, Number(answer));
     if (typeof copy === "string") return this.rows.setNote(copy);
@@ -166,14 +207,23 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
   }
 
   private async openInBrowser(program: Program): Promise<void> {
-    const found = isServer(program) ? program.findBrowserUrl() : { refusal: `${program.name} names no port to open` };
-    this.rows.setNote("refusal" in found ? found.refusal : await this.host.openInBrowser(found.url));
+    const found = isServer(program)
+      ? program.findBrowserUrl()
+      : { refusal: `${program.name} names no port to open` };
+    this.rows.setNote(
+      "refusal" in found ? found.refusal : await this.host.openInBrowser(found.url),
+    );
   }
 
-  private async promptForProgram(kind: ProgramKind, current?: ServerDefinition): Promise<ServerDefinition | undefined> {
+  private async promptForProgram(
+    kind: ProgramKind,
+    current?: ServerDefinition,
+  ): Promise<ServerDefinition | undefined> {
     const commandInput = await this.promptForCommand(current);
     const input =
-      commandInput && kind === "server" ? await this.promptForServerFields(commandInput, current) : commandInput;
+      commandInput && kind === "server"
+        ? await this.promptForServerFields(commandInput, current)
+        : commandInput;
     if (!input) return undefined;
     const built = buildProgram(input);
     if (typeof built !== "string") return built;
@@ -185,7 +235,10 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
     const { prompts } = this.host;
     const name = await prompts.askText("Program's name", current?.name);
     if (name === undefined) return undefined;
-    const command = await prompts.askText(`Command that ${name} runs`, current && quoteCommand(current.command));
+    const command = await prompts.askText(
+      `Command that ${name} runs`,
+      current && quoteCommand(current.command),
+    );
     if (command === undefined) return undefined;
     const folder = await prompts.askText(
       "Folder to run it in (empty for the project's)",
@@ -199,7 +252,10 @@ export class ProgramsPanel extends RowsPanel<Program, ProgramRows> implements Pa
     current?: ServerDefinition,
   ): Promise<ProgramInput | undefined> {
     const { prompts } = this.host;
-    const port = await prompts.askText("Port it listens on (empty for none)", current && String(current.port ?? ""));
+    const port = await prompts.askText(
+      "Port it listens on (empty for none)",
+      current && String(current.port ?? ""),
+    );
     if (port === undefined) return undefined;
     const stop = await prompts.askText(
       "Command that stops it (empty to stop its process)",

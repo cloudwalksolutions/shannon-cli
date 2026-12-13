@@ -10,7 +10,12 @@ import {
 } from "../../cmd/agent/extensions/devloop/terminal.ts";
 import { spyExec } from "./doubles.ts";
 
-const lazygit = { name: "lazygit", command: ["lazygit"], tmux: "split" as const, runsIn: "terminal" as const };
+const lazygit = {
+  name: "lazygit",
+  command: ["lazygit"],
+  tmux: "split" as const,
+  runsIn: "terminal" as const,
+};
 
 function spyTerminal(overrides: Partial<Terminal> = {}) {
   const notes: string[] = [];
@@ -29,36 +34,46 @@ function spyTerminal(overrides: Partial<Terminal> = {}) {
 }
 
 describe("openInTerminal, for an app that opens its own window", () => {
-  const smerge = { name: "smerge", command: ["smerge", "."], tmux: "split" as const, runsIn: "window" as const };
+  const smerge = {
+    name: "smerge",
+    command: ["smerge", "."],
+    tmux: "split" as const,
+    runsIn: "window" as const,
+  };
 
   it.each([
     ["outside tmux", false],
     ["inside tmux", true],
-  ])("starts it in the background, never pausing the screen nor using tmux, %s", async (_where, isInTmux) => {
-    const steps: string[] = [];
-    const { terminal, notes } = spyTerminal({
-      isInTmux,
-      pauseScreen: async (run) => {
-        steps.push("pause");
-        return run();
-      },
-      exec: async (command) => {
-        steps.push(command);
-        return { stdout: "", stderr: "", code: 0 };
-      },
-      launch: async (command, args) => {
-        steps.push([command, ...args].join(" "));
-        return {};
-      },
-    });
+  ])(
+    "starts it in the background, never pausing the screen nor using tmux, %s",
+    async (_where, isInTmux) => {
+      const steps: string[] = [];
+      const { terminal, notes } = spyTerminal({
+        isInTmux,
+        pauseScreen: async (run) => {
+          steps.push("pause");
+          return run();
+        },
+        exec: async (command) => {
+          steps.push(command);
+          return { stdout: "", stderr: "", code: 0 };
+        },
+        launch: async (command, args) => {
+          steps.push([command, ...args].join(" "));
+          return {};
+        },
+      });
 
-    await openInTerminal(smerge, terminal);
+      await openInTerminal(smerge, terminal);
 
-    expect({ steps, notes }).toEqual({ steps: ["smerge ."], notes: [] });
-  });
+      expect({ steps, notes }).toEqual({ steps: ["smerge ."], notes: [] });
+    },
+  );
 
   it("says why it could not start", async () => {
-    const { terminal, notes } = spyTerminal({ launch: async () => ({ error: new Error("spawn smerge ENOENT") }) });
+    const { terminal, notes } = spyTerminal({
+      launch: async () => ({ error: new Error("spawn smerge ENOENT") }),
+    });
 
     await openInTerminal(smerge, terminal);
 
@@ -68,9 +83,17 @@ describe("openInTerminal, for an app that opens its own window", () => {
 
 describe("openInTerminal", () => {
   it.each([
-    ["cannot start", { error: new Error("spawn lazygit ENOENT") }, "Couldn't start lazygit: spawn lazygit ENOENT"],
+    [
+      "cannot start",
+      { error: new Error("spawn lazygit ENOENT") },
+      "Couldn't start lazygit: spawn lazygit ENOENT",
+    ],
     ["ends with a failure", { code: 1 }, "lazygit exited with 1"],
-    ["is stopped from outside", { code: null, signal: "SIGKILL" }, "lazygit was stopped by SIGKILL"],
+    [
+      "is stopped from outside",
+      { code: null, signal: "SIGKILL" },
+      "lazygit was stopped by SIGKILL",
+    ],
   ])("says so, by its name, when the tool %s", async (_how, ended, said) => {
     const { terminal, notes } = spyTerminal({ spawn: async () => ended });
 
@@ -116,11 +139,18 @@ describe("openInTerminal", () => {
 
   it("says the tool is not installed, inside tmux, instead of opening an empty pane", async () => {
     const { exec, calls } = spyExec();
-    const { terminal, notes } = spyTerminal({ isInTmux: true, exec, hasProgram: async () => false });
+    const { terminal, notes } = spyTerminal({
+      isInTmux: true,
+      exec,
+      hasProgram: async () => false,
+    });
 
     await openInTerminal(lazygit, terminal);
 
-    expect({ notes, calls }).toEqual({ notes: ["Couldn't start lazygit: it is not installed"], calls: [] });
+    expect({ notes, calls }).toEqual({
+      notes: ["Couldn't start lazygit: it is not installed"],
+      calls: [],
+    });
   });
 
   it("says why when tmux won't open it", async () => {
@@ -153,7 +183,9 @@ describe("openInTerminal", () => {
       return calls;
     };
 
-    expect(await openInTmux("split")).toEqual([["tmux", "split-window", "-h", "-c", "/repo", "lazygit"]]);
+    expect(await openInTmux("split")).toEqual([
+      ["tmux", "split-window", "-h", "-c", "/repo", "lazygit"],
+    ]);
     expect(await openInTmux("popup")).toEqual([
       ["tmux", "display-popup", "-E", "-w", "90%", "-h", "90%", "-d", "/repo", "lazygit"],
     ]);
@@ -177,7 +209,10 @@ describe("buildScreenPause", () => {
       return { code: 1 };
     });
 
-    expect({ steps, ended }).toEqual({ steps: ["stop", "run", "start", "redraw all"], ended: { code: 1 } });
+    expect({ steps, ended }).toEqual({
+      steps: ["stop", "run", "start", "redraw all"],
+      ended: { code: 1 },
+    });
   });
 
   it("takes the terminal back all the same when what it ran blew up, and says what went wrong", async () => {
@@ -217,6 +252,8 @@ describe("launchInBackground", () => {
 
     expect(started).toEqual({});
     expect(existsSync(join(folder, "opened-in"))).toBe(false);
-    await vi.waitFor(() => expect(readFileSync(join(folder, "opened-in"), "utf8")).toContain("git-app-"));
+    await vi.waitFor(() =>
+      expect(readFileSync(join(folder, "opened-in"), "utf8")).toContain("git-app-"),
+    );
   });
 });

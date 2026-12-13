@@ -11,7 +11,12 @@ export type ServerStatus = OwnedStatus | "idle" | "elsewhere" | "stopped" | "fai
 
 export type RunToExit = (
   command: string[],
-  options: { cwd?: string; env?: Record<string, string>; signal: AbortSignal; onOutput(output: string): void },
+  options: {
+    cwd?: string;
+    env?: Record<string, string>;
+    signal: AbortSignal;
+    onOutput(output: string): void;
+  },
 ) => Promise<Exit>;
 
 type World = {
@@ -70,7 +75,8 @@ export class Server {
   addCopy(instance: number): Server | string {
     const { name, port } = this.definition;
     if (port === undefined) return `${name} names no port, so a copy would be the same program`;
-    if (!Number.isInteger(instance) || instance < 1) return "The instance number must be a whole number from 1 up";
+    if (!Number.isInteger(instance) || instance < 1)
+      return "The instance number must be a whole number from 1 up";
     if (port + instance > HIGHEST_PORT) {
       return `Instance ${instance} of ${name} would be past the highest port, ${HIGHEST_PORT}`;
     }
@@ -83,7 +89,8 @@ export class Server {
   }
 
   findUnusedInstance(): number {
-    for (let instance = 1; ; instance++) if (!this.copyList.some((copy) => copy.instance === instance)) return instance;
+    for (let instance = 1; ; instance++)
+      if (!this.copyList.some((copy) => copy.instance === instance)) return instance;
   }
 
   removeCopy(copy: Server): void {
@@ -106,7 +113,9 @@ export class Server {
   findBrowserUrl(): { url: string } | { refusal: string } {
     if (this.port === undefined) return { refusal: `${this.name} names no port to open` };
     const isListening = this.status === "running" || this.status === "elsewhere";
-    return isListening ? { url: `http://localhost:${this.port}` } : { refusal: `Start ${this.name} first` };
+    return isListening
+      ? { url: `http://localhost:${this.port}` }
+      : { refusal: `Start ${this.name} first` };
   }
 
   get status(): ServerStatus {
@@ -159,7 +168,8 @@ export class Server {
     if (port === undefined || this.state === "starting" || this.state === "stopping") return;
     const isOpen = await this.world.isPortOpen(port);
     if (this.state !== "running") this.isPortOpenElsewhere = isOpen;
-    else if (this.definition.stop && !isOpen) this.fail(`stopped by itself: it no longer answers on port ${port}`);
+    else if (this.definition.stop && !isOpen)
+      this.fail(`stopped by itself: it no longer answers on port ${port}`);
     this.world.onChange();
   }
 
@@ -202,10 +212,14 @@ export class Server {
     else await this.waitForPort(this.port, stopSignal);
   }
 
-  private async waitForDetachedStart(startExit: Promise<Exit>, stopSignal: AbortSignal): Promise<void> {
+  private async waitForDetachedStart(
+    startExit: Promise<Exit>,
+    stopSignal: AbortSignal,
+  ): Promise<void> {
     const started = await startExit;
     if (stopSignal.aborted) return;
-    if (started.code !== 0) return this.fail(`could not start: ${this.quoteCommand()}${describeExit(started)}`);
+    if (started.code !== 0)
+      return this.fail(`could not start: ${this.quoteCommand()}${describeExit(started)}`);
     if (this.port === undefined) this.setState("running");
     else await this.waitForPort(this.port, stopSignal);
     if (this.state === "running" && this.definition.logs) this.streamLogs(this.definition.logs);

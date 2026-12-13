@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PROGRAMS_KEYS } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
 import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
-import { decliningPrompts, idle, press, pressAndSettle, spyTellingPrompts, stubPrompts } from "./doubles.ts";
+import {
+  decliningPrompts,
+  idle,
+  press,
+  pressAndSettle,
+  spyTellingPrompts,
+  stubPrompts,
+} from "./doubles.ts";
 import { openPrograms } from "./panels.ts";
 
 const api = { name: "api", command: ["make", "watch"], port: 8100 };
@@ -44,7 +51,10 @@ describe("the programs panel", () => {
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
     await pressAndSettle(panel, PROGRAMS_KEYS.stop);
 
-    expect({ row: panel.render(24, idle)[0], started }).toEqual({ row: "◌ api     runs elsewhere", started: [] });
+    expect({ row: panel.render(24, idle)[0], started }).toEqual({
+      row: "◌ api     runs elsewhere",
+      started: [],
+    });
   });
 
   it("marks a running program whose file has changed since it started as running an older definition", async () => {
@@ -59,7 +69,11 @@ describe("the programs panel", () => {
 
   it("starts the chosen server, spinning until its port answers, then up, and counts it in its summary", async () => {
     const { panel, openPorts: ports } = openPrograms({ programs: all });
-    const seen = () => ({ row: panel.render(24, idle)[0], busy: panel.isBusy(), summary: panel.summary() });
+    const seen = () => ({
+      row: panel.render(24, idle)[0],
+      busy: panel.isBusy(),
+      summary: panel.summary(),
+    });
     const before = seen();
 
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
@@ -75,7 +89,9 @@ describe("the programs panel", () => {
   });
 
   it("restarts a server that is up when it is started again, and stops it with x", async () => {
-    const { panel, started } = openPrograms({ programs: { servers: [{ ...api, port: undefined }], jobs: [] } });
+    const { panel, started } = openPrograms({
+      programs: { servers: [{ ...api, port: undefined }], jobs: [] },
+    });
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
 
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
@@ -86,7 +102,11 @@ describe("the programs panel", () => {
     started[1].end(143);
     await settle();
 
-    expect({ startedAgain, toldTheSecond: started[1].signal?.aborted, row: panel.render(24, idle)[0] }).toEqual({
+    expect({
+      startedAgain,
+      toldTheSecond: started[1].signal?.aborted,
+      row: panel.render(24, idle)[0],
+    }).toEqual({
       startedAgain: 2,
       toldTheSecond: true,
       row: "■ api             server",
@@ -111,7 +131,10 @@ describe("the programs panel", () => {
     await settle();
 
     expect({ told, remembered, summary: panel.summary() }).toEqual({
-      told: ["Server db could not start: make db-up exited with 2\n\n", expect.stringContaining(migrate.name)],
+      told: [
+        "Server db could not start: make db-up exited with 2\n\n",
+        expect.stringContaining(migrate.name),
+      ],
       remembered: [[db.name, false]],
       summary: "Programs 2✗",
     });
@@ -157,7 +180,10 @@ describe("the programs panel", () => {
     ["empty", ""],
     ["unchanged", db.name],
   ])("saves nothing when the new program name is %s", async (_how, answer) => {
-    const { panel, file } = openPrograms({ programs: { servers: [db], jobs: [] }, prompts: stubPrompts(answer) });
+    const { panel, file } = openPrograms({
+      programs: { servers: [db], jobs: [] },
+      prompts: stubPrompts(answer),
+    });
 
     await pressAndSettle(panel, PROGRAMS_KEYS.rename);
 
@@ -190,7 +216,9 @@ describe("the programs panel", () => {
   });
 
   it("shows what the chosen program has printed, and keeps that up to date until the output is closed", async () => {
-    const { panel, started, shown, closeOutput } = openPrograms({ programs: { servers: [db], jobs: [] } });
+    const { panel, started, shown, closeOutput } = openPrograms({
+      programs: { servers: [db], jobs: [] },
+    });
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
     started[0].print("pulling postgres\n");
 
@@ -220,7 +248,11 @@ describe("the programs panel", () => {
       ["job", "seed", "make 'seed", ""],
       "The command has a quote that is never closed",
     ],
-    ["a name already taken", ["job", "api", "make api", ""], "There is already a program called api"],
+    [
+      "a name already taken",
+      ["job", "api", "make api", ""],
+      "There is already a program called api",
+    ],
   ])("says why it adds nothing when what is typed is %s", async (_what, typed, said) => {
     const { panel, file } = openPrograms({ programs: all, prompts: stubPrompts(...typed) });
 
@@ -230,8 +262,18 @@ describe("the programs panel", () => {
   });
 
   it.each([
-    ["a server that names no port", 1, "1", "db names no port, so a copy would be the same program"],
-    ["a number that is no number", 0, "two", "The instance number must be a whole number from 1 up"],
+    [
+      "a server that names no port",
+      1,
+      "1",
+      "db names no port, so a copy would be the same program",
+    ],
+    [
+      "a number that is no number",
+      0,
+      "two",
+      "The instance number must be a whole number from 1 up",
+    ],
   ])("says why it starts no copy of %s", async (_what, row, typed, said) => {
     const { panel, started } = openPrograms({ programs: all, prompts: stubPrompts(typed) });
     panel.move(row);
@@ -323,7 +365,12 @@ describe("the programs panel", () => {
     await settle();
     await pressAndSettle(panel, PROGRAMS_KEYS.remove);
 
-    expect({ saidOnEdit, asked, rows: panel.render(24, idle).slice(0, 2), saved: file.saved }).toEqual({
+    expect({
+      saidOnEdit,
+      asked,
+      rows: panel.render(24, idle).slice(0, 2),
+      saved: file.saved,
+    }).toEqual({
       saidOnEdit: "Edit api instead",
       asked: ["Instance number for another api"],
       rows: ["· api       server :8100", "· db              server"],
@@ -332,7 +379,15 @@ describe("the programs panel", () => {
   });
 
   it("adds a server from its name, command, folder, port and the command that stops it, its logs command only when it has one to stop it, and a job from the first three", async () => {
-    const stoppedByACommand = ["server", "cache", "make up", "src/api", "6479", "make down", "make logs"];
+    const stoppedByACommand = [
+      "server",
+      "cache",
+      "make up",
+      "src/api",
+      "6479",
+      "make down",
+      "make logs",
+    ];
     const stoppedWithItsProcess = ["server", "web", "yarn dev", "", "5273", ""];
     const aJob = ["job", "seed", "make seed", ""];
     const prompts = stubPrompts(...stoppedByACommand, ...stoppedWithItsProcess, ...aJob);
@@ -369,7 +424,10 @@ describe("the programs panel", () => {
       },
       confirm: async () => true,
     };
-    const { panel, file } = openPrograms({ programs: { servers: [api], jobs: [migrate] }, prompts });
+    const { panel, file } = openPrograms({
+      programs: { servers: [api], jobs: [migrate] },
+      prompts,
+    });
 
     await pressAndSettle(panel, PROGRAMS_KEYS.edit);
     panel.move(1);
@@ -382,7 +440,9 @@ describe("the programs panel", () => {
   });
 
   it("stops everything it started when it is stopped", async () => {
-    const { panel, started } = openPrograms({ programs: { servers: [{ ...api, port: undefined }], jobs: [] } });
+    const { panel, started } = openPrograms({
+      programs: { servers: [{ ...api, port: undefined }], jobs: [] },
+    });
     await pressAndSettle(panel, PROGRAMS_KEYS.run);
 
     panel.close();

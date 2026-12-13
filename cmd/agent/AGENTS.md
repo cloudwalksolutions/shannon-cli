@@ -37,6 +37,14 @@
 - A class is named for the domain thing it is: `Server`, `Job`, `Invoice`. If the best name you can find is built from a mechanism or a participle (`List`, `Manager`, `Helper`, `Base`, `Item`, `Host`, `Kept`, `Written`), you have not found the concept yet: find it before writing the class, or leave the code as plain functions.
 - Before naming a function, say in one plain sentence what it does. The verb of that sentence is the name's verb. If the sentence needs "and", the function does two things. If you cannot say it, you do not yet know what the function is for: find out before naming it, do not reach for a vaguer word.
 - Code does only what its name says. A function called for something its name does not cover (`validateRemoval` used to validate a change) is a responsibility in the wrong place: name it for what it does for every caller, or split it.
+- A verb that names an action (`refuse`, `save`, `send`) is for a function that carries it out. A function that only works out an answer and returns it is named for what it returns: `findRefusal`, not `refuse`.
+- Before saying work is done, read every function the change added or touched and check its name against its body, and each rule and each sentence shown to a person against the layer it sits in. Fix what is misplaced before handing back, not after the user finds it.
+- A function works at one level: it either says what happens, step by step in the domain's words, or it does one detail. One that asks an object a question, unpacks an outside shape and joins text in the same body is mixing levels: move the details into named parts. Callers sit above what they call, so a file reads from the top down.
+- Read data from outside (an event, a file, a program's output) once, at the edge, with a check that returns a typed value or nothing. Past the edge no code casts (`as`) or unpacks the outside shape again.
+- Give values names, not positions: an object with named fields instead of a pair read as `[0]` and `[1]`.
+- Control flow is written as `if` and an early return, and the usual path runs straight down the page. `&&`, `||` and a ternary choose between values; they do not decide whether something happens, and a sentence is not spliced from ternary fragments.
+- Put a blank line between the steps of a function, as between paragraphs.
+- A little copying is better than a wrong abstraction: two short passages that look alike but change for different reasons stay two.
 - Do not keep a function whose whole body calls the same thing on its argument (`isUp = (program) => program.isUp`). When a rule moves onto an object, update the callers and delete the old function in the same step.
 - When a name is called bad, do not offer another of the same kind. Say what the code does, then name it for that.
 - One reason to change (single responsibility): a unit that would be edited for two unrelated reasons is two units.
@@ -98,10 +106,12 @@
 ## Other agents
 - The `subagent` tool hands a task to another agent; its `list` action shows every one.
 - For Claude Code, call it with agent `claude-code` (reads and advises) or `claude-code-writer` (edits files). It runs the user's own signed-in `claude`, so it needs no API key or set-up: do not look for or create config files for it.
+- The user sets how much Claude Code is used with `/claude-code`. When a call to one of its agents is refused, do the task yourself; do not look for a way around it.
 - Shannon's own files live in `~/.shannon/agent`, not `~/.pi/agent`.
 
 ## The project's programs and tests
 - When the project has test runners, run its tests with `run_test_runner`, not in the shell: the user follows the run in the Tests panel. `list_test_runners` shows them and how each last did.
+- When a run should be red because you just wrote a test for behaviour that is not there yet, give `run_test_runner` that test's name as `expectedFailure`. A failure you did not name may come back with its cause already found: read the cause, check it against the code, and fix that, not a guess.
 - Before starting a server or a job by hand, call `list_programs`: it shows what the project says it runs and what is already up. Start, stop and read them with `start_program`, `stop_program` and `read_program_logs`.
 - A program that `runs elsewhere` is the user's. Leave it running and use it as it is. When you need one of your own, to restart it or to run it on other code, start a copy with `start_program` and an `instance` number: it listens that many ports higher.
 

@@ -10,7 +10,11 @@ const RUN_INDENT = "    ";
 
 export type PrRow = { pr: Pr; run?: Run; note?: string };
 
-export type PrRuns = { view: RunsView | undefined; isWatched(run: Run): boolean; isTelling(run: Run): boolean };
+export type PrRuns = {
+  view: RunsView | undefined;
+  isWatched(run: Run): boolean;
+  isTelling(run: Run): boolean;
+};
 
 type Look = { focused: boolean; spin?: number; rows: number };
 
@@ -22,7 +26,8 @@ function listRunRows(pr: Pr, runs: PrRuns): PrRow[] {
   return view.items.map((run) => ({ pr, run }));
 }
 
-const readRowKey = ({ pr, run, note }: PrRow) => (run ? `${pr.id}/${run.id}` : note ? `${pr.id}/note` : pr.id);
+const readRowKey = ({ pr, run, note }: PrRow) =>
+  run ? `${pr.id}/${run.id}` : note ? `${pr.id}/note` : pr.id;
 
 export class PrRows extends RowList<PrRow> {
   private currentBranch = "";
@@ -47,11 +52,15 @@ export class PrRows extends RowList<PrRow> {
   }
 
   summary(scope: string): string {
-    return this.summarize((rows) => `${rows.filter((row) => !row.run && !row.note).length} ${scope}`);
+    return this.summarize(
+      (rows) => `${rows.filter((row) => !row.run && !row.note).length} ${scope}`,
+    );
   }
 
   render(width: number, look: Look): string[] {
-    return this.renderRows(width, look, MESSAGES, (row) => this.formatRow(row, width, look.spin ?? 0));
+    return this.renderRows(width, look, MESSAGES, (row) =>
+      this.formatRow(row, width, look.spin ?? 0),
+    );
   }
 
   private formatRow({ pr, run, note }: PrRow, width: number, spin: number): string {
@@ -60,7 +69,14 @@ export class PrRows extends RowList<PrRow> {
       const runs = this.runsByPr.get(pr.id);
       const isWatched = runs?.isWatched(run) ?? false;
       const isTelling = runs?.isTelling(run);
-      return formatRunRow(this.theme, run, { width, spin, now: this.now(), isWatched, isTelling, indent: RUN_INDENT });
+      return formatRunRow(this.theme, run, {
+        width,
+        spin,
+        now: this.now(),
+        isWatched,
+        isTelling,
+        indent: RUN_INDENT,
+      });
     }
     const draft = pr.draft ? this.theme.fg("muted", "draft · ") : "";
     return `${this.drawMarker(pr)} #${pr.id} ${draft}${pr.title}`;
@@ -70,7 +86,10 @@ export class PrRows extends RowList<PrRow> {
     const { branch, items, ...listing } = this.prs;
     this.currentBranch = branch;
     const isOnBranch = (pr: Pr) => pr.branch === branch;
-    const ordered = items && [...items.filter(isOnBranch), ...items.filter((pr) => !isOnBranch(pr))];
+    const ordered = items && [
+      ...items.filter(isOnBranch),
+      ...items.filter((pr) => !isOnBranch(pr)),
+    ];
     const rows = ordered?.flatMap((pr) => {
       const runs = this.runsByPr.get(pr.id);
       return [{ pr }, ...(runs ? listRunRows(pr, runs) : [])];

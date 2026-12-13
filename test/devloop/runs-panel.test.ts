@@ -11,7 +11,10 @@ describe("RunsPanel", () => {
 
   it("opens the chosen run's logs, saying it is loading until they arrive, once for a finished run", async () => {
     const { shown, writes, showOutput } = spyOutput();
-    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "fail")] });
+    const listRuns = async (): Promise<RunsView> => ({
+      branch: "main",
+      items: [run("ci", "fail")],
+    });
     const readLogs = async (failed: { id: string }) => `logs of ${failed.id}`;
     const panel = await openRuns({ listRuns, readLogs, showOutput });
 
@@ -30,7 +33,10 @@ describe("RunsPanel", () => {
     const { reports, told } = spyReports(false, spyTellingPrompts().prompts);
     const { showOutput, tellFromView } = spyOutput();
     const report = "ci logs:\nexpected 2 to be 3";
-    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "fail")] });
+    const listRuns = async (): Promise<RunsView> => ({
+      branch: "main",
+      items: [run("ci", "fail")],
+    });
     const panel = await openRuns({ listRuns, showOutput, reports });
     press(panel, RUNS_KEYS.logs);
 
@@ -172,7 +178,10 @@ describe("RunsPanel", () => {
 
   it("opens the chosen run's logs when it is double-clicked", async () => {
     const { writes, showOutput } = spyOutput();
-    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "fail")] });
+    const listRuns = async (): Promise<RunsView> => ({
+      branch: "main",
+      items: [run("ci", "fail")],
+    });
     const panel = await openRuns({ listRuns, readLogs: async () => "build failed", showOutput });
 
     panel.handleDoubleClick();
@@ -198,7 +207,11 @@ describe("RunsPanel", () => {
       choose();
       return Number.parseInt(panel.badge(), 10);
     };
-    const chosen = [() => panel.moveToBottom(), () => panel.moveToTop(), () => panel.chooseRow(1)].map(chooseAndRead);
+    const chosen = [
+      () => panel.moveToBottom(),
+      () => panel.moveToTop(),
+      () => panel.chooseRow(1),
+    ].map(chooseAndRead);
 
     expect(chosen).toEqual([3, 1, 2]);
   });
@@ -207,7 +220,9 @@ describe("RunsPanel", () => {
     const openWithRun = (status: Status) =>
       openRuns({ listRuns: async () => ({ branch: "main", items: [run("ci", status)] }) });
 
-    expect([(await openWithRun("running")).isBusy(), (await openWithRun("pass")).isBusy()]).toEqual([true, false]);
+    expect([(await openWithRun("running")).isBusy(), (await openWithRun("pass")).isBusy()]).toEqual(
+      [true, false],
+    );
   });
 
   it("watches nothing when the chosen run has already finished", async () => {
@@ -244,7 +259,10 @@ describe("RunsPanel", () => {
   });
 
   it("stops watching the watched run when asked to watch it again", async () => {
-    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", "running")] });
+    const listRuns = async (): Promise<RunsView> => ({
+      branch: "main",
+      items: [run("ci", "running")],
+    });
     const panel = await openRuns({ listRuns });
     press(panel, RUNS_KEYS.watch);
     await vi.advanceTimersByTimeAsync(2000);
@@ -289,7 +307,10 @@ describe("RunsPanel", () => {
 
   it("marks the watched run until it ends", async () => {
     let status: Status = "running";
-    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status)] });
+    const listRuns = async (): Promise<RunsView> => ({
+      branch: "main",
+      items: [run("ci", status)],
+    });
     const panel = await openRuns({ listRuns });
 
     press(panel, RUNS_KEYS.watch);
@@ -308,7 +329,10 @@ describe("RunsPanel", () => {
       loads++;
       return { branch: "main", items: listed };
     };
-    const panel = await openRuns({ listRuns, notify: (message, level) => notes.push([message, level]) });
+    const panel = await openRuns({
+      listRuns,
+      notify: (message, level) => notes.push([message, level]),
+    });
     press(panel, RUNS_KEYS.watch);
     listed = [run("deploy", "pass")];
 
@@ -393,7 +417,10 @@ describe("RunsPanel", () => {
     mainLists = [];
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect({ whileListed, afterwards: lookedUp.length > 0 }).toEqual({ whileListed: [], afterwards: true });
+    expect({ whileListed, afterwards: lookedUp.length > 0 }).toEqual({
+      whileListed: [],
+      afterwards: true,
+    });
   });
 
   it("cancels looking up a watched run once it is stopped", async () => {
@@ -419,8 +446,14 @@ describe("RunsPanel", () => {
     const ended = async (end: Status) => {
       const notes: [string, string][] = [];
       let status: Status = "running";
-      const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status)] });
-      const panel = await openRuns({ listRuns, notify: (message, level) => notes.push([message, level]) });
+      const listRuns = async (): Promise<RunsView> => ({
+        branch: "main",
+        items: [run("ci", status)],
+      });
+      const panel = await openRuns({
+        listRuns,
+        notify: (message, level) => notes.push([message, level]),
+      });
       press(panel, RUNS_KEYS.watch);
       status = end;
       await vi.advanceTimersByTimeAsync(3000);
@@ -461,7 +494,10 @@ describe("RunsPanel", () => {
   it("tells the agent about the chosen run with t", async () => {
     const { prompts, asked } = spyTellingPrompts();
     const { reports, told } = spyReports(false, prompts);
-    const panel = await openRuns({ listRuns: listRunsOnMain(run("ci", "running", "u/1")), reports });
+    const panel = await openRuns({
+      listRuns: listRunsOnMain(run("ci", "running", "u/1")),
+      reports,
+    });
 
     await pressAndSettle(panel, RUNS_KEYS.tellAgent);
 
@@ -474,7 +510,10 @@ describe("RunsPanel", () => {
   it("watches and marks a run with T, then tells the agent how it ended", async () => {
     const { reports, told } = spyReports(false);
     let status: Status = "running";
-    const listRuns = async (): Promise<RunsView> => ({ branch: "main", items: [run("ci", status, "u/1")] });
+    const listRuns = async (): Promise<RunsView> => ({
+      branch: "main",
+      items: [run("ci", status, "u/1")],
+    });
     const panel = await openRuns({ listRuns, reports, idleMs: 1000 });
 
     press(panel, RUNS_KEYS.autoTell);
@@ -491,7 +530,9 @@ describe("RunsPanel", () => {
   it("keeps its runs on screen when a later load fails, saying what failed under them", async () => {
     let failing = false;
     const listRuns = async (): Promise<RunsView> =>
-      failing ? { branch: "main", error: "gh: timed out" } : { branch: "main", items: [run("ci", "pass")] };
+      failing
+        ? { branch: "main", error: "gh: timed out" }
+        : { branch: "main", items: [run("ci", "pass")] };
     const panel = await openRuns({ listRuns, idleMs: 1000 });
 
     failing = true;
@@ -506,7 +547,9 @@ describe("RunsPanel", () => {
     let logLoads = 0;
     const panel = await openRuns({
       listRuns: async () =>
-        failing ? { branch: "main", error: "gh: timed out" } : { branch: "main", items: [run("ci", "running")] },
+        failing
+          ? { branch: "main", error: "gh: timed out" }
+          : { branch: "main", items: [run("ci", "running")] },
       readLogs: async () => `load ${++logLoads}`,
       showOutput,
       idleMs: 1000,
@@ -546,7 +589,9 @@ describe("RunsPanel", () => {
   });
 
   it("sums itself up as failed when any workflow's newest run failed, whichever is listed first", async () => {
-    const panel = await openRuns({ listRuns: listRunsOnMain(run("lint", "pass"), run("ci", "fail")) });
+    const panel = await openRuns({
+      listRuns: listRunsOnMain(run("lint", "pass"), run("ci", "fail")),
+    });
 
     expect(panel.summary()).toBe("Runs ✗ main");
   });

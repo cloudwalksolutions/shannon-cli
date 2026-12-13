@@ -1,9 +1,18 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FAILURE_CHANNEL } from "../../cmd/agent/extensions/devloop/agent-reports.ts";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 import devloop from "../../cmd/agent/extensions/devloop/index.ts";
 import { MOVE_KEYS, REFRESH_KEY } from "../../cmd/agent/extensions/devloop/key.ts";
@@ -63,7 +72,10 @@ const gatedRunner = {
   command: ["sh", "-c", "until [ -f go ]; do sleep 0.02; done"],
 };
 
-const failingRunner = { name: "jest", command: ["sh", "-c", "echo expected 2 to be 3 >&2; exit 1"] };
+const failingRunner = {
+  name: "jest",
+  command: ["sh", "-c", "echo expected 2 to be 3 >&2; exit 1"],
+};
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 
@@ -95,7 +107,8 @@ function openDevloop({ where = buildFolders(), exec, terminal }: Given = {}) {
   const window = () => session.ui.opened[0].component;
   const focusPanel = async (panel: (typeof PANELS)[number]) => {
     await press(KEYS.focus);
-    for (let along = 0; along < PANELS.indexOf(panel); along++) window().handleInput(MOVE_KEYS.nextPanel);
+    for (let along = 0; along < PANELS.indexOf(panel); along++)
+      window().handleInput(MOVE_KEYS.nextPanel);
     return window();
   };
   const startSession = () => pi.startSession(session.ctx);
@@ -123,7 +136,9 @@ describe("devloop extension", () => {
   });
 
   it("takes from the chat a function key, which types nothing there, and never a plus, which does", () => {
-    const { pi } = openDevloop({ where: buildFolders({ keys: { toggle: "f5", wider: "+", narrower: "-" } }) });
+    const { pi } = openDevloop({
+      where: buildFolders({ keys: { toggle: "f5", wider: "+", narrower: "-" } }),
+    });
 
     expect(pi.shortcuts.toSorted()).toEqual(["f5", KEYS.focus].toSorted());
   });
@@ -176,8 +191,12 @@ describe("devloop extension", () => {
     const next = openDevloop({ where });
     await next.press(KEYS.toggle);
 
-    const widthsShown = (session: typeof first) => session.ui.opened.map((entry) => entry.shownWith.width);
-    expect({ first: widthsShown(first), next: widthsShown(next) }).toEqual({ first: ["35%", "40%"], next: ["40%"] });
+    const widthsShown = (session: typeof first) =>
+      session.ui.opened.map((entry) => entry.shownWith.width);
+    expect({ first: widthsShown(first), next: widthsShown(next) }).toEqual({
+      first: ["35%", "40%"],
+      next: ["40%"],
+    });
   });
 
   it("changes mode on the configured key and opens the next session in the saved mode", async () => {
@@ -192,7 +211,10 @@ describe("devloop extension", () => {
     const next = openDevloop({ where });
     await next.press(KEYS.toggle);
 
-    expect({ closedBelowTheEditor, opensBelowTheEditor: next.ui.belowEditorWidget() !== undefined }).toEqual({
+    expect({
+      closedBelowTheEditor,
+      opensBelowTheEditor: next.ui.belowEditorWidget() !== undefined,
+    }).toEqual({
       closedBelowTheEditor: true,
       opensBelowTheEditor: true,
     });
@@ -241,7 +263,9 @@ describe("devloop extension", () => {
 
     await startSession();
 
-    await vi.waitFor(() => expect(footer.get("devloop")).toBe("Tests · · PRs 1 mine · Runs ✓ main"));
+    await vi.waitFor(() =>
+      expect(footer.get("devloop")).toBe("Tests · · PRs 1 mine · Runs ✓ main"),
+    );
     expect(ui.opened).toEqual([]);
   });
 
@@ -284,7 +308,10 @@ describe("devloop extension", () => {
   it("leaves nothing a runner started still running once the session shuts down", async () => {
     const where = buildFolders();
     const pidOfWhatItStarted = join(where.cwd, "pid");
-    writeRunners(where, { name: "e2e", command: ["sh", "-c", `sleep 300 & echo $! > ${pidOfWhatItStarted}; wait`] });
+    writeRunners(where, {
+      name: "e2e",
+      command: ["sh", "-c", `sleep 300 & echo $! > ${pidOfWhatItStarted}; wait`],
+    });
     const { pi, focusPanel } = openDevloop({ where });
     (await focusPanel("tests")).handleInput(ENTER);
     await vi.waitFor(() => expect(readFileSync(pidOfWhatItStarted, "utf8").trim()).not.toBe(""));
@@ -305,7 +332,9 @@ describe("devloop extension", () => {
   });
 
   it("says why the chosen PR could not be opened", async () => {
-    const listing = stubGhExec({ prs: [{ number: 9, title: "SSO", headRefName: "main", url: "u" }] });
+    const listing = stubGhExec({
+      prs: [{ number: 9, title: "SSO", headRefName: "main", url: "u" }],
+    });
     const exec: PiExec = async (command, args) =>
       args.includes("view") ? stubFailure("gh: no browser found\n") : listing(command, args);
     const { focusPanel } = openDevloop({ exec });
@@ -314,12 +343,16 @@ describe("devloop extension", () => {
 
     window.handleInput(PRS_KEYS.open);
 
-    await vi.waitFor(() => expect(window.render(80).join("\n")).toContain("Couldn't open PR #9: gh: no browser found"));
+    await vi.waitFor(() =>
+      expect(window.render(80).join("\n")).toContain("Couldn't open PR #9: gh: no browser found"),
+    );
   });
 
   it("adds a runner typed into the tests panel to the project's runners file, beside the ones it had", async () => {
     const jest = { name: "jest", command: ["jest"] };
-    const { where, answers, focusPanel } = openDevloop({ where: writeRunners(buildFolders(), jest) });
+    const { where, answers, focusPanel } = openDevloop({
+      where: writeRunners(buildFolders(), jest),
+    });
     const window = await focusPanel("tests");
 
     answers.push("lint", "npm run lint", "");
@@ -348,7 +381,9 @@ describe("devloop extension", () => {
 
   it("asks about an edited runner with its name and command already filled in, and saves what comes back", async () => {
     const jest = { name: "jest", command: ["npx", "jest"] };
-    const { where, answers, filledIn, focusPanel } = openDevloop({ where: writeRunners(buildFolders(), jest) });
+    const { where, answers, filledIn, focusPanel } = openDevloop({
+      where: writeRunners(buildFolders(), jest),
+    });
     const window = await focusPanel("tests");
 
     answers.push("unit", "npx vitest run", "");
@@ -373,7 +408,9 @@ describe("devloop extension", () => {
     answers.push("team", "team:web");
     window.handleInput(PRS_KEYS.newScope);
 
-    await vi.waitFor(() => expect(renderLines(window, 80).join("\n")).toContain("is not valid JSON"));
+    await vi.waitFor(() =>
+      expect(renderLines(window, 80).join("\n")).toContain("is not valid JSON"),
+    );
     expect(readFileSync(yours, "utf8")).toBe(withAStrayComma);
   });
 
@@ -428,8 +465,27 @@ describe("devloop extension", () => {
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
 
     expect(pi.sent[0]).toEqual([
-      { customType: "devloop", content: expect.stringContaining("expected 2 to be 3"), display: true },
+      {
+        customType: "devloop",
+        content: expect.stringContaining("expected 2 to be 3"),
+        display: true,
+      },
       { deliverAs: "followUp", triggerTurn: true },
+    ]);
+  });
+
+  it("announces a marked runner's failure to other extensions", async () => {
+    const { pi, focusPanel } = openDevloop({
+      where: writeRunners(buildFolders({ tests: { autoTell: true } }), failingRunner),
+    });
+    const window = await focusPanel("tests");
+
+    window.handleInput(ENTER);
+    await vi.waitFor(() => expect(pi.emitted).toHaveLength(1));
+
+    expect(pi.emitted[0]).toEqual([
+      FAILURE_CHANNEL,
+      expect.objectContaining({ ...failingRunner, isExpected: false }),
     ]);
   });
 
@@ -446,7 +502,11 @@ describe("devloop extension", () => {
 
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
     expect(pi.sent[0]).toEqual([
-      { customType: "devloop", content: expect.stringContaining("expected 2 to be 3"), display: true },
+      {
+        customType: "devloop",
+        content: expect.stringContaining("expected 2 to be 3"),
+        display: true,
+      },
       { deliverAs: "followUp", triggerTurn: true },
     ]);
   });
@@ -474,14 +534,20 @@ describe("devloop extension", () => {
   });
 
   it.each([
-    ["shows the chosen run's logs", stubReply("build\tstep 1 failed\n"), "│ build step 1 failed                  │"],
+    [
+      "shows the chosen run's logs",
+      stubReply("build\tstep 1 failed\n"),
+      "│ build step 1 failed                  │",
+    ],
     [
       "says why the chosen run's logs could not be read",
       stubFailure("run 7 has no logs yet\n"),
       "│ run 7 has no logs yet                │",
     ],
   ])("%s, from the provider's logs command", async (_does, logs, shown) => {
-    const listing = stubGhExec({ runs: [{ databaseId: 7, name: "ci", status: "completed", conclusion: "failure" }] });
+    const listing = stubGhExec({
+      runs: [{ databaseId: 7, name: "ci", status: "completed", conclusion: "failure" }],
+    });
     const exec: PiExec = async (command, args) =>
       args.join(" ") === "run view 7 --log" ? logs : listing(command, args);
     const { ui, focusPanel } = openDevloop({ exec });
@@ -517,6 +583,15 @@ describe("devloop extension", () => {
         { deliverAs: "followUp", triggerTurn: true },
       ],
     });
+    expect(pi.emitted).toEqual([
+      [
+        FAILURE_CHANNEL,
+        expect.objectContaining({
+          command: ["gh", "run", "view", "7", "--log"],
+          isExpected: false,
+        }),
+      ],
+    ]);
   });
 
   it("lists both the PRs and the runs again on refresh, from either panel", async () => {
@@ -525,7 +600,10 @@ describe("devloop extension", () => {
       if (args[1] === "list") listed.push(args[0]);
       return stubReply("[]");
     };
-    const { focusPanel } = openDevloop({ where: buildFolders({ prs: { scopes: { mine: ["author:@me"] } } }), exec });
+    const { focusPanel } = openDevloop({
+      where: buildFolders({ prs: { scopes: { mine: ["author:@me"] } } }),
+      exec,
+    });
     const window = await focusPanel("prs");
     await vi.waitFor(() => expect(listed).toHaveLength(2));
 
@@ -534,12 +612,15 @@ describe("devloop extension", () => {
     window.handleInput(MOVE_KEYS.nextPanel);
     window.handleInput(REFRESH_KEY);
 
-    await vi.waitFor(() => expect(listed.toSorted()).toEqual(["pr", "pr", "pr", "run", "run", "run"]));
+    await vi.waitFor(() =>
+      expect(listed.toSorted()).toEqual(["pr", "pr", "pr", "run", "run", "run"]),
+    );
   });
 
   it("frames the tests over the programs over the PRs over the runs", async () => {
     const { press, window } = openDevloop({
-      exec: async (command, args) => stubReply(command === "git" || args[0] === "repo" ? "main\n" : "[]"),
+      exec: async (command, args) =>
+        stubReply(command === "git" || args[0] === "repo" ? "main\n" : "[]"),
     });
     await press(KEYS.toggle);
 
@@ -591,7 +672,10 @@ describe("devloop extension", () => {
 
   it("gives the agent tools to list the project's programs, run one, and read what it printed", async () => {
     const where = buildFolders();
-    writeFileSync(join(where.cwd, ".shannon", "programs.yaml"), "jobs:\n  - name: seed\n    command: [echo, seeded]\n");
+    writeFileSync(
+      join(where.cwd, ".shannon", "programs.yaml"),
+      "jobs:\n  - name: seed\n    command: [echo, seeded]\n",
+    );
     const { pi } = openDevloop({ where });
 
     const listed = await pi.useTool("list_programs");
@@ -624,7 +708,11 @@ describe("devloop extension", () => {
     const ran = await pi.useTool("run_test_runner", { name: "unit" });
     const window = await focusPanel("tests");
 
-    expect({ ran, listed: await pi.useTool("list_test_runners"), shown: window.render(40).join("\n") }).toEqual({
+    expect({
+      ran,
+      listed: await pi.useTool("list_test_runners"),
+      shown: window.render(40).join("\n"),
+    }).toEqual({
       ran: "unit passed",
       listed: "unit: pass, runs: echo 'all green'",
       shown: expect.stringContaining("✓ unit"),
@@ -684,14 +772,19 @@ describe("devloop extension", () => {
 
     startSession();
 
-    expect(notes).toEqual([[`devloop config:\njobs.0: A program needs a command (${file})`, "warning"]]);
+    expect(notes).toEqual([
+      [`devloop config:\njobs.0: A program needs a command (${file})`, "warning"],
+    ]);
   });
 
   it("lists a program written to the file while the session is open", async () => {
     const { pi, where, startSession } = openDevloop();
     startSession();
 
-    writeFileSync(join(where.cwd, ".shannon", "programs.yaml"), "jobs:\n  - name: seed\n    command: [echo, seeded]\n");
+    writeFileSync(
+      join(where.cwd, ".shannon", "programs.yaml"),
+      "jobs:\n  - name: seed\n    command: [echo, seeded]\n",
+    );
     await vi.advanceTimersByTimeAsync(FOLLOWS_ITS_FILES_WITHIN_MS);
 
     expect(await pi.useTool("list_programs")).toBe("seed: job, idle, runs: echo seeded");
@@ -753,7 +846,9 @@ describe("devloop extension", () => {
     writeFileSync(file, "runners:\n  - name: jest\n    command: []\n");
     await vi.advanceTimersByTimeAsync(FOLLOWS_ITS_FILES_WITHIN_MS);
 
-    expect(notes).toEqual([[`devloop config:\nrunners.0: A runner needs a command (${file})`, "warning"]]);
+    expect(notes).toEqual([
+      [`devloop config:\nrunners.0: A runner needs a command (${file})`, "warning"],
+    ]);
   });
 
   it("lists a runner written to the file while the tests panel is open", async () => {
@@ -780,7 +875,10 @@ describe("devloop extension", () => {
 
     window.handleInput(TESTS_KEYS.output);
 
-    expect(ui.screen(30).slice(0, 2)).toEqual(["╭─ jest output ────── 1-1/1 ─╮", "│ expected 2 to be 3         │"]);
+    expect(ui.screen(30).slice(0, 2)).toEqual([
+      "╭─ jest output ────── 1-1/1 ─╮",
+      "│ expected 2 to be 3         │",
+    ]);
   });
 
   it("runs a runner told to print in colour, as it does a program", async () => {
@@ -825,7 +923,9 @@ describe("devloop extension", () => {
   });
 
   it("keeps a runner marked after the panels reopen", async () => {
-    const { ui, press, focusPanel } = openDevloop({ where: writeRunners(buildFolders(), failingRunner) });
+    const { ui, press, focusPanel } = openDevloop({
+      where: writeRunners(buildFolders(), failingRunner),
+    });
     (await focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));
 
     await press(KEYS.toggle);
@@ -837,20 +937,28 @@ describe("devloop extension", () => {
   it("keeps a runner unmarked next session, over the config", async () => {
     const where = writeRunners(buildFolders({ tests: { autoTell: true } }), failingRunner);
 
-    (await openDevloop({ where }).focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));
+    (await openDevloop({ where }).focusPanel("tests")).handleInput(
+      encodeKeypress(TESTS_KEYS.autoTell),
+    );
 
     const nextSession = await openDevloop({ where }).focusPanel("tests");
-    expect(nextSession.render(40).find((line) => line.includes("jest"))).not.toContain(TELLING_MARK);
+    expect(nextSession.render(40).find((line) => line.includes("jest"))).not.toContain(
+      TELLING_MARK,
+    );
   });
 
   it("keeps marks per project", async () => {
     const where = writeRunners(buildFolders(), failingRunner);
     const elsewhere = { ...writeRunners(buildFolders(), failingRunner), agentDir: where.agentDir };
 
-    (await openDevloop({ where }).focusPanel("tests")).handleInput(encodeKeypress(TESTS_KEYS.autoTell));
+    (await openDevloop({ where }).focusPanel("tests")).handleInput(
+      encodeKeypress(TESTS_KEYS.autoTell),
+    );
 
     const rowIn = async (folders: Folders) =>
-      (await openDevloop({ where: folders }).focusPanel("tests")).render(40).find((line) => line.includes("jest"));
+      (await openDevloop({ where: folders }).focusPanel("tests"))
+        .render(40)
+        .find((line) => line.includes("jest"));
     expect({ here: await rowIn(where), elsewhere: await rowIn(elsewhere) }).toEqual({
       here: expect.stringContaining(TELLING_MARK),
       elsewhere: expect.not.stringContaining(TELLING_MARK),
@@ -864,7 +972,10 @@ describe("devloop extension", () => {
       calls.push([command, ...args]);
       return stubReply();
     };
-    const where = buildFolders({ keys: { gitApp: "alt+l" } }, { gitApp: { command: ["gitui"], tmux: "split" } });
+    const where = buildFolders(
+      { keys: { gitApp: "alt+l" } },
+      { gitApp: { command: ["gitui"], tmux: "split" } },
+    );
     const { press } = openDevloop({ where, exec });
 
     await press("alt+l");
@@ -883,14 +994,18 @@ describe("devloop extension", () => {
 
     await press("alt+l");
 
-    await vi.waitFor(() => expect(notes).toEqual([["Couldn't start smerge: spawn /no/such/smerge ENOENT", "error"]]));
+    await vi.waitFor(() =>
+      expect(notes).toEqual([["Couldn't start smerge: spawn /no/such/smerge ENOENT", "error"]]),
+    );
   });
 
   it.each([
     [true, { tests: { autoTell: true } }],
     [false, { tests: { autoTell: false } }],
   ])("starts new runners marked: %s, with %j", async (marked, project) => {
-    const { press, window } = openDevloop({ where: writeRunners(buildFolders(project), failingRunner) });
+    const { press, window } = openDevloop({
+      where: writeRunners(buildFolders(project), failingRunner),
+    });
 
     await press(KEYS.toggle);
 
@@ -899,7 +1014,10 @@ describe("devloop extension", () => {
   });
 
   it("says at session start which key settings are, start, or start with a key the panels already use", async () => {
-    const where = buildFolders({}, { keys: { gitApp: MOVE_KEYS.rowBelow, mode: "g", wider: `${TESTS_KEYS.output}k` } });
+    const where = buildFolders(
+      {},
+      { keys: { gitApp: MOVE_KEYS.rowBelow, mode: "g", wider: `${TESTS_KEYS.output}k` } },
+    );
     const { notes, startSession } = openDevloop({ where });
 
     await startSession();
@@ -967,20 +1085,30 @@ describe("devloop extension", () => {
 
     startSession();
 
-    expect(notes).toEqual([[`devloop config:\nThe file is not valid JSON (${buildRunnersPath(where)})`, "warning"]]);
+    expect(notes).toEqual([
+      [`devloop config:\nThe file is not valid JSON (${buildRunnersPath(where)})`, "warning"],
+    ]);
   });
 
   it("takes the project's settings and runners written as YAML, and says which JSON file beside them it ignores", async () => {
     const where = buildFolders({ poll: { idleSeconds: 0 } });
     const inShannon = (file: string) => join(where.cwd, ".shannon", file);
     writeFileSync(inShannon("devloop.yaml"), "openOnStart: true\n");
-    writeFileSync(inShannon("test-runners.yaml"), "runners:\n  - name: specs\n    command: [go, test]\n");
+    writeFileSync(
+      inShannon("test-runners.yaml"),
+      "runners:\n  - name: specs\n    command: [go, test]\n",
+    );
     const { notes, startSession, ui } = openDevloop({ where });
 
     await startSession();
 
     expect({ notes, drawn: renderLines(ui.opened[0]?.component, 60).join("\n") }).toEqual({
-      notes: [[`devloop config:\n${inShannon("devloop.json")} is ignored: devloop.yaml is beside it`, "warning"]],
+      notes: [
+        [
+          `devloop config:\n${inShannon("devloop.json")} is ignored: devloop.yaml is beside it`,
+          "warning",
+        ],
+      ],
       drawn: expect.stringContaining("· specs"),
     });
   });
@@ -993,7 +1121,10 @@ describe("devloop extension", () => {
 
     const file = join(where.cwd, ".shannon", "devloop.json");
     expect(notes).toEqual([
-      [`devloop config:\npoll.idleSeconds must be >= 1 (${file})\npoll.watchSeconds must be >= 1 (${file})`, "warning"],
+      [
+        `devloop config:\npoll.idleSeconds must be >= 1 (${file})\npoll.watchSeconds must be >= 1 (${file})`,
+        "warning",
+      ],
     ]);
   });
 });

@@ -6,7 +6,9 @@ const listening: Server[] = [];
 
 function listen(host: string): Promise<number> {
   return new Promise((resolve) => {
-    const server = createServer().listen(0, host, () => resolve((server.address() as { port: number }).port));
+    const server = createServer().listen(0, host, () =>
+      resolve((server.address() as { port: number }).port),
+    );
     listening.push(server);
   });
 }

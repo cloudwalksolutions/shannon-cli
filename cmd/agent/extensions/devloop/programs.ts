@@ -28,13 +28,17 @@ export type ProgramDefinitions = { servers: ServerDefinition[]; jobs: JobDefinit
 
 const hasCommand = (command: string[] | undefined) => Boolean(command?.[0]?.trim());
 
-export function validateProgram(program: ServerDefinition, others: { name: string }[]): string | undefined {
+export function validateProgram(
+  program: ServerDefinition,
+  others: { name: string }[],
+): string | undefined {
   const isTaken = (named: string) => others.some((other) => other.name === named);
   const invalidName = validateName("program", program.name, isTaken);
   if (invalidName) return invalidName;
   if (!hasCommand(program.command)) return "A program needs a command";
   if (program.stop && !hasCommand(program.stop)) return "Its stop needs a command";
-  if (program.logs && !program.stop) return "A logs command is only for a server with a stop command";
+  if (program.logs && !program.stop)
+    return "A logs command is only for a server with a stop command";
   return program.logs && !hasCommand(program.logs) ? "Its logs needs a command" : undefined;
 }
 
@@ -55,7 +59,8 @@ export function buildProgram(input: ProgramInput): ServerDefinition | string {
   const logs = splitTypedCommand(input.logs ?? "");
   if (!command || !stop || !logs) return "The command has a quote that is never closed";
   const port = input.port?.trim() ? Number(input.port) : undefined;
-  if (port !== undefined && !isValidPort(port)) return `The port must be a number from 1 to ${HIGHEST_PORT}`;
+  if (port !== undefined && !isValidPort(port))
+    return `The port must be a number from 1 to ${HIGHEST_PORT}`;
   const cwd = input.folder.trim();
   return {
     name: input.name.trim(),

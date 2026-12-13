@@ -26,7 +26,11 @@ const SECONDS_PER_DAY = 24 * 60 * 60;
 
 const IntervalSchema = Type.Number({ minimum: 1, maximum: SECONDS_PER_DAY });
 
-export const ModeSchema = Type.Union([Type.Literal("float"), Type.Literal("vertical"), Type.Literal("horizontal")]);
+export const ModeSchema = Type.Union([
+  Type.Literal("float"),
+  Type.Literal("vertical"),
+  Type.Literal("horizontal"),
+]);
 
 const ConfigSchema = defineStrictObject({
   openOnStart: Type.Boolean(),
@@ -80,8 +84,11 @@ export function resolveConfig(
     const parsed = parseSettings(path, text);
     problems.push(...removeRenamedSettings(parsed, renamed).map(appendFilePath(path)));
     const forbidden = isProject ? describeForbiddenSettings(parsed) : [];
-    const layerProblems = parsed === undefined ? [`The file is not valid ${detectFormat(path)}`] : forbidden;
-    const validated = layerProblems.length ? layerProblems : validateConfig(mergeLayer(config, parsed));
+    const layerProblems =
+      parsed === undefined ? [`The file is not valid ${detectFormat(path)}`] : forbidden;
+    const validated = layerProblems.length
+      ? layerProblems
+      : validateConfig(mergeLayer(config, parsed));
     if (Array.isArray(validated)) {
       problems.push(...validated.map(appendFilePath(path)));
       skippedPaths.push(path);
@@ -93,7 +100,10 @@ export function resolveConfig(
 const RENAMED_SETTINGS: Record<string, string> = {};
 
 function readSetting(settings: unknown, path: string[]): unknown {
-  return path.reduce<unknown>((value, key) => (isPlainObject(value) ? value[key] : undefined), settings);
+  return path.reduce<unknown>(
+    (value, key) => (isPlainObject(value) ? value[key] : undefined),
+    settings,
+  );
 }
 
 function removeRenamedSettings(settings: unknown, renames: Record<string, string>): string[] {
@@ -124,15 +134,27 @@ function validateConfig(candidate: unknown): Config | string[] {
 function listInvalidValues({ prs, runs, providers, dock, keys }: Config): string[] {
   const { min, max } = DOCK_WIDTH;
   return [
-    Object.hasOwn(providers, runs.provider) ? [] : [`runs.provider names no provider in providers: ${runs.provider}`],
-    Object.keys(prs.scopes).every(isPlainText) ? [] : ["prs.scopes has a name that is not plain text"],
-    Object.hasOwn(prs.scopes, prs.scope) ? [] : [`prs.scope names no scope in prs.scopes: ${prs.scope}`],
+    Object.hasOwn(providers, runs.provider)
+      ? []
+      : [`runs.provider names no provider in providers: ${runs.provider}`],
+    Object.keys(prs.scopes).every(isPlainText)
+      ? []
+      : ["prs.scopes has a name that is not plain text"],
+    Object.hasOwn(prs.scopes, prs.scope)
+      ? []
+      : [`prs.scope names no scope in prs.scopes: ${prs.scope}`],
     isDockWidth(parsePercent(dock.width)) ? [] : [`dock.width must be from ${min}% to ${max}%`],
-    Object.entries(keys).flatMap(([action, key], index, all) => listKeyProblems(action, key, all.slice(0, index))),
+    Object.entries(keys).flatMap(([action, key], index, all) =>
+      listKeyProblems(action, key, all.slice(0, index)),
+    ),
   ].flat();
 }
 
-function listKeyProblems(action: string, key: string, earlier: [action: string, key: string][]): string[] {
+function listKeyProblems(
+  action: string,
+  key: string,
+  earlier: [action: string, key: string][],
+): string[] {
   const normalized = normalizeKeyName(key);
   if (normalized !== key) return [`keys.${action} is not a key: ${key}, write it ${normalized}`];
   if (!isValidKey(key)) return [`keys.${action} is not a key: ${key}`];

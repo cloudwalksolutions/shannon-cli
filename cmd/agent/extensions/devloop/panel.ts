@@ -68,7 +68,10 @@ export abstract class RowsPanel<Row, Rows extends RowList<Row> = RowList<Row>> {
   }
 }
 
-export async function askForNewName(prompts: Pick<Prompts, "askText">, name: string): Promise<string | undefined> {
+export async function askForNewName(
+  prompts: Pick<Prompts, "askText">,
+  name: string,
+): Promise<string | undefined> {
   const answer = await prompts.askText(`New name for ${name}`, name);
   return answer && answer !== name ? answer : undefined;
 }

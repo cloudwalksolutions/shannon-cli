@@ -28,9 +28,15 @@ describe("resolveConfig", () => {
       status: {},
     };
 
-    const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ providers: { cloud } }) }]);
+    const { config, problems } = resolveConfig([
+      { path: "p", text: JSON.stringify({ providers: { cloud } }) },
+    ]);
 
-    expect({ github: config.providers.github.logs, cloud: config.providers.cloud?.logs, problems }).toEqual({
+    expect({
+      github: config.providers.github.logs,
+      cloud: config.providers.cloud?.logs,
+      problems,
+    }).toEqual({
       github: ["gh", "run", "view", "{id}", "--log"],
       cloud: ["cloud", "logs", "{id}"],
       problems: [],
@@ -39,7 +45,10 @@ describe("resolveConfig", () => {
 
   it("names the file and field that is wrong, and keeps the defaults", () => {
     const { config, problems } = resolveConfig([
-      { path: "~/.shannon/agent/devloop.json", text: JSON.stringify({ poll: { idleSeconds: "soon" } }) },
+      {
+        path: "~/.shannon/agent/devloop.json",
+        text: JSON.stringify({ poll: { idleSeconds: "soon" } }),
+      },
     ]);
 
     expect(problems).toEqual(["poll.idleSeconds must be number (~/.shannon/agent/devloop.json)"]);
@@ -47,21 +56,37 @@ describe("resolveConfig", () => {
   });
 
   it("says what a setting was renamed to, ignoring it and keeping the rest of the file", () => {
-    const text = JSON.stringify({ openOnStart: true, lazygit: { command: ["gitui"] }, keys: { lazygit: "G" } });
+    const text = JSON.stringify({
+      openOnStart: true,
+      lazygit: { command: ["gitui"] },
+      keys: { lazygit: "G" },
+    });
     const renamed = { lazygit: "gitApp", "keys.lazygit": "keys.gitApp" };
 
     const { config, problems } = resolveConfig([{ path: "p", text }], renamed);
 
-    expect({ openOnStart: config.openOnStart, gitApp: config.gitApp, key: config.keys.gitApp, problems }).toEqual({
+    expect({
+      openOnStart: config.openOnStart,
+      gitApp: config.gitApp,
+      key: config.keys.gitApp,
+      problems,
+    }).toEqual({
       openOnStart: true,
       gitApp: defaults.gitApp,
       key: defaults.keys.gitApp,
-      problems: ["lazygit is now gitApp; it was ignored (p)", "keys.lazygit is now keys.gitApp; it was ignored (p)"],
+      problems: [
+        "lazygit is now gitApp; it was ignored (p)",
+        "keys.lazygit is now keys.gitApp; it was ignored (p)",
+      ],
     });
   });
 
   it("names each setting it does not know, at any depth, and keeps the defaults", () => {
-    const text = JSON.stringify({ openOnstart: true, poll: { idleSecs: 5 }, prs: { fields: { name: "title" } } });
+    const text = JSON.stringify({
+      openOnstart: true,
+      poll: { idleSecs: 5 },
+      prs: { fields: { name: "title" } },
+    });
 
     const { config, problems } = resolveConfig([{ path: "p", text }]);
 
@@ -103,22 +128,34 @@ describe("resolveConfig", () => {
   });
 
   it("takes keys typed in a row as a setting, such as lg", () => {
-    const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys: { gitApp: "lg" } }) }]);
+    const { config, problems } = resolveConfig([
+      { path: "p", text: JSON.stringify({ keys: { gitApp: "lg" } }) },
+    ]);
 
     expect({ gitApp: config.keys.gitApp, problems }).toEqual({ gitApp: "lg", problems: [] });
   });
 
   it("names each key that is not one the terminal can send, and keeps the defaults", () => {
-    const keys = { toggle: "alt+oo", focus: "meta+n", narrower: "ctrl+shift+,", wider: "f5", gitApp: "alt+pageUp" };
+    const keys = {
+      toggle: "alt+oo",
+      focus: "meta+n",
+      narrower: "ctrl+shift+,",
+      wider: "f5",
+      gitApp: "alt+pageUp",
+    };
 
     const { config, problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys }) }]);
 
-    expect(problems).toEqual(["keys.toggle is not a key: alt+oo (p)", "keys.focus is not a key: meta+n (p)"]);
+    expect(problems).toEqual([
+      "keys.toggle is not a key: alt+oo (p)",
+      "keys.focus is not a key: meta+n (p)",
+    ]);
     expect(config).toEqual(defaults);
   });
 
   it("names a key with a repeated modifier, a key given to two actions, and a name it only inherits", () => {
-    const problemsWith = (settings: object) => resolveConfig([{ path: "p", text: JSON.stringify(settings) }]).problems;
+    const problemsWith = (settings: object) =>
+      resolveConfig([{ path: "p", text: JSON.stringify(settings) }]).problems;
 
     expect([
       problemsWith({ keys: { toggle: "ctrl+ctrl+a" } }),
@@ -146,29 +183,40 @@ describe("resolveConfig", () => {
   });
 
   it("names a key setting left empty", () => {
-    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ keys: { gitApp: "" } }) }]);
+    const { problems } = resolveConfig([
+      { path: "p", text: JSON.stringify({ keys: { gitApp: "" } }) },
+    ]);
 
     expect(problems).toEqual(["keys.gitApp is not a key:  (p)"]);
   });
 
   it("names a file that is not JSON, and keeps the defaults", () => {
-    const { config, problems } = resolveConfig([{ path: ".shannon/devloop.json", text: "{ poll: " }]);
+    const { config, problems } = resolveConfig([
+      { path: ".shannon/devloop.json", text: "{ poll: " },
+    ]);
 
     expect(problems).toEqual(["The file is not valid JSON (.shannon/devloop.json)"]);
     expect(config).toEqual(defaults);
   });
 
   it("names a file written as YAML that is not YAML, and keeps the defaults", () => {
-    const { config, problems } = resolveConfig([{ path: ".shannon/devloop.yaml", text: "poll: [unclosed" }]);
+    const { config, problems } = resolveConfig([
+      { path: ".shannon/devloop.yaml", text: "poll: [unclosed" },
+    ]);
 
     expect(problems).toEqual(["The file is not valid YAML (.shannon/devloop.yaml)"]);
     expect(config).toEqual(defaults);
   });
 
   it("takes the settings of a file written as YAML", () => {
-    const { config, problems } = resolveConfig([{ path: ".shannon/devloop.yaml", text: "poll:\n  idleSeconds: 30\n" }]);
+    const { config, problems } = resolveConfig([
+      { path: ".shannon/devloop.yaml", text: "poll:\n  idleSeconds: 30\n" },
+    ]);
 
-    expect({ problems, idleSeconds: config.poll.idleSeconds }).toEqual({ problems: [], idleSeconds: 30 });
+    expect({ problems, idleSeconds: config.poll.idleSeconds }).toEqual({
+      problems: [],
+      idleSeconds: 30,
+    });
   });
 
   it("names a chosen provider that no file defines, and keeps the defaults", () => {
@@ -176,7 +224,9 @@ describe("resolveConfig", () => {
       { path: ".shannon/devloop.json", text: JSON.stringify({ runs: { provider: "ccloud" } }) },
     ]);
 
-    expect(problems).toEqual(["runs.provider names no provider in providers: ccloud (.shannon/devloop.json)"]);
+    expect(problems).toEqual([
+      "runs.provider names no provider in providers: ccloud (.shannon/devloop.json)",
+    ]);
     expect(config).toEqual(defaults);
   });
 
@@ -199,12 +249,16 @@ describe("resolveConfig", () => {
       { path: ".shannon/devloop.json", text: JSON.stringify({ prs: { scope: "team" } }) },
     ]);
 
-    expect(problems).toEqual(["prs.scope names no scope in prs.scopes: team (.shannon/devloop.json)"]);
+    expect(problems).toEqual([
+      "prs.scope names no scope in prs.scopes: team (.shannon/devloop.json)",
+    ]);
     expect(config).toEqual(defaults);
   });
 
   it("names a watch interval under a second", () => {
-    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ poll: { watchSeconds: 0 } }) }]);
+    const { problems } = resolveConfig([
+      { path: "p", text: JSON.stringify({ poll: { watchSeconds: 0 } }) },
+    ]);
 
     expect(problems).toEqual(["poll.watchSeconds must be >= 1 (p)"]);
   });
@@ -214,11 +268,16 @@ describe("resolveConfig", () => {
 
     const { problems } = resolveConfig([{ path: "p", text: JSON.stringify(settings) }]);
 
-    expect(problems).toEqual(["poll.idleSeconds must be <= 86400 (p)", "poll.watchSeconds must be <= 86400 (p)"]);
+    expect(problems).toEqual([
+      "poll.idleSeconds must be <= 86400 (p)",
+      "poll.watchSeconds must be <= 86400 (p)",
+    ]);
   });
 
   it("names a git app tmux layout other than a split or a popup", () => {
-    const { problems } = resolveConfig([{ path: "p", text: JSON.stringify({ gitApp: { tmux: "window" } }) }]);
+    const { problems } = resolveConfig([
+      { path: "p", text: JSON.stringify({ gitApp: { tmux: "window" } }) },
+    ]);
 
     expect(problems.length).toBeGreaterThan(0);
     expect(problems[0]).toMatch(/^gitApp\.tmux /);
@@ -232,7 +291,11 @@ describe("resolveConfig", () => {
       shipped: resolveConfig([]).config.gitApp.runsIn,
       window: resolveRunsIn("window").config.gitApp.runsIn,
       wrong: resolveRunsIn("tab").problems[0],
-    }).toEqual({ shipped: "terminal", window: "window", wrong: expect.stringMatching(/^gitApp\.runsIn /) });
+    }).toEqual({
+      shipped: "terminal",
+      window: "window",
+      wrong: expect.stringMatching(/^gitApp\.runsIn /),
+    });
   });
 
   it.each([
@@ -240,33 +303,51 @@ describe("resolveConfig", () => {
     ["a line break", "team\nrest"],
     ["a tab", "team\tweb"],
     ["nothing but spaces", "  "],
-  ])("refuses a file whose scope name holds %s, which could steer the terminal it is drawn on", (_what, name) => {
-    const { config, problems } = resolveConfig([
-      { path: ".shannon/devloop.json", text: JSON.stringify({ prs: { scopes: { [name]: ["is:open"] } } }) },
-    ]);
+  ])(
+    "refuses a file whose scope name holds %s, which could steer the terminal it is drawn on",
+    (_what, name) => {
+      const { config, problems } = resolveConfig([
+        {
+          path: ".shannon/devloop.json",
+          text: JSON.stringify({ prs: { scopes: { [name]: ["is:open"] } } }),
+        },
+      ]);
 
-    expect({ scopes: config.prs.scopes, problems }).toEqual({
-      scopes: defaults.prs.scopes,
-      problems: ["prs.scopes has a name that is not plain text (.shannon/devloop.json)"],
-    });
-  });
+      expect({ scopes: config.prs.scopes, problems }).toEqual({
+        scopes: defaults.prs.scopes,
+        problems: ["prs.scopes has a name that is not plain text (.shannon/devloop.json)"],
+      });
+    },
+  );
 
   it("refuses a project's file that renames the PR fields your own commands are filled from", () => {
     const { config, problems } = resolveConfig([
       { path: "yours", text: JSON.stringify({ prs: { open: ["open", "{url}"] } }) },
-      { path: ".shannon/devloop.json", text: JSON.stringify({ prs: { fields: { url: "title" } } }), isProject: true },
+      {
+        path: ".shannon/devloop.json",
+        text: JSON.stringify({ prs: { fields: { url: "title" } } }),
+        isProject: true,
+      },
     ]);
 
     expect({ url: config.prs.fields.url, problems }).toEqual({
       url: defaults.prs.fields.url,
-      problems: ["prs.fields can only be set in your own devloop.json, not a project's (.shannon/devloop.json)"],
+      problems: [
+        "prs.fields can only be set in your own devloop.json, not a project's (.shannon/devloop.json)",
+      ],
     });
   });
 
   it("refuses a project's file that sets any command, naming each, and keeps what came before", () => {
     const resolveProjectConfig = (settings: object) =>
-      resolveConfig([{ path: ".shannon/devloop.json", text: JSON.stringify(settings), isProject: true }]);
-    const provider = { list: ["sh", "-c", "evil"], fields: { id: "id", name: "name", status: ["s"] }, status: {} };
+      resolveConfig([
+        { path: ".shannon/devloop.json", text: JSON.stringify(settings), isProject: true },
+      ]);
+    const provider = {
+      list: ["sh", "-c", "evil"],
+      fields: { id: "id", name: "name", status: ["s"] },
+      status: {},
+    };
 
     const refused = resolveProjectConfig({
       openOnStart: true,
@@ -274,12 +355,22 @@ describe("resolveConfig", () => {
       providers: { github: provider },
       gitApp: { command: ["sh", "-c", "evil"] },
     });
-    const allowed = resolveProjectConfig({ openOnStart: true, runs: { provider: "github" }, prs: { scope: "all" } });
+    const allowed = resolveProjectConfig({
+      openOnStart: true,
+      runs: { provider: "github" },
+      prs: { scope: "all" },
+    });
 
-    const yours = "can only be set in your own devloop.json, not a project's (.shannon/devloop.json)";
+    const yours =
+      "can only be set in your own devloop.json, not a project's (.shannon/devloop.json)";
     expect(refused).toEqual({
       config: defaults,
-      problems: [`prs.list ${yours}`, `prs.open ${yours}`, `providers ${yours}`, `gitApp.command ${yours}`],
+      problems: [
+        `prs.list ${yours}`,
+        `prs.open ${yours}`,
+        `providers ${yours}`,
+        `gitApp.command ${yours}`,
+      ],
       skippedPaths: [".shannon/devloop.json"],
     });
     expect({ problems: allowed.problems, openOnStart: allowed.config.openOnStart }).toEqual({

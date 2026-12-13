@@ -31,11 +31,16 @@ export const USE_TOOLS =
 
 type Files = { isScratch(path: string): boolean; isASourceFile(path: string): boolean };
 
-const SIGNS: Record<keyof Sign & SignKind, (sign: Sign, command: Command, files: Files) => boolean> = {
+const SIGNS: Record<
+  keyof Sign & SignKind,
+  (sign: Sign, command: Command, files: Files) => boolean
+> = {
   writes: (sign, command, files) =>
-    WRITTEN_TO[sign.writes as keyof typeof WRITTEN_TO](command, sign.options ?? [], files.isScratch).some(
-      files.isASourceFile,
-    ),
+    WRITTEN_TO[sign.writes as keyof typeof WRITTEN_TO](
+      command,
+      sign.options ?? [],
+      files.isScratch,
+    ).some(files.isASourceFile),
   code: (sign, command) =>
     command.codeHandedOver(sign.after).some((code) => new RegExp(sign.code as string).test(code)),
   flag: (sign, command) => command.hasShortFlag(sign.flag as string, sign.valueAfter),
@@ -58,13 +63,18 @@ class EditGuard implements Files {
   denies(typed: string): string | undefined {
     const { commands, unreadable } = readShell(typed);
     if (unreadable) return `Blocked: the command could not be read (${unreadable}).`;
-    const reason = this.rules.rules.find((rule) => commands.some((command) => this.breaks(rule, command)))?.reason;
+    const reason = this.rules.rules.find((rule) =>
+      commands.some((command) => this.breaks(rule, command)),
+    )?.reason;
     return reason ? `Blocked: ${reason}. ${USE_TOOLS}` : undefined;
   }
 
   private breaks(rule: Rule, command: Command): boolean {
-    const runs = rule.commands.length === 0 || rule.commands.some((program) => command.isA(program));
-    return runs && (!rule.signs || rule.signs.some((sign) => SIGNS[kindOf(sign)](sign, command, this)));
+    const runs =
+      rule.commands.length === 0 || rule.commands.some((program) => command.isA(program));
+    return (
+      runs && (!rule.signs || rule.signs.some((sign) => SIGNS[kindOf(sign)](sign, command, this)))
+    );
   }
 
   readonly isScratch = (path: string) => this.rules.scratch.some((folder) => path.includes(folder));
@@ -72,7 +82,8 @@ class EditGuard implements Files {
   readonly isASourceFile = (path: string) => {
     const name = path.slice(path.lastIndexOf("/") + 1);
     const { names, extensions } = this.rules.sourceFiles;
-    const known = names.includes(name) || extensions.includes(name.slice(name.lastIndexOf(".") + 1));
+    const known =
+      names.includes(name) || extensions.includes(name.slice(name.lastIndexOf(".") + 1));
     return known && !this.isScratch(path);
   };
 }

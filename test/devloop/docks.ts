@@ -25,7 +25,10 @@ export const options: DockGiven = {
 
 export function buildDock(ui: ReturnType<typeof fakeUi>, given: Partial<DockGiven> = {}) {
   const { gitApp, ...rest } = { ...options, ...given };
-  return new Dock(ui, { ...rest, commands: [{ keys: rest.keys.gitApp, label: "lazygit", act: gitApp }] });
+  return new Dock(ui, {
+    ...rest,
+    commands: [{ keys: rest.keys.gitApp, label: "lazygit", act: gitApp }],
+  });
 }
 
 export const waitForOverlayHandle = () => Promise.resolve();

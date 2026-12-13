@@ -2,7 +2,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { JobSchema, type ProgramDefinitions, ServerSchema, validatePrograms } from "./programs.ts";
 import { defineStrictObject, listSchemaProblems, type Validated } from "./schema.ts";
-import type { SettingsFile } from "./settings-file.ts";
+import type { SettingsFile, ValidatedFile } from "./settings-file.ts";
 
 const Schema = defineStrictObject({
   servers: Type.Optional(Type.Array(ServerSchema)),
@@ -17,16 +17,20 @@ function validateProgramsFile(value: unknown): Validated<ProgramDefinitions> {
 }
 
 export class ProgramsFile {
-  constructor(private readonly file: SettingsFile) {}
+  private readonly file: ValidatedFile<ProgramDefinitions>;
+
+  constructor(file: SettingsFile) {
+    this.file = file.validatedBy(validateProgramsFile);
+  }
 
   load(): { definitions?: ProgramDefinitions; problems: string[] } {
-    const { loaded, problems } = this.file.validate(validateProgramsFile);
+    const { loaded, problems } = this.file.load();
     if (problems.length) return { definitions: { servers: [], jobs: [] }, problems };
     return { definitions: loaded, problems };
   }
 
   save({ servers, jobs }: ProgramDefinitions): string | undefined {
     const nonEmptyLists = { ...(servers.length && { servers }), ...(jobs.length && { jobs }) };
-    return this.file.replace(validateProgramsFile, nonEmptyLists);
+    return this.file.save(nonEmptyLists);
   }
 }

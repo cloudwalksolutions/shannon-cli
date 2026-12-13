@@ -5,7 +5,8 @@ import { isPlainObject } from "./json.ts";
 import type { ScopesByName } from "./scopes.ts";
 import { SettingsFile } from "./settings-file.ts";
 
-const toObjectOrEmpty = (value: unknown): Record<string, unknown> => (isPlainObject(value) ? value : {});
+const toObjectOrEmpty = (value: unknown): Record<string, unknown> =>
+  isPlainObject(value) ? value : {};
 
 const isSearches = (value: unknown): value is string[] => Value.Check(SearchesSchema, value);
 
@@ -25,7 +26,10 @@ export class ScopesFile {
   }
 
   set(name: string, searches: string[]): string | undefined {
-    return this.changePrs((prs) => ({ ...prs, scopes: { ...toObjectOrEmpty(prs.scopes), [name]: searches } }));
+    return this.changePrs((prs) => ({
+      ...prs,
+      scopes: { ...toObjectOrEmpty(prs.scopes), [name]: searches },
+    }));
   }
 
   remove(name: string): string | undefined {
@@ -36,14 +40,17 @@ export class ScopesFile {
     });
   }
 
-  private changePrs(change: (prs: Record<string, unknown>) => Record<string, unknown>): string | undefined {
+  private changePrs(
+    change: (prs: Record<string, unknown>) => Record<string, unknown>,
+  ): string | undefined {
     const settings = this.loadSettings();
-    if (!settings) return `${basename(this.file.path)} is not valid ${this.file.format}; fix it first`;
+    if (!settings)
+      return `${basename(this.file.path)} is not valid ${this.file.format}; fix it first`;
     return this.file.write({ ...settings, prs: change(toObjectOrEmpty(settings.prs)) });
   }
 
   private loadSettings(): Record<string, unknown> | undefined {
-    const { value, problem } = this.file.load();
+    const { value, problem } = this.file.parse();
     if (value === undefined) return problem === undefined ? {} : undefined;
     return isPlainObject(value) ? value : undefined;
   }

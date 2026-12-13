@@ -4,7 +4,13 @@ import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import type { RunnerStatus } from "../../cmd/agent/extensions/devloop/test-runner.ts";
 import { bracketedBg, idle, stubPaint, taggedFg } from "./doubles.ts";
 
-type Given = { status?: RunnerStatus; elapsed?: number; queued?: boolean; lastTook?: number; isOlder?: boolean };
+type Given = {
+  status?: RunnerStatus;
+  elapsed?: number;
+  queued?: boolean;
+  lastTook?: number;
+  isOlder?: boolean;
+};
 
 const stubRunner = (
   name: string,
@@ -32,7 +38,10 @@ describe("RunnerRows", () => {
 
     const shown = rows.render(30, { ...idle, isTelling: (runner) => runner.name === "jest" });
 
-    expect(shown.map((row) => row.trimEnd())).toEqual([`<muted>· <accent>jest ${TELLING_MARK}`, "<muted>· lint"]);
+    expect(shown.map((row) => row.trimEnd())).toEqual([
+      `<muted>· <accent>jest ${TELLING_MARK}`,
+      "<muted>· lint",
+    ]);
   });
 
   it("shows no rows when the runners file names no runner", () => {
@@ -47,7 +56,12 @@ describe("RunnerRows", () => {
       stubRunner("lint", { status: "fail", lastTook: 200 }),
     );
 
-    expect(rows.render(16, idle)).toEqual(["· idle", "⠋ jest        0s", "✓ go        1.5s", "✗ lint      0.2s"]);
+    expect(rows.render(16, idle)).toEqual([
+      "· idle",
+      "⠋ jest        0s",
+      "✓ go        1.5s",
+      "✗ lint      0.2s",
+    ]);
   });
 
   it("marks a running runner whose file has changed since it started as running an older definition", () => {
@@ -76,7 +90,10 @@ describe("RunnerRows", () => {
 
     rows.move(1);
 
-    expect({ chosen: rows.chosen()?.name, lines: rows.render(20, { ...idle, focused: true }) }).toEqual({
+    expect({
+      chosen: rows.chosen()?.name,
+      lines: rows.render(20, { ...idle, focused: true }),
+    }).toEqual({
       chosen: "go",
       lines: ["· jest", "[· go]"],
     });

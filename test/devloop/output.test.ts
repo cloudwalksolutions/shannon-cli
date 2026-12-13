@@ -68,7 +68,8 @@ describe("showOutput", () => {
   });
 });
 
-const buildLines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n");
+const buildLines = (count: number) =>
+  Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n");
 
 function openView(text: string, rows = 30, paint = stubPaint) {
   const told: string[] = [];
@@ -158,7 +159,10 @@ describe("OutputView", () => {
     const pushedUp = readBody()[0];
     for (let press = 0; press < 35; press++) view.handleInput(MOVE_KEYS.rowBelow);
 
-    expect({ pushedUp, pulledDown: readBody().at(-1) }).toEqual({ pushedUp: "line 15", pulledDown: "line 50" });
+    expect({ pushedUp, pulledDown: readBody().at(-1) }).toEqual({
+      pushedUp: "line 15",
+      pulledDown: "line 50",
+    });
   });
 
   it("drops the highlight on a click", () => {

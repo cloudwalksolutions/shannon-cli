@@ -21,7 +21,9 @@ describe("Viewport", () => {
     const { viewport, shownTexts } = showLines(10);
     shownTexts();
 
-    expect([viewport.findLineAt(1), viewport.findLineAt(-4), viewport.findLineAt(40)]).toEqual([7, 7, 9]);
+    expect([viewport.findLineAt(1), viewport.findLineAt(-4), viewport.findLineAt(40)]).toEqual([
+      7, 7, 9,
+    ]);
   });
 
   it("scrolls just enough to show a line", () => {

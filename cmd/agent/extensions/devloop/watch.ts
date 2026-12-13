@@ -29,8 +29,15 @@ export class Watch {
     const current = listed.find((run) => run.id === this.run.id) ?? lookups.get(this.run.id);
     const { name } = this.run;
     if (current instanceof Error)
-      return { message: `Stopped watching ${name} on ${branch}: ${current.message}`, level: "info" };
-    if (!current) return { message: `Stopped watching ${name}: it is no longer listed on ${branch}`, level: "info" };
+      return {
+        message: `Stopped watching ${name} on ${branch}: ${current.message}`,
+        level: "info",
+      };
+    if (!current)
+      return {
+        message: `Stopped watching ${name}: it is no longer listed on ${branch}`,
+        level: "info",
+      };
     if (isRunning(current)) return undefined;
     const message = `Run ${current.name} ${STATUS_VERBS[current.status]} on ${branch}`;
     const level = current.status === "fail" ? "error" : "info";
@@ -55,7 +62,9 @@ export class WatchedRuns {
 
   toggle(run: Run, branch: string): boolean {
     if (this.includes(run, branch)) {
-      this.watches = this.watches.filter((watch) => watch.run.id !== run.id || watch.branch !== branch);
+      this.watches = this.watches.filter(
+        (watch) => watch.run.id !== run.id || watch.branch !== branch,
+      );
       return true;
     }
     if (!isRunning(run)) return false;
@@ -66,21 +75,32 @@ export class WatchedRuns {
   async refresh(followedBranch: string | undefined, signal: AbortSignal): Promise<RefreshResult> {
     const view = await this.pipeline.listRuns(followedBranch, signal);
     const otherBranches = this.listOtherBranches(view.branch);
-    const views = [view, ...(await Promise.all(otherBranches.map((branch) => this.pipeline.listRuns(branch, signal))))];
+    const views = [
+      view,
+      ...(await Promise.all(otherBranches.map((branch) => this.pipeline.listRuns(branch, signal)))),
+    ];
     const lookups = await this.lookUpMissingRuns(views, signal);
-    const outcomes = views.flatMap(({ branch, items }) => (items ? this.removeEnded(branch, items, lookups) : []));
+    const outcomes = views.flatMap(({ branch, items }) =>
+      items ? this.removeEnded(branch, items, lookups) : [],
+    );
     return { view, outcomes };
   }
 
   private listOtherBranches(branch: string): string[] {
-    const others = this.watches.map((watch) => watch.branch).filter((watched) => watched !== branch);
+    const others = this.watches
+      .map((watch) => watch.branch)
+      .filter((watched) => watched !== branch);
     return [...new Set(others)];
   }
 
   private async lookUpMissingRuns(views: RunsView[], signal: AbortSignal): Promise<RunLookups> {
-    const missing = views.flatMap(({ branch, items }) => (items ? this.listMissingRuns(branch, items) : []));
+    const missing = views.flatMap(({ branch, items }) =>
+      items ? this.listMissingRuns(branch, items) : [],
+    );
     const lookUp = (run: Run) => this.pipeline.lookUp(run, signal).catch((error: Error) => error);
-    return new Map(await Promise.all(missing.map(async (run) => [run.id, await lookUp(run)] as const)));
+    return new Map(
+      await Promise.all(missing.map(async (run) => [run.id, await lookUp(run)] as const)),
+    );
   }
 
   private listMissingRuns(branch: string, listed: Run[]): Run[] {

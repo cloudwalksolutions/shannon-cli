@@ -3,7 +3,11 @@ import { Keyboard } from "../../cmd/agent/extensions/devloop/keyboard.ts";
 
 function buildFocusHandle() {
   let focused = false;
-  return { focus: () => (focused = true), unfocus: () => (focused = false), isFocused: () => focused };
+  return {
+    focus: () => (focused = true),
+    unfocus: () => (focused = false),
+    isFocused: () => focused,
+  };
 }
 
 describe("Keyboard", () => {

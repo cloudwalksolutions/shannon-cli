@@ -14,5 +14,6 @@ A refactor changes structure only. The proof is the outer tests, the ones that d
    - what it replaced is deleted.
 4. If a witness has to change for a step to pass, behaviour changed: stop and tell me.
 5. Renames come last, in commits that only rename.
+6. Before saying it is done, read every function you added or touched: its name against its body, and each rule and each sentence shown to a person against the layer it sits in. Moving code into objects does not make it clean; fix what is still misplaced, then hand back.
 
 One pull request with small commits. Run every gate before opening it.

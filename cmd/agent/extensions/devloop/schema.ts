@@ -15,7 +15,9 @@ export const forbidToProjects = <Schema extends TSchema>(schema: Schema): Schema
 export function findSettingsForbiddenToProjects(schema: TSchema, path: string[] = []): string[] {
   const { forbiddenToProjects, properties = {} } = schema as ForbiddableSchema;
   if (forbiddenToProjects) return [path.join(".")];
-  return Object.entries(properties).flatMap(([name, inner]) => findSettingsForbiddenToProjects(inner, [...path, name]));
+  return Object.entries(properties).flatMap(([name, inner]) =>
+    findSettingsForbiddenToProjects(inner, [...path, name]),
+  );
 }
 
 export type Validated<Loaded> = { loaded: Loaded } | { problems: string[] };
@@ -33,11 +35,15 @@ export function listSchemaProblems(schema: TSchema, parsed: unknown): string[] {
       instancePath === path && "allowedValue" in params ? [params.allowedValue] : [],
     );
   return errors
-    .filter((error) => error.keyword !== "additionalProperties" && !error.schemaPath.includes("/anyOf/"))
+    .filter(
+      (error) => error.keyword !== "additionalProperties" && !error.schemaPath.includes("/anyOf/"),
+    )
     .map((error) => {
       const name = formatSettingName(error.instancePath);
-      if (error.schemaPath.endsWith("/additionalProperties")) return `${name} is not a setting devloop knows`;
-      if (error.keyword === "anyOf") return `${name} must be ${formatChoices(listAllowedValues(error.instancePath))}`;
+      if (error.schemaPath.endsWith("/additionalProperties"))
+        return `${name} is not a setting devloop knows`;
+      if (error.keyword === "anyOf")
+        return `${name} must be ${formatChoices(listAllowedValues(error.instancePath))}`;
       return `${name} ${error.message}`.trim();
     });
 }

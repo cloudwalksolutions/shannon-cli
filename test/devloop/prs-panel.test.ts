@@ -2,7 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRS_KEYS } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
 import type { RunsView, Status } from "../../cmd/agent/extensions/devloop/runs.ts";
 import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
-import { decliningPrompts, idle, pr, press, pressAndSettle, run, spyTellingPrompts, stubPrompts } from "./doubles.ts";
+import {
+  decliningPrompts,
+  idle,
+  pr,
+  press,
+  pressAndSettle,
+  run,
+  spyTellingPrompts,
+  stubPrompts,
+} from "./doubles.ts";
 import { listPrsOnMain, openPrs, spyOutput, spyReports } from "./panels.ts";
 
 const rejectingScopes = (reason: string) => ({
@@ -18,7 +27,9 @@ const runsOf =
   (byBranch: Record<string, RunsView["items"] | string>) =>
   async (branch?: string): Promise<RunsView> => {
     const runs = byBranch[branch ?? ""];
-    return typeof runs === "string" ? { branch: branch ?? "", error: runs } : { branch: branch ?? "", items: runs };
+    return typeof runs === "string"
+      ? { branch: branch ?? "", error: runs }
+      : { branch: branch ?? "", items: runs };
   };
 
 describe("PrsPanel", () => {
@@ -40,7 +51,11 @@ describe("PrsPanel", () => {
     const loadsWhenCollapsed = asked.length;
     await vi.advanceTimersByTimeAsync(5000);
 
-    expect({ expanded, collapsed: panel.render(40, idle), loadedAgain: asked.length - loadsWhenCollapsed }).toEqual({
+    expect({
+      expanded,
+      collapsed: panel.render(40, idle),
+      loadedAgain: asked.length - loadsWhenCollapsed,
+    }).toEqual({
       expanded: ["  #1 t1", "  #2 t2", "    ✗ ci", "    ✓ lint"],
       collapsed: ["  #1 t1", "  #2 t2"],
       loadedAgain: 0,
@@ -58,7 +73,12 @@ describe("PrsPanel", () => {
     panel.moveToBottom();
     await pressAndSettle(panel, PRS_KEYS.expand);
 
-    expect(panel.render(40, idle)).toEqual(["  #1 t1", "    gh: timed out", "  #2 t2", "    No runs for b2"]);
+    expect(panel.render(40, idle)).toEqual([
+      "  #1 t1",
+      "    gh: timed out",
+      "  #2 t2",
+      "    No runs for b2",
+    ]);
   });
 
   it("says why a PR could not be opened", async () => {
@@ -204,7 +224,11 @@ describe("PrsPanel", () => {
 
     await pressAndSettle(panel, PRS_KEYS.rename);
 
-    expect({ renamed, asked, lists }).toEqual({ renamed: [], asked: [expect.stringContaining("#9")], lists: 1 });
+    expect({ renamed, asked, lists }).toEqual({
+      renamed: [],
+      asked: [expect.stringContaining("#9")],
+      lists: 1,
+    });
   });
 
   it("renames nothing on a run under a PR", async () => {
@@ -284,7 +308,10 @@ describe("PrsPanel", () => {
 
   it("opens the chosen PR", async () => {
     const opened: string[] = [];
-    const panel = await openPrs({ list: listPrsOnMain(pr("9")), open: async (chosen) => void opened.push(chosen.id) });
+    const panel = await openPrs({
+      list: listPrsOnMain(pr("9")),
+      open: async (chosen) => void opened.push(chosen.id),
+    });
 
     press(panel, PRS_KEYS.open);
 
@@ -308,7 +335,10 @@ describe("PrsPanel", () => {
     panel.handleDoubleClick();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect({ rows: panel.render(40, idle), logsOf }).toEqual({ rows: ["  #9 t9", "    ✓ ci"], logsOf: ["ci"] });
+    expect({ rows: panel.render(40, idle), logsOf }).toEqual({
+      rows: ["  #9 t9", "    ✓ ci"],
+      logsOf: ["ci"],
+    });
   });
 
   it("switches to the next PR scope, wrapping around, and loads it at once", async () => {
@@ -349,7 +379,11 @@ describe("PrsPanel", () => {
         loaded.push(scope);
         return { branch: "main", items: [] };
       },
-      prompts: { ...decliningPrompts, askText: async () => asked.shift(), confirm: async () => true },
+      prompts: {
+        ...decliningPrompts,
+        askText: async () => asked.shift(),
+        confirm: async () => true,
+      },
     });
     const beforeItStopped = loaded.length;
 
@@ -430,7 +464,10 @@ describe("PrsPanel", () => {
   });
 
   it("says under the list why a scope's searches were not changed", async () => {
-    const panel = await openPrs({ prompts: stubPrompts(""), scopes: rejectingScopes("the project sets it") });
+    const panel = await openPrs({
+      prompts: stubPrompts(""),
+      scopes: rejectingScopes("the project sets it"),
+    });
 
     await pressAndSettle(panel, PRS_KEYS.editScope);
 
@@ -450,7 +487,11 @@ describe("PrsPanel", () => {
 
     await pressAndSettle(panel, PRS_KEYS.removeScope);
 
-    expect({ onYours, title: panel.title(), kept }).toEqual({ onYours: "PRs · team", title: "PRs · mine", kept: [{}] });
+    expect({ onYours, title: panel.title(), kept }).toEqual({
+      onYours: "PRs · team",
+      title: "PRs · mine",
+      kept: [{}],
+    });
   });
 
   it("keeps a scope of yours when removing it is not confirmed", async () => {
@@ -469,7 +510,10 @@ describe("PrsPanel", () => {
   });
 
   it("says under the list why a scope stays when it cannot be removed", async () => {
-    const panel = await openPrs({ prompts: stubPrompts(), scopes: rejectingScopes("it came with Shannon") });
+    const panel = await openPrs({
+      prompts: stubPrompts(),
+      scopes: rejectingScopes("it came with Shannon"),
+    });
 
     await pressAndSettle(panel, PRS_KEYS.removeScope);
 
@@ -480,14 +524,20 @@ describe("PrsPanel", () => {
     ["the new scope's name", PRS_KEYS.newScope, [undefined]],
     ["the new scope's searches", PRS_KEYS.newScope, ["team", undefined]],
     ["the shown scope's searches", PRS_KEYS.editScope, [undefined]],
-  ])("changes nothing when the question for %s is left unanswered", async (_question, key, answers) => {
-    const kept: unknown[] = [];
-    const panel = await openPrs({ prompts: stubPrompts(...answers), saveScopes: (scopes) => kept.push(scopes) });
+  ])(
+    "changes nothing when the question for %s is left unanswered",
+    async (_question, key, answers) => {
+      const kept: unknown[] = [];
+      const panel = await openPrs({
+        prompts: stubPrompts(...answers),
+        saveScopes: (scopes) => kept.push(scopes),
+      });
 
-    await pressAndSettle(panel, key);
+      await pressAndSettle(panel, key);
 
-    expect({ title: panel.title(), kept }).toEqual({ title: "PRs · mine", kept: [] });
-  });
+      expect({ title: panel.title(), kept }).toEqual({ title: "PRs · mine", kept: [] });
+    },
+  );
 
   it("sums itself up as how many PRs the shown scope lists", async () => {
     const panel = await openPrs({ list: listPrsOnMain(pr("1"), pr("2")) });
@@ -502,7 +552,9 @@ describe("PrsPanel", () => {
   });
 
   it("sums itself up as failed when its list could not be loaded", async () => {
-    const panel = await openPrs({ list: async () => ({ branch: "main", error: "gh: not signed in" }) });
+    const panel = await openPrs({
+      list: async () => ({ branch: "main", error: "gh: not signed in" }),
+    });
 
     expect(panel.summary()).toBe("PRs !");
   });
@@ -510,7 +562,9 @@ describe("PrsPanel", () => {
   it("keeps its PRs, and the runs of one expanded, when a later load fails, saying what failed under them", async () => {
     let failing = false;
     const list = async () =>
-      failing ? { branch: "main", error: "gh: timed out" } : { branch: "main", items: [pr("1"), pr("2")] };
+      failing
+        ? { branch: "main", error: "gh: timed out" }
+        : { branch: "main", items: [pr("1"), pr("2")] };
     const panel = await openPrs({ list, listRuns: runsOf({ b2: [run("ci")] }), idleMs: 1000 });
     panel.move(1);
     await pressAndSettle(panel, PRS_KEYS.expand);
@@ -523,7 +577,9 @@ describe("PrsPanel", () => {
 
   it("shows only what failed, not the PRs of the scope it showed before, when the scope it switches to cannot be loaded", async () => {
     const list = async (scope: string) =>
-      scope === "mine" ? { branch: "main", items: [pr("1")] } : { branch: "main", error: "gh: timed out" };
+      scope === "mine"
+        ? { branch: "main", items: [pr("1")] }
+        : { branch: "main", error: "gh: timed out" };
     const panel = await openPrs({ list });
 
     await pressAndSettle(panel, PRS_KEYS.nextScope);

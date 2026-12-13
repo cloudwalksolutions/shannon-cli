@@ -1,0 +1,26 @@
+{
+  "level": "max",
+  "writes": true,
+  "name": "Claude Code",
+  "agents": { "researcher": "claude-code", "writer": "claude-code-writer" },
+  "diagnosis": {
+    "timeoutSeconds": 600,
+    "command": [
+      "claude-guarded",
+      "-p",
+      "A test run in this project failed, and the failure was not planned. Find its cause. Read the code and the tests, and rerun the tests if that helps; change no files. Answer with the cause in a few sentences, the file and line where it lies, and the evidence that shows it. If you cannot tell, say what you ruled out.\n\n{report}",
+      "--tools",
+      "Read,Glob,Grep,Bash",
+      "--allowedTools",
+      "Read",
+      "Glob",
+      "Grep",
+      "Bash({runnerCommand})",
+      "--strict-mcp-config",
+      "--setting-sources",
+      "user",
+      "--no-session-persistence",
+      "--disable-slash-commands"
+    ]
+  }
+}

@@ -76,7 +76,9 @@ export class RunsPanel extends RowsPanel<Run, RunRows> implements Panel {
   private async openChosen(): Promise<void> {
     const run = this.rows.chosen();
     if (!run) return;
-    this.rows.setNote(run.url ? await this.host.openInBrowser(run.url) : `${run.name} has no page to open`);
+    this.rows.setNote(
+      run.url ? await this.host.openInBrowser(run.url) : `${run.name} has no page to open`,
+    );
     this.host.redraw();
   }
 
