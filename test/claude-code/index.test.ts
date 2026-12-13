@@ -1,394 +1,331 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import "./to-be-refused.ts";
 import { describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/claude-code/defaults.json" with { type: "json" };
-import claudeCode, { COMMAND } from "../../cmd/agent/extensions/claude-code/index.ts";
-import { LEVELS } from "../../cmd/agent/extensions/claude-code/policy.ts";
-import { type PiExec, spyPi } from "../extension.ts";
-
-type Written = { user?: string; project?: string };
-
-function writeSettings(folder: string, text?: string) {
-  const path = join(folder, "claude-code.json");
-  if (text === undefined) return path;
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(path, text);
-  return path;
-}
-
-function startShannon(written: Written = {}, claude?: PiExec) {
-  const cwd = mkdtempSync(join(tmpdir(), "project-"));
-  const agentDir = mkdtempSync(join(tmpdir(), "agent-"));
-  const paths = {
-    user: writeSettings(agentDir, written.user),
-    project: writeSettings(join(cwd, ".shannon"), written.project),
-  };
-  return startSession({ cwd, agentDir }, paths, claude);
-}
-
-type Folders = { cwd: string; agentDir: string };
-
-type Turn = { systemPrompt: string } | undefined;
-
-type Answer = { content: { text: string }[] } | undefined;
-
-const FAILED = {
-  text: "jest failed. What it printed last:\nFAIL adds two numbers",
-  failure: {
-    name: "jest",
-    command: ["npx", "jest"],
-    report: "Test runner jest failed: npx jest",
-    isExpected: false,
-  },
-};
-
-function claudeSpy(stdout: string) {
-  const calls: string[][] = [];
-  const exec: PiExec = async (command, args) => {
-    calls.push([command, ...args]);
-    return { stdout, stderr: "", code: 0 };
-  };
-  return { calls, exec };
-}
-
-async function startSession({ cwd, agentDir }: Folders, paths: Required<Written>, claude?: PiExec) {
-  const pi = spyPi(claude);
-  const finishTestRun = async (failure: object = FAILED.failure) => {
-    const answer = await pi.handlerOf<(event: object) => Promise<Answer>>("tool_result")({
-      toolName: defaults.diagnose.tool,
-      content: [{ type: "text", text: FAILED.text }],
-      details: { failure },
-    });
-    return answer?.content.map((part) => part.text).join("");
-  };
-  claudeCode(pi.api, { cwd, agentDir });
-  const warnings: string[] = [];
-  const ctx = { ui: { notify: (text: string) => warnings.push(text) } };
-  await pi.startSession(ctx);
-  const callSubagent = (input: object) =>
-    pi.handlerOf<(event: object) => Promise<unknown>>("tool_call")({ toolName: "subagent", input });
-  const runCommand = (args: string) => pi.runCommand(COMMAND, args, ctx);
-  const setLevel = (level: string) => runCommand(`level ${level}`);
-  const setWrites = (position: "on" | "off") => runCommand(`writes ${position}`);
-  const restart = () => startSession({ cwd, agentDir }, paths, claude);
-  const startTurn = async (systemPrompt: string) =>
-    (await pi.handlerOf<(event: object) => Promise<Turn>>("before_agent_start")({ systemPrompt }))
-      ?.systemPrompt;
-  const announceFailure = (failure: object = FAILED.failure) =>
-    pi.listenerOn<(failure: object) => void>(defaults.diagnose.channel)(failure);
-  const commands = { runCommand, setLevel, setWrites };
-  return {
-    pi,
-    paths,
-    warnings,
-    callSubagent,
-    ...commands,
-    restart,
-    finishTestRun,
-    startTurn,
-    announceFailure,
-  };
-}
+import { MAX, OFF, RESEARCH } from "../../cmd/agent/extensions/claude-code/policy.ts";
+import {
+  buildFailure,
+  RUN_OUTPUT,
+  Shannon,
+  spyClaude,
+  spyHangingClaude,
+  stubClaude,
+} from "./shannon.ts";
 
 const { researcher: RESEARCHER, writer: WRITER } = defaults.agents;
 
+const NOT_JSON = "{";
+
+const NO_SUCH_VALUE = "everything";
+
 describe("the settings", () => {
   it("warn of a file that is not JSON, naming it", async () => {
-    const { paths, warnings } = await startShannon({ user: "{ level:" });
+    const shannon = await Shannon.start({ user: NOT_JSON });
 
-    expect(warnings.join("\n")).toContain(paths.user);
+    expect(shannon.warnings.join("\n")).toContain(shannon.files.user.path);
   });
 
   it("warn of a level that does not exist, naming the file", async () => {
-    const { paths, warnings } = await startShannon({
-      user: JSON.stringify({ level: "everything" }),
-    });
+    const shannon = await Shannon.start({ user: { level: NO_SUCH_VALUE } });
 
-    expect(warnings.join("\n")).toContain(paths.user);
-  });
-
-  it("take the project's level over the user's", async () => {
-    const { callSubagent } = await startShannon({
-      user: JSON.stringify({ level: "max" }),
-      project: JSON.stringify({ level: "off" }),
-    });
-
-    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({
-      block: true,
-    });
+    expect(shannon.warnings.join("\n")).toContain(shannon.files.user.path);
   });
 
   it("warn of a project file that is not JSON, naming it", async () => {
-    const { paths, warnings } = await startShannon({ project: "[" });
+    const shannon = await Shannon.start({ project: NOT_JSON });
 
-    expect(warnings.join("\n")).toContain(paths.project);
+    expect(shannon.warnings.join("\n")).toContain(shannon.files.project.path);
+  });
+
+  it("take the project's level over the user's", async () => {
+    const shannon = await Shannon.start({ user: { level: MAX }, project: { level: OFF } });
+
+    expect(await shannon.handTaskTo(RESEARCHER)).toBeRefused();
   });
 });
 
 describe("at off", () => {
-  it("blocks a task handed to the researcher", async () => {
-    const { callSubagent } = await startShannon({ user: JSON.stringify({ level: "off" }) });
+  const survey = { agent: RESEARCHER, task: "survey the code" };
+  const scout = { agent: "scout", task: "find the callers" };
 
-    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({
-      block: true,
-    });
+  it("refuses a task handed to the researcher", async () => {
+    const shannon = await Shannon.start({ user: { level: OFF } });
+
+    expect(await shannon.handTaskTo(RESEARCHER)).toBeRefused();
   });
 
-  it("blocks a task handed to the writer", async () => {
-    const { callSubagent } = await startShannon({ user: JSON.stringify({ level: "off" }) });
+  it("refuses a task handed to the writer", async () => {
+    const shannon = await Shannon.start({ user: { level: OFF } });
 
-    expect(await callSubagent({ agent: WRITER, task: "rename the flag" })).toMatchObject({
-      block: true,
-    });
+    expect(await shannon.handTaskTo(WRITER)).toBeRefused();
   });
 
-  it("blocks the researcher among parallel tasks or chain steps", async () => {
-    const { callSubagent } = await startShannon({ user: JSON.stringify({ level: "off" }) });
-    const survey = { agent: RESEARCHER, task: "survey the code" };
-    const scout = { agent: "scout", task: "find the callers" };
+  it("refuses the researcher among parallel tasks", async () => {
+    const shannon = await Shannon.start({ user: { level: OFF } });
 
-    expect([
-      await callSubagent({ tasks: [scout, survey] }),
-      await callSubagent({ chain: [scout, survey] }),
-      await callSubagent({ chain: [scout, { parallel: [scout, survey] }] }),
-    ]).toMatchObject([{ block: true }, { block: true }, { block: true }]);
+    expect(await shannon.callSubagent({ tasks: [scout, survey] })).toBeRefused();
+  });
+
+  it("refuses the researcher among chain steps", async () => {
+    const shannon = await Shannon.start({ user: { level: OFF } });
+
+    expect(await shannon.callSubagent({ chain: [scout, survey] })).toBeRefused();
+  });
+
+  it("refuses the researcher among a chain's parallel steps", async () => {
+    const shannon = await Shannon.start({ user: { level: OFF } });
+    const parallelStep = { parallel: [scout, survey] };
+
+    expect(await shannon.callSubagent({ chain: [scout, parallelStep] })).toBeRefused();
+  });
+});
+
+describe("with writes off", () => {
+  it("refuses the writer", async () => {
+    const shannon = await Shannon.start({ user: { writes: false } });
+
+    expect(await shannon.handTaskTo(WRITER)).toBeRefused();
+  });
+
+  it("lets the researcher run", async () => {
+    const shannon = await Shannon.start({ user: { writes: false } });
+
+    expect(await shannon.handTaskTo(RESEARCHER)).not.toBeRefused();
   });
 });
 
 describe("the command", () => {
-  it("refuses a level that does not exist, listing the levels", async () => {
-    const { warnings, setLevel } = await startShannon();
+  it("refuses a value that does not exist, listing the subcommands", async () => {
+    const shannon = await Shannon.start();
+    const subcommands = shannon.listCompletions("");
+    const typed = subcommands[0].replace(/\S+$/, NO_SUCH_VALUE);
 
-    await setLevel("everything");
+    await shannon.type(typed);
 
-    for (const level of LEVELS) expect(warnings.join("\n")).toContain(level);
+    for (const subcommand of subcommands) expect(shannon.warnings.join("\n")).toContain(subcommand);
   });
 
-  it("offers subcommands that work as you type", async () => {
-    const { pi, warnings, runCommand } = await startShannon();
+  it("warns of a value given without its setting", async () => {
+    const shannon = await Shannon.start();
 
-    const offered = pi.listCompletions(COMMAND, "");
-    for (const subcommand of offered) await runCommand(subcommand);
+    await shannon.type(OFF);
 
-    expect({ offered: offered.length > 0, warnings }).toEqual({ offered: true, warnings: [] });
+    expect(shannon.warnings).toHaveLength(1);
+  });
+
+  it("changes nothing for a value given without its setting", async () => {
+    const shannon = await Shannon.start();
+
+    await shannon.type(OFF);
+
+    expect(await shannon.handTaskTo(RESEARCHER)).not.toBeRefused();
+  });
+
+  it("offers subcommands as you type", async () => {
+    const shannon = await Shannon.start();
+
+    expect(shannon.listCompletions("")).not.toEqual([]);
+  });
+
+  it("offers only subcommands that work", async () => {
+    const shannon = await Shannon.start();
+
+    for (const subcommand of shannon.listCompletions("")) await shannon.type(subcommand);
+
+    expect(shannon.warnings).toEqual([]);
   });
 
   it("narrows the subcommands to what was typed", async () => {
-    const { pi } = await startShannon();
-    const all = pi.listCompletions(COMMAND, "");
+    const shannon = await Shannon.start();
+    const all = shannon.listCompletions("");
     const typed = all[0].slice(0, 3);
 
-    const offered = pi.listCompletions(COMMAND, typed);
+    const offered = shannon.listCompletions(typed);
 
     expect(offered).toEqual(all.filter((subcommand) => subcommand.startsWith(typed)));
     expect(offered.length).toBeLessThan(all.length);
   });
 
-  it("refuses a value given without its setting", async () => {
-    const { warnings, callSubagent, runCommand } = await startShannon();
-
-    await runCommand("off");
-
-    expect(warnings).toHaveLength(1);
-    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toBeUndefined();
-  });
-
   it("says the level was not saved when the user's file is broken", async () => {
-    const { warnings, setLevel } = await startShannon({ user: "{ level:" });
-    const before = warnings.length;
+    const shannon = await Shannon.start({ user: NOT_JSON });
+    const warningsAtStart = shannon.warnings.length;
 
-    await setLevel("off");
+    await shannon.change({ level: OFF });
 
-    expect(warnings.length).toBeGreaterThan(before);
+    expect(shannon.warnings.length).toBeGreaterThan(warningsAtStart);
   });
 
   it("keeps the level for the next session", async () => {
-    const { setLevel, restart } = await startShannon();
+    const shannon = await Shannon.start();
 
-    await setLevel("off");
-    const { callSubagent } = await restart();
+    await shannon.change({ level: OFF });
+    const next = await shannon.restart();
 
-    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({
-      block: true,
-    });
+    expect(await next.handTaskTo(RESEARCHER)).toBeRefused();
   });
 
   it("shows the level when given nothing", async () => {
-    const { warnings, runCommand } = await startShannon({
-      user: JSON.stringify({ level: "research" }),
-    });
+    const shannon = await Shannon.start({ user: { level: RESEARCH } });
 
-    await runCommand("");
+    await shannon.type("");
 
-    expect(warnings).toEqual([expect.stringContaining("research")]);
-    expect(warnings.join("\n")).not.toContain("max");
+    expect(shannon.notes).toEqual([expect.stringContaining(RESEARCH)]);
+    expect(shannon.notes.join("\n")).not.toContain(MAX);
   });
 
-  it("leaves a level the project sets, naming the project's file", async () => {
-    const { paths, warnings, callSubagent, setLevel } = await startShannon({
-      project: JSON.stringify({ level: "research" }),
-    });
+  it("leaves a level the project sets", async () => {
+    const shannon = await Shannon.start({ project: { level: RESEARCH } });
 
-    await setLevel("off");
+    await shannon.change({ level: OFF });
 
-    expect(warnings.join("\n")).toContain(paths.project);
-    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toBeUndefined();
+    expect(await shannon.handTaskTo(RESEARCHER)).not.toBeRefused();
+  });
+
+  it("names the project's file that sets the level", async () => {
+    const shannon = await Shannon.start({ project: { level: RESEARCH } });
+
+    await shannon.change({ level: OFF });
+
+    expect(shannon.warnings.join("\n")).toContain(shannon.files.project.path);
   });
 
   it("turns writes off at once", async () => {
-    const { callSubagent, setWrites } = await startShannon();
+    const shannon = await Shannon.start();
 
-    await setWrites("off");
+    await shannon.change({ writes: false });
 
-    expect(await callSubagent({ agent: WRITER, task: "rename the flag" })).toMatchObject({
-      block: true,
-    });
+    expect(await shannon.handTaskTo(WRITER)).toBeRefused();
   });
 
   it("sets the level at once", async () => {
-    const { callSubagent, setLevel } = await startShannon();
+    const shannon = await Shannon.start();
 
-    await setLevel("off");
+    await shannon.change({ level: OFF });
 
-    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({
-      block: true,
-    });
+    expect(await shannon.handTaskTo(RESEARCHER)).toBeRefused();
   });
 });
 
 describe("a test run that fails unexpectedly at max", () => {
-  it("keeps the failure and says why when the diagnosis cannot run", async () => {
-    const { finishTestRun } = await startShannon({}, async () => ({
-      stdout: "",
-      stderr: "claude: command not found",
-      code: 127,
-    }));
+  const NOT_INSTALLED = "claude: command not found";
 
-    const answer = await finishTestRun();
+  it("keeps the failure when the diagnosis cannot run", async () => {
+    const claude = stubClaude("", { stderr: NOT_INSTALLED, code: 127 });
+    const shannon = await Shannon.start({ claude });
 
-    expect(answer).toContain(FAILED.text);
-    expect(answer).toContain("claude: command not found");
+    expect(await shannon.finishTestRun()).toContain(RUN_OUTPUT);
+  });
+
+  it("says why the diagnosis could not run", async () => {
+    const claude = stubClaude("", { stderr: NOT_INSTALLED, code: 127 });
+    const shannon = await Shannon.start({ claude });
+
+    expect(await shannon.finishTestRun()).toContain(NOT_INSTALLED);
   });
 
   it("lets the diagnosis run only the failing runner's command", async () => {
-    const claude = claudeSpy("the cause");
-    const { finishTestRun } = await startShannon({}, claude.exec);
+    const claude = spyClaude("the cause");
+    const shannon = await Shannon.start({ claude: claude.exec });
+    const command = ["npm", "test", "--", "-t", "adds, then rounds"];
 
-    await finishTestRun({
-      ...FAILED.failure,
-      command: ["npm", "test", "--", "-t", "adds, then rounds"],
-    });
+    await shannon.finishTestRun(buildFailure({ command }));
 
-    expect(claude.calls[0].filter((arg) => arg.startsWith("Bash"))).toEqual([
-      "Bash(npm test -- -t 'adds, then rounds')",
-    ]);
+    const allowedCommands = claude.calls[0].filter((arg) => arg.startsWith("Bash"));
+    expect(allowedCommands).toEqual(["Bash(npm test -- -t 'adds, then rounds')"]);
   });
 
   it("says so when the diagnosis prints nothing", async () => {
-    const { finishTestRun } = await startShannon({}, claudeSpy(" \n").exec);
+    const shannon = await Shannon.start({ claude: stubClaude(" \n") });
 
-    expect((await finishTestRun())?.trim()).not.toBe(FAILED.text);
+    const answer = await shannon.finishTestRun();
+
+    expect(answer?.trim()).not.toBe(RUN_OUTPUT);
   });
 
   it("is left alone when the agent expected it", async () => {
-    const claude = claudeSpy("the cause");
-    const { finishTestRun } = await startShannon({}, claude.exec);
+    const claude = spyClaude("the cause");
+    const shannon = await Shannon.start({ claude: claude.exec });
 
-    const answer = await finishTestRun({ ...FAILED.failure, isExpected: true });
+    const answer = await shannon.finishTestRun(buildFailure({ isExpected: true }));
 
-    expect({ answer, calls: claude.calls }).toEqual({ answer: undefined, calls: [] });
-  });
-
-  it("comes back with the cause found", async () => {
-    const { finishTestRun } = await startShannon(
-      {},
-      claudeSpy("add() rounds before it sums\n").exec,
-    );
-
-    expect(await finishTestRun()).toBe(`${FAILED.text}\n\nadd() rounds before it sums`);
+    expect(answer).toBeUndefined();
+    expect(claude.calls).toEqual([]);
   });
 
   it("is left alone below max", async () => {
-    const claude = claudeSpy("the cause");
-    const { finishTestRun } = await startShannon(
-      { user: JSON.stringify({ level: "research" }) },
-      claude.exec,
-    );
+    const claude = spyClaude("the cause");
+    const shannon = await Shannon.start({ user: { level: RESEARCH }, claude: claude.exec });
 
-    const answer = await finishTestRun();
+    const answer = await shannon.finishTestRun();
 
-    expect({ answer, calls: claude.calls }).toEqual({ answer: undefined, calls: [] });
+    expect(answer).toBeUndefined();
+    expect(claude.calls).toEqual([]);
+  });
+
+  it("comes back with the cause found", async () => {
+    const shannon = await Shannon.start({ claude: stubClaude("add() rounds before it sums\n") });
+
+    const answer = await shannon.finishTestRun();
+
+    expect(answer).toBe(`${RUN_OUTPUT}\n\nadd() rounds before it sums`);
   });
 });
 
 describe("a failure the agent was told of by itself", () => {
-  it("is followed by the cause found", async () => {
-    const { pi, announceFailure } = await startShannon({}, claudeSpy("the lockfile is stale").exec);
-
-    announceFailure();
-
-    await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
-    expect(pi.sent[0][0]).toMatchObject({
-      content: expect.stringContaining("the lockfile is stale"),
-    });
-  });
-
   it("waits for the diagnosis already running on the same thing", async () => {
-    let running = 0;
-    const { announceFailure } = await startShannon({}, () => new Promise(() => running++));
+    const claude = spyHangingClaude();
+    const shannon = await Shannon.start({ claude: claude.exec });
 
-    announceFailure();
-    announceFailure();
+    shannon.announce();
+    shannon.announce();
 
-    expect(running).toBe(1);
+    expect(claude.calls).toHaveLength(1);
   });
 
   it("is not followed up below max", async () => {
-    const claude = claudeSpy("the cause");
-    const { announceFailure } = await startShannon(
-      { user: JSON.stringify({ level: "research" }) },
-      claude.exec,
-    );
+    const claude = spyClaude("the cause");
+    const shannon = await Shannon.start({ user: { level: RESEARCH }, claude: claude.exec });
 
-    announceFailure();
+    shannon.announce();
 
     expect(claude.calls).toEqual([]);
+  });
+
+  it("is followed by the cause found", async () => {
+    const shannon = await Shannon.start({ claude: stubClaude("the lockfile is stale") });
+
+    shannon.announce();
+
+    await vi.waitFor(() => expect(shannon.followUps).toHaveLength(1));
+    expect(shannon.followUps[0]).toContain("the lockfile is stale");
   });
 });
 
 describe("the system prompt", () => {
   const RULES = "You are Shannon.";
 
-  it("gains the agents to delegate to at max", async () => {
-    const { startTurn } = await startShannon();
+  it("is left as it is below max", async () => {
+    const shannon = await Shannon.start({ user: { level: RESEARCH } });
 
-    const prompt = await startTurn(RULES);
-
-    expect(prompt?.startsWith(RULES)).toBe(true);
-    expect(prompt).toContain(RESEARCHER);
+    expect(await shannon.startTurn(RULES)).toBeUndefined();
   });
 
   it("leaves the writer out when writes are off", async () => {
-    const { startTurn } = await startShannon({ user: JSON.stringify({ writes: false }) });
+    const shannon = await Shannon.start({ user: { writes: false } });
 
-    expect(await startTurn(RULES)).not.toContain(WRITER);
+    expect(await shannon.startTurn(RULES)).not.toContain(WRITER);
   });
 
-  it("is left as it is below max", async () => {
-    const { startTurn } = await startShannon({ user: JSON.stringify({ level: "research" }) });
+  it("keeps its rules at max", async () => {
+    const shannon = await Shannon.start();
 
-    expect(await startTurn(RULES)).toBeUndefined();
+    const prompt = await shannon.startTurn(RULES);
+
+    expect(prompt?.startsWith(RULES)).toBe(true);
   });
-});
 
-describe("with writes off", () => {
-  it("blocks the writer and lets the researcher run", async () => {
-    const { callSubagent } = await startShannon({ user: JSON.stringify({ writes: false }) });
+  it("names the researcher at max", async () => {
+    const shannon = await Shannon.start();
 
-    expect({
-      writer: await callSubagent({ agent: WRITER, task: "rename the flag" }),
-      researcher: await callSubagent({ agent: RESEARCHER, task: "survey the code" }),
-    }).toMatchObject({ writer: { block: true }, researcher: undefined });
+    expect(await shannon.startTurn(RULES)).toContain(RESEARCHER);
   });
 });

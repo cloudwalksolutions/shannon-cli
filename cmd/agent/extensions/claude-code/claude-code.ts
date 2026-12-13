@@ -15,7 +15,7 @@ export class ClaudeCode {
   ) {}
 
   static load(pi: Pick<ExtensionAPI, "exec">, cwd: string): ClaudeCode {
-    const { command, timeoutSeconds } = defaults.diagnose;
+    const { command, timeoutSeconds } = defaults.diagnosis;
     const timeout = timeoutSeconds * 1000;
     const exec: Exec = (program, args) => pi.exec(program, args, { cwd, timeout });
 

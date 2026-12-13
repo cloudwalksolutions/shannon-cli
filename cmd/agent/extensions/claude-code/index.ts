@@ -4,8 +4,6 @@ import { Extension } from "./extension.ts";
 import type { Folders } from "./settings.ts";
 import { COMMAND } from "./subcommands.ts";
 
-export { COMMAND };
-
 function findFolders(): Folders {
   return { cwd: process.cwd(), agentDir: getAgentDir() };
 }

@@ -3,9 +3,7 @@
   "writes": true,
   "name": "Claude Code",
   "agents": { "researcher": "claude-code", "writer": "claude-code-writer" },
-  "diagnose": {
-    "tool": "run_test_runner",
-    "channel": "devloop:failure",
+  "diagnosis": {
     "timeoutSeconds": 600,
     "command": [
       "claude-guarded",

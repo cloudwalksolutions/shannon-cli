@@ -17,7 +17,7 @@ const WRITES_SUBCOMMANDS: Subcommand[] = [
   { typed: "writes off", update: { writes: false } },
 ];
 
-const SUBCOMMANDS = [...LEVEL_SUBCOMMANDS, ...WRITES_SUBCOMMANDS];
+export const SUBCOMMANDS = [...LEVEL_SUBCOMMANDS, ...WRITES_SUBCOMMANDS];
 
 export function parseUpdate(typed: string): SettingsUpdate | undefined {
   const words = typed.trim().split(/\s+/).join(" ");

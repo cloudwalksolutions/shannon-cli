@@ -16,6 +16,18 @@ type Tool = {
   execute(callId: string, params: object): Promise<{ content: { text: string }[] }>;
 };
 
+type TextPart = { type: "text"; text: string };
+
+export type ToolOutcome = { content: TextPart[]; details?: unknown };
+
+type ToolCallHandler = (call: object) => Promise<unknown>;
+
+type ToolResultHandler = (result: object) => Promise<{ content: TextPart[] } | undefined>;
+
+type TurnStartHandler = (start: object) => Promise<{ systemPrompt: string } | undefined>;
+
+type Note = { text: string; level: string };
+
 export type Reply = { stdout: string; stderr: string; code: number };
 
 export type ExecOptions = { timeout?: number; signal?: AbortSignal };
@@ -83,7 +95,25 @@ export function spyPi(exec: PiExec = async () => ({ stdout: "", stderr: "", code
       if (!pressed[key]) throw new Error(`the extension has no shortcut ${key}`);
       await pressed[key](ctx);
     },
+    callTool: (toolName: string, input: object) =>
+      handlerOf<ToolCallHandler>("tool_call")({ toolName, input }),
+    finishTool: (toolName: string, outcome: ToolOutcome) =>
+      handlerOf<ToolResultHandler>("tool_result")({ toolName, ...outcome }),
+    startTurn: async (systemPrompt: string) => {
+      const turn = await handlerOf<TurnStartHandler>("before_agent_start")({ systemPrompt });
+
+      return turn?.systemPrompt;
+    },
+    announce: (channel: string, data: unknown) =>
+      found<(data: unknown) => unknown>(listeners, channel)(data),
   };
+}
+
+export function spyUi() {
+  const notes: Note[] = [];
+  const notify = (text: string, level: string) => void notes.push({ text, level });
+
+  return { ctx: { ui: { notify } }, notes };
 }
 
 export function loadExtension(extension: (pi: ExtensionAPI) => void) {
