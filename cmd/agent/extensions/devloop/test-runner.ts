@@ -1,9 +1,22 @@
+import { type Static, Type } from "typebox";
+import { Value } from "typebox/value";
 import { Job, type JobStatus } from "./job.ts";
 import type { RunResult } from "./runners.ts";
 
 export type RunnerStatus = JobStatus;
 
-export type Failure = { name: string; command: string[]; report: string; isExpected: boolean };
+export const FailureSchema = Type.Object({
+  name: Type.String(),
+  command: Type.Array(Type.String()),
+  report: Type.String(),
+  isExpected: Type.Boolean(),
+});
+
+export type Failure = Static<typeof FailureSchema>;
+
+export function parseFailure(announced: unknown): Failure | undefined {
+  return Value.Check(FailureSchema, announced) ? announced : undefined;
+}
 
 export class TestRunner extends Job {
   protected readonly label = "Test runner";

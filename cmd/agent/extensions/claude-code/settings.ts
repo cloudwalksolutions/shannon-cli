@@ -1,70 +1,97 @@
 import { join } from "node:path";
 import { Type } from "typebox";
+import { Value } from "typebox/value";
 import { defineStrictObject, listSchemaProblems, type Validated } from "../devloop/schema.ts";
 import { SettingsFile, type ValidatedFile } from "../devloop/settings-file.ts";
 import defaults from "./defaults.json" with { type: "json" };
-import { LEVELS, type Level, type Use } from "./policy.ts";
+import { LEVELS, type Level, type Usage } from "./policy.ts";
 
-export type Change = Partial<Use>;
+export type SettingsUpdate = Partial<Usage>;
 
-export type ProjectSetting = { name: string; path: string };
-
-export type ChangeResult = { setByProject?: ProjectSetting; saveProblem?: string };
+export type UpdateProblem =
+  | { kind: "setByProject"; name: string; path: string }
+  | { kind: "notSaved"; reason: string };
 
 export type Folders = { cwd: string; agentDir: string };
 
+type Files = { user: ValidatedFile<SettingsUpdate>; project: ValidatedFile<SettingsUpdate> };
+
 const FILE_NAME = "claude-code";
 
-const ChangeSchema = Type.Partial(
-  defineStrictObject({
-    level: Type.Union(LEVELS.map((level) => Type.Literal(level))),
-    writes: Type.Boolean(),
-  }),
-);
+const PROJECT_FOLDER = ".shannon";
 
-function validate(value: unknown): Validated<Change> {
-  const problems = listSchemaProblems(ChangeSchema, value);
-  return problems.length ? { problems } : { loaded: value as Change };
+const UsageSchema = defineStrictObject({
+  level: Type.Union(LEVELS.map((level) => Type.Literal(level))),
+  writes: Type.Boolean(),
+});
+
+const UpdateSchema = Type.Partial(UsageSchema);
+
+const SHIPPED: Usage = Value.Parse(UsageSchema, {
+  level: defaults.level,
+  writes: defaults.writes,
+});
+
+function validate(value: unknown): Validated<SettingsUpdate> {
+  if (!Value.Check(UpdateSchema, value)) {
+    return { problems: listSchemaProblems(UpdateSchema, value) };
+  }
+
+  return { loaded: value };
 }
 
-export class Settings {
-  private constructor(
-    private readonly userFile: ValidatedFile<Change>,
-    private readonly projectFile: ValidatedFile<Change>,
-    private readonly setByProject: Change,
-    private chosen: Use,
-    readonly problems: string[],
-  ) {}
+export class Settings implements Usage {
+  readonly problems: string[];
+  private readonly projectSettings: SettingsUpdate;
+  private usage: Usage;
 
-  static load({ cwd, agentDir }: Folders): Settings {
-    const userFile = SettingsFile.find(agentDir, FILE_NAME).validatedBy(validate);
-    const projectFile = SettingsFile.find(join(cwd, ".shannon"), FILE_NAME).validatedBy(validate);
-    const user = userFile.load();
-    const project = projectFile.load();
-    const shipped = { level: defaults.level as Level, writes: defaults.writes };
-    const chosen = { ...shipped, ...user.loaded, ...project.loaded };
-    return new Settings(userFile, projectFile, project.loaded ?? {}, chosen, [
-      ...user.problems,
-      ...project.problems,
-    ]);
+  private constructor(private readonly files: Files) {
+    const user = files.user.load();
+    const project = files.project.load();
+
+    this.projectSettings = project.loaded ?? {};
+    this.usage = { ...SHIPPED, ...user.loaded, ...project.loaded };
+    this.problems = [...user.problems, ...project.problems];
+  }
+
+  static findFiles({ cwd, agentDir }: Folders): Files {
+    return {
+      user: SettingsFile.find(agentDir, FILE_NAME).validatedBy(validate),
+      project: SettingsFile.find(join(cwd, PROJECT_FOLDER), FILE_NAME).validatedBy(validate),
+    };
+  }
+
+  static load(folders: Folders): Settings {
+    return new Settings(Settings.findFiles(folders));
   }
 
   get level(): Level {
-    return this.chosen.level;
+    return this.usage.level;
   }
 
   get writes(): boolean {
-    return this.chosen.writes;
+    return this.usage.writes;
   }
 
-  change(change: Change): ChangeResult {
-    const name = Object.keys(change).find((each) => each in this.setByProject);
-    if (name) return { setByProject: { name, path: this.projectFile.path } };
-    this.chosen = { ...this.chosen, ...change };
-    return { saveProblem: this.save(change) };
+  update(update: SettingsUpdate): UpdateProblem | undefined {
+    const name = this.findProjectSetting(update);
+    if (name) return { kind: "setByProject", name, path: this.files.project.path };
+
+    this.usage = { ...this.usage, ...update };
+
+    const reason = this.save(update);
+    if (reason) return { kind: "notSaved", reason };
+
+    return undefined;
   }
 
-  private save(change: Change): string | undefined {
-    return this.userFile.save({ ...this.userFile.load().loaded, ...change });
+  private findProjectSetting(update: SettingsUpdate): string | undefined {
+    return Object.keys(update).find((name) => name in this.projectSettings);
+  }
+
+  private save(update: SettingsUpdate): string | undefined {
+    const saved = this.files.user.load().loaded;
+
+    return this.files.user.save({ ...saved, ...update });
   }
 }

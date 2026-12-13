@@ -1,8 +1,12 @@
-export const LEVELS = ["off", "research", "max"] as const;
+export const OFF = "off";
+export const RESEARCH = "research";
+export const MAX = "max";
+
+export const LEVELS = [OFF, RESEARCH, MAX] as const;
 
 export type Level = (typeof LEVELS)[number];
 
-export type Use = { readonly level: Level; readonly writes: boolean };
+export type Usage = { readonly level: Level; readonly writes: boolean };
 
 type Agents = { researcher: string; writer: string };
 
@@ -12,28 +16,45 @@ export type PreferredAgents = { researcher: string; writer?: string };
 
 export class Policy {
   constructor(
-    private readonly use: Use,
+    private readonly usage: Usage,
     private readonly agents: Agents,
   ) {}
 
   findPreferredAgents(): PreferredAgents | undefined {
-    if (this.use.level !== "max") return undefined;
+    if (!this.isMax) return undefined;
+
     const { researcher, writer } = this.agents;
-    return this.use.writes ? { researcher, writer } : { researcher };
+    if (!this.usage.writes) return { researcher };
+
+    return { researcher, writer };
   }
 
-  shouldDiagnose(failure: { isExpected: boolean }): boolean {
-    return this.use.level === "max" && !failure.isExpected;
+  allowsDiagnosis(failure: { isExpected: boolean }): boolean {
+    return this.isMax && !failure.isExpected;
   }
 
-  findRefusal(agentsCalled: string[]): Refusal | undefined {
-    const { level, writes } = this.use;
-    const { researcher, writer } = this.agents;
-    for (const agent of agentsCalled) {
-      if (agent !== researcher && agent !== writer) continue;
-      if (level === "off") return { agent, because: "off" };
-      if (!writes && agent === writer) return { agent, because: "writesOff" };
+  findRefusal(calledAgents: string[]): Refusal | undefined {
+    for (const agent of calledAgents) {
+      if (this.isOff && this.isOurs(agent)) return { agent, because: "off" };
+      if (this.isWriter(agent) && !this.usage.writes) return { agent, because: "writesOff" };
     }
+
     return undefined;
+  }
+
+  private get isOff(): boolean {
+    return this.usage.level === OFF;
+  }
+
+  private get isMax(): boolean {
+    return this.usage.level === MAX;
+  }
+
+  private isWriter(agent: string): boolean {
+    return agent === this.agents.writer;
+  }
+
+  private isOurs(agent: string): boolean {
+    return agent === this.agents.researcher || this.isWriter(agent);
   }
 }

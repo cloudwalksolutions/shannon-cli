@@ -1,34 +1,51 @@
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Exec, runWithVars } from "../devloop/command.ts";
 import type { Failure } from "../devloop/test-runner.ts";
 import { quoteCommand } from "../devloop/typed-command.ts";
+import defaults from "./defaults.json" with { type: "json" };
 
-export type Diagnosis = { cause?: string; error?: string };
+export type Diagnosis = { cause: string } | { error: string } | { empty: true };
 
 export class ClaudeCode {
-  private readonly busyWith = new Set<string>();
+  private readonly diagnosing = new Set<string>();
 
-  constructor(
+  private constructor(
     private readonly command: string[],
     private readonly exec: Exec,
   ) {}
 
-  async diagnose({ report, command }: Failure): Promise<Diagnosis> {
+  static load(pi: Pick<ExtensionAPI, "exec">, cwd: string): ClaudeCode {
+    const { command, timeoutSeconds } = defaults.diagnose;
+    const timeout = timeoutSeconds * 1000;
+    const exec: Exec = (program, args) => pi.exec(program, args, { cwd, timeout });
+
+    return new ClaudeCode(command, exec);
+  }
+
+  isDiagnosing(failure: Failure): boolean {
+    return this.diagnosing.has(failure.name);
+  }
+
+  async diagnose(failure: Failure): Promise<Diagnosis> {
+    this.diagnosing.add(failure.name);
+
     try {
-      const printed = await runWithVars(this.exec, this.command, {
-        report,
-        runnerCommand: quoteCommand(command),
-      });
-      return { cause: printed.trim() || undefined };
-    } catch (error) {
-      return { error: (error as Error).message };
+      return await this.findCause(failure);
+    } finally {
+      this.diagnosing.delete(failure.name);
     }
   }
 
-  async diagnoseUnlessBusy(failure: Failure): Promise<Diagnosis | undefined> {
-    if (this.busyWith.has(failure.name)) return undefined;
-    this.busyWith.add(failure.name);
-    const diagnosis = await this.diagnose(failure);
-    this.busyWith.delete(failure.name);
-    return diagnosis;
+  private async findCause({ report, command }: Failure): Promise<Diagnosis> {
+    const vars = { report, runnerCommand: quoteCommand(command) };
+
+    try {
+      const output = await runWithVars(this.exec, this.command, vars);
+      const cause = output.trim();
+
+      return cause ? { cause } : { empty: true };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
   }
 }

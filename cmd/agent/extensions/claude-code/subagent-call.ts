@@ -1,9 +1,23 @@
 export const SUBAGENT_TOOL = "subagent";
 
-export function listAgentsNamed(call: unknown): string[] {
-  if (Array.isArray(call)) return call.flatMap(listAgentsNamed);
-  if (typeof call !== "object" || call === null) return [];
-  return Object.entries(call).flatMap(([key, value]) =>
-    key === "agent" && typeof value === "string" ? [value] : listAgentsNamed(value),
-  );
+type ToolCall = { toolName: string; input: unknown };
+
+export function listCalledAgents({ toolName, input }: ToolCall): string[] {
+  if (toolName !== SUBAGENT_TOOL) return [];
+
+  return listAgentsIn(input);
+}
+
+function listAgentsIn(input: unknown): string[] {
+  if (Array.isArray(input)) return input.flatMap(listAgentsIn);
+  if (typeof input !== "object" || input === null) return [];
+
+  const agents: string[] = [];
+
+  for (const [key, value] of Object.entries(input)) {
+    if (key === "agent" && typeof value === "string") agents.push(value);
+    else agents.push(...listAgentsIn(value));
+  }
+
+  return agents;
 }
