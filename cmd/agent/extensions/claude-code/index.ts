@@ -1,0 +1,50 @@
+import { join } from "node:path";
+import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { type Static, Type } from "typebox";
+import { defineStrictObject, listSchemaProblems, type Validated } from "../devloop/schema.ts";
+import { SettingsFile } from "../devloop/settings-file.ts";
+import defaults from "./defaults.json" with { type: "json" };
+import { ClaudeCodeUse, LEVELS, type Level } from "./use.ts";
+
+type Folders = { cwd: string; agentDir: string };
+
+const SettingsSchema = Type.Partial(
+  defineStrictObject({
+    level: Type.Union(LEVELS.map((level) => Type.Literal(level))),
+    writes: Type.Boolean(),
+  }),
+);
+
+type Settings = Static<typeof SettingsSchema>;
+
+function validateSettings(value: unknown): Validated<Settings> {
+  const problems = listSchemaProblems(SettingsSchema, value);
+  return problems.length ? { problems } : { loaded: value as Settings };
+}
+
+function listAgents(input: unknown): string[] {
+  if (Array.isArray(input)) return input.flatMap(listAgents);
+  if (typeof input !== "object" || input === null) return [];
+  return Object.entries(input).flatMap(([key, value]) =>
+    key === "agent" && typeof value === "string" ? [value] : listAgents(value),
+  );
+}
+
+export default function (pi: ExtensionAPI, folders: Folders = { cwd: process.cwd(), agentDir: getAgentDir() }) {
+  const layers = [folders.agentDir, join(folders.cwd, ".shannon")].map((folder) =>
+    SettingsFile.find(folder, "claude-code").validate(validateSettings),
+  );
+  const problems = layers.flatMap((layer) => layer.problems);
+  const { level, writes, agents } = Object.assign({}, defaults, ...layers.map((layer) => layer.loaded));
+  const use = new ClaudeCodeUse(level as Level, writes, agents);
+  pi.on("session_start", async (_event, ctx) => {
+    if (problems.length) ctx.ui.notify(["Claude Code settings:", ...problems].join("\n"), "warning");
+  });
+  pi.on("tool_call", async (event) => {
+    if (event.toolName !== "subagent") return;
+    const reason = listAgents(event.input)
+      .map((agent) => use.refuse(agent))
+      .find(Boolean);
+    if (reason) return { block: true, reason };
+  });
+}

@@ -1,0 +1,5 @@
+{
+  "level": "max",
+  "writes": true,
+  "agents": { "researcher": "claude-code", "writer": "claude-code-writer" }
+}
