@@ -4,7 +4,10 @@ type DefinedItem<Definition> = {
   redefine(definition: Definition): void;
 };
 
-export function syncWithDefinitions<Definition extends { name: string }, Item extends DefinedItem<Definition>>(
+export function syncWithDefinitions<
+  Definition extends { name: string },
+  Item extends DefinedItem<Definition>,
+>(
   current: Item[],
   definitions: Definition[],
   build: (definition: Definition) => Item,
@@ -17,7 +20,9 @@ export function syncWithDefinitions<Definition extends { name: string }, Item ex
   };
   const defined = definitions.map(
     (definition) =>
-      current.find((item) => item.hasDefinition(definition)) ?? redefineRunning(definition) ?? build(definition),
+      current.find((item) => item.hasDefinition(definition)) ??
+      redefineRunning(definition) ??
+      build(definition),
   );
   const runningButRemoved = current.filter((item) => isRunning(item) && !defined.includes(item));
   return [...defined, ...runningButRemoved];

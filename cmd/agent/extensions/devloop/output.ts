@@ -22,7 +22,10 @@ const TELL_LABEL = "tell agent";
 
 const HIGHLIGHT_LABEL = "highlight";
 
-const TELL_HINTS = [`${OUTPUT_KEYS.highlight} ${HIGHLIGHT_LABEL}`, `${OUTPUT_KEYS.tellAgent} ${TELL_LABEL}`];
+const TELL_HINTS = [
+  `${OUTPUT_KEYS.highlight} ${HIGHLIGHT_LABEL}`,
+  `${OUTPUT_KEYS.tellAgent} ${TELL_LABEL}`,
+];
 
 export type Output = { setText(text: string): void };
 
@@ -34,7 +37,8 @@ type OutputViewOptions = {
   reports?: Pick<AgentReports, "tellAgent">;
 };
 
-type MouseEvent = Pick<TuiMouseEvent, "type"> & Partial<Pick<TuiMouseEvent, "button" | "y" | "wheelDelta">>;
+type MouseEvent = Pick<TuiMouseEvent, "type"> &
+  Partial<Pick<TuiMouseEvent, "button" | "y" | "wheelDelta">>;
 
 export type ShowOutput = (
   title: string,
@@ -71,19 +75,29 @@ export function showOutput(
   let updateView = (_text: string) => {};
   ui.custom<void>(
     (tui, theme, keybindings, done) => {
-      const countRows = () => Math.max(Math.floor((tui.terminal.rows * HEIGHT_PERCENT) / 100) - BORDER_ROWS, 1);
+      const countRows = () =>
+        Math.max(Math.floor((tui.terminal.rows * HEIGHT_PERCENT) / 100) - BORDER_ROWS, 1);
       const close = () => {
         done(undefined);
         onClose();
       };
-      const view = new OutputView(theme, keybindings, { title, text: latestText, countRows, close, reports });
+      const view = new OutputView(theme, keybindings, {
+        title,
+        text: latestText,
+        countRows,
+        close,
+        reports,
+      });
       updateView = (newText) => {
         view.setText(newText);
         tui.requestRender();
       };
       return view;
     },
-    { overlay: true, overlayOptions: { anchor: "center", width: "80%", maxHeight: `${HEIGHT_PERCENT}%` } },
+    {
+      overlay: true,
+      overlayOptions: { anchor: "center", width: "80%", maxHeight: `${HEIGHT_PERCENT}%` },
+    },
   );
   return {
     setText: (newText) => {
@@ -175,8 +189,16 @@ export class OutputView implements Component {
         label: SCROLL_LABEL,
         act: () => (this.highlight ? this.extendHighlight(-1) : this.viewport.scroll(-1)),
       },
-      { triggers: [matchKeys("pageDown")], label: SCROLL_LABEL, act: scrollBy(() => this.countRows()) },
-      { triggers: [matchKeys("pageUp")], label: SCROLL_LABEL, act: scrollBy(() => -this.countRows()) },
+      {
+        triggers: [matchKeys("pageDown")],
+        label: SCROLL_LABEL,
+        act: scrollBy(() => this.countRows()),
+      },
+      {
+        triggers: [matchKeys("pageUp")],
+        label: SCROLL_LABEL,
+        act: scrollBy(() => -this.countRows()),
+      },
       { triggers: [matchKeys("home")], label: SCROLL_LABEL, act: scrollBy(() => -Infinity) },
       { triggers: [matchKeys("end")], label: SCROLL_LABEL, act: scrollBy(() => Infinity) },
     ]);
@@ -213,7 +235,9 @@ export class OutputView implements Component {
     if (!this.lines.length) return;
     const plain = this.lines.map(stripVTControlCharacters);
     const { highlight, title } = this;
-    void this.reports?.tellAgent(highlight ? highlight.quote(plain, title) : `${title}:\n${plain.join("\n")}`);
+    void this.reports?.tellAgent(
+      highlight ? highlight.quote(plain, title) : `${title}:\n${plain.join("\n")}`,
+    );
   }
 
   private dropHighlightOrClose(): void {

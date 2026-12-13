@@ -12,7 +12,10 @@ export const RunnerSchema = defineStrictObject({
 
 export type RunnerDefinition = Static<typeof RunnerSchema>;
 
-export function validateRunner({ name, command }: RunnerDefinition, others: RunnerDefinition[]): string | undefined {
+export function validateRunner(
+  { name, command }: RunnerDefinition,
+  others: RunnerDefinition[],
+): string | undefined {
   const isTaken = (named: string) => others.some((other) => other.name === named);
   const invalidName = validateName("runner", name, isTaken);
   if (invalidName) return invalidName;
@@ -27,7 +30,11 @@ export type RunResult = {
   signal?: string;
 };
 
-export function buildRunner(name: string, typedCommand: string, folder: string): RunnerDefinition | string {
+export function buildRunner(
+  name: string,
+  typedCommand: string,
+  folder: string,
+): RunnerDefinition | string {
   const command = splitTypedCommand(typedCommand);
   if (!command) return "The command has a quote that is never closed";
   const cwd = folder.trim();
@@ -47,7 +54,13 @@ export async function runDefinition(
     const result = await exec(command, args, { cwd: definition.cwd, signal, onOutput });
     const output = truncateOutput(result.stdout + result.stderr);
     const { code, signal: exitSignal } = result;
-    return { status: code === 0 ? "pass" : "fail", output, ms: readElapsedMs(), code, signal: exitSignal };
+    return {
+      status: code === 0 ? "pass" : "fail",
+      output,
+      ms: readElapsedMs(),
+      code,
+      signal: exitSignal,
+    };
   } catch (error) {
     return { status: "fail", output: (error as Error).message, ms: readElapsedMs() };
   }

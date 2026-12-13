@@ -3,7 +3,10 @@ import { AgentReports } from "../../cmd/agent/extensions/devloop/agent-reports.t
 import type { Prompts } from "../../cmd/agent/extensions/devloop/ask.ts";
 import type { ShowOutput } from "../../cmd/agent/extensions/devloop/output.ts";
 import type { ProgramDefinitions } from "../../cmd/agent/extensions/devloop/programs.ts";
-import { type ProgramsHost, ProgramsPanel } from "../../cmd/agent/extensions/devloop/programs-panel.ts";
+import {
+  type ProgramsHost,
+  ProgramsPanel,
+} from "../../cmd/agent/extensions/devloop/programs-panel.ts";
 import { ProjectPrograms } from "../../cmd/agent/extensions/devloop/project-programs.ts";
 import type { Pr, PrsView } from "../../cmd/agent/extensions/devloop/prs.ts";
 import { type PrsHost, PrsPanel } from "../../cmd/agent/extensions/devloop/prs-panel.ts";
@@ -24,7 +27,12 @@ export type PrsGiven = Omit<PrsHost, "pullRequests" | "pipeline"> &
     userScopes: ScopesByName;
   };
 
-const stubFailure = (name: string, report: string) => ({ name, command: [], report, isExpected: false });
+const stubFailure = (name: string, report: string) => ({
+  name,
+  command: [],
+  report,
+  isExpected: false,
+});
 
 export const listPrsOnMain =
   (...items: Pr[]) =>
@@ -38,7 +46,11 @@ export type RunsGiven = Omit<RunsHost, "pipeline"> & RunsHost["pipeline"];
 
 export type TestsGiven = Pick<TestsHost, "showOutput" | "prompts" | "reports"> & {
   file: Pick<RunnersFile, "load" | "save">;
-  runTest(definition: RunnerDefinition, signal: AbortSignal, onOutput: (output: string) => void): Promise<RunResult>;
+  runTest(
+    definition: RunnerDefinition,
+    signal: AbortSignal,
+    onOutput: (output: string) => void,
+  ): Promise<RunResult>;
   runners?: RunnerDefinition[];
   redraw(): void;
 };
@@ -109,7 +121,10 @@ export async function openRuns({
   return panel;
 }
 
-export function spyReports(isOnByDefault = true, prompts: Pick<Prompts, "askToTell"> = decliningPrompts) {
+export function spyReports(
+  isOnByDefault = true,
+  prompts: Pick<Prompts, "askToTell"> = decliningPrompts,
+) {
   const told: string[] = [];
   const remembered: [string, boolean][] = [];
   const reports = new AgentReports(
@@ -196,7 +211,10 @@ export type ProgramsGiven = Pick<ProgramsHost, "prompts"> & {
 export function openPrograms(given: Partial<ProgramsGiven> = {}) {
   const started: StartedCommand[] = [];
   const openPorts = new Set<number>();
-  const { reports, told, remembered } = spyReports(given.isTellingByDefault ?? false, given.prompts);
+  const { reports, told, remembered } = spyReports(
+    given.isTellingByDefault ?? false,
+    given.prompts,
+  );
   const { shown, showOutput, close, tellFromView } = spyOutput();
   const file = fakeProgramsFile("programs" in given ? given.programs : { servers: [], jobs: [] });
   const programs = new ProjectPrograms(file.load().definitions, {
@@ -220,7 +238,13 @@ export function openPrograms(given: Partial<ProgramsGiven> = {}) {
     return given.browserFails;
   };
   const prompts = given.prompts ?? decliningPrompts;
-  const panel = new ProgramsPanel(stubPaint, { programs, reports, showOutput, prompts, openInBrowser });
+  const panel = new ProgramsPanel(stubPaint, {
+    programs,
+    reports,
+    showOutput,
+    prompts,
+    openInBrowser,
+  });
   return {
     panel,
     programs,

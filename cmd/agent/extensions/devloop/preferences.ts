@@ -85,7 +85,10 @@ export class Preferences {
   }
 }
 
-function pickValidFields(schema: TObject, source: Record<string, unknown>): Record<string, unknown> {
+function pickValidFields(
+  schema: TObject,
+  source: Record<string, unknown>,
+): Record<string, unknown> {
   const entries = Object.entries(schema.properties).flatMap(([name, expected]) => {
     const value = source[name];
     if (isPlainObject(value) && "properties" in expected) {

@@ -84,7 +84,8 @@ export class BranchRuns {
 
   private startPoll(): Polling {
     const { host } = this;
-    const readIntervalMs = () => (this.watchedRuns.hasAny || this.hasRunning ? host.watchMs : host.idleMs);
+    const readIntervalMs = () =>
+      this.watchedRuns.hasAny || this.hasRunning ? host.watchMs : host.idleMs;
     return poll(
       (signal) => this.watchedRuns.refresh(this.branch, signal),
       ({ view, outcomes }) => this.show(view, outcomes),
@@ -96,7 +97,8 @@ export class BranchRuns {
     for (const { message, level, runId, report } of outcomes) {
       this.host.notify(message, level);
       if (!runId || !report) continue;
-      const failure = level === "error" ? this.host.pipeline.buildFailure(runId, report) : undefined;
+      const failure =
+        level === "error" ? this.host.pipeline.buildFailure(runId, report) : undefined;
       this.host.reports.reportFinish(runId, report, failure);
     }
     this.latest = view;

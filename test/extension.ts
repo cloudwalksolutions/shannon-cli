@@ -11,7 +11,10 @@ type Command = {
   getArgumentCompletions?(typed: string): Completion[] | null;
 };
 
-type Tool = { name: string; execute(callId: string, params: object): Promise<{ content: { text: string }[] }> };
+type Tool = {
+  name: string;
+  execute(callId: string, params: object): Promise<{ content: { text: string }[] }>;
+};
 
 export type Reply = { stdout: string; stderr: string; code: number };
 

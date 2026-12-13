@@ -19,7 +19,8 @@ type Activity = "read" | "editTest" | "editCode" | "runTests" | "runChecks" | "o
 
 function classifyTool({ toolName, args }: ToolCall): Activity {
   if (READ_TOOLS.includes(toolName)) return "read";
-  if (EDIT_TOOLS.includes(toolName)) return TEST_FILE_PATH.test(args?.path ?? "") ? "editTest" : "editCode";
+  if (EDIT_TOOLS.includes(toolName))
+    return TEST_FILE_PATH.test(args?.path ?? "") ? "editTest" : "editCode";
   if (toolName !== "bash") return "other";
   const command = args?.command ?? "";
   if (TEST_RUNNER_NAME.test(command) || TEST_SUBCOMMAND.test(command)) return "runTests";
@@ -88,7 +89,11 @@ export default function (pi: ExtensionAPI, readInterruptKey = () => keyText("app
   pi.on("tool_execution_start", (event, ctx) => {
     const activity = classifyTool(event);
     cycle.recordToolStart(activity);
-    runningTools.push({ id: event.toolCallId, activity, status: formatStatus(activity, cycle.phase) });
+    runningTools.push({
+      id: event.toolCallId,
+      activity,
+      status: formatStatus(activity, cycle.phase),
+    });
     showStatus(ctx);
   });
   pi.on("tool_execution_end", ({ toolCallId, isError }, ctx) => {

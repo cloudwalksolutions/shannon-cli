@@ -35,7 +35,12 @@ type Answer = { content: { text: string }[] } | undefined;
 
 const FAILED = {
   text: "jest failed. What it printed last:\nFAIL adds two numbers",
-  failure: { name: "jest", command: ["npx", "jest"], report: "Test runner jest failed: npx jest", isExpected: false },
+  failure: {
+    name: "jest",
+    command: ["npx", "jest"],
+    report: "Test runner jest failed: npx jest",
+    isExpected: false,
+  },
 };
 
 function claudeSpy(stdout: string) {
@@ -68,11 +73,22 @@ async function startSession({ cwd, agentDir }: Folders, paths: Required<Written>
   const setWrites = (position: "on" | "off") => runCommand(`writes ${position}`);
   const restart = () => startSession({ cwd, agentDir }, paths, claude);
   const startTurn = async (systemPrompt: string) =>
-    (await pi.handlerOf<(event: object) => Promise<Turn>>("before_agent_start")({ systemPrompt }))?.systemPrompt;
+    (await pi.handlerOf<(event: object) => Promise<Turn>>("before_agent_start")({ systemPrompt }))
+      ?.systemPrompt;
   const announceFailure = (failure: object = FAILED.failure) =>
     pi.listenerOn<(failure: object) => void>(defaults.diagnose.channel)(failure);
   const commands = { runCommand, setLevel, setWrites };
-  return { pi, paths, warnings, callSubagent, ...commands, restart, finishTestRun, startTurn, announceFailure };
+  return {
+    pi,
+    paths,
+    warnings,
+    callSubagent,
+    ...commands,
+    restart,
+    finishTestRun,
+    startTurn,
+    announceFailure,
+  };
 }
 
 const { researcher: RESEARCHER, writer: WRITER } = defaults.agents;
@@ -85,7 +101,9 @@ describe("the settings", () => {
   });
 
   it("warn of a level that does not exist, naming the file", async () => {
-    const { paths, warnings } = await startShannon({ user: JSON.stringify({ level: "everything" }) });
+    const { paths, warnings } = await startShannon({
+      user: JSON.stringify({ level: "everything" }),
+    });
 
     expect(warnings.join("\n")).toContain(paths.user);
   });
@@ -96,7 +114,9 @@ describe("the settings", () => {
       project: JSON.stringify({ level: "off" }),
     });
 
-    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
+    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({
+      block: true,
+    });
   });
 
   it("warn of a project file that is not JSON, naming it", async () => {
@@ -110,13 +130,17 @@ describe("at off", () => {
   it("blocks a task handed to the researcher", async () => {
     const { callSubagent } = await startShannon({ user: JSON.stringify({ level: "off" }) });
 
-    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
+    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({
+      block: true,
+    });
   });
 
   it("blocks a task handed to the writer", async () => {
     const { callSubagent } = await startShannon({ user: JSON.stringify({ level: "off" }) });
 
-    expect(await callSubagent({ agent: WRITER, task: "rename the flag" })).toMatchObject({ block: true });
+    expect(await callSubagent({ agent: WRITER, task: "rename the flag" })).toMatchObject({
+      block: true,
+    });
   });
 
   it("blocks the researcher among parallel tasks or chain steps", async () => {
@@ -185,11 +209,15 @@ describe("the command", () => {
     await setLevel("off");
     const { callSubagent } = await restart();
 
-    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
+    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({
+      block: true,
+    });
   });
 
   it("shows the level when given nothing", async () => {
-    const { warnings, runCommand } = await startShannon({ user: JSON.stringify({ level: "research" }) });
+    const { warnings, runCommand } = await startShannon({
+      user: JSON.stringify({ level: "research" }),
+    });
 
     await runCommand("");
 
@@ -213,7 +241,9 @@ describe("the command", () => {
 
     await setWrites("off");
 
-    expect(await callSubagent({ agent: WRITER, task: "rename the flag" })).toMatchObject({ block: true });
+    expect(await callSubagent({ agent: WRITER, task: "rename the flag" })).toMatchObject({
+      block: true,
+    });
   });
 
   it("sets the level at once", async () => {
@@ -221,7 +251,9 @@ describe("the command", () => {
 
     await setLevel("off");
 
-    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({ block: true });
+    expect(await callSubagent({ agent: RESEARCHER, task: "survey the code" })).toMatchObject({
+      block: true,
+    });
   });
 });
 
@@ -243,7 +275,10 @@ describe("a test run that fails unexpectedly at max", () => {
     const claude = claudeSpy("the cause");
     const { finishTestRun } = await startShannon({}, claude.exec);
 
-    await finishTestRun({ ...FAILED.failure, command: ["npm", "test", "--", "-t", "adds, then rounds"] });
+    await finishTestRun({
+      ...FAILED.failure,
+      command: ["npm", "test", "--", "-t", "adds, then rounds"],
+    });
 
     expect(claude.calls[0].filter((arg) => arg.startsWith("Bash"))).toEqual([
       "Bash(npm test -- -t 'adds, then rounds')",
@@ -266,14 +301,20 @@ describe("a test run that fails unexpectedly at max", () => {
   });
 
   it("comes back with the cause found", async () => {
-    const { finishTestRun } = await startShannon({}, claudeSpy("add() rounds before it sums\n").exec);
+    const { finishTestRun } = await startShannon(
+      {},
+      claudeSpy("add() rounds before it sums\n").exec,
+    );
 
     expect(await finishTestRun()).toBe(`${FAILED.text}\n\nadd() rounds before it sums`);
   });
 
   it("is left alone below max", async () => {
     const claude = claudeSpy("the cause");
-    const { finishTestRun } = await startShannon({ user: JSON.stringify({ level: "research" }) }, claude.exec);
+    const { finishTestRun } = await startShannon(
+      { user: JSON.stringify({ level: "research" }) },
+      claude.exec,
+    );
 
     const answer = await finishTestRun();
 
@@ -288,7 +329,9 @@ describe("a failure the agent was told of by itself", () => {
     announceFailure();
 
     await vi.waitFor(() => expect(pi.sent).toHaveLength(1));
-    expect(pi.sent[0][0]).toMatchObject({ content: expect.stringContaining("the lockfile is stale") });
+    expect(pi.sent[0][0]).toMatchObject({
+      content: expect.stringContaining("the lockfile is stale"),
+    });
   });
 
   it("waits for the diagnosis already running on the same thing", async () => {
@@ -303,7 +346,10 @@ describe("a failure the agent was told of by itself", () => {
 
   it("is not followed up below max", async () => {
     const claude = claudeSpy("the cause");
-    const { announceFailure } = await startShannon({ user: JSON.stringify({ level: "research" }) }, claude.exec);
+    const { announceFailure } = await startShannon(
+      { user: JSON.stringify({ level: "research" }) },
+      claude.exec,
+    );
 
     announceFailure();
 

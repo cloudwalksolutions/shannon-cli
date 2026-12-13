@@ -10,7 +10,8 @@ type Settings = typeof defaults;
 
 const ENV_LINE = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(.*?)\s*$/;
 
-const matchesAny = (name: string, patterns: string[]) => patterns.some((pattern) => matchesGlob(name, pattern));
+const matchesAny = (name: string, patterns: string[]) =>
+  patterns.some((pattern) => matchesGlob(name, pattern));
 
 function readSettings(agentDir: string): Settings {
   try {
@@ -36,7 +37,12 @@ class EnvFiles {
     const found = entries.flatMap((entry) => {
       const path = folder ? `${folder}/${entry.name}` : entry.name;
       if (entry.isFile()) return this.isEnvFile(entry.name) ? [path] : [];
-      if (!entry.isDirectory() || depth === 0 || matchesAny(entry.name, this.settings.skippedFolders)) return [];
+      if (
+        !entry.isDirectory() ||
+        depth === 0 ||
+        matchesAny(entry.name, this.settings.skippedFolders)
+      )
+        return [];
       return this.list(path, depth - 1);
     });
     return found.sort();
@@ -78,14 +84,21 @@ const countCharacters = (count: number) => `${count} character${count === 1 ? ""
 
 const Asked = Type.Object({
   file: Type.Optional(
-    Type.String({ description: "One env file, from the project's folder. Leave out for all of them." }),
+    Type.String({
+      description: "One env file, from the project's folder. Leave out for all of them.",
+    }),
   ),
   keys: Type.Optional(
-    Type.Array(Type.String(), { description: "Only these keys, each said to be set, empty or missing." }),
+    Type.Array(Type.String(), {
+      description: "Only these keys, each said to be set, empty or missing.",
+    }),
   ),
 });
 
-export default function (pi: ExtensionAPI, folders: Folders = { cwd: process.cwd(), agentDir: getAgentDir() }) {
+export default function (
+  pi: ExtensionAPI,
+  folders: Folders = { cwd: process.cwd(), agentDir: getAgentDir() },
+) {
   pi.registerTool({
     name: "list_env_keys",
     label: "list_env_keys",

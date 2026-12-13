@@ -19,7 +19,8 @@ const FUNCTION_KEY = /^f\d+$/;
 
 const listModifiers = (key: string) => key.split("+").slice(0, -1);
 
-export const isNonPrintingKey = (key: KeyId) => listModifiers(key).some(Boolean) || FUNCTION_KEY.test(key);
+export const isNonPrintingKey = (key: KeyId) =>
+  listModifiers(key).some(Boolean) || FUNCTION_KEY.test(key);
 
 export function isExtendedKey(key: string): boolean {
   const modifiers = listModifiers(key);
@@ -28,7 +29,8 @@ export function isExtendedKey(key: string): boolean {
   return modifiers.includes("shift") || !BASIC_CTRL_KEYS.test(key.split("+").at(-1) ?? "");
 }
 
-const addShiftToCapital = (letter: string) => (/^[A-Z]$/.test(letter) ? `shift+${letter.toLowerCase()}` : letter);
+const addShiftToCapital = (letter: string) =>
+  /^[A-Z]$/.test(letter) ? `shift+${letter.toLowerCase()}` : letter;
 
 export const splitKeys = (setting: KeyId): KeyId[] =>
   SINGLE_KEY.test(setting) ? [setting] : ([...setting].map(addShiftToCapital) as KeyId[]);
@@ -51,7 +53,12 @@ export class KeySequence {
   }
 }
 
-export const MOVE_KEYS = { rowBelow: "j", rowAbove: "k", previousPanel: "h", nextPanel: "l" } as const;
+export const MOVE_KEYS = {
+  rowBelow: "j",
+  rowAbove: "k",
+  previousPanel: "h",
+  nextPanel: "l",
+} as const;
 
 export const REFRESH_KEY = "r";
 
@@ -111,7 +118,8 @@ export function normalizeKeyName(setting: string): string {
   const parts = setting.split("+");
   const last = parts.at(-1) ?? "";
   const knownName = KEY_NAMES.find((name) => name.toLowerCase() === last.toLowerCase());
-  const name = knownName ?? (FUNCTION_KEY.test(last.toLowerCase()) ? last.toLowerCase() : undefined);
+  const name =
+    knownName ?? (FUNCTION_KEY.test(last.toLowerCase()) ? last.toLowerCase() : undefined);
   if (name === undefined) return setting;
   return [...parts.slice(0, -1).map((modifier) => modifier.toLowerCase()), name].join("+");
 }

@@ -42,7 +42,10 @@ describe("AgentReports", () => {
     ["  ", "Test runner jest failed"],
     ["it broke after the merge", "it broke after the merge\n\nTest runner jest failed"],
   ])("sends the report with the context %j", async (context, content) => {
-    const { reports, sent } = buildReports({ isOnByDefault: false }, async () => ({ context, delivery: "interrupt" }));
+    const { reports, sent } = buildReports({ isOnByDefault: false }, async () => ({
+      context,
+      delivery: "interrupt",
+    }));
 
     await reports.tellAgent("Test runner jest failed");
 

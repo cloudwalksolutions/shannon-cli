@@ -1,6 +1,9 @@
 import type { Prompts } from "./ask.ts";
 
-export type OutsideOutcome = { kind: "declined" } | { kind: "made" } | { kind: "failed"; reason: string };
+export type OutsideOutcome =
+  | { kind: "declined" }
+  | { kind: "made" }
+  | { kind: "failed"; reason: string };
 
 export class OutsideChange {
   constructor(

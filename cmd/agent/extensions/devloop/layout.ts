@@ -23,7 +23,13 @@ function findRowInBox({ left, width, top, bottom }: Box, x: number, y: number): 
   return isInsideColumns && isInsideRows ? y - top - 1 : undefined;
 }
 
-function buildStackedLayout({ maxRows, fillsHeight }: { maxRows?: number; fillsHeight: boolean }): Layout {
+function buildStackedLayout({
+  maxRows,
+  fillsHeight,
+}: {
+  maxRows?: number;
+  fillsHeight: boolean;
+}): Layout {
   return {
     countColumns: (width) => width,
     countRows: (terminalRows, panels) => {
@@ -41,7 +47,11 @@ function buildStackedLayout({ maxRows, fillsHeight }: { maxRows?: number; fillsH
           return panel < 0 ? frames.length - 1 : panel;
         },
         findRowAt: (panel, x, y) =>
-          findRowInBox({ left: 0, width, top: bottoms[panel - 1] ?? 0, bottom: bottoms[panel] }, x, y),
+          findRowInBox(
+            { left: 0, width, top: bottoms[panel - 1] ?? 0, bottom: bottoms[panel] },
+            x,
+            y,
+          ),
       };
     },
   };
@@ -53,9 +63,14 @@ export const SIDE_BY_SIDE_LAYOUT: Layout = {
   countFillRows: (_panelRows, tallest) => tallest,
   arrange: (frames, panelColumns) => ({
     lines: frames[0].map((_, line) => frames.map((lines) => lines[line]).join("")),
-    findPanelAt: (x) => (panelColumns > 0 ? Math.min(Math.floor(x / panelColumns), frames.length - 1) : 0),
+    findPanelAt: (x) =>
+      panelColumns > 0 ? Math.min(Math.floor(x / panelColumns), frames.length - 1) : 0,
     findRowAt: (panel, x, y) =>
-      findRowInBox({ left: panel * panelColumns, width: panelColumns, top: 0, bottom: frames[panel].length }, x, y),
+      findRowInBox(
+        { left: panel * panelColumns, width: panelColumns, top: 0, bottom: frames[panel].length },
+        x,
+        y,
+      ),
   }),
 };
 

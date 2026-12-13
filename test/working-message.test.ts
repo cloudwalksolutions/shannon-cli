@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import workingMessage from "../cmd/agent/extensions/working-message.ts";
 import { loadExtension } from "./extension.ts";
 
-type Step = (event: { toolCallId?: string; toolName?: string; args?: object; isError?: boolean }, ctx: unknown) => void;
+type Step = (
+  event: { toolCallId?: string; toolName?: string; args?: object; isError?: boolean },
+  ctx: unknown,
+) => void;
 
 const INTERRUPTS = "escape";
 
@@ -42,11 +45,11 @@ describe("the line that says where the agent is in its work", () => {
   it("says it is exploring while it reads and searches, and working while it uses a tool it knows nothing of", () => {
     const agent = buildAgent();
 
-    expect([agent.read("cmd/root.go"), agent.search("func main"), agent.use("list_programs")]).toEqual([
-      "Exploring",
-      "Exploring",
-      "Working",
-    ]);
+    expect([
+      agent.read("cmd/root.go"),
+      agent.search("func main"),
+      agent.use("list_programs"),
+    ]).toEqual(["Exploring", "Exploring", "Working"]);
   });
 
   it("says it is only changing things while it edits code with no test written or run", () => {
@@ -105,11 +108,9 @@ describe("the line that says where the agent is in its work", () => {
 
     const beforeAnyTest = fixing.run("make test", { failing: true });
 
-    expect([cleaningUp.edit("src/server.ts"), beforeAnyTest, fixing.edit("src/server.ts")]).toEqual([
-      "Refactor: getting back to green",
-      "Running the tests",
-      "Green: making it pass",
-    ]);
+    expect([cleaningUp.edit("src/server.ts"), beforeAnyTest, fixing.edit("src/server.ts")]).toEqual(
+      ["Refactor: getting back to green", "Running the tests", "Green: making it pass"],
+    );
   });
 
   it("takes a command that only names a test file for no test run", () => {

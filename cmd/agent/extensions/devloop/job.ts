@@ -56,7 +56,8 @@ export class Job {
   hasDefinition({ name, command, cwd }: RunnerDefinition): boolean {
     const own = this.toDefinition();
     const isSameCommand =
-      own.command.length === command.length && own.command.every((part, index) => part === command[index]);
+      own.command.length === command.length &&
+      own.command.every((part, index) => part === command[index]);
     return own.name === name && isSameCommand && own.cwd === cwd;
   }
 

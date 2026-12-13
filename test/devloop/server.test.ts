@@ -103,7 +103,11 @@ describe("a server", () => {
     port.isOpen = true;
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect({ beforeItAnswers, onceItAnswers: server.status, ran: [started[0].command, started[0].cwd] }).toEqual({
+    expect({
+      beforeItAnswers,
+      onceItAnswers: server.status,
+      ran: [started[0].command, started[0].cwd],
+    }).toEqual({
       beforeItAnswers: "starting",
       onceItAnswers: "running",
       ran: [["make", "watch"], "src/api"],
@@ -117,7 +121,10 @@ describe("a server", () => {
     void withNone.server.start();
     await settle();
 
-    expect([withAPort.started[0].env, withNone.started[0].env]).toEqual([{ PORT: "8100" }, undefined]);
+    expect([withAPort.started[0].env, withNone.started[0].env]).toEqual([
+      { PORT: "8100" },
+      undefined,
+    ]);
   });
 
   it("is, as copy 1, named after its number and on the port one above the written one, the definition staying as written", async () => {
@@ -177,7 +184,11 @@ describe("a server", () => {
     started[0].end({ code: 143 });
     await settle();
 
-    expect({ startedWhileTheOldOneEnds, startedOnceItEnded: started.length, status: server.status }).toEqual({
+    expect({
+      startedWhileTheOldOneEnds,
+      startedOnceItEnded: started.length,
+      status: server.status,
+    }).toEqual({
       startedWhileTheOldOneEnds: 1,
       startedOnceItEnded: 2,
       status: "starting",
@@ -262,7 +273,9 @@ describe("a server whose command returns once it is up, and which has a command 
 
     expect({ status: server.status, crashes }).toEqual({
       status: "fail",
-      crashes: ["Server db could not start: make db-up exited with 127\n\ndocker: command not found"],
+      crashes: [
+        "Server db could not start: make db-up exited with 127\n\ndocker: command not found",
+      ],
     });
   });
 
@@ -278,7 +291,11 @@ describe("a server whose command returns once it is up, and which has a command 
     port.isOpen = true;
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect([whileItsCommandRuns, beforeItAnswers, server.status]).toEqual(["starting", "starting", "running"]);
+    expect([whileItsCommandRuns, beforeItAnswers, server.status]).toEqual([
+      "starting",
+      "starting",
+      "running",
+    ]);
   });
 
   it("runs its logs command once it is up, what that prints following what starting it printed, and stays up when that command ends", async () => {
@@ -288,7 +305,12 @@ describe("a server whose command returns once it is up, and which has a command 
     started[1].end({ code: 1 });
     await settle();
 
-    expect({ ran: started[1].command, output: server.readOutput(), status: server.status, crashes }).toEqual({
+    expect({
+      ran: started[1].command,
+      output: server.readOutput(),
+      status: server.status,
+      crashes,
+    }).toEqual({
       ran: ["make", "db-logs"],
       output: "Postgres created on :5532\nLOG: database system is ready\n",
       status: "running",
@@ -309,7 +331,11 @@ describe("a server whose command returns once it is up, and which has a command 
     started[2]?.end({ code: 0 });
     await settle();
 
-    expect({ whileItsLogsEnd, ranToStop: started[2]?.command, output: server.readOutput() }).toEqual({
+    expect({
+      whileItsLogsEnd,
+      ranToStop: started[2]?.command,
+      output: server.readOutput(),
+    }).toEqual({
       whileItsLogsEnd: { told: true, ran: 2 },
       ranToStop: ["make", "db-down"],
       output: "Postgres created on :5532\nLOG: ready\nPostgres removed\n",
@@ -326,7 +352,12 @@ describe("a server whose command returns once it is up, and which has a command 
     started[1].end({ code: 0 });
     await settle();
 
-    expect({ whileItStops, after: server.status, ran: started[1].command, output: server.readOutput() }).toEqual({
+    expect({
+      whileItStops,
+      after: server.status,
+      ran: started[1].command,
+      output: server.readOutput(),
+    }).toEqual({
       whileItStops: "stopping",
       after: "stopped",
       ran: ["make", "db-down"],
@@ -368,7 +399,9 @@ describe("a server whose command returns once it is up, and which has a command 
 
     expect({ status: server.status, crashes }).toEqual({
       status: "fail",
-      crashes: ["Server db stopped by itself: it no longer answers on port 5532\n\nPostgres created on :5532"],
+      crashes: [
+        "Server db stopped by itself: it no longer answers on port 5532\n\nPostgres created on :5532",
+      ],
     });
   });
 });

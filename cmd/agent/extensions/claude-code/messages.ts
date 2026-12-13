@@ -35,7 +35,9 @@ export class Messages {
   }
 
   formatAdvice({ researcher, writer }: PreferredAgents): string {
-    const forEdits = writer ? `, or to \`${writer}\` when the task is to change files` : ". Change files yourself";
+    const forEdits = writer
+      ? `, or to \`${writer}\` when the task is to change files`
+      : ". Change files yourself";
     return `When you hand a task to another agent, hand it to the \`${researcher}\` agent${forEdits}. Use another agent only when the user names it.`;
   }
 

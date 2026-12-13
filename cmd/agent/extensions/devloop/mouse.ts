@@ -10,7 +10,10 @@ export class DoubleClick {
     const { firstClick } = this;
     const now = Date.now();
     const isSecondClick =
-      firstClick !== undefined && firstClick.x === x && firstClick.y === y && now - firstClick.at <= this.withinMs;
+      firstClick !== undefined &&
+      firstClick.x === x &&
+      firstClick.y === y &&
+      now - firstClick.at <= this.withinMs;
     this.firstClick = isSecondClick ? undefined : { x, y, at: now };
     return isSecondClick;
   }

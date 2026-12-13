@@ -34,10 +34,12 @@ export function buildTestRunnerTools(runners: TestRunners): AgentTool[] {
   const tools: AgentTool<TObject>[] = [
     {
       name: "list_test_runners",
-      description: "List the project's test runners from .shannon/test-runners: how each last did and its command.",
+      description:
+        "List the project's test runners from .shannon/test-runners: how each last did and its command.",
       parameters: Type.Object({}),
       execute: async () => {
-        if (!runners.all) return "This project has no .shannon/test-runners.yaml, so there are no test runners to run.";
+        if (!runners.all)
+          return "This project has no .shannon/test-runners.yaml, so there are no test runners to run.";
         return runners.all
           .map((runner) => `${runner.name}: ${runner.status}, runs: ${runner.quoteCommand()}`)
           .join("\n");

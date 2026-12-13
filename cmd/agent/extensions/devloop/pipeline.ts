@@ -25,7 +25,9 @@ export class Pipeline {
     const list = (name: string) => this.list(exec, name);
     if (branch !== undefined) return listForBranch({ name: branch }, list);
     const defaultBranch = await this.readDefaultBranch(exec);
-    return defaultBranch ? listForBranch({ name: defaultBranch }, list) : new Checkout(exec).listForCurrentBranch(list);
+    return defaultBranch
+      ? listForBranch({ name: defaultBranch }, list)
+      : new Checkout(exec).listForCurrentBranch(list);
   }
 
   private async readDefaultBranch(exec: Exec): Promise<string | undefined> {
@@ -58,12 +60,16 @@ export class Pipeline {
   }
 
   private async list(exec: Exec, branch: string): Promise<Run[]> {
-    return (await runJsonList(exec, this.provider.list, { branch })).map((row) => this.parseRun(row));
+    return (await runJsonList(exec, this.provider.list, { branch })).map((row) =>
+      this.parseRun(row),
+    );
   }
 
   private parseRun(row: Row): Run {
     const { list, fields, status } = this.provider;
-    const statusText = String(fields.status.map((field) => row[field]).find((value) => value) ?? "");
+    const statusText = String(
+      fields.status.map((field) => row[field]).find((value) => value) ?? "",
+    );
     const source = { command: list[0], item: "a run" };
     return {
       id: readRequiredField(row, fields.id, source),

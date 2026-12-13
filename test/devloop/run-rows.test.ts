@@ -10,7 +10,10 @@ const focused = { focused: true, spin: 0, rows: 8 };
 describe("RunRows", () => {
   it("shows why runs could not be listed, within the width", () => {
     const rows = new RunRows(stubPaint);
-    rows.show({ branch: "main", error: "gh: not logged in to any hosts. Run gh auth login to authenticate." });
+    rows.show({
+      branch: "main",
+      error: "gh: not logged in to any hosts. Run gh auth login to authenticate.",
+    });
 
     const lines = rows.render(30, idle);
 
@@ -22,10 +25,20 @@ describe("RunRows", () => {
     const rows = new RunRows(taggedFg);
     rows.show({
       branch: "main",
-      items: [run("ci", "pass"), run("lint", "fail"), run("docs", "skipped"), run("deploy", "unknown")],
+      items: [
+        run("ci", "pass"),
+        run("lint", "fail"),
+        run("docs", "skipped"),
+        run("deploy", "unknown"),
+      ],
     });
 
-    expect(rows.render(80, idle)).toEqual(["<success>✓ ci", "<error>✗ lint", "<muted>⊘ docs", "<warning>? deploy"]);
+    expect(rows.render(80, idle)).toEqual([
+      "<success>✓ ci",
+      "<error>✗ lint",
+      "<muted>⊘ docs",
+      "<warning>? deploy",
+    ]);
   });
 
   it("marks a run that tells the agent", () => {
@@ -95,14 +108,20 @@ describe("RunRows", () => {
     rows.show({ branch: "main", items: [run("ci", "pass"), run("lint", "pass")] });
     rows.move(1);
 
-    rows.show({ branch: "main", items: [run("deploy", "running"), run("ci", "pass"), run("lint", "pass")] });
+    rows.show({
+      branch: "main",
+      items: [run("deploy", "running"), run("ci", "pass"), run("lint", "pass")],
+    });
 
     expect(rows.render(80, focused).at(-1)).toBe("[✓ lint]");
   });
 
   it("falls back to the last run when the chosen one is gone", () => {
     const rows = new RunRows(bracketedBg);
-    rows.show({ branch: "main", items: [run("ci", "pass"), run("lint", "pass"), run("docs", "pass")] });
+    rows.show({
+      branch: "main",
+      items: [run("ci", "pass"), run("lint", "pass"), run("docs", "pass")],
+    });
     rows.move(2);
 
     rows.show({ branch: "main", items: [run("deploy", "pass")] });

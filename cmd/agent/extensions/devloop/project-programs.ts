@@ -1,7 +1,12 @@
 import type { AgentReports } from "./agent-reports.ts";
 import type { Exec } from "./command.ts";
 import { Job } from "./job.ts";
-import { type JobDefinition, type ProgramDefinitions, type ServerDefinition, validateProgram } from "./programs.ts";
+import {
+  type JobDefinition,
+  type ProgramDefinitions,
+  type ServerDefinition,
+  validateProgram,
+} from "./programs.ts";
 import type { ProgramsFile } from "./programs-file.ts";
 import { runDefinition } from "./runners.ts";
 import { Server } from "./server.ts";
@@ -35,7 +40,12 @@ export class ProjectPrograms {
   }
 
   get all(): Program[] | undefined {
-    return this.servers && [...this.servers.flatMap((server) => [server, ...server.copies]), ...this.jobs];
+    return (
+      this.servers && [
+        ...this.servers.flatMap((server) => [server, ...server.copies]),
+        ...this.jobs,
+      ]
+    );
   }
 
   find(name: string): Program | undefined {
@@ -100,7 +110,9 @@ export class ProjectPrograms {
     const refusal = this.validateStopped(current) ?? validateProgram(definition, others);
     if (refusal) return refusal;
     return this.save(
-      (this.servers ?? []).map((server) => (server === current ? this.buildServer(definition) : server)),
+      (this.servers ?? []).map((server) =>
+        server === current ? this.buildServer(definition) : server,
+      ),
       this.jobs.map((job) => (job === current ? this.buildJob(definition) : job)),
     );
   }

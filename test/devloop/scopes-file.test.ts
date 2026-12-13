@@ -17,17 +17,24 @@ function writeSettingsFile(text?: string) {
 
 describe("ScopesFile", () => {
   it("lists the scopes it holds, leaving out one with no search", () => {
-    const { file } = writeSettingsFile(JSON.stringify({ prs: { scopes: { team: ["team:web"], empty: [] } } }));
+    const { file } = writeSettingsFile(
+      JSON.stringify({ prs: { scopes: { team: ["team:web"], empty: [] } } }),
+    );
 
     expect(file.readScopes()).toEqual({ team: ["team:web"] });
   });
 
   it("holds no scopes while it does not exist, or is not JSON", () => {
-    expect([writeSettingsFile().file.readScopes(), writeSettingsFile("{ prs: ").file.readScopes()]).toEqual([{}, {}]);
+    expect([
+      writeSettingsFile().file.readScopes(),
+      writeSettingsFile("{ prs: ").file.readScopes(),
+    ]).toEqual([{}, {}]);
   });
 
   it("keeps scopes beside the settings it already holds, in a folder that was not there", () => {
-    const { file, readJson } = writeSettingsFile(JSON.stringify({ poll: { idleSeconds: 30 }, prs: { scope: "all" } }));
+    const { file, readJson } = writeSettingsFile(
+      JSON.stringify({ poll: { idleSeconds: 30 }, prs: { scope: "all" } }),
+    );
 
     const refused = file.set("team", ["team:web"]);
 
@@ -48,7 +55,9 @@ describe("ScopesFile", () => {
   });
 
   it("removes one scope, leaving one another session has saved since", () => {
-    const { path, file, readJson } = writeSettingsFile(JSON.stringify({ prs: { scopes: { team: ["team:web"] } } }));
+    const { path, file, readJson } = writeSettingsFile(
+      JSON.stringify({ prs: { scopes: { team: ["team:web"] } } }),
+    );
     new ScopesFile(path).set("urgent", ["label:urgent"]);
 
     file.remove("team");
@@ -57,7 +66,10 @@ describe("ScopesFile", () => {
   });
 
   it("stops naming a scope as the one shown first once that scope is removed, so the file stays one devloop accepts", () => {
-    const userSettings = { keys: { toggle: "alt+r" }, prs: { scope: "team", scopes: { team: ["team:web"] } } };
+    const userSettings = {
+      keys: { toggle: "alt+r" },
+      prs: { scope: "team", scopes: { team: ["team:web"] } },
+    };
     const { path, file } = writeSettingsFile(JSON.stringify(userSettings));
 
     file.remove("team");
@@ -93,7 +105,11 @@ describe("ScopesFile", () => {
 
     const refused = new ScopesFile(path).set("team", ["team:web"]);
 
-    expect({ refused, left: readFileSync(path, "utf8"), scopes: new ScopesFile(path).readScopes() }).toEqual({
+    expect({
+      refused,
+      left: readFileSync(path, "utf8"),
+      scopes: new ScopesFile(path).readScopes(),
+    }).toEqual({
       refused: undefined,
       left: "# mine\ndock:\n  width: 40%\nprs:\n  scopes:\n    team: [team:web]\n",
       scopes: { team: ["team:web"] },
@@ -104,7 +120,9 @@ describe("ScopesFile", () => {
     const path = join(mkdtempSync(join(tmpdir(), "agent-")), "devloop.yaml");
     writeFileSync(path, "prs: [unclosed");
 
-    expect(new ScopesFile(path).set("team", ["team:web"])).toBe("devloop.yaml is not valid YAML; fix it first");
+    expect(new ScopesFile(path).set("team", ["team:web"])).toBe(
+      "devloop.yaml is not valid YAML; fix it first",
+    );
   });
 
   it("refuses to keep anything, saying why, while what it holds is not JSON, and leaves it as it is", () => {

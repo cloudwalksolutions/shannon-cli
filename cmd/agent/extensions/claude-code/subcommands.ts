@@ -13,4 +13,6 @@ export function parseChange(typed: string): Change | undefined {
 }
 
 export const listSubcommands = (typed = "") =>
-  SUBCOMMANDS.map(([subcommand]) => subcommand).filter((subcommand) => subcommand.startsWith(typed));
+  SUBCOMMANDS.map(([subcommand]) => subcommand).filter((subcommand) =>
+    subcommand.startsWith(typed),
+  );

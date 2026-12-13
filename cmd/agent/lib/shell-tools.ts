@@ -15,7 +15,10 @@ export class ShellTools {
   static load(from = agentDir()): ShellTools {
     const permissions = join(from, "extensions", "pi-permission-system", "config.json");
     try {
-      return new ShellTools({ ...JSON.parse(readFileSync(permissions, "utf8")).shellTools, ...BASH });
+      return new ShellTools({
+        ...JSON.parse(readFileSync(permissions, "utf8")).shellTools,
+        ...BASH,
+      });
     } catch {
       return new ShellTools(BASH);
     }

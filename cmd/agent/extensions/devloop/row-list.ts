@@ -34,7 +34,9 @@ export class RowList<T> {
     const chosen = this.chosen();
     this.listing = listing;
     const chosenIndex =
-      chosen === undefined ? -1 : this.items.findIndex((item) => this.readKey(item) === this.readKey(chosen));
+      chosen === undefined
+        ? -1
+        : this.items.findIndex((item) => this.readKey(item) === this.readKey(chosen));
     if (chosenIndex >= 0) this.index = chosenIndex;
     else this.moveBy(0);
   }
@@ -83,7 +85,13 @@ export class RowList<T> {
     return this.items.length ? `${this.index + 1}/${this.items.length}` : "";
   }
 
-  renderRows(width: number, look: RowsLook, messages: Messages, draw: (item: T) => string, hint?: string): string[] {
+  renderRows(
+    width: number,
+    look: RowsLook,
+    messages: Messages,
+    draw: (item: T) => string,
+    hint?: string,
+  ): string[] {
     const note = this.note ?? this.refreshError ?? hint;
     if (!note) return this.drawRows(width, look, messages, draw);
     return [

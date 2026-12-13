@@ -31,6 +31,11 @@ export class TestRunner extends Job {
     if (this.status !== "fail") return undefined;
     const expected = expectedFailure?.trim();
     const isExpected = !!expected && (this.readOutput() ?? "").includes(expected);
-    return { name: this.name, command: this.toDefinition().command, report: this.buildReport(), isExpected };
+    return {
+      name: this.name,
+      command: this.toDefinition().command,
+      report: this.buildReport(),
+      isExpected,
+    };
   }
 }

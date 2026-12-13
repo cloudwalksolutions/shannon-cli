@@ -112,7 +112,10 @@ describe("RowList", () => {
 
     list.show({ source: "feature", error: "gh: timed out" });
 
-    expect({ chosen: list.chosen(), drawn: list.renderRows(20, idle, MESSAGES, (name) => name) }).toEqual({
+    expect({
+      chosen: list.chosen(),
+      drawn: list.renderRows(20, idle, MESSAGES, (name) => name),
+    }).toEqual({
       chosen: undefined,
       drawn: ["gh: timed out"],
     });

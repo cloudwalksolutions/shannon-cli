@@ -15,10 +15,13 @@ describe("runDefinition", () => {
 
   it("says how the command ended: with which exit code, and by which signal when it was stopped from outside", async () => {
     const endedBy = async (ended: { code: number; signal?: string }) => {
-      const { code, signal } = await runDefinition(async () => ({ stdout: "", stderr: "", ...ended }), {
-        name: "jest",
-        command: ["npx", "jest"],
-      });
+      const { code, signal } = await runDefinition(
+        async () => ({ stdout: "", stderr: "", ...ended }),
+        {
+          name: "jest",
+          command: ["npx", "jest"],
+        },
+      );
       return { code, signal };
     };
 
@@ -43,7 +46,11 @@ describe("runDefinition", () => {
 
     const { output } = await runDefinition(exec, { name: "go", command: ["go", "test"] });
 
-    expect([output.length, output.startsWith("start"), output.endsWith("end")]).toEqual([64 * 1024, false, true]);
+    expect([output.length, output.startsWith("start"), output.endsWith("end")]).toEqual([
+      64 * 1024,
+      false,
+      true,
+    ]);
   });
 
   it("runs the command so that stopping the runner stops the command", async () => {
@@ -62,13 +69,19 @@ describe("runDefinition", () => {
 
   it("passes on what the command has printed so far, each time it prints", async () => {
     const printed: string[] = [];
-    const exec = async (_command: string, _args: string[], options?: { onOutput?(output: string): void }) => {
+    const exec = async (
+      _command: string,
+      _args: string[],
+      options?: { onOutput?(output: string): void },
+    ) => {
       options?.onOutput?.("1 of 2\n");
       options?.onOutput?.("1 of 2\n2 of 2\n");
       return { stdout: "", stderr: "", code: 0 };
     };
 
-    await runDefinition(exec, { name: "go", command: ["go", "test"] }, undefined, (output) => printed.push(output));
+    await runDefinition(exec, { name: "go", command: ["go", "test"] }, undefined, (output) =>
+      printed.push(output),
+    );
 
     expect(printed).toEqual(["1 of 2\n", "1 of 2\n2 of 2\n"]);
   });
@@ -98,7 +111,11 @@ describe("runDefinition", () => {
       return { stdout: "ok\n", stderr: "", code: 0 };
     };
 
-    const running = runDefinition(exec, { name: "jest", command: ["npx", "jest", "pass"], cwd: "test/fixtures" });
+    const running = runDefinition(exec, {
+      name: "jest",
+      command: ["npx", "jest", "pass"],
+      cwd: "test/fixtures",
+    });
     await vi.advanceTimersByTimeAsync(1500);
     const result = await running;
     vi.useRealTimers();

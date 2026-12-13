@@ -21,7 +21,10 @@ function createProject(files: Record<string, string> = {}, settings?: object) {
 
 describe("list_env_keys", () => {
   it("says the project has no env files when it has none", async () => {
-    const { listEnvKeys } = createProject({ "README.md": "# app\n", ".env.example": "API_URL=http://localhost\n" });
+    const { listEnvKeys } = createProject({
+      "README.md": "# app\n",
+      ".env.example": "API_URL=http://localhost\n",
+    });
 
     expect(await listEnvKeys()).toBe("This project has no env files.");
   });
@@ -65,7 +68,9 @@ describe("list_env_keys", () => {
     const answers = [
       await createProject({ ".env": REACT_ENV }).listEnvKeys(),
       await createProject({ ".env": REACT_ENV }, { showValuePrefix: false }).listEnvKeys(),
-      await createProject({ ".env": REACT_ENV }).listEnvKeys({ keys: ["STRIPE_KEY", "CYPRESS_SECRET_KEY"] }),
+      await createProject({ ".env": REACT_ENV }).listEnvKeys({
+        keys: ["STRIPE_KEY", "CYPRESS_SECRET_KEY"],
+      }),
     ].join("\n");
 
     for (const secret of Object.values(SECRETS)) expect(answers).not.toContain(secret);
@@ -106,13 +111,21 @@ describe("list_env_keys", () => {
   });
 
   it("reads only the env file it is given, and says when that file is not there or is not an env file", async () => {
-    const { listEnvKeys } = createProject({ "src/react/.env": REACT_ENV, ".env": "API_URL=x\n", "notes.txt": "A=b\n" });
+    const { listEnvKeys } = createProject({
+      "src/react/.env": REACT_ENV,
+      ".env": "API_URL=x\n",
+      "notes.txt": "A=b\n",
+    });
 
     expect([
       await listEnvKeys({ file: ".env" }),
       await listEnvKeys({ file: "src/api/.env" }),
       await listEnvKeys({ file: "notes.txt" }),
-    ]).toEqual([".env\n  API_URL = 1 character", "src/api/.env is not there.", "notes.txt is not an env file."]);
+    ]).toEqual([
+      ".env\n  API_URL = 1 character",
+      "src/api/.env is not there.",
+      "notes.txt is not an env file.",
+    ]);
   });
 
   it("skips installed and hidden folders, and a folder that is named like an env file", async () => {

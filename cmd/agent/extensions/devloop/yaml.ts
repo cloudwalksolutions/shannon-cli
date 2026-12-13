@@ -33,15 +33,20 @@ function updateNode(document: Document, node: unknown, value: unknown): unknown 
   if (yaml.isSeq(node) && Array.isArray(value)) {
     const unused = [...node.items];
     node.items = value.map((item) => {
-      const unchanged = unused.findIndex((existing) => isDeepStrictEqual(convertToPlain(document, existing), item));
+      const unchanged = unused.findIndex((existing) =>
+        isDeepStrictEqual(convertToPlain(document, existing), item),
+      );
       return unchanged < 0 ? createNode(document, item) : unused.splice(unchanged, 1)[0];
     });
     return node;
   }
-  return isDeepStrictEqual(convertToPlain(document, node), value) ? node : createNode(document, value);
+  return isDeepStrictEqual(convertToPlain(document, node), value)
+    ? node
+    : createNode(document, value);
 }
 
-const convertToPlain = (document: Document, node: unknown) => (yaml.isNode(node) ? node.toJS(document) : node);
+const convertToPlain = (document: Document, node: unknown) =>
+  yaml.isNode(node) ? node.toJS(document) : node;
 
 function createNode(document: Document, value: unknown): unknown {
   const node = document.createNode(value);

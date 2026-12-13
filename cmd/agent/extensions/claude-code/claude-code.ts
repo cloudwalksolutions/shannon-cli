@@ -14,7 +14,10 @@ export class ClaudeCode {
 
   async diagnose({ report, command }: Failure): Promise<Diagnosis> {
     try {
-      const printed = await runWithVars(this.exec, this.command, { report, runnerCommand: quoteCommand(command) });
+      const printed = await runWithVars(this.exec, this.command, {
+        report,
+        runnerCommand: quoteCommand(command),
+      });
       return { cause: printed.trim() || undefined };
     } catch (error) {
       return { error: (error as Error).message };

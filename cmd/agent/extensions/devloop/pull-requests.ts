@@ -39,7 +39,9 @@ export class PullRequests {
   }
 
   private async search(exec: Exec, searches: string[]): Promise<Pr[]> {
-    const found = await Promise.all(searches.map((search) => runJsonList(exec, this.source.list, { search })));
+    const found = await Promise.all(
+      searches.map((search) => runJsonList(exec, this.source.list, { search })),
+    );
     const prs = new Map<string, Pr>();
     for (const row of found.flat()) {
       const pr = this.parsePr(row);

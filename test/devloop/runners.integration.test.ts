@@ -10,7 +10,10 @@ const repo = resolve(import.meta.dirname, "../..");
 
 const exec: Exec = (command, args, { cwd = "." } = {}) =>
   new Promise((done, fail) => {
-    const child = spawn(command, args, { cwd: resolve(repo, cwd), env: { ...process.env, CI: "1" } });
+    const child = spawn(command, args, {
+      cwd: resolve(repo, cwd),
+      env: { ...process.env, CI: "1" },
+    });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => (stdout += chunk));
@@ -19,7 +22,9 @@ const exec: Exec = (command, args, { cwd = "." } = {}) =>
     child.on("close", (code) => done({ stdout, stderr, code: code ?? 1 }));
   });
 
-const thisReposRunners = new RunnersFile(new SettingsFile(resolve(repo, ".shannon/test-runners.json")));
+const thisReposRunners = new RunnersFile(
+  new SettingsFile(resolve(repo, ".shannon/test-runners.json")),
+);
 const fixtures = (thisReposRunners.load().definitions ?? []).filter((runner) =>
   runner.cwd?.startsWith("test/fixtures"),
 );
@@ -43,7 +48,11 @@ describe("this repo's fixture runners", () => {
 
       const result = await runDefinition(exec, runner);
 
-      expect({ status: result.status, ranSpec: result.output.includes(spec), timed: result.ms > 0 }).toEqual({
+      expect({
+        status: result.status,
+        ranSpec: result.output.includes(spec),
+        timed: result.ms > 0,
+      }).toEqual({
         status: name.endsWith("pass") ? "pass" : "fail",
         ranSpec: true,
         timed: true,

@@ -77,7 +77,8 @@ export class SettingsFile {
   }
 
   replace<Loaded>(validate: Validator<Loaded>, value: unknown): string | undefined {
-    if (this.validate(validate).problems.length > 0) return `${basename(this.path)} could not be read; fix it first`;
+    if (this.validate(validate).problems.length > 0)
+      return `${basename(this.path)} could not be read; fix it first`;
     return this.write(value);
   }
 

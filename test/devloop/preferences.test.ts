@@ -11,7 +11,10 @@ const defaults = { width: 35, mode: "float" };
 
 const buildStatePath = () => join(mkdtempSync(join(tmpdir(), "devloop-")), "devloop-state.json");
 
-const readPreferences = (preferences: Preferences) => ({ width: preferences.width, mode: preferences.mode });
+const readPreferences = (preferences: Preferences) => ({
+  width: preferences.width,
+  mode: preferences.mode,
+});
 
 describe("Preferences", () => {
   it("starts from the settings, then from what you last did, at once and in the next session too", () => {
@@ -23,11 +26,11 @@ describe("Preferences", () => {
     first.saveMode("horizontal");
 
     const saved = { width: 45, mode: "horizontal" };
-    expect([atFirst, readPreferences(first), readPreferences(new Preferences(path, config))]).toEqual([
-      defaults,
-      saved,
-      saved,
-    ]);
+    expect([
+      atFirst,
+      readPreferences(first),
+      readPreferences(new Preferences(path, config)),
+    ]).toEqual([defaults, saved, saved]);
   });
 
   it("writes to its file only what you changed", () => {
@@ -44,7 +47,10 @@ describe("Preferences", () => {
 
     new Preferences(path, config).saveHiddenPanels(["runs"]);
 
-    expect({ atFirst, next: new Preferences(path, config).hiddenPanels }).toEqual({ atFirst: [], next: ["runs"] });
+    expect({ atFirst, next: new Preferences(path, config).hiddenPanels }).toEqual({
+      atFirst: [],
+      next: ["runs"],
+    });
   });
 
   it("saves telling choices per project", () => {
@@ -71,7 +77,10 @@ describe("Preferences", () => {
     preferences.saveWidth(45);
     preferences.saveMode("horizontal");
 
-    expect({ width: preferences.width, mode: preferences.mode }).toEqual({ width: 45, mode: "horizontal" });
+    expect({ width: preferences.width, mode: preferences.mode }).toEqual({
+      width: 45,
+      mode: "horizontal",
+    });
   });
 
   it("keeps what it can read when one thing in its file is not something it wrote", () => {

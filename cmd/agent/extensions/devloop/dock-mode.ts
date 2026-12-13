@@ -1,5 +1,10 @@
 import type { Config } from "./config.ts";
-import { FITTED_STACK_LAYOUT, FULL_HEIGHT_STACK_LAYOUT, type Layout, SIDE_BY_SIDE_LAYOUT } from "./layout.ts";
+import {
+  FITTED_STACK_LAYOUT,
+  FULL_HEIGHT_STACK_LAYOUT,
+  type Layout,
+  SIDE_BY_SIDE_LAYOUT,
+} from "./layout.ts";
 import { type Place, placeBelowEditor, placeFloating } from "./placement.ts";
 
 type ModeName = Config["dock"]["mode"];
@@ -17,7 +22,8 @@ export const DOCK_MODES: DockMode[] = (Object.keys(MODES_BY_NAME) as ModeName[])
   ...MODES_BY_NAME[name],
 }));
 
-export const findDockMode = (name: ModeName): DockMode => DOCK_MODES.find((mode) => mode.name === name) as DockMode;
+export const findDockMode = (name: ModeName): DockMode =>
+  DOCK_MODES.find((mode) => mode.name === name) as DockMode;
 
 export const findNextDockMode = (mode: DockMode): DockMode =>
   DOCK_MODES[(DOCK_MODES.indexOf(mode) + 1) % DOCK_MODES.length];

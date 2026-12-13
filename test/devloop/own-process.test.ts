@@ -2,7 +2,10 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { killRunningChildren, runInProcessGroup } from "../../cmd/agent/extensions/devloop/own-process.ts";
+import {
+  killRunningChildren,
+  runInProcessGroup,
+} from "../../cmd/agent/extensions/devloop/own-process.ts";
 
 const isAlive = (pid: number) => {
   try {
@@ -17,7 +20,9 @@ function buildParentCommand() {
   const childPidPath = join(mkdtempSync(join(tmpdir(), "own-process-")), "pid");
   const command = ["sh", "-c", `sleep 300 & echo $! > ${childPidPath}; wait`];
   const waitForChildPid = async () => {
-    await vi.waitFor(() => expect(existsSync(childPidPath) && readFileSync(childPidPath, "utf8").trim()).toBeTruthy());
+    await vi.waitFor(() =>
+      expect(existsSync(childPidPath) && readFileSync(childPidPath, "utf8").trim()).toBeTruthy(),
+    );
     return Number(readFileSync(childPidPath, "utf8"));
   };
   return { command, waitForChildPid };
@@ -37,7 +42,8 @@ describe.skipIf(process.platform === "win32")("a command run in a process group 
   });
 
   it("is stopped by force when it ignores being asked to stop", async () => {
-    const ignoresTheAsk = "process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000)";
+    const ignoresTheAsk =
+      "process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000)";
     const stopping = new AbortController();
     const running = runInProcessGroup(process.execPath, ["-e", ignoresTheAsk], {
       signal: stopping.signal,
@@ -70,7 +76,8 @@ describe.skipIf(process.platform === "win32")("a command run in a process group 
   });
 
   it("keeps only the end of what a command prints, however much that is", async () => {
-    const printsALot = "for (let i = 0; i < 400; i++) console.log('x'.repeat(1023)); console.log('THE END')";
+    const printsALot =
+      "for (let i = 0; i < 400; i++) console.log('x'.repeat(1023)); console.log('THE END')";
 
     const { stdout, code } = await runInProcessGroup(process.execPath, ["-e", printsALot]);
 
@@ -89,15 +96,21 @@ describe.skipIf(process.platform === "win32")("a command run in a process group 
       onOutput: (output) => printed.push(output),
     });
 
-    await vi.waitFor(() => expect(printed.at(-1)?.split("\n").sort()).toEqual(["", "started", "warned"]));
+    await vi.waitFor(() =>
+      expect(printed.at(-1)?.split("\n").sort()).toEqual(["", "started", "warned"]),
+    );
     stopping.abort();
     await running;
   });
 
   it("gives a command the variables it is run with, beside the session's own", async () => {
-    const { stdout } = await runInProcessGroup("sh", ["-c", 'echo "$FORCE_COLOR ${PATH:+has a path}"'], {
-      env: { FORCE_COLOR: "1" },
-    });
+    const { stdout } = await runInProcessGroup(
+      "sh",
+      ["-c", 'echo "$FORCE_COLOR ${PATH:+has a path}"'],
+      {
+        env: { FORCE_COLOR: "1" },
+      },
+    );
 
     expect(stdout).toBe("1 has a path\n");
   });
@@ -123,7 +136,10 @@ describe.skipIf(process.platform === "win32")("a command run in a process group 
   it("says which signal ended a command that was stopped from outside", async () => {
     const ended = await runInProcessGroup("sh", ["-c", "kill -KILL $$"]);
 
-    expect({ failed: ended.code !== 0, signal: ended.signal }).toEqual({ failed: true, signal: "SIGKILL" });
+    expect({ failed: ended.code !== 0, signal: ended.signal }).toEqual({
+      failed: true,
+      signal: "SIGKILL",
+    });
   });
 
   it("says how a command ended that ran to its end", async () => {

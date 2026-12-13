@@ -40,8 +40,16 @@ describe("the file that says how a project runs", () => {
       { servers: [api], jobs: [{ ...migrate, name: "api" }] },
       "jobs.0: There is already a program called api",
     ],
-    ["has a server with a blank name", { servers: [{ ...api, name: " " }] }, "servers.0: A program needs a name"],
-    ["has a job with nothing to run", { jobs: [{ ...migrate, command: [""] }] }, "jobs.0: A program needs a command"],
+    [
+      "has a server with a blank name",
+      { servers: [{ ...api, name: " " }] },
+      "servers.0: A program needs a name",
+    ],
+    [
+      "has a job with nothing to run",
+      { jobs: [{ ...migrate, command: [""] }] },
+      "jobs.0: A program needs a command",
+    ],
     [
       "has a server whose stop has nothing to run",
       { servers: [{ ...db, stop: [] }] },
@@ -57,7 +65,11 @@ describe("the file that says how a project runs", () => {
       { servers: [{ ...db, logs: [] }] },
       "servers.0: Its logs needs a command",
     ],
-    ["gives a job a port", { jobs: [{ ...migrate, port: 80 }] }, "jobs.0.port is not a setting devloop knows"],
+    [
+      "gives a job a port",
+      { jobs: [{ ...migrate, port: 80 }] },
+      "jobs.0.port is not a setting devloop knows",
+    ],
     [
       "gives a server a port that is no port",
       { servers: [{ ...api, port: 70000 }] },
@@ -67,7 +79,10 @@ describe("the file that says how a project runs", () => {
   ])("names what is wrong when it %s, listing no programs", (_state, programs, problem) => {
     const { file, path } = writeProgramsJson(programs);
 
-    expect(file.load()).toEqual({ definitions: { servers: [], jobs: [] }, problems: [`${problem} (${path})`] });
+    expect(file.load()).toEqual({
+      definitions: { servers: [], jobs: [] },
+      problems: [`${problem} (${path})`],
+    });
   });
 
   it("lists the servers and the jobs it holds, either list left out being empty", () => {
@@ -83,7 +98,10 @@ describe("the file that says how a project runs", () => {
   it("refuses to save over what it could not read, saying so", () => {
     const { file, path } = writeProgramsFile("servers: [unclosed");
 
-    expect({ refused: file.save({ servers: [api], jobs: [] }), left: readFileSync(path, "utf8") }).toEqual({
+    expect({
+      refused: file.save({ servers: [api], jobs: [] }),
+      left: readFileSync(path, "utf8"),
+    }).toEqual({
       refused: "programs.yaml could not be read; fix it first",
       left: "servers: [unclosed",
     });
@@ -96,7 +114,8 @@ describe("the file that says how a project runs", () => {
 
     expect({ loaded: file.load(), written: readFileSync(path, "utf8") }).toEqual({
       loaded: { definitions: { servers: [api], jobs: [] }, problems: [] },
-      written: "servers:\n  - name: api\n    command: [make, watch]\n    cwd: src/api\n    port: 8100\n",
+      written:
+        "servers:\n  - name: api\n    command: [make, watch]\n    cwd: src/api\n    port: 8100\n",
     });
   });
 });

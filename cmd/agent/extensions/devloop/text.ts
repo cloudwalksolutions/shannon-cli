@@ -19,11 +19,16 @@ export function appendReset(row: string): string {
   return !row.includes(ESCAPE) || row.endsWith(RESET_SEQUENCE) ? row : `${row}${RESET_SEQUENCE}`;
 }
 
-export const formatChoices = (choices: unknown[]) => `${choices.slice(0, -1).join(", ")} or ${choices.at(-1)}`;
+export const formatChoices = (choices: unknown[]) =>
+  `${choices.slice(0, -1).join(", ")} or ${choices.at(-1)}`;
 
 export const isPlainText = (name: string) => name.trim() !== "" && sanitizeText(name) === name;
 
-export function validateName(kind: string, name: string, isTaken: (name: string) => boolean): string | undefined {
+export function validateName(
+  kind: string,
+  name: string,
+  isTaken: (name: string) => boolean,
+): string | undefined {
   if (!name.trim()) return `A ${kind} needs a name`;
   if (!isPlainText(name)) return `A ${kind}'s name must be plain text on one line`;
   if (isTaken(name)) return `There is already a ${kind} called ${name}`;

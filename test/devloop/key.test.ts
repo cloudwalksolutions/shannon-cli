@@ -34,11 +34,9 @@ describe("KeySequence", () => {
   it("takes a chord or a named key as one key", () => {
     const matchOnce = (setting: string, key: string) => new KeySequence(setting).match(key);
 
-    expect([matchOnce("space", " "), matchOnce("alt+g", "\x1bg"), matchOnce("space", "s")]).toEqual([
-      "whole",
-      "whole",
-      "no",
-    ]);
+    expect([matchOnce("space", " "), matchOnce("alt+g", "\x1bg"), matchOnce("space", "s")]).toEqual(
+      ["whole", "whole", "no"],
+    );
   });
 });
 

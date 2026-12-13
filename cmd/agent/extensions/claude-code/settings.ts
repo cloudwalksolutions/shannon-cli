@@ -43,7 +43,10 @@ export class Settings {
     const project = projectFile.validate(validate);
     const shipped = { level: defaults.level as Level, writes: defaults.writes };
     const chosen = { ...shipped, ...user.loaded, ...project.loaded };
-    return new Settings(userFile, projectFile, project.loaded ?? {}, chosen, [...user.problems, ...project.problems]);
+    return new Settings(userFile, projectFile, project.loaded ?? {}, chosen, [
+      ...user.problems,
+      ...project.problems,
+    ]);
   }
 
   get level(): Level {
@@ -62,6 +65,9 @@ export class Settings {
   }
 
   private save(change: Change): string | undefined {
-    return this.userFile.replace(validate, { ...this.userFile.validate(validate).loaded, ...change });
+    return this.userFile.replace(validate, {
+      ...this.userFile.validate(validate).loaded,
+      ...change,
+    });
   }
 }

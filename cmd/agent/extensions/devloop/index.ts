@@ -1,5 +1,9 @@
 import { basename, join, resolve } from "node:path";
-import { type ExtensionAPI, type ExtensionUIContext, getAgentDir } from "@earendil-works/pi-coding-agent";
+import {
+  type ExtensionAPI,
+  type ExtensionUIContext,
+  getAgentDir,
+} from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { AgentReports, FAILURE_CHANNEL } from "./agent-reports.ts";
 import { buildPrompts, type Prompts } from "./ask.ts";
@@ -29,7 +33,12 @@ import { RUNS_KEYS, RunsPanel } from "./runs-panel.ts";
 import { Scopes } from "./scopes.ts";
 import { ScopesFile } from "./scopes-file.ts";
 import { SettingsFile } from "./settings-file.ts";
-import { buildScreenPause, launchInBackground, openInTerminal, spawnInTerminal } from "./terminal.ts";
+import {
+  buildScreenPause,
+  launchInBackground,
+  openInTerminal,
+  spawnInTerminal,
+} from "./terminal.ts";
 import type { Failure } from "./test-runner.ts";
 import { buildTestRunnerTools } from "./test-runner-tools.ts";
 import { TestRunners } from "./test-runners.ts";
@@ -61,7 +70,10 @@ type Ui = Pick<
   "custom" | "notify" | "setWidget" | "setStatus" | "theme" | "input" | "editor" | "confirm"
 >;
 
-export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() }) {
+export default function (
+  pi: ExtensionAPI,
+  folders: Folders = { agentDir: getAgentDir(), cwd: process.cwd() },
+) {
   const projectSettingsDir = join(folders.cwd, ".shannon");
   const files = {
     user: SettingsFile.find(folders.agentDir, "devloop"),
@@ -79,7 +91,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const scopes = new Scopes(config.prs.scope, {
     defaults: DEFAULT_SCOPES,
     user: new ScopesFile(userSettings.path),
-    project: skippedPaths.includes(projectSettings.path) ? {} : new ScopesFile(projectSettings.path).readScopes(),
+    project: skippedPaths.includes(projectSettings.path)
+      ? {}
+      : new ScopesFile(projectSettings.path).readScopes(),
   });
   const runnersFile = new RunnersFile(files.runners);
   const { definitions: runners, problems: runnerProblems } = runnersFile.load();
@@ -113,7 +127,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   const announceFailure = (failure: Failure) => pi.events.emit(FAILURE_CHANNEL, failure);
   const buildSavedReports = (panel: SavingPanel) =>
     new AgentReports(
-      { isOnByDefault: config[panel].autoTell, choices: preferences.readAutoTellChoices(folders.cwd, panel) },
+      {
+        isOnByDefault: config[panel].autoTell,
+        choices: preferences.readAutoTellChoices(folders.cwd, panel),
+      },
       {
         send: sendToAgent,
         saveChoice: (name, isOn) => preferences.saveAutoTellChoice(folders.cwd, panel, name, isOn),
@@ -140,7 +157,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   });
   const openInBrowser = async (url: string) => {
     const result = await buildQuickExec()(BROWSER_COMMAND, [url]);
-    return result.code === 0 ? undefined : `Couldn't open the browser: ${describeFailure(BROWSER_COMMAND, result)}`;
+    return result.code === 0
+      ? undefined
+      : `Couldn't open the browser: ${describeFailure(BROWSER_COMMAND, result)}`;
   };
   const testRunners = new TestRunners(runners, {
     run: (runner, signal, onOutput) => runDefinition(runPiped, runner, signal, onOutput),
@@ -151,7 +170,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
   let sessionPanels: Panel[] | undefined;
   const getPanels = (ui: Ui) => (sessionPanels ??= initPanels(ui));
   const initPanels = (ui: Ui): Panel[] => {
-    const theme: Paint = { fg: (...text) => ui.theme.fg(...text), bg: (...text) => ui.theme.bg(...text) };
+    const theme: Paint = {
+      fg: (...text) => ui.theme.fg(...text),
+      bg: (...text) => ui.theme.bg(...text),
+    };
     const panels: Panel[] = [];
     const redraw = () => {
       ui.setStatus(STATUS_KEY, panels.flatMap((panel) => panel.summary() ?? []).join(" · "));
@@ -210,7 +232,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         isInTmux: Boolean(process.env.TMUX),
         cwd: folders.cwd,
         exec,
-        hasProgram: async (program) => (await exec("sh", ["-c", 'command -v "$1"', "sh", program])).code === 0,
+        hasProgram: async (program) =>
+          (await exec("sh", ["-c", 'command -v "$1"', "sh", program])).code === 0,
         pauseScreen: buildScreenPause(ui),
         spawn: (command, args) => spawnInTerminal(command, args, folders.cwd),
         launch: (command, args) => launchInBackground(command, args, folders.cwd),
@@ -218,7 +241,12 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       },
     );
   const toolCommands = [
-    { key: config.keys.gitApp, label: gitAppName, description: `Open ${gitAppName} in this project`, act: openGitApp },
+    {
+      key: config.keys.gitApp,
+      label: gitAppName,
+      description: `Open ${gitAppName} in this project`,
+      act: openGitApp,
+    },
   ];
   const getDock = (ui: Ui) =>
     (dock ??= new Dock(ui, {
@@ -230,7 +258,11 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
       hidden: preferences.hiddenPanels,
       onHidden: (names) => preferences.saveHiddenPanels(names),
       keys: config.keys,
-      commands: toolCommands.map(({ key, label, act }) => ({ keys: key, label, act: () => void act(ui) })),
+      commands: toolCommands.map(({ key, label, act }) => ({
+        keys: key,
+        label,
+        act: () => void act(ui),
+      })),
       panels: getPanels(ui),
     }));
 
@@ -267,7 +299,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { agentDir: getAge
         (error) => warnOfProblems([error.message]),
       );
     };
-    const stopWatchers = [reloadOnChange(files.programs, programs), reloadOnChange(files.runners, testRunners)];
+    const stopWatchers = [
+      reloadOnChange(files.programs, programs),
+      reloadOnChange(files.runners, testRunners),
+    ];
     stopFileWatchers = () => {
       for (const stop of stopWatchers) stop();
     };

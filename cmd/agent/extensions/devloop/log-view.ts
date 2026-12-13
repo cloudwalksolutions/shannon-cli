@@ -19,7 +19,12 @@ export class LogView {
   private readonly polling: Polling;
 
   constructor(run: Run, world: World) {
-    this.output = world.showOutput(`${run.name} logs`, "Loading logs…", () => this.stop(), world.reports);
+    this.output = world.showOutput(
+      `${run.name} logs`,
+      "Loading logs…",
+      () => this.stop(),
+      world.reports,
+    );
     this.polling = poll(
       (signal): Promise<LogsResult> =>
         world.readLogs(run, signal).then(

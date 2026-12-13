@@ -9,6 +9,8 @@
       "vitest.config.ts"
     ]
   },
-  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
-  "linter": { "rules": { "preset": "recommended", "suspicious": { "noTemplateCurlyInString": "off" } } }
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "linter": {
+    "rules": { "preset": "recommended", "suspicious": { "noTemplateCurlyInString": "off" } }
+  }
 }

@@ -41,7 +41,11 @@ export function formatRunRow(theme: Paint, run: Run, look: RunRowLook): string {
   const watchLabel = isWatched ? mute(" · watching") : "";
   const age = run.started === undefined ? "" : mute(formatAge(now - run.started));
   const name = drawRowName(theme, run.name, isTelling);
-  return justifyRow(`${indent}${drawStatusIcon(theme, run.status, spin)} ${name}${watchLabel}${title}`, age, width);
+  return justifyRow(
+    `${indent}${drawStatusIcon(theme, run.status, spin)} ${name}${watchLabel}${title}`,
+    age,
+    width,
+  );
 }
 
 export class RunRows extends RowList<Run> {
@@ -60,7 +64,9 @@ export class RunRows extends RowList<Run> {
   }
 
   summary(): string {
-    return this.summarize((runs) => `${drawStatusIcon(this.theme, findWorstStatus(runs) ?? "idle", 0)} ${this.branch}`);
+    return this.summarize(
+      (runs) => `${drawStatusIcon(this.theme, findWorstStatus(runs) ?? "idle", 0)} ${this.branch}`,
+    );
   }
 
   render(width: number, look: Look): string[] {

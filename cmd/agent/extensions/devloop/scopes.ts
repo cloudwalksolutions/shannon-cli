@@ -42,7 +42,10 @@ export class Scopes {
   }
 
   add(name: string, searches: string[]): string | undefined {
-    return validateName("scope", name, (taken) => hasScope(this.all, taken)) ?? this.change(name, searches);
+    return (
+      validateName("scope", name, (taken) => hasScope(this.all, taken)) ??
+      this.change(name, searches)
+    );
   }
 
   change(name: string, searches: string[]): string | undefined {
@@ -53,7 +56,8 @@ export class Scopes {
   }
 
   remove(name: string): string | undefined {
-    if (!hasScope(this.sources.user.readScopes(), name)) return `${name} came with Shannon or the project, so it stays`;
+    if (!hasScope(this.sources.user.readScopes(), name))
+      return `${name} came with Shannon or the project, so it stays`;
     if (name === this.defaultName && !hasScope(this.nonUserScopes, name))
       return `${name} is the scope shown first, so it stays`;
     return this.sources.user.remove(name);

@@ -10,7 +10,10 @@ import { listSubcommands, parseChange } from "./subcommands.ts";
 
 export const COMMAND = "claude-code";
 
-export default function (pi: ExtensionAPI, folders: Folders = { cwd: process.cwd(), agentDir: getAgentDir() }) {
+export default function (
+  pi: ExtensionAPI,
+  folders: Folders = { cwd: process.cwd(), agentDir: getAgentDir() },
+) {
   const { name, agents, diagnose } = defaults;
   const settings = Settings.load(folders);
   const policy = new Policy(settings, agents);
@@ -19,7 +22,10 @@ export default function (pi: ExtensionAPI, folders: Folders = { cwd: process.cwd
     pi.exec(command, args, { cwd: folders.cwd, timeout: diagnose.timeoutSeconds * 1000 }),
   );
   const tellAgent = (content: string) =>
-    pi.sendMessage({ customType: COMMAND, content, display: true }, { deliverAs: "followUp", triggerTurn: true });
+    pi.sendMessage(
+      { customType: COMMAND, content, display: true },
+      { deliverAs: "followUp", triggerTurn: true },
+    );
 
   pi.on("session_start", async (_event, { ui }) => {
     const { problems } = settings;
@@ -42,7 +48,8 @@ export default function (pi: ExtensionAPI, folders: Folders = { cwd: process.cwd
 
   pi.on("before_agent_start", async ({ systemPrompt }) => {
     const preferred = policy.findPreferredAgents();
-    if (preferred) return { systemPrompt: `${systemPrompt}\n\n${messages.formatAdvice(preferred)}` };
+    if (preferred)
+      return { systemPrompt: `${systemPrompt}\n\n${messages.formatAdvice(preferred)}` };
   });
 
   pi.on("tool_call", async ({ toolName, input }) => {
@@ -55,7 +62,9 @@ export default function (pi: ExtensionAPI, folders: Folders = { cwd: process.cwd
     const { failure } = details as { failure?: Failure };
     if (!failure || !policy.shouldDiagnose(failure)) return;
     const diagnosis = await claudeCode.diagnose(failure);
-    return { content: [...content, { type: "text", text: `\n\n${messages.formatDiagnosis(diagnosis)}` }] };
+    return {
+      content: [...content, { type: "text", text: `\n\n${messages.formatDiagnosis(diagnosis)}` }],
+    };
   });
 
   pi.events.on(diagnose.channel, async (announced) => {

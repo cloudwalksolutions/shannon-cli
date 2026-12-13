@@ -5,7 +5,9 @@ import { literalKeybindings, stubPaint } from "./doubles.ts";
 
 function openReportDialog(report = "Test runner jest failed") {
   const answers: (Told | undefined)[] = [];
-  const dialog = new ReportDialog(stubPaint, literalKeybindings, report, (told) => answers.push(told));
+  const dialog = new ReportDialog(stubPaint, literalKeybindings, report, (told) =>
+    answers.push(told),
+  );
   return { dialog, answers };
 }
 

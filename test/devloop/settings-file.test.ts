@@ -19,7 +19,10 @@ describe("the settings file of a name, in a folder", () => {
   it("is the YAML one when a JSON one sits beside it, which it names as ignored", () => {
     const folder = writeFolder({ "programs.yaml": "", "programs.json": "{}" });
 
-    expect(findFile(folder)).toEqual({ path: join(folder, "programs.yaml"), ignored: join(folder, "programs.json") });
+    expect(findFile(folder)).toEqual({
+      path: join(folder, "programs.yaml"),
+      ignored: join(folder, "programs.json"),
+    });
   });
 
   it("is the JSON one when there is no YAML one", () => {
@@ -43,7 +46,9 @@ describe("a settings file written as YAML", () => {
   });
 
   it("holds what was written", () => {
-    const folder = writeFolder({ "programs.yaml": "servers:\n  - name: api\n    command: [make, watch]\n" });
+    const folder = writeFolder({
+      "programs.yaml": "servers:\n  - name: api\n    command: [make, watch]\n",
+    });
 
     expect(new SettingsFile(join(folder, "programs.yaml")).readValue()).toEqual({
       servers: [{ name: "api", command: ["make", "watch"] }],
@@ -62,7 +67,9 @@ describe("a settings file written as YAML", () => {
     const path = join(writeFolder({ "programs.yaml": commented.join("\n") }), "programs.yaml");
     const api = { name: "api", command: ["make", "watch"] };
 
-    new SettingsFile(path).write({ servers: [api, { name: "web", command: ["yarn", "dev"], port: 5273 }] });
+    new SettingsFile(path).write({
+      servers: [api, { name: "web", command: ["yarn", "dev"], port: 5273 }],
+    });
 
     expect(readFileSync(path, "utf8").split("\n")).toEqual([
       ...commented.slice(0, -1),
@@ -86,7 +93,10 @@ describe("a settings file written as YAML", () => {
     ];
     const path = join(writeFolder({ "devloop.yaml": written.join("\n") }), "devloop.yaml");
 
-    new SettingsFile(path).write({ prs: { scopes: { team: ["is:open", "author:@me"] } }, dock: { width: "40%" } });
+    new SettingsFile(path).write({
+      prs: { scopes: { team: ["is:open", "author:@me"] } },
+      dock: { width: "40%" },
+    });
 
     expect(readFileSync(path, "utf8").split("\n")).toEqual([
       "# mine",
@@ -102,8 +112,12 @@ describe("a settings file written as YAML", () => {
   it("is written with each short list on one line when it did not exist", () => {
     const path = join(writeFolder(), ".shannon", "test-runners.yaml");
 
-    new SettingsFile(path).write({ runners: [{ name: "go", command: ["go", "test", "./..."], cwd: "api" }] });
+    new SettingsFile(path).write({
+      runners: [{ name: "go", command: ["go", "test", "./..."], cwd: "api" }],
+    });
 
-    expect(readFileSync(path, "utf8")).toBe("runners:\n  - name: go\n    command: [go, test, ./...]\n    cwd: api\n");
+    expect(readFileSync(path, "utf8")).toBe(
+      "runners:\n  - name: go\n    command: [go, test, ./...]\n    cwd: api\n",
+    );
   });
 });

@@ -18,5 +18,9 @@ export function drawStatusRow(
   width: number,
   spin: number,
 ): string {
-  return justifyRow(`${drawStatusIcon(theme, status, spin)} ${drawRowName(theme, name, isTelling)}`, detail, width);
+  return justifyRow(
+    `${drawStatusIcon(theme, status, spin)} ${drawRowName(theme, name, isTelling)}`,
+    detail,
+    width,
+  );
 }

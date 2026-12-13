@@ -19,9 +19,15 @@ export const literalKeybindings = { matches: (data: string, action: string) => d
 
 export const alt = (key: string) => `\x1b${key}`;
 
-export const encodeKeypress = (key: string) => key.replace(/^shift\+([a-z])$/, (_, letter) => letter.toUpperCase());
+export const encodeKeypress = (key: string) =>
+  key.replace(/^shift\+([a-z])$/, (_, letter) => letter.toUpperCase());
 
-export const run = (name: string, status: Status = "pass", url = ""): Run => ({ id: name, name, url, status });
+export const run = (name: string, status: Status = "pass", url = ""): Run => ({
+  id: name,
+  name,
+  url,
+  status,
+});
 
 export const pr = (id: string, title = `t${id}`, branch = `b${id}`): Pr => ({
   id,
@@ -145,7 +151,10 @@ type Opened = {
 
 export type Terminal = { kittyProtocolActive: boolean; modifyOtherKeysActive?: boolean };
 
-export function fakeUi({ rows: terminalRows = 40, terminal = { kittyProtocolActive: true } as Terminal } = {}) {
+export function fakeUi({
+  rows: terminalRows = 40,
+  terminal = { kittyProtocolActive: true } as Terminal,
+} = {}) {
   const theme = stubPaint;
   const opened: Opened[] = [];
   const renders = { count: 0 };
@@ -193,7 +202,8 @@ export function fakeUi({ rows: terminalRows = 40, terminal = { kittyProtocolActi
     renders,
     overlayWidth: () => topOverlay()?.shownWith.width,
     type: (key: string) => topOverlay()?.component.handleInput(key),
-    screen: (width: number) => topOverlay()?.component.render(width).map(stripVTControlCharacters) ?? [],
+    screen: (width: number) =>
+      topOverlay()?.component.render(width).map(stripVTControlCharacters) ?? [],
     focusedComponent: () => keyboard.owner,
     setFocus: (component: unknown) => {
       keyboard.owner = component;

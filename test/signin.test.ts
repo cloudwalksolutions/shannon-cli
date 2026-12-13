@@ -21,12 +21,14 @@ function openSignIn({ hasUI = true, replies = {} }: Given = {}) {
   });
   signin(pi.api);
   const notes: string[][] = [];
-  const ctx = { hasUI, ui: { notify: (message: string, level: string) => notes.push([message, level]) } };
+  const ctx = {
+    hasUI,
+    ui: { notify: (message: string, level: string) => notes.push([message, level]) },
+  };
   const end = (message: Ended) =>
-    pi.handlerOf<(event: { message: Ended }, ctx: unknown) => { message: Ended } | undefined>("message_end")(
-      { message },
-      ctx,
-    )?.message ?? message;
+    pi.handlerOf<(event: { message: Ended }, ctx: unknown) => { message: Ended } | undefined>(
+      "message_end",
+    )({ message }, ctx)?.message ?? message;
   const send = (text: string) => end({ role: "user", content: [{ type: "text", text }] });
   const lapse = () => end({ role: "assistant", errorMessage: LAPSED_ERROR });
   return { ran, notes, sentAgain: pi.sentAsUser, end, send, lapse };
@@ -36,7 +38,9 @@ describe("signin", () => {
   it("leaves errors that are not about signing in to Shannon as they are", () => {
     const refused = '403 "This authentication method does not have sufficient permissions"';
 
-    expect(openSignIn().end({ role: "assistant", errorMessage: refused }).errorMessage).toBe(refused);
+    expect(openSignIn().end({ role: "assistant", errorMessage: refused }).errorMessage).toBe(
+      refused,
+    );
   });
 
   it("tells the user to sign in again, opening nothing, when nobody is at the terminal", async () => {
@@ -49,19 +53,25 @@ describe("signin", () => {
   });
 
   it.each([
-    ["the browser sign-in does not finish", failed("signing in to Cloudflare Access did not finish: closed")],
+    [
+      "the browser sign-in does not finish",
+      failed("signing in to Cloudflare Access did not finish: closed"),
+    ],
     ["shannon itself cannot be run", new Error("spawn shannon ENOENT")],
-  ])("says why signing in again did not finish, and sends nothing again, when %s", async (_when, failure) => {
-    const reply = failure instanceof Error ? Promise.reject(failure) : failure;
-    const { send, lapse, notes, sentAgain } = openSignIn({ replies: { "shannon login": reply } });
-    send("check the build");
+  ])(
+    "says why signing in again did not finish, and sends nothing again, when %s",
+    async (_when, failure) => {
+      const reply = failure instanceof Error ? Promise.reject(failure) : failure;
+      const { send, lapse, notes, sentAgain } = openSignIn({ replies: { "shannon login": reply } });
+      send("check the build");
 
-    const said = lapse().errorMessage;
+      const said = lapse().errorMessage;
 
-    const reason = failure instanceof Error ? failure.message : failure.stderr;
-    await vi.waitFor(() => expect(notes).toEqual([[formatSignInFailure(reason), "error"]]));
-    expect({ said, sentAgain }).toEqual({ said: RENEWING, sentAgain: [] });
-  });
+      const reason = failure instanceof Error ? failure.message : failure.stderr;
+      await vi.waitFor(() => expect(notes).toEqual([[formatSignInFailure(reason), "error"]]));
+      expect({ said, sentAgain }).toEqual({ said: RENEWING, sentAgain: [] });
+    },
+  );
 
   it("signs in again in the browser, then sends the failed message again once", async () => {
     const { send, lapse, ran, sentAgain, notes } = openSignIn();

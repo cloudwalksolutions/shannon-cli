@@ -59,7 +59,8 @@ describe("DevloopWindow", () => {
 
   it("starts the keyboard on the first panel, moving its selection with j, k and the arrow keys", () => {
     const moves: string[] = [];
-    const moving = (title: string) => stubPanel(title, { move: (delta) => moves.push(`${title} ${delta}`) > 0 });
+    const moving = (title: string) =>
+      stubPanel(title, { move: (delta) => moves.push(`${title} ${delta}`) > 0 });
     const { press } = openWindow([moving("PRs"), moving("Runs")]);
 
     for (const key of ["j", "tui.select.down", "k", "tui.select.up"]) press(key);
@@ -129,8 +130,13 @@ describe("DevloopWindow", () => {
 
   it("reloads every panel that can be reloaded on refresh, whichever panel has the keyboard", () => {
     const reloaded: string[] = [];
-    const spyRefreshPanel = (title: string) => stubPanel(title, { refresh: () => reloaded.push(title) });
-    const { press } = openWindow([spyRefreshPanel("PRs"), spyRefreshPanel("Runs"), stubPanel("Tests")]);
+    const spyRefreshPanel = (title: string) =>
+      stubPanel(title, { refresh: () => reloaded.push(title) });
+    const { press } = openWindow([
+      spyRefreshPanel("PRs"),
+      spyRefreshPanel("Runs"),
+      stubPanel("Tests"),
+    ]);
 
     press(MOVE_KEYS.nextPanel);
     press(REFRESH_KEY);
@@ -146,7 +152,9 @@ describe("DevloopWindow", () => {
       return tops;
     };
 
-    expect([topsAfter("g"), topsAfter("z", "g"), topsAfter("z"), topsAfter("g", "g")]).toEqual([0, 0, 0, 1]);
+    expect([topsAfter("g"), topsAfter("z", "g"), topsAfter("z"), topsAfter("g", "g")]).toEqual([
+      0, 0, 0, 1,
+    ]);
   });
 
   it("goes to the bottom of the panel on G", () => {
@@ -183,7 +191,10 @@ describe("DevloopWindow", () => {
     press("w");
     press("z");
 
-    expect({ acted, drawn: renders.count - before }).toEqual({ acted: ["Runs enter", "Runs w"], drawn: 2 });
+    expect({ acted, drawn: renders.count - before }).toEqual({
+      acted: ["Runs enter", "Runs w"],
+      drawn: 2,
+    });
   });
 
   it("writes its keys under the panel that has the keyboard, and how to reach it under the others", () => {
@@ -240,7 +251,10 @@ describe("DevloopWindow", () => {
         keys: [
           ["enter", "open"],
           ["s", "scope"],
-          [`${MOVE_KEYS.rowBelow} ${MOVE_KEYS.rowAbove}`, "row below or above, into the next panel past the last"],
+          [
+            `${MOVE_KEYS.rowBelow} ${MOVE_KEYS.rowAbove}`,
+            "row below or above, into the next panel past the last",
+          ],
           [`${MOVE_KEYS.previousPanel} ${MOVE_KEYS.nextPanel}`, "previous or next panel"],
           ["gg G", "first or last row"],
           [REFRESH_KEY, "refresh"],
@@ -253,10 +267,14 @@ describe("DevloopWindow", () => {
   it("tells the panel which of its rows was clicked, and nothing for a click on its border", () => {
     const chose: string[] = [];
     const threeRows = (title: string) =>
-      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) > 0 });
+      stubPanel(title, {
+        render: () => ["a", "b", "c"],
+        chooseRow: (row) => chose.push(`${title} ${row}`) > 0,
+      });
     const { window } = openWindow([threeRows("PRs"), threeRows("Runs")]);
     window.render(30);
-    const click = (y: number) => window.handleMouse({ type: "press", button: "left", x: 5, y, screenX: 0, width: 30 });
+    const click = (y: number) =>
+      window.handleMouse({ type: "press", button: "left", x: 5, y, screenX: 0, width: 30 });
 
     click(2);
     click(8);
@@ -268,10 +286,14 @@ describe("DevloopWindow", () => {
   it("acts on the row double-clicked, not on a single click or a double-click on a border", () => {
     const acted: string[] = [];
     const threeRows = (title: string) =>
-      stubPanel(title, { render: () => ["a", "b", "c"], handleDoubleClick: () => acted.push(title) });
+      stubPanel(title, {
+        render: () => ["a", "b", "c"],
+        handleDoubleClick: () => acted.push(title),
+      });
     const { window } = openWindow([threeRows("PRs"), threeRows("Runs")]);
     window.render(30);
-    const click = (y: number) => window.handleMouse({ type: "click", button: "left", x: 5, y, screenX: 0, width: 30 });
+    const click = (y: number) =>
+      window.handleMouse({ type: "click", button: "left", x: 5, y, screenX: 0, width: 30 });
     const doubleClick = (y: number) => [click(y), click(y)];
 
     click(2);
@@ -284,25 +306,28 @@ describe("DevloopWindow", () => {
   it.each([
     ["stacked", "float" as const, [0, 29]],
     ["side by side", "horizontal" as const, [0, 14, 15, 29]],
-  ])("does nothing on a click or a double-click on a side border, its panels %s", (_how, mode, borders) => {
-    const done: string[] = [];
-    const threeRows = (title: string) =>
-      stubPanel(title, {
-        render: () => ["a", "b", "c"],
-        chooseRow: (row) => done.push(`${title} chose ${row}`) > 0,
-        handleDoubleClick: () => done.push(`${title} acted`),
-      });
-    const { window } = openWindow([threeRows("PRs"), threeRows("Runs")], { mode });
-    window.render(30);
+  ])(
+    "does nothing on a click or a double-click on a side border, its panels %s",
+    (_how, mode, borders) => {
+      const done: string[] = [];
+      const threeRows = (title: string) =>
+        stubPanel(title, {
+          render: () => ["a", "b", "c"],
+          chooseRow: (row) => done.push(`${title} chose ${row}`) > 0,
+          handleDoubleClick: () => done.push(`${title} acted`),
+        });
+      const { window } = openWindow([threeRows("PRs"), threeRows("Runs")], { mode });
+      window.render(30);
 
-    for (const x of borders) {
-      window.handleMouse({ type: "press", button: "left", x, y: 2, screenX: x, width: 30 });
-      window.handleMouse({ type: "click", button: "left", x, y: 2, screenX: x, width: 30 });
-      window.handleMouse({ type: "click", button: "left", x, y: 2, screenX: x, width: 30 });
-    }
+      for (const x of borders) {
+        window.handleMouse({ type: "press", button: "left", x, y: 2, screenX: x, width: 30 });
+        window.handleMouse({ type: "click", button: "left", x, y: 2, screenX: x, width: 30 });
+        window.handleMouse({ type: "click", button: "left", x, y: 2, screenX: x, width: 30 });
+      }
 
-    expect(done).toEqual([]);
-  });
+      expect(done).toEqual([]);
+    },
+  );
 
   it("does nothing on a double-click below a panel's last row, where the panel is taller than its rows", () => {
     let acts = 0;
@@ -327,9 +352,12 @@ describe("DevloopWindow", () => {
 
   it("acts on each of two double-clicks made in quick succession, and not on two slow clicks", async () => {
     let acts = 0;
-    const { window } = openWindow([stubPanel("PRs", { render: () => ["a"], handleDoubleClick: () => acts++ })]);
+    const { window } = openWindow([
+      stubPanel("PRs", { render: () => ["a"], handleDoubleClick: () => acts++ }),
+    ]);
     window.render(30);
-    const click = () => window.handleMouse({ type: "click", button: "left", x: 5, y: 1, screenX: 0, width: 30 });
+    const click = () =>
+      window.handleMouse({ type: "click", button: "left", x: 5, y: 1, screenX: 0, width: 30 });
 
     for (let clicks = 0; clicks < 4; clicks++) click();
     const quick = acts;
@@ -348,10 +376,19 @@ describe("DevloopWindow", () => {
         .render(30)
         .filter((row) => row.includes("╰"))
         .map((row) => row.startsWith("<accent>"));
-    const rowBelow = (title: string) => window.render(30).findIndex((row) => row.includes(title)) + 1;
-    const click = (y: number) => window.handleMouse({ type: "press", button: "left", x: 5, y, screenX: 0, width: 30 });
+    const rowBelow = (title: string) =>
+      window.render(30).findIndex((row) => row.includes(title)) + 1;
+    const click = (y: number) =>
+      window.handleMouse({ type: "press", button: "left", x: 5, y, screenX: 0, width: 30 });
 
-    const wheel = window.handleMouse({ type: "wheel", button: "none", x: 5, y: 1, screenX: 0, width: 30 });
+    const wheel = window.handleMouse({
+      type: "wheel",
+      button: "none",
+      x: 5,
+      y: 1,
+      screenX: 0,
+      width: 30,
+    });
     const clicked = click(rowBelow("Runs"));
     const onRuns = accented();
     click(rowBelow("Tests"));
@@ -402,7 +439,9 @@ describe("DevloopWindow", () => {
 
   it("lays its panels side by side, each a share of the width and as tall as the tallest", () => {
     const rows = (title: string, count: number) =>
-      stubPanel(title, { render: () => Array.from({ length: count }, (_, i) => `${title} ${i + 1}`) });
+      stubPanel(title, {
+        render: () => Array.from({ length: count }, (_, i) => `${title} ${i + 1}`),
+      });
     const { window } = openWindow([rows("PRs", 1), rows("Runs", 2)], { mode: "horizontal" });
 
     expect(window.render(40).map(stripVTControlCharacters)).toEqual([
@@ -422,11 +461,18 @@ describe("DevloopWindow", () => {
           return [`${title} 1`];
         },
       });
-    const { window } = openWindow([short("PRs"), short("Runs")], { terminalRows: 30, mode: "vertical" });
+    const { window } = openWindow([short("PRs"), short("Runs")], {
+      terminalRows: 30,
+      mode: "vertical",
+    });
 
     const shown = window.render(20).map(stripVTControlCharacters);
 
-    expect({ asked, height: shown.length, runsTitleAt: shown.findIndex((row) => row.includes("Runs")) }).toEqual({
+    expect({
+      asked,
+      height: shown.length,
+      runsTitleAt: shown.findIndex((row) => row.includes("Runs")),
+    }).toEqual({
       asked: [13, 13],
       height: 30,
       runsTitleAt: 15,
@@ -442,7 +488,10 @@ describe("DevloopWindow", () => {
           return Array.from({ length: 12 }, (_, i) => `${title} ${i + 1}`);
         },
       });
-    const { window } = openWindow([tall("PRs"), tall("Runs"), tall("Tests")], { terminalRows: 20, mode: "horizontal" });
+    const { window } = openWindow([tall("PRs"), tall("Runs"), tall("Tests")], {
+      terminalRows: 20,
+      mode: "horizontal",
+    });
 
     const height = window.render(60).length;
 
@@ -453,7 +502,8 @@ describe("DevloopWindow", () => {
     const { window } = openWindow(buildPanels(), { mode: "horizontal" });
     window.render(2);
 
-    const clicked = () => window.handleMouse({ type: "press", button: "left", x: 0, y: 0, screenX: 0, width: 2 });
+    const clicked = () =>
+      window.handleMouse({ type: "press", button: "left", x: 0, y: 0, screenX: 0, width: 2 });
 
     expect(clicked).not.toThrow();
   });
@@ -461,7 +511,10 @@ describe("DevloopWindow", () => {
   it("finds the panel and row clicked by column when its panels are side by side", () => {
     const chose: string[] = [];
     const threeRows = (title: string) =>
-      stubPanel(title, { render: () => ["a", "b", "c"], chooseRow: (row) => chose.push(`${title} ${row}`) > 0 });
+      stubPanel(title, {
+        render: () => ["a", "b", "c"],
+        chooseRow: (row) => chose.push(`${title} ${row}`) > 0,
+      });
     const { window } = openWindow([threeRows("PRs"), threeRows("Runs")], { mode: "horizontal" });
     window.render(40);
     const click = (x: number, y: number) =>
@@ -476,7 +529,8 @@ describe("DevloopWindow", () => {
 
   it("takes a new click as a click when a drag's release never arrived", () => {
     const { window } = openWindow();
-    const press = (x: number) => window.handleMouse({ type: "press", button: "left", x, y: 1, screenX: x, width: 30 });
+    const press = (x: number) =>
+      window.handleMouse({ type: "press", button: "left", x, y: 1, screenX: x, width: 30 });
 
     const dragStart = press(0);
 
@@ -484,7 +538,10 @@ describe("DevloopWindow", () => {
   });
 
   it("spins while any panel is busy, until it is stopped", async () => {
-    const busyPanel = stubPanel("Runs", { isBusy: () => true, render: (_width, { spin }) => [`spin ${spin}`] });
+    const busyPanel = stubPanel("Runs", {
+      isBusy: () => true,
+      render: (_width, { spin }) => [`spin ${spin}`],
+    });
     const { window, renders } = openWindow([stubPanel("PRs"), busyPanel]);
     const spin = () => window.render(20)[3];
 

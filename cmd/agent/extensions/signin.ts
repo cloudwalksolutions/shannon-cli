@@ -1,13 +1,15 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-export const LAPSED = "Your sign-in to Shannon has lapsed; run: shannon login, then send your message again.";
+export const LAPSED =
+  "Your sign-in to Shannon has lapsed; run: shannon login, then send your message again.";
 
 export const RENEWING = "Your sign-in to Shannon lapsed; signing you in again in the browser…";
 
 export const formatSignInFailure = (reason: string) =>
   `Signing in again did not finish: ${reason}. Run: shannon login, then send your message again.`;
 
-const isLapsed = (errorMessage: string | undefined) => errorMessage?.includes("auth failed for provider shannon");
+const isLapsed = (errorMessage: string | undefined) =>
+  errorMessage?.includes("auth failed for provider shannon");
 
 async function signInAgain(pi: ExtensionAPI): Promise<string | undefined> {
   try {

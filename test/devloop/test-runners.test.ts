@@ -41,7 +41,8 @@ function buildTestRunners(
     redraw: () => changes.count++,
     file,
   });
-  const findRunner = (name: string) => runners.all?.find((runner) => runner.name === name) as TestRunner;
+  const findRunner = (name: string) =>
+    runners.all?.find((runner) => runner.name === name) as TestRunner;
   const listDefinitions = () => runners.all?.map((runner) => runner.toDefinition());
   return { runners, findRunner, listDefinitions, told, changes, kept, file };
 }
@@ -51,7 +52,9 @@ describe("TestRunners", () => {
   afterEach(() => vi.useRealTimers());
 
   it("take in what was written to the file since when they are reloaded, one that is running staying listed, and redraw", () => {
-    const { runners, findRunner, listDefinitions, file, changes } = buildTestRunners(() => resolveAfter(1000, passed));
+    const { runners, findRunner, listDefinitions, file, changes } = buildTestRunners(() =>
+      resolveAfter(1000, passed),
+    );
     void runners.run(findRunner("go"));
     file.loaded = [lint];
     const before = changes.count;
@@ -66,7 +69,11 @@ describe("TestRunners", () => {
 
   it("has a runner running until its result is in, and says it changed when it starts and when that is in", async () => {
     const { runners, findRunner, changes } = buildTestRunners(() => resolveAfter(1000, passed));
-    const seen = () => ({ status: findRunner("jest").status, any: runners.isAnyRunning(), changes: changes.count });
+    const seen = () => ({
+      status: findRunner("jest").status,
+      any: runners.isAnyRunning(),
+      changes: changes.count,
+    });
 
     void runners.run(findRunner("jest"));
     const whileRunning = seen();
@@ -80,7 +87,9 @@ describe("TestRunners", () => {
 
   it("reports each finished run once, even when started twice", async () => {
     const results = [failed, passed];
-    const { runners, findRunner, told } = buildTestRunners(() => resolveAfter(100, results.shift() ?? passed));
+    const { runners, findRunner, told } = buildTestRunners(() =>
+      resolveAfter(100, results.shift() ?? passed),
+    );
     const reports: string[] = [];
 
     for (let round = 0; round < 2; round++) {
@@ -118,7 +127,12 @@ describe("TestRunners", () => {
     const afterTheFirst = [...starts];
     await vi.advanceTimersByTimeAsync(100);
 
-    expect({ queued, afterTheFirst, starts, goRan: findRunner("go").readLastMs() !== undefined }).toEqual({
+    expect({
+      queued,
+      afterTheFirst,
+      starts,
+      goRan: findRunner("go").readLastMs() !== undefined,
+    }).toEqual({
       queued: [false, true, true],
       afterTheFirst: ["jest", "lint"],
       starts: ["jest", "lint"],
@@ -140,7 +154,10 @@ describe("TestRunners", () => {
     await vi.advanceTimersByTimeAsync(100);
     await ranAll;
 
-    expect({ starts, jestWaits: findRunner("jest").isQueued }).toEqual({ starts: ["jest", "go"], jestWaits: false });
+    expect({ starts, jestWaits: findRunner("jest").isQueued }).toEqual({
+      starts: ["jest", "go"],
+      jestWaits: false,
+    });
   });
 
   it("still runs one runner at a time when asked to run all a second time meanwhile", async () => {
@@ -189,19 +206,29 @@ describe("TestRunners", () => {
     for (const name of ["jest", "go", "lint"]) void runners.run(findRunner(name));
     await vi.advanceTimersByTimeAsync(0);
 
-    const counted = (["pass", "fail", "running", "idle", "stopped"] as const).map((status) => runners.count(status));
+    const counted = (["pass", "fail", "running", "idle", "stopped"] as const).map((status) =>
+      runners.count(status),
+    );
 
     expect(counted).toEqual([1, 1, 1, 1, 0]);
   });
 
   it("adds a runner beside the ones written to its file since the session started, and keeps what the others had done", async () => {
-    const { runners, findRunner, listDefinitions, file } = buildTestRunners(async () => passed, [jest]);
+    const { runners, findRunner, listDefinitions, file } = buildTestRunners(
+      async () => passed,
+      [jest],
+    );
     await runners.run(findRunner("jest"));
     file.loaded = [jest, go];
 
     const refused = runners.add(lint);
 
-    expect({ refused, listed: listDefinitions(), held: file.loaded, jest: findRunner("jest").status }).toEqual({
+    expect({
+      refused,
+      listed: listDefinitions(),
+      held: file.loaded,
+      jest: findRunner("jest").status,
+    }).toEqual({
       refused: undefined,
       listed: [jest, go, lint],
       held: [jest, go, lint],
@@ -235,7 +262,9 @@ describe("TestRunners", () => {
   });
 
   it("adds a runner after the others, keeps the new list, and says it changed", () => {
-    const { runners, listDefinitions, kept, changes } = buildTestRunners(() => resolveAfter(0, passed));
+    const { runners, listDefinitions, kept, changes } = buildTestRunners(() =>
+      resolveAfter(0, passed),
+    );
 
     const refused = runners.add(lint);
 
@@ -248,7 +277,9 @@ describe("TestRunners", () => {
   });
 
   it("refuses a runner with no name, no command, or another's name, saying why and keeping nothing", () => {
-    const { runners, listDefinitions, kept, changes } = buildTestRunners(() => resolveAfter(0, passed));
+    const { runners, listDefinitions, kept, changes } = buildTestRunners(() =>
+      resolveAfter(0, passed),
+    );
 
     const refusals = [
       runners.add({ name: "", command: ["lint"] }),
@@ -262,20 +293,30 @@ describe("TestRunners", () => {
       listed: listDefinitions(),
       kept,
       changes: changes.count,
-    }).toEqual({ refused: ["string", "string", "string"], distinct: 3, listed: [jest, go], kept: [], changes: 0 });
+    }).toEqual({
+      refused: ["string", "string", "string"],
+      distinct: 3,
+      listed: [jest, go],
+      kept: [],
+      changes: 0,
+    });
   });
 
   it("removes a runner and keeps the shorter list, but not one that is running", () => {
-    const { runners, findRunner, listDefinitions, kept } = buildTestRunners(() => resolveAfter(1000, passed));
+    const { runners, findRunner, listDefinitions, kept } = buildTestRunners(() =>
+      resolveAfter(1000, passed),
+    );
     void runners.run(findRunner("go"));
 
     const refusals = [runners.remove(findRunner("go")), runners.remove(findRunner("jest"))];
 
-    expect({ refused: refusals.map((why) => typeof why), listed: listDefinitions(), kept }).toEqual({
-      refused: ["string", "undefined"],
-      listed: [go],
-      kept: [[go]],
-    });
+    expect({ refused: refusals.map((why) => typeof why), listed: listDefinitions(), kept }).toEqual(
+      {
+        refused: ["string", "undefined"],
+        listed: [go],
+        kept: [[go]],
+      },
+    );
   });
 
   it("forgets a removed runner's result, so a new runner of that name starts with none", async () => {
@@ -300,7 +341,9 @@ describe("TestRunners", () => {
   });
 
   it("changes a runner where it stands, keeping the list, and may keep its own name", () => {
-    const { runners, findRunner, listDefinitions, kept } = buildTestRunners(() => resolveAfter(0, passed));
+    const { runners, findRunner, listDefinitions, kept } = buildTestRunners(() =>
+      resolveAfter(0, passed),
+    );
     const faster = { name: "jest", command: ["npx", "vitest"] };
 
     const refused = runners.change(findRunner("jest"), faster);
@@ -313,7 +356,9 @@ describe("TestRunners", () => {
   });
 
   it("refuses to change a runner that is running, or into one with no command or another's name", () => {
-    const { runners, findRunner, listDefinitions, kept } = buildTestRunners(() => resolveAfter(1000, passed));
+    const { runners, findRunner, listDefinitions, kept } = buildTestRunners(() =>
+      resolveAfter(1000, passed),
+    );
     void runners.run(findRunner("go"));
 
     const refusals = [
@@ -322,11 +367,13 @@ describe("TestRunners", () => {
       runners.change(findRunner("jest"), { name: "go", command: ["npx", "jest"] }),
     ];
 
-    expect({ refused: refusals.map((why) => typeof why), listed: listDefinitions(), kept }).toEqual({
-      refused: ["string", "string", "string"],
-      listed: [jest, go],
-      kept: [],
-    });
+    expect({ refused: refusals.map((why) => typeof why), listed: listDefinitions(), kept }).toEqual(
+      {
+        refused: ["string", "string", "string"],
+        listed: [jest, go],
+        kept: [],
+      },
+    );
   });
 
   it("stops everything at once: what runs is stopped, the queue starts nothing more, and nothing is kept or said", async () => {

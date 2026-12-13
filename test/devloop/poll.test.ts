@@ -109,7 +109,8 @@ describe("poll", () => {
   it("loads at once, then again a full interval after each load finishes", async () => {
     let loads = 0;
     const seen: number[] = [];
-    const slowLoad = () => new Promise<number>((resolve) => setTimeout(() => resolve(++loads), 5000));
+    const slowLoad = () =>
+      new Promise<number>((resolve) => setTimeout(() => resolve(++loads), 5000));
     const { stop } = poll(
       slowLoad,
       (view) => seen.push(view),
