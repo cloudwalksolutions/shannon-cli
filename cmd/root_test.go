@@ -269,6 +269,8 @@ var _ = Describe("shannon", func() {
 				"extensions/env-keys/defaults.json",
 				"extensions/devloop/index.ts",
 				"extensions/devloop/defaults.json",
+				"extensions/claude-code/index.ts",
+				"extensions/claude-code/defaults.json",
 				"agents/shannon.md",
 				"prompts/build.md",
 				"prompts/cleanup.md",

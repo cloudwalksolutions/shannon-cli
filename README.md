@@ -159,6 +159,29 @@ When `claude` is not installed, `shannon` offers once to install it with Claude 
 installer; to be asked again, delete `~/.shannon/claude-declined`. When it is installed but signed
 out, `shannon` says to run `claude auth login`.
 
+### How much Shannon uses it
+
+`/claude-code` shows the level, and `/claude-code off`, `research` or `max` sets it:
+
+| Level | What Shannon does |
+|-------|-------------------|
+| `off` | Never hands a task to Claude Code. |
+| `research` | Hands it surveys and reviews when a command or you ask for one. |
+| `max` (the default) | Hands it every task it delegates. When a test run fails that Shannon did not expect to fail, Claude Code looks for the cause first, and Shannon acts on what it found. |
+
+`/claude-code writes off` stops Claude Code from editing files at any level; `writes on` allows it
+again.
+
+Your choice is saved in `~/.shannon/agent/claude-code.json`. A project can fix its own in
+`.shannon/claude-code.json`, which wins:
+
+```json
+{ "level": "research", "writes": false }
+```
+
+When Claude Code looks for a cause, it can read the project and rerun the one test command that
+failed. It cannot edit files or run anything else.
+
 Two things to know:
 
 - Claude Code runs with your own user-level settings and hooks.
