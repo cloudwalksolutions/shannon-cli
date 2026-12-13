@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import defaults from "../../cmd/agent/extensions/claude-code/defaults.json" with { type: "json" };
 import claudeCode, { COMMAND } from "../../cmd/agent/extensions/claude-code/index.ts";
-import { LEVELS } from "../../cmd/agent/extensions/claude-code/use.ts";
+import { LEVELS } from "../../cmd/agent/extensions/claude-code/settings.ts";
 import { type PiExec, spyPi } from "../extension.ts";
 
 type Written = { user?: string; project?: string };
