@@ -88,6 +88,15 @@ var _ = Describe("the Claude Code that Shannon's agent hands edits to", func() {
 		Expect(shannon.launched).To(BeNil())
 	})
 
+	It("does not start a session when a launcher cannot be written, and names it", func() {
+		blocked := shannon.shannonPath("bin", "claude-guarded-reader")
+		Expect(os.MkdirAll(filepath.Join(blocked, "taken"), 0o700)).To(Succeed())
+
+		Expect(shannon.Run()).To(MatchError(ContainSubstring(blocked)))
+
+		Expect(shannon.launched).To(BeNil())
+	})
+
 	It("is found by the agent, which is started with Shannon's own tools first on its path and the user's after", func() {
 		GinkgoT().Setenv("PATH", "/the/users/own")
 
