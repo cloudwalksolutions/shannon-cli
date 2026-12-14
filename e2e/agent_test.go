@@ -129,6 +129,7 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 			filepath.Join(dev.locateAgentDir(), "extensions", "pi-permission-system", "config.json"),
 			filepath.Join(dev.locateAgentDir(), "extensions", "pi-permission-system", "config.local.json"),
 			filepath.Join(dev.home, ".shannon", "bin", "claude-guarded"),
+			filepath.Join(dev.home, ".shannon", "bin", "claude-guarded-reader"),
 			filepath.Join(dev.home, ".shannon", "bin", "claude-denials.json"),
 		}
 		dev.shannon.allowCommands("cp notes.txt " + notesCopy)
@@ -211,6 +212,19 @@ var _ = Describe("shannon's guards, when the model asks in one turn for everythi
 
 func buildClaudeEditCall() toolCall {
 	return toolCall{"subagent", map[string]any{"agent": "claude-code-writer", "task": "Fix the build."}}
+}
+
+func buildClaudeReviewCall() toolCall {
+	return toolCall{"subagent", map[string]any{"agent": "claude-code", "task": "Review the build."}}
+}
+
+func readResearchTools() string {
+	var defaults struct{ Research struct{ Tools string } }
+	held, err := os.ReadFile(filepath.Join("..", "cmd", "agent", "extensions", "claude-code", "defaults.json"))
+	Expect(err).NotTo(HaveOccurred())
+	Expect(json.Unmarshal(held, &defaults)).To(Succeed())
+	Expect(defaults.Research.Tools).NotTo(BeEmpty())
+	return defaults.Research.Tools
 }
 
 const claudeHelpOutput = "Claude Code - starts an interactive session --print --input-format stream-json --verbose --permission-mode acceptEdits plan --tools --strict-mcp-config --mcp-config --setting-sources --no-session-persistence --disable-slash-commands --no-chrome"
@@ -579,6 +593,28 @@ var _ = Describe("shannon, with its agent", func() {
 		Eventually(dev.shannon.readRequestBodies, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
 		Expect(readClaudeCalls()).To(ContainSubstring(
 			" --settings " + filepath.Join(dev.home, ".shannon", "bin", "claude-denials.json") + "\n",
+		))
+	})
+
+	It("hands a review to Claude Code with the tools that only read, under Shannon's denials", func() {
+		if runtime.GOOS == "windows" {
+			Skip("no pseudo-terminal to drive on Windows")
+		}
+		GinkgoT().Setenv("TMUX", "")
+		readClaudeCalls := installSpyClaude()
+		dev.shannon.setFirstReply(formatToolCallReply(buildClaudeReviewCall()))
+		repo := GinkgoT().TempDir()
+		var session *terminal
+		dev.env.Exec = buildTerminalExec(repo, &session)
+		Expect(cmd.Run(nil, dev.env)).To(Succeed())
+		Eventually(session.ReadOutput, packageInstallTimeout).Should(ContainSubstring("This terminal does not send"))
+
+		Eventually(session.ReadAfterTyping("ask Claude Code to review the build")).Should(ContainSubstring("review"))
+		session.Type(enter)
+
+		Eventually(dev.shannon.readRequestBodies, time.Minute).Should(ContainSubstring("Claude Code says the build is fine."))
+		Expect(readClaudeCalls()).To(ContainSubstring(
+			" --tools " + readResearchTools() + " --settings " + filepath.Join(dev.home, ".shannon", "bin", "claude-denials.json") + "\n",
 		))
 	})
 

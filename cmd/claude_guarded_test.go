@@ -11,6 +11,15 @@ import (
 	. "github.com/onsi/gomega"
 )
 
+func readResearchTools() string {
+	var defaults struct{ Research struct{ Tools string } }
+	held, err := os.ReadFile(filepath.Join("agent", "extensions", "claude-code", "defaults.json"))
+	Expect(err).NotTo(HaveOccurred())
+	Expect(json.Unmarshal(held, &defaults)).To(Succeed())
+	Expect(defaults.Research.Tools).NotTo(BeEmpty())
+	return defaults.Research.Tools
+}
+
 var _ = Describe("the Claude Code that Shannon's agent hands edits to", func() {
 	var shannon *machine
 
@@ -49,6 +58,24 @@ var _ = Describe("the Claude Code that Shannon's agent hands edits to", func() {
 
 		Expect(os.ReadFile(calls)).To(BeEquivalentTo(
 			"-p --tools Read,Write --settings " + shannon.shannonPath("bin", "claude-denials.json") + "\n",
+		))
+	})
+
+	It("is started for research through a launcher that also gives it the tools that only read", func() {
+		if runtime.GOOS == "windows" {
+			Skip("the launcher is a batch file there")
+		}
+		installSpyTool("claude")
+		calls := filepath.Join(GinkgoT().TempDir(), "calls")
+		script, _ := json.Marshal(map[string]any{"Log": calls})
+		Expect(os.WriteFile(calls+".json", script, 0o600)).To(Succeed())
+		GinkgoT().Setenv("SPY_SCRIPT", calls+".json")
+		Expect(shannon.Run()).To(Succeed())
+
+		Expect(exec.Command(shannon.shannonPath("bin", "claude-guarded-reader"), "-p", "--tools", "").Run()).To(Succeed())
+
+		Expect(os.ReadFile(calls)).To(BeEquivalentTo(
+			"-p --tools  --tools " + readResearchTools() + " --settings " + shannon.shannonPath("bin", "claude-denials.json") + "\n",
 		))
 	})
 

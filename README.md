@@ -152,7 +152,7 @@ plan". There is nothing to set up and no API key: Shannon runs your own `claude`
 
 | Asked to | Shannon uses | Claude Code can |
 |----------|--------------|-----------------|
-| Review, research or advise | `claude-code` | Read what Shannon hands it. It changes nothing. |
+| Review, research or advise | `claude-code` | Read the project's files, except the ones Shannon keeps from its own agent. It changes nothing and runs no commands. |
 | Make changes | `claude-code-writer` | Read and edit files in the project. It cannot run commands. |
 
 When `claude` is not installed, `shannon` offers once to install it with Claude Code's own
@@ -505,6 +505,7 @@ Then remove `~/.shannon` to forget your session and settings.
 |------|---------|
 | Specs | `go test ./...` |
 | End to end, against the agent in `~/.pi/agent` | `go test -tags e2e ./e2e/...` |
+| End to end against the real Claude Code, signed in on this machine; not run in CI, and each run uses a little of your Claude usage | `go test -tags "e2e live" -count=1 ./e2e/... -ginkgo.label-filter=live` |
 | Lint | `golangci-lint run --build-tags e2e ./...` |
 | Extension specs, after `npm ci` | `npm test` |
 | Test runners against the fixtures, after `npm ci --prefix test/fixtures` | `npm run test:integration` |
