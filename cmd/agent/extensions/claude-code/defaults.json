@@ -3,6 +3,7 @@
   "writes": true,
   "name": "Claude Code",
   "agents": { "researcher": "claude-code", "writer": "claude-code-writer" },
+  "research": { "tools": "Read,Glob,Grep" },
   "diagnosis": {
     "timeoutSeconds": 600,
     "command": [

@@ -43,19 +43,55 @@ func listClaudeCodeDenials() []string {
 	return deny
 }
 
-func formatClaudeLauncher(p platform, settingsPath string) (name, script string) {
+func readResearchTools() string {
+	var defaults struct{ Research struct{ Tools string } }
+	data, _ := agentFiles.ReadFile("agent/extensions/claude-code/defaults.json")
+	_ = json.Unmarshal(data, &defaults)
+	return defaults.Research.Tools
+}
+
+type claudeFlag struct{ name, value string }
+
+type claudeLauncher struct {
+	name  string
+	added []claudeFlag
+}
+
+func (l claudeLauncher) formatFile(p platform) (fileName, script string) {
 	if p.isWindows() {
-		return "claude-guarded.cmd", "@claude %* --settings \"" + settingsPath + "\"\r\n"
+		return l.name + ".cmd", "@claude %*" + l.formatAdded(`"`) + "\r\n"
 	}
-	return "claude-guarded", "#!/bin/sh\nexec claude \"$@\" --settings '" + settingsPath + "'\n"
+	return l.name, "#!/bin/sh\nexec claude \"$@\"" + l.formatAdded("'") + "\n"
+}
+
+func (l claudeLauncher) formatAdded(quote string) string {
+	added := ""
+	for _, flag := range l.added {
+		added += " " + flag.name + " " + quote + flag.value + quote
+	}
+	return added
+}
+
+func listClaudeLaunchers(denialsPath string) []claudeLauncher {
+	denials := claudeFlag{"--settings", denialsPath}
+	readOnlyTools := claudeFlag{"--tools", readResearchTools()}
+	return []claudeLauncher{
+		{"claude-guarded", []claudeFlag{denials}},
+		{"claude-guarded-reader", []claudeFlag{readOnlyTools, denials}},
+	}
 }
 
 func writeClaudeGuardFiles(env Env) error {
 	settings, _ := json.MarshalIndent(map[string]any{"permissions": map[string]any{"deny": listClaudeCodeDenials()}}, "", "  ")
-	settingsPath := env.shannonHome().path("bin", "claude-denials.json")
-	if err := writeFileAtomic(settingsPath, settings, 0o600); err != nil {
+	denialsPath := env.shannonHome().path("bin", "claude-denials.json")
+	if err := writeFileAtomic(denialsPath, settings, 0o600); err != nil {
 		return err
 	}
-	name, script := formatClaudeLauncher(env.platform(), settingsPath)
-	return writeFileAtomic(env.shannonHome().path("bin", name), []byte(script), 0o755)
+	for _, launcher := range listClaudeLaunchers(denialsPath) {
+		fileName, script := launcher.formatFile(env.platform())
+		if err := writeFileAtomic(env.shannonHome().path("bin", fileName), []byte(script), 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
 }
