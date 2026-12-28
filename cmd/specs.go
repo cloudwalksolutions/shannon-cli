@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 )
 
@@ -61,11 +62,17 @@ type unreadFile struct {
 func (p project) readSuites(listed string, settings specSettings) ([]suite, []unreadFile, error) {
 	var suites []suite
 	var unread []unreadFile
-	err := filepath.WalkDir(p.path(listed), func(file string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(p.path(listed), func(walked string, entry fs.DirEntry, err error) error {
+		file := p.locate(walked)
 		if err != nil || !settings.matchesName(file) {
 			return err
 		}
-		read, err := settings.readSuites(file)
+		source, err := os.ReadFile(walked)
+		if err != nil {
+			unread = append(unread, unreadFile{file, err})
+			return nil
+		}
+		read, err := settings.readSuites(file, source)
 		if err != nil {
 			unread = append(unread, unreadFile{file, err})
 		}
@@ -75,16 +82,18 @@ func (p project) readSuites(listed string, settings specSettings) ([]suite, []un
 	return suites, unread, err
 }
 
-func (s specSettings) readSuites(file string) ([]suite, error) {
-	source, err := os.ReadFile(file)
-	if err != nil {
-		return nil, err
-	}
-	read := specFile{path: file, source: source}
+func (p project) locate(walked string) string {
+	located, _ := filepath.Rel(string(p), walked)
+	return filepath.ToSlash(located)
+}
+
+func (s specSettings) readSuites(file string, source []byte) ([]suite, error) {
+	read := specFile{path: file, source: source, grammar: s.Grammars[path.Ext(file)]}
 	reads, found := s.findFramework(read)
 	if !found {
 		return nil, nil
 	}
+	read.query = s.Queries[reads.Query]
 	suites, err := reads.readSuites(read)
 	return dropEmptySuites(suites), err
 }

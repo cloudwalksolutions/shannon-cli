@@ -3,7 +3,6 @@ package cmd
 import (
 	"bytes"
 	"embed"
-	"path/filepath"
 	"slices"
 
 	"gopkg.in/yaml.v3"
@@ -17,28 +16,29 @@ type suiteReader interface {
 }
 
 var suiteReaders = map[string]suiteReader{
-	"ginkgo":  ginkgoReader{},
-	"gherkin": gherkinReader{},
-	"gotest":  goTestReader{},
+	"ginkgo":     ginkgoReader{},
+	"gherkin":    gherkinReader{},
+	"gotest":     goTestReader{},
+	"treesitter": treeSitterReader{},
 }
 
 type specFile struct {
-	path   string
-	source []byte
+	path    string
+	source  []byte
+	grammar string
+	query   string
 }
 
 type framework struct {
 	Name     string
 	Reader   string
-	Files    []string
+	Files    []glob
 	Contains string
+	Query    string
 }
 
 func (f framework) matchesName(file string) bool {
-	return slices.ContainsFunc(f.Files, func(pattern string) bool {
-		matched, _ := filepath.Match(pattern, filepath.Base(file))
-		return matched
-	})
+	return slices.ContainsFunc(f.Files, func(pattern glob) bool { return pattern.matches(file) })
 }
 
 func (f framework) matches(read specFile) bool {
@@ -50,6 +50,8 @@ func (f framework) readSuites(read specFile) ([]suite, error) {
 }
 
 type specSettings struct {
+	Grammars   map[string]string
+	Queries    map[string]string
 	Frameworks []framework
 }
 

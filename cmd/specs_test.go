@@ -286,6 +286,69 @@ func TestRefund(t *testing.T) {
 		Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
 	})
 
+	It("lists a JavaScript file as its describes and tests", func() {
+		writeFile("src/cart.test.js", "describe('Cart', () => {\n"+
+			"  it('starts empty', () => {})\n"+
+			"  describe(\"adding\", () => {\n"+
+			"    test(`holds ${count} items`, () => {})\n"+
+			"  })\n"+
+			"})\n"+
+			"test('loads', () => {})\n")
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(HaveSuffix(`unit
+    cart.test
+      loads
+    Cart
+      starts empty
+      adding
+        holds ${count} items
+`))
+	})
+
+	It("marks JavaScript tests that are skipped or still to do", func() {
+		writeFile("src/cart.test.js", `describe('Cart', () => {
+  it.skip('takes a coupon', () => {})
+  xit('takes a gift card', () => {})
+  it.todo('splits a bill')
+  describe.skip('abroad', () => {
+    it('converts currency', () => {})
+  })
+  it('starts empty', () => {})
+})
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(HaveSuffix(`    Cart
+      takes a coupon [skipped]
+      takes a gift card [skipped]
+      splits a bill [pending]
+      starts empty
+      abroad
+        converts currency [skipped]
+`))
+	})
+
+	DescribeTable("reads each kind of JavaScript and TypeScript test file",
+		func(file, body string) {
+			writeFile(file, "describe('Cart', () => {\n  it('starts empty', "+body+")\n})\n")
+
+			Expect(shannon.Run("specs")).To(Succeed())
+
+			Expect(notices.String()).To(BeEmpty())
+			Expect(shannon.output.String()).To(HaveSuffix("    Cart\n      starts empty\n"))
+		},
+		Entry("TypeScript", "src/cart.test.ts", "async (): Promise<void> => { const count = <number>total }"),
+		Entry("TypeScript with JSX", "src/cart.spec.tsx", "(): void => { render(<Cart<Item> items={[]} />) }"),
+		Entry("JavaScript with JSX", "src/cart.test.jsx", "() => { render(<Cart items={[]} />) }"),
+		Entry("a JavaScript module", "src/cart.spec.mjs", "async () => { await import('./cart.mjs') }"),
+		Entry("a CommonJS file", "src/cart.test.cjs", "() => { require('./cart.cjs') }"),
+		Entry("a TypeScript module", "src/cart.test.mts", "(): void => {}"),
+		Entry("a file under __tests__", "src/__tests__/cart.js", "() => {}"),
+	)
+
 	It("lists a Ginkgo suite as its containers and specs", func() {
 		writeFile("go.mod", "module example.test/shop\n")
 		writeFile("cart_test.go", `package shop_test
