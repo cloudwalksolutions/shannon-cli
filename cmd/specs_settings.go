@@ -1,0 +1,72 @@
+package cmd
+
+import (
+	"bytes"
+	"embed"
+	"path/filepath"
+	"slices"
+
+	"gopkg.in/yaml.v3"
+)
+
+//go:embed specs
+var specsFiles embed.FS
+
+type suiteReader interface {
+	readSuites(read specFile) ([]suite, error)
+}
+
+var suiteReaders = map[string]suiteReader{
+	"ginkgo":  ginkgoReader{},
+	"gherkin": gherkinReader{},
+}
+
+type specFile struct {
+	path   string
+	source []byte
+}
+
+type framework struct {
+	Name     string
+	Reader   string
+	Files    []string
+	Contains string
+}
+
+func (f framework) matchesName(file string) bool {
+	return slices.ContainsFunc(f.Files, func(pattern string) bool {
+		matched, _ := filepath.Match(pattern, filepath.Base(file))
+		return matched
+	})
+}
+
+func (f framework) matches(read specFile) bool {
+	return f.matchesName(read.path) && bytes.Contains(read.source, []byte(f.Contains))
+}
+
+func (f framework) readSuites(read specFile) ([]suite, error) {
+	return suiteReaders[f.Reader].readSuites(read)
+}
+
+type specSettings struct {
+	Frameworks []framework
+}
+
+func loadSpecSettings() specSettings {
+	var settings specSettings
+	defaults, _ := specsFiles.ReadFile("specs/defaults.yaml")
+	_ = yaml.Unmarshal(defaults, &settings)
+	return settings
+}
+
+func (s specSettings) matchesName(file string) bool {
+	return slices.ContainsFunc(s.Frameworks, func(each framework) bool { return each.matchesName(file) })
+}
+
+func (s specSettings) findFramework(read specFile) (framework, bool) {
+	at := slices.IndexFunc(s.Frameworks, func(each framework) bool { return each.matches(read) })
+	if at < 0 {
+		return framework{}, false
+	}
+	return s.Frameworks[at], true
+}

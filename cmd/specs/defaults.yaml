@@ -1,0 +1,8 @@
+frameworks:
+  - name: ginkgo
+    reader: ginkgo
+    files: ["*_test.go"]
+    contains: github.com/onsi/ginkgo
+  - name: gherkin
+    reader: gherkin
+    files: ["*.feature"]

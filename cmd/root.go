@@ -61,6 +61,7 @@ func findCommand(name string) (command, bool) {
 		"init":      rejectArguments(initProject),
 		"--version": rejectArguments(printVersion),
 		"mcp":       runMCP,
+		"specs":     listSpecs,
 	}[name]
 	return found, ok
 }

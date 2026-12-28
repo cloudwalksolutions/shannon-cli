@@ -1,0 +1,204 @@
+package cmd_test
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
+
+const ginkgoFile = `package shop_test
+
+import . "github.com/onsi/ginkgo/v2"
+`
+
+var _ = Describe("shannon specs", func() {
+	var (
+		shannon *machine
+		notices *bytes.Buffer
+	)
+
+	writeFile := func(name, contents string) {
+		path := filepath.Join(shannon.Project, name)
+		Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+		Expect(os.WriteFile(path, []byte(contents), 0o600)).To(Succeed())
+	}
+
+	BeforeEach(func() {
+		shannon = newMachine()
+		shannon.Project = GinkgoT().TempDir()
+		notices = &bytes.Buffer{}
+		shannon.Stderr = notices
+	})
+
+	It("refuses a path that is not there, naming it", func() {
+		Expect(shannon.Run("specs", "nowhere")).To(MatchError(ContainSubstring("nowhere")))
+
+		Expect(shannon.launched).To(BeNil())
+		Expect(shannon.output.String()).To(BeEmpty())
+	})
+
+	It("refuses a path outside the project", func() {
+		Expect(shannon.Run("specs", "..")).To(MatchError(ContainSubstring("outside the project")))
+
+		Expect(shannon.output.String()).To(BeEmpty())
+	})
+
+	It("says so when the project has no specs", func() {
+		Expect(shannon.Run("specs")).To(MatchError(ContainSubstring("no specs")))
+
+		Expect(shannon.output.String()).To(BeEmpty())
+	})
+
+	It("refuses a flag it does not know, naming it", func() {
+		Expect(shannon.Run("specs", "--colour")).To(MatchError(SatisfyAll(ContainSubstring("flag"), ContainSubstring("colour"))))
+
+		Expect(shannon.output.String()).To(BeEmpty())
+	})
+
+	It("names a file it cannot parse and lists the rest", func() {
+		writeFile("go.mod", "module example.test/shop\n")
+		writeFile("broken_test.go", ginkgoFile+"\nvar _ = Describe(\n")
+		writeFile("cart_test.go", `package shop_test
+
+import . "github.com/onsi/ginkgo/v2"
+
+var _ = Describe("a cart", func() {
+	It("starts empty", func() {})
+})
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(notices.String()).To(ContainSubstring("broken_test.go"))
+		Expect(shannon.output.String()).To(ContainSubstring("starts empty"))
+	})
+
+	It("marks a Ginkgo spec that is pending", func() {
+		writeFile("cart_test.go", ginkgoFile+`
+var _ = Describe("a cart", func() {
+	PIt("takes a coupon", func() {})
+	It("holds a gift", Pending, func() {})
+})
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(SatisfyAll(
+			ContainSubstring("takes a coupon [pending]\n"),
+			ContainSubstring("holds a gift [pending]\n"),
+		))
+	})
+
+	It("leaves out Ginkgo setup and containers that hold no spec", func() {
+		writeFile("cart_test.go", ginkgoFile+`
+var _ = Describe("a cart", func() {
+	BeforeEach(func() {})
+	Context("abroad", func() {})
+	It("starts empty", func() {})
+})
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(HaveSuffix("a cart\n      starts empty\n"))
+	})
+
+	It("words a Ginkgo When and its table entries as Ginkgo does", func() {
+		writeFile("cart_test.go", ginkgoFile+`
+var _ = When("the cart is full", func() {
+	DescribeTable("refuses", func(item string) {},
+		Entry("a book", "book"),
+	)
+})
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(HaveSuffix("when the cart is full\n      refuses\n        a book\n"))
+	})
+
+	It("shows a Ginkgo name built at run time as it is written", func() {
+		writeFile("cart_test.go", ginkgoFile+`
+var _ = Describe("a cart", func() {
+	It(fmt.Sprintf("holds %d items", limit), func() {})
+})
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(HaveSuffix("a cart\n      fmt.Sprintf(\"holds %d items\", limit)\n"))
+	})
+
+	It("names a feature file it cannot parse and lists the rest", func() {
+		writeFile("features/broken.feature", "Scenario: nothing above me\n  Given a feature is missing\n  Bogus line\n")
+		writeFile("features/cart.feature", "Feature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(notices.String()).To(ContainSubstring("broken.feature"))
+		Expect(shannon.output.String()).To(ContainSubstring("Add an item"))
+	})
+
+	It("lists nothing for a feature file that states no feature", func() {
+		writeFile("features/empty.feature", "# nothing yet\n")
+		writeFile("features/cart.feature", "Feature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(HaveSuffix("unit\n    Cart\n      Add an item\n"))
+	})
+
+	It("lists a feature as its rules and scenarios", func() {
+		writeFile("features/cart.feature", `Feature: Cart
+  Background:
+    Given an empty cart
+
+  Scenario: Start empty
+    Then the cart holds nothing
+
+  Rule: Quantities are positive
+    Scenario Outline: Add <count> items
+      When I add <count> items
+      Examples:
+        | count |
+        | 2     |
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(HaveSuffix(`unit
+    Cart
+      Start empty
+      Quantities are positive
+        Add <count> items
+`))
+	})
+
+	It("lists a Ginkgo suite as its containers and specs", func() {
+		writeFile("go.mod", "module example.test/shop\n")
+		writeFile("cart_test.go", `package shop_test
+
+import . "github.com/onsi/ginkgo/v2"
+
+var _ = Describe("a cart", func() {
+	Context("with one item", func() {
+		It("costs what the item costs", func() {})
+	})
+	It("starts empty", func() {})
+})
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(Equal(`.
+  unit
+    a cart
+      starts empty
+      with one item
+        costs what the item costs
+`))
+	})
+})
