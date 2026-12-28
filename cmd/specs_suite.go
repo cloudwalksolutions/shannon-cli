@@ -1,5 +1,7 @@
 package cmd
 
+import "slices"
+
 type specState string
 
 const (
@@ -10,17 +12,12 @@ const (
 type spec struct {
 	name  string
 	state specState
-}
-
-func (s spec) format() string {
-	if s.state == enforced {
-		return s.name
-	}
-	return s.name + " [" + string(s.state) + "]"
+	line  int
 }
 
 type suite struct {
 	name   string
+	line   int
 	tags   []string
 	suites []suite
 	specs  []spec
@@ -28,7 +25,7 @@ type suite struct {
 
 func (s *suite) add(child suite) {
 	if child.countSpecs() == 0 {
-		s.specs = append(s.specs, spec{name: child.name})
+		s.specs = append(s.specs, spec{name: child.name, line: child.line})
 		return
 	}
 	s.suites = append(s.suites, child)
@@ -37,6 +34,23 @@ func (s *suite) add(child suite) {
 func (s *suite) addAll(other suite) {
 	s.specs = append(s.specs, other.specs...)
 	s.suites = append(s.suites, other.suites...)
+}
+
+func mergeSuites(suites []suite) []suite {
+	var merged []suite
+	for _, each := range suites {
+		at := slices.IndexFunc(merged, func(earlier suite) bool { return earlier.name == each.name })
+		if at < 0 {
+			merged = append(merged, each)
+			continue
+		}
+		merged[at].specs = slices.Concat(merged[at].specs, each.specs)
+		merged[at].suites = slices.Concat(merged[at].suites, each.suites)
+	}
+	for at := range merged {
+		merged[at].suites = mergeSuites(merged[at].suites)
+	}
+	return merged
 }
 
 func dropEmptySuites(suites []suite) []suite {
@@ -56,17 +70,4 @@ func (s suite) countSpecs() int {
 		count += each.countSpecs()
 	}
 	return count
-}
-
-const indentStep = "  "
-
-func (s suite) format(indent string) []string {
-	lines := []string{indent + s.name}
-	for _, each := range s.specs {
-		lines = append(lines, indent+indentStep+each.format())
-	}
-	for _, each := range s.suites {
-		lines = append(lines, each.format(indent+indentStep)...)
-	}
-	return lines
 }

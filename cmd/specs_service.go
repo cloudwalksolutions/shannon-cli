@@ -37,11 +37,3 @@ func (p project) groupByService(files []suiteFile, manifests []string) []service
 	slices.SortFunc(services, func(one, other service) int { return cmp.Compare(one.folder, other.folder) })
 	return services
 }
-
-func (s service) format() []string {
-	lines := []string{s.folder}
-	for _, each := range s.layers {
-		lines = append(lines, each.format(indentStep)...)
-	}
-	return lines
-}

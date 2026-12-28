@@ -526,6 +526,79 @@ web
 `))
 	})
 
+	It("lists suites of one name in a layer as one", func() {
+		writeFile("cart_test.go", ginkgoFile+`
+var _ = Describe("a cart", func() {
+	Context("abroad", func() {
+		It("converts currency", func() {})
+	})
+})
+`)
+		writeFile("coupon_test.go", ginkgoFile+`
+var _ = Describe("a cart", func() {
+	It("takes a coupon", func() {})
+	Context("abroad", func() {
+		It("refuses a coupon", func() {})
+	})
+})
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(Equal(`.
+  unit
+    a cart
+      takes a coupon
+      abroad
+        converts currency
+        refuses a coupon
+`))
+	})
+
+	Describe("with --verbose", func() {
+		It("shows each file with its framework, and the line of each spec", func() {
+			writeFile("services/billing/go.mod", "module example.test/billing\n")
+			writeFile("services/billing/charge/charge_test.go", ginkgoFile+`
+var _ = Describe("a charge", func() {
+	It("is declined on an expired card", func() {})
+	PIt("is retried once", func() {})
+})
+`)
+
+			Expect(shannon.Run("specs", "--verbose")).To(Succeed())
+
+			Expect(shannon.output.String()).To(Equal(`services/billing
+  unit
+    charge/charge_test.go (ginkgo)
+      a charge
+        is declined on an expired card :6
+        is retried once [pending] :7
+`))
+		})
+
+		DescribeTable("shows the line of a spec in each framework",
+			func(file, contents, heading, listed string) {
+				writeFile(file, contents)
+
+				Expect(shannon.Run("specs", "--verbose")).To(Succeed())
+
+				Expect(shannon.output.String()).To(SatisfyAll(ContainSubstring(heading+"\n"), ContainSubstring(listed+"\n")))
+			},
+			Entry("plain Go", "cart_test.go",
+				"package shop\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {\n\tt.Run(\"starts empty\", func(t *testing.T) {})\n}\n",
+				"cart_test.go (go)", "starts empty :6"),
+			Entry("a feature file", "features/cart.feature",
+				"Feature: Cart\n\n  Scenario: Add an item\n    Given an empty cart\n",
+				"features/cart.feature (gherkin)", "Add an item :3"),
+			Entry("JavaScript", "src/cart.test.js",
+				"describe('Cart', () => {\n  it('starts empty', () => {})\n})\n",
+				"src/cart.test.js (jest)", "starts empty :2"),
+			Entry("pytest", "tests/test_cart.py",
+				"import pytest\n\n\n@pytest.mark.skip\ndef test_starts_empty():\n    pass\n",
+				"tests/test_cart.py (pytest)", "test_starts_empty [skipped] :5"),
+		)
+	})
+
 	It("lists a Ginkgo suite as its containers and specs", func() {
 		writeFile("go.mod", "module example.test/shop\n")
 		writeFile("cart_test.go", `package shop_test

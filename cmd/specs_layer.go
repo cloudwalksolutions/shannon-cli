@@ -64,13 +64,3 @@ func (s specSettings) groupByLayer(files []suiteFile) []layer {
 	}
 	return grouped
 }
-
-func (l layer) format(indent string) []string {
-	lines := []string{indent + l.Name}
-	for _, file := range l.files {
-		for _, each := range file.suites {
-			lines = append(lines, each.format(indent+indentStep)...)
-		}
-	}
-	return lines
-}

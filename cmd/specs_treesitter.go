@@ -70,6 +70,7 @@ type capturedSpec struct {
 	isSuite    bool
 	name       string
 	state      specState
+	line       int
 	start, end uint32
 }
 
@@ -81,6 +82,7 @@ func readCapturedSpec(match gotreesitter.QueryMatch, source []byte) capturedSpec
 		case suiteCapture, specCapture:
 			read.isSuite, read.state = kind == suiteCapture, specState(state)
 			read.start, read.end = captured.Node.StartByte(), captured.Node.EndByte()
+			read.line = int(captured.Node.StartPoint().Row) + 1
 		case nameCapture:
 			read.name = trimQuotes(captured.Node.Text(source))
 		}
@@ -111,7 +113,7 @@ func nestCapturedSpecs(found []capturedSpec, inherited specState) (specs []spec,
 			nested.specs, nested.suites = nestCapturedSpecs(found[1:inside], first.state)
 			suites = append(suites, nested)
 		} else {
-			specs = append(specs, spec{name: first.name, state: first.state})
+			specs = append(specs, spec{name: first.name, state: first.state, line: first.line})
 		}
 		found = found[inside:]
 	}

@@ -77,7 +77,7 @@ func (f ginkgoFile) toSuite(n ginkgoNode) suite {
 	converted := suite{name: f.title(n), tags: n.Labels}
 	for _, child := range n.Nodes {
 		if child.Spec {
-			converted.specs = append(converted.specs, spec{name: f.title(child), state: child.state()})
+			converted.specs = append(converted.specs, spec{name: f.title(child), state: child.state(), line: f.findLine(child.Start)})
 			continue
 		}
 		converted.suites = append(converted.suites, f.toSuite(child))

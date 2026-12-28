@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -17,6 +18,14 @@ type goSource struct {
 
 func (s goSource) offset(position token.Pos) int {
 	return s.positions.PositionFor(position, false).Offset
+}
+
+func (s goSource) findLine(offset int) int {
+	return 1 + bytes.Count(s.source[:offset], []byte("\n"))
+}
+
+func (s goSource) findLineOf(written ast.Node) int {
+	return s.positions.PositionFor(written.Pos(), false).Line
 }
 
 func (s goSource) quote(written ast.Node) string {
@@ -43,7 +52,8 @@ func (goTestReader) readSuites(read specFile) ([]suite, error) {
 	tests := suite{name: parsed.Name.Name}
 	for _, declared := range parsed.Decls {
 		if function, isFunction := declared.(*ast.FuncDecl); isFunction && isGoTest(function) {
-			tests.add(newGoTest(source, function).readSuite(function.Name.Name, function.Body, nil))
+			test := suite{name: function.Name.Name, line: source.findLineOf(function)}
+			tests.add(newGoTest(source, function).readSubtests(test, function.Body, nil))
 		}
 	}
 	return []suite{tests}, nil
@@ -94,22 +104,21 @@ func (t goTest) recordTables(names, values []ast.Expr) {
 	}
 }
 
-func (t goTest) readSuite(name string, body *ast.BlockStmt, loops []*ast.RangeStmt) suite {
-	read := suite{name: name}
+func (t goTest) readSubtests(test suite, body *ast.BlockStmt, loops []*ast.RangeStmt) suite {
 	ast.Inspect(body, func(node ast.Node) bool {
 		if loop, isLoop := node.(*ast.RangeStmt); isLoop {
-			read.addAll(t.readSuite(name, loop.Body, append(loops, loop)))
+			test.addAll(t.readSubtests(suite{}, loop.Body, append(loops, loop)))
 			return false
 		}
 		subtest, isSubtest := readGoSubtest(node)
 		if isSubtest {
-			for _, subtestName := range t.listSubtestNames(subtest.name, loops) {
-				read.add(t.readSuite(subtestName, subtest.body, loops))
+			for _, name := range t.listSubtestNames(subtest.name, loops) {
+				test.add(t.readSubtests(suite{name: name, line: t.findLineOf(subtest.name)}, subtest.body, loops))
 			}
 		}
 		return !isSubtest
 	})
-	return read
+	return test
 }
 
 type goSubtest struct {

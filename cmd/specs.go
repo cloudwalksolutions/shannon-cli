@@ -40,7 +40,7 @@ func listSpecs(args []string, env Env) error {
 		return fmt.Errorf("found no %sspecs in %s", asked.describeLayer(), asked.listed)
 	}
 	for _, each := range services {
-		for _, line := range each.format() {
+		for _, line := range (specsFormat{asked.verbose}).formatService(each) {
 			fmt.Fprintln(env.Stdout, line)
 		}
 	}
@@ -48,8 +48,9 @@ func listSpecs(args []string, env Env) error {
 }
 
 type specRequest struct {
-	listed string
-	layer  string
+	listed  string
+	layer   string
+	verbose bool
 }
 
 func (r specRequest) keepLayers(layers []layer) []layer {
@@ -70,6 +71,7 @@ func parseSpecRequest(args []string) (specRequest, error) {
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&asked.layer, "layer", "", "")
+	flags.BoolVar(&asked.verbose, "verbose", false, "")
 	var paths []string
 	for unparsed := args[1:]; len(unparsed) > 0; unparsed = flags.Args()[1:] {
 		if err := flags.Parse(unparsed); err != nil {
