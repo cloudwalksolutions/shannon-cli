@@ -15,20 +15,20 @@ func listSpecs(args []string, env Env) error {
 	if err != nil {
 		return err
 	}
-	suites, unread, err := project(env.Project).readSuites(listed, loadSpecSettings())
+	settings := loadSpecSettings()
+	files, unread, err := project(env.Project).readSuiteFiles(listed, settings)
 	if err != nil {
 		return err
 	}
 	for _, each := range unread {
 		fmt.Fprintf(env.Stderr, "Could not read %s: %v\n", each.file, each.err)
 	}
-	if len(suites) == 0 {
+	if len(files) == 0 {
 		return fmt.Errorf("found no specs in %s", listed)
 	}
 	fmt.Fprintln(env.Stdout, projectRoot)
-	fmt.Fprintln(env.Stdout, indentStep+"unit")
-	for _, each := range suites {
-		for _, line := range each.format(indentStep + indentStep) {
+	for _, each := range settings.groupByLayer(files) {
+		for _, line := range each.format(indentStep) {
 			fmt.Fprintln(env.Stdout, line)
 		}
 	}
@@ -54,13 +54,19 @@ func (p project) parseSpecArguments(args []string) (listed string, err error) {
 	return listed, nil
 }
 
+type suiteFile struct {
+	path      string
+	framework framework
+	suites    []suite
+}
+
 type unreadFile struct {
 	file string
 	err  error
 }
 
-func (p project) readSuites(listed string, settings specSettings) ([]suite, []unreadFile, error) {
-	var suites []suite
+func (p project) readSuiteFiles(listed string, settings specSettings) ([]suiteFile, []unreadFile, error) {
+	var files []suiteFile
 	var unread []unreadFile
 	err := filepath.WalkDir(p.path(listed), func(walked string, entry fs.DirEntry, err error) error {
 		file := p.locate(walked)
@@ -72,14 +78,16 @@ func (p project) readSuites(listed string, settings specSettings) ([]suite, []un
 			unread = append(unread, unreadFile{file, err})
 			return nil
 		}
-		read, err := settings.readSuites(file, source)
+		read, err := settings.readSuiteFile(file, source)
 		if err != nil {
 			unread = append(unread, unreadFile{file, err})
 		}
-		suites = append(suites, read...)
+		if len(read.suites) > 0 {
+			files = append(files, read)
+		}
 		return nil
 	})
-	return suites, unread, err
+	return files, unread, err
 }
 
 func (p project) locate(walked string) string {
@@ -87,13 +95,13 @@ func (p project) locate(walked string) string {
 	return filepath.ToSlash(located)
 }
 
-func (s specSettings) readSuites(file string, source []byte) ([]suite, error) {
+func (s specSettings) readSuiteFile(file string, source []byte) (suiteFile, error) {
 	read := specFile{path: file, source: source, grammar: s.Grammars[path.Ext(file)]}
 	reads, found := s.findFramework(read)
 	if !found {
-		return nil, nil
+		return suiteFile{}, nil
 	}
 	read.query = s.Queries[reads.Query]
 	suites, err := reads.readSuites(read)
-	return dropEmptySuites(suites), err
+	return suiteFile{path: file, framework: reads, suites: dropEmptySuites(suites)}, err
 }

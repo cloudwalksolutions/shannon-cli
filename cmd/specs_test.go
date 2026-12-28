@@ -148,7 +148,7 @@ var _ = Describe("a cart", func() {
 
 		Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix("unit\n    Cart\n      Add an item\n"))
+		Expect(shannon.output.String()).To(HaveSuffix("\n    Cart\n      Add an item\n"))
 	})
 
 	It("lists a feature as its rules and scenarios", func() {
@@ -169,7 +169,7 @@ var _ = Describe("a cart", func() {
 
 		Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix(`unit
+		Expect(shannon.output.String()).To(HaveSuffix(`
     Cart
       Start empty
       Quantities are positive
@@ -398,6 +398,67 @@ def build_cart():
       TestAbroad
         test_converts_currency
 `))
+	})
+
+	Describe("grouping by layer", func() {
+		const goTest = "package shop\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n"
+
+		It("puts a spec in the layer its framework usually tests", func() {
+			writeFile("cart_test.go", goTest)
+			writeFile("features/cart.feature", "Feature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
+
+			Expect(shannon.Run("specs")).To(Succeed())
+
+			Expect(shannon.output.String()).To(Equal(`.
+  unit
+    shop
+      TestCart
+  acceptance
+    Cart
+      Add an item
+`))
+		})
+
+		DescribeTable("puts a spec in the layer its path names",
+			func(file, layer string) {
+				writeFile(file, goTest)
+
+				Expect(shannon.Run("specs")).To(Succeed())
+
+				Expect(shannon.output.String()).To(Equal(".\n  " + layer + "\n    shop\n      TestCart\n"))
+			},
+			Entry("an e2e folder", "e2e/cart_test.go", "e2e"),
+			Entry("an integration folder", "internal/integration/cart_test.go", "integration"),
+			Entry("an integration file", "cart_integration_test.go", "integration"),
+			Entry("an acceptance folder", "test/acceptance/cart_test.go", "acceptance"),
+		)
+
+		It("puts a suite in the layer it is tagged with", func() {
+			writeFile("features/cart.feature", "@e2e\nFeature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
+			writeFile("cart_test.go", ginkgoFile+`
+var _ = Describe("a cart", Label("integration"), func() {
+	It("starts empty", func() {})
+})
+
+var _ = Describe("a till", func() {
+	It("starts closed", func() {})
+})
+`)
+
+			Expect(shannon.Run("specs")).To(Succeed())
+
+			Expect(shannon.output.String()).To(Equal(`.
+  unit
+    a till
+      starts closed
+  integration
+    a cart
+      starts empty
+  e2e
+    Cart
+      Add an item
+`))
+		})
 	})
 
 	It("lists a Ginkgo suite as its containers and specs", func() {

@@ -14,12 +14,20 @@ func (gherkinReader) readSuites(read specFile) ([]suite, error) {
 	if err != nil || document.Feature == nil {
 		return nil, err
 	}
-	feature := suite{name: document.Feature.Name}
+	feature := suite{name: document.Feature.Name, tags: listTagNames(document.Feature.Tags)}
 	for _, child := range document.Feature.Children {
 		feature.specs = append(feature.specs, convertScenario(child.Scenario)...)
 		feature.suites = append(feature.suites, convertRule(child.Rule)...)
 	}
 	return []suite{feature}, nil
+}
+
+func listTagNames(tags []*messages.Tag) []string {
+	var names []string
+	for _, each := range tags {
+		names = append(names, each.Name)
+	}
+	return names
 }
 
 func convertRule(rule *messages.Rule) []suite {

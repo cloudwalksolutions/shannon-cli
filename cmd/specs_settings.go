@@ -35,6 +35,7 @@ type framework struct {
 	Files    []glob
 	Contains string
 	Query    string
+	Layer    string
 }
 
 func (f framework) matchesName(file string) bool {
@@ -52,6 +53,7 @@ func (f framework) readSuites(read specFile) ([]suite, error) {
 type specSettings struct {
 	Grammars   map[string]string
 	Queries    map[string]string
+	Layers     []layer
 	Frameworks []framework
 }
 

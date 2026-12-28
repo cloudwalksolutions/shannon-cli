@@ -21,6 +21,7 @@ func (s spec) format() string {
 
 type suite struct {
 	name   string
+	tags   []string
 	suites []suite
 	specs  []spec
 }

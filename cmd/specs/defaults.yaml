@@ -72,6 +72,18 @@ queries:
         (#match? @name "^test")) @spec.skipped
       (#any-of? @_mark "skip" "skipif"))
 
+layers:
+  - name: unit
+  - name: integration
+    files: ["**/integration/**", "*{.,_,-}integration{.,_,-}*"]
+    tags: [integration, "@integration"]
+  - name: acceptance
+    files: ["**/acceptance/**", "*{.,_,-}acceptance{.,_,-}*"]
+    tags: [acceptance, "@acceptance"]
+  - name: e2e
+    files: ["**/e2e/**", "*{.,_,-}e2e{.,_,-}*"]
+    tags: [e2e, "@e2e"]
+
 frameworks:
   - name: ginkgo
     reader: ginkgo
@@ -83,6 +95,7 @@ frameworks:
   - name: gherkin
     reader: gherkin
     files: ["*.feature"]
+    layer: acceptance
   - name: jest
     reader: treesitter
     query: describe-it

@@ -16,6 +16,7 @@ type ginkgoNode struct {
 	Start   int
 	Spec    bool
 	Pending bool
+	Labels  []string
 	Nodes   []ginkgoNode
 }
 
@@ -73,7 +74,7 @@ func (f ginkgoFile) title(n ginkgoNode) string {
 }
 
 func (f ginkgoFile) toSuite(n ginkgoNode) suite {
-	converted := suite{name: f.title(n)}
+	converted := suite{name: f.title(n), tags: n.Labels}
 	for _, child := range n.Nodes {
 		if child.Spec {
 			converted.specs = append(converted.specs, spec{name: f.title(child), state: child.state()})
