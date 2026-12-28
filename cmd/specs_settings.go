@@ -39,6 +39,7 @@ type framework struct {
 	Contains string
 	Query    string
 	Layer    string
+	Exact    exactListing
 }
 
 func (f framework) matchesName(file string) bool {
@@ -98,6 +99,9 @@ func (l *loadedSpecSettings) dropUnusableFrameworks() {
 func (s specSettings) checkFramework(checked framework) error {
 	if _, isKnown := suiteReaders[checked.Reader]; !isKnown {
 		return fmt.Errorf("there is no reader named %q", checked.Reader)
+	}
+	if _, isKnown := exactFormats[checked.Exact.Format]; !isKnown && len(checked.Exact.Command) > 0 {
+		return fmt.Errorf("there is no exact format named %q", checked.Exact.Format)
 	}
 	if checked.Query == "" {
 		return nil

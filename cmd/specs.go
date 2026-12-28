@@ -32,6 +32,13 @@ func listSpecs(args []string, env Env) error {
 	}
 	var services []service
 	for _, each := range project(env.Project).groupByService(reading.files, settings.Manifests) {
+		if asked.exact {
+			var problems []error
+			each.files, problems = each.listExactly(project(env.Project))
+			for _, problem := range problems {
+				fmt.Fprintf(env.Stderr, "Exact: %v\n", problem)
+			}
+		}
 		each.layers = asked.keepLayers(settings.groupByLayer(each.files))
 		if len(each.layers) > 0 {
 			services = append(services, each)
@@ -51,6 +58,7 @@ type specRequest struct {
 	layer   string
 	verbose bool
 	json    bool
+	exact   bool
 }
 
 func (r specRequest) chooseFormat() servicesFormat {
@@ -80,6 +88,7 @@ func parseSpecRequest(args []string) (specRequest, error) {
 	flags.StringVar(&asked.layer, "layer", "", "")
 	flags.BoolVar(&asked.verbose, "verbose", false, "")
 	flags.BoolVar(&asked.json, "json", false, "")
+	flags.BoolVar(&asked.exact, "exact", false, "")
 	var paths []string
 	for unparsed := args[1:]; len(unparsed) > 0; unparsed = flags.Args()[1:] {
 		if err := flags.Parse(unparsed); err != nil {

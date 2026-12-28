@@ -733,6 +733,169 @@ var _ = Describe("a charge", Label("payments"), func() {
 		})
 	})
 
+	Describe("with --exact", func() {
+		const cartSuite = `
+var _ = Describe("a cart", func() {
+	for _, item := range items {
+		It("holds "+item, func() {})
+	}
+})
+`
+		const listedAsWritten = ".\n  unit\n    a cart\n      \"holds \"+item\n"
+
+		BeforeEach(func() {
+			writeFile("shop/cart_test.go", ginkgoFile+cartSuite)
+		})
+
+		DescribeTable("lists the names as written, saying why, when the framework's runner",
+			func(runner ...reply) {
+				if len(runner) > 0 {
+					installSpyTool("go")
+					scriptSpyTools(GinkgoT().TempDir(), runner...)
+				}
+
+				Expect(shannon.Run("specs", "--exact")).To(Succeed())
+
+				Expect(notices.String()).To(SatisfyAll(ContainSubstring("ginkgo"), ContainSubstring("shop"), ContainSubstring("as written")))
+				Expect(shannon.output.String()).To(Equal(listedAsWritten))
+			},
+			Entry("is not installed"),
+			Entry("fails", reply{Prefix: "test", Exit: 1}),
+			Entry("reports what cannot be read", reply{Prefix: "test", OutToFileIn: "-ginkgo.json-report=", Out: "not a report"}),
+		)
+
+		It("lists the names Vitest gives its tests, keeping what only the source says of each", func() {
+			writeFile("web/package.json", "{}\n")
+			writeFile("web/src/cart.test.ts", `import { describe, it } from 'vitest'
+
+it('loads', () => {})
+
+describe('Cart', () => {
+  it.each([[1, 2]])('adds %i to get %i', () => {})
+  it.skip('takes a coupon', () => {})
+})
+`)
+			installSpyTool("npx")
+			scriptSpyTools(GinkgoT().TempDir(), reply{Prefix: "vitest list", Out: fmt.Sprintf(`[
+				{"name": "loads", "file": %[1]q, "location": {"line": 3, "column": 1}},
+				{"name": "Cart > adds 1 to get 2", "file": %[1]q, "location": {"line": 6, "column": 3}},
+				{"name": "Cart > takes a coupon", "file": %[1]q, "location": {"line": 7, "column": 3}}
+			]`, filepath.Join(shannon.Project, "web", "src", "cart.test.ts"))})
+
+			Expect(shannon.Run("specs", "web", "--exact", "--verbose")).To(Succeed())
+
+			Expect(shannon.output.String()).To(Equal(`web
+  unit
+    src/cart.test.ts (vitest)
+      cart.test
+        loads :3
+      Cart
+        adds 1 to get 2 :6
+        takes a coupon [skipped] :7
+`))
+		})
+
+		It("lists each parameter pytest runs a test with, on the line the source gives the test", func() {
+			writeFile("api/pyproject.toml", "[project]\nname = \"api\"\n")
+			writeFile("api/tests/test_orders.py", `import pytest
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_holds(count):
+    pass
+
+
+class TestCancelling:
+    @pytest.mark.skip
+    def test_refunds(self):
+        pass
+`)
+			installSpyTool("pytest")
+			scriptSpyTools(GinkgoT().TempDir(), reply{Prefix: "--collect-only", Out: `tests/test_orders.py::test_holds[1]
+tests/test_orders.py::test_holds[2]
+tests/test_orders.py::TestCancelling::test_refunds
+
+3 tests collected in 0.01s`})
+
+			Expect(shannon.Run("specs", "api", "--exact", "--verbose")).To(Succeed())
+
+			Expect(shannon.output.String()).To(Equal(`api
+  unit
+    tests/test_orders.py (pytest)
+      test_orders
+        test_holds[1] :5
+        test_holds[2] :5
+      TestCancelling
+        test_refunds [skipped] :11
+`))
+		})
+
+		It("lists the tests as written when what Vitest lists cannot be read", func() {
+			writeFile("web/package.json", "{}\n")
+			writeFile("web/cart.test.ts", "import { it } from 'vitest'\n\nit('loads', () => {})\n")
+			installSpyTool("npx")
+			scriptSpyTools(GinkgoT().TempDir(), reply{Prefix: "vitest list", Out: "not a list"})
+
+			Expect(shannon.Run("specs", "web", "--exact")).To(Succeed())
+
+			Expect(notices.String()).To(ContainSubstring("vitest"))
+			Expect(shannon.output.String()).To(Equal("web\n  unit\n    cart.test\n      loads\n"))
+		})
+
+		It("asks a runner once for a folder, and leaves as written what no runner lists", func() {
+			writeFile("shop/till_test.go", ginkgoFile+"\nvar _ = Describe(\"a till\", func() {\n\tIt(\"starts \"+state, func() {})\n})\n")
+			writeFile("shop/refund_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestRefund(t *testing.T) {}\n")
+			installSpyTool("go")
+			runner := GinkgoT().TempDir()
+			scriptSpyTools(runner, reply{Prefix: "test", OutToFileIn: "-ginkgo.json-report=", Out: fmt.Sprintf(`[{"SpecReports": [
+				{"LeafNodeType": "It", "LeafNodeText": "holds a book", "State": "passed",
+					"LeafNodeLocation": {"FileName": %q, "LineNumber": 30},
+					"ContainerHierarchyTexts": [], "ContainerHierarchyLabels": [], "ContainerHierarchyLocations": []}
+			]}]`, filepath.Join(shannon.Project, "shop", "cart_test.go"))})
+
+			Expect(shannon.Run("specs", "--exact")).To(Succeed())
+
+			calls, err := os.ReadFile(filepath.Join(runner, "calls"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(strings.Count(string(calls), "\n")).To(Equal(1), string(calls))
+			Expect(shannon.output.String()).To(Equal(`.
+  unit
+    cart_test
+      holds a book
+    shop
+      TestRefund
+    a till
+      "starts "+state
+`))
+		})
+
+		It("lists the names Ginkgo gives its specs when it runs them", func() {
+			installSpyTool("go")
+			scriptSpyTools(GinkgoT().TempDir(), reply{Prefix: "test", OutToFileIn: "-ginkgo.json-report=", Out: fmt.Sprintf(`[{"SpecReports": [
+				{"LeafNodeType": "BeforeSuite", "LeafNodeLocation": {"FileName": %[1]q, "LineNumber": 3}},
+				{"LeafNodeType": "It", "LeafNodeText": "holds a book", "State": "passed", "LeafNodeLabels": ["slow"],
+					"LeafNodeLocation": {"FileName": %[1]q, "LineNumber": 7},
+					"ContainerHierarchyTexts": ["a cart"], "ContainerHierarchyLabels": [[]],
+					"ContainerHierarchyLocations": [{"FileName": %[1]q, "LineNumber": 5}]},
+				{"LeafNodeType": "It", "LeafNodeText": "holds a pen", "State": "pending", "LeafNodeLabels": [],
+					"LeafNodeLocation": {"FileName": %[1]q, "LineNumber": 7},
+					"ContainerHierarchyTexts": ["a cart"], "ContainerHierarchyLabels": [[]],
+					"ContainerHierarchyLocations": [{"FileName": %[1]q, "LineNumber": 5}]}
+			]}]`, filepath.Join(shannon.Project, "shop", "cart_test.go"))})
+
+			Expect(shannon.Run("specs", "--exact", "--verbose")).To(Succeed())
+
+			Expect(notices.String()).To(BeEmpty())
+			Expect(shannon.output.String()).To(Equal(`.
+  unit
+    shop/cart_test.go (ginkgo)
+      a cart
+        holds a book :7 #slow
+        holds a pen [pending] :7
+`))
+		})
+	})
+
 	It("says with --json where a feature and each of its rules is written, and how each is tagged", func() {
 		writeFile("features/cart.feature", "@checkout\nFeature: Cart\n\n  @members\n  Rule: Members pay less\n\n    Scenario: A member pays\n      Given a member\n")
 
@@ -908,6 +1071,9 @@ var _ = Describe("a charge", Label("payments"), func() {
 			Entry("a query no grammar can read",
 				"grammars: {\".check\": javascript}\nqueries: {broken: \"(((\"}\nframeworks:\n  - {name: checks, reader: treesitter, query: broken, files: [\"*.check\"]}\n",
 				"Settings", "checks"),
+			Entry("an exact listing in a format Shannon does not have",
+				"grammars: {\".check\": javascript}\nframeworks:\n  - name: checks\n    reader: treesitter\n    query: describe-it\n    files: [\"*.check\"]\n    exact: {command: [checks, list], format: mystery}\n",
+				"checks", "mystery"),
 			Entry("a grammar Shannon does not have",
 				"grammars: {\".check\": cobol}\nframeworks:\n  - {name: checks, reader: treesitter, query: describe-it, files: [\"*.check\"]}\n",
 				"cart.check", "cobol"),

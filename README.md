@@ -32,7 +32,7 @@ machine; the first `shannon` suggests it once if it isn't installed.
 |---------|--------------|
 | `shannon [args]` | Starts a session. Arguments go to the agent, e.g. `shannon --continue` or `shannon -p "fix the build"`. |
 | `shannon init` | Sets up the project you are in for Shannon. See [Setting up a project](#setting-up-a-project). |
-| `shannon specs [path] [--layer <name>] [--verbose]` | Lists what the project's tests require, by service and layer. See [Listing requirements](#listing-requirements). |
+| `shannon specs [path] [--layer <name>] [--verbose] [--json] [--exact]` | Lists what the project's tests require, by service and layer. See [Listing requirements](#listing-requirements). |
 | `shannon skills install` | Installs Shannon's skills for other agents: into `~/.agents/skills`, and `~/.claude/skills` when Claude Code is set up. |
 | `shannon login` | Signs in to Shannon through Cloudflare Access in your browser, as the person you are on Shannon's web app. |
 | `shannon update` | Updates shannon, the agent and its packages, `cloudflared` and, on Linux, Ollama. |
@@ -226,7 +226,14 @@ services/billing
 A path narrows the list to a folder or a file, `--layer` to one layer, and `--verbose` adds each
 file with its framework, the line of each spec, and its tags. It reads Ginkgo, plain Go tests,
 Gherkin feature files (Cucumber, godog, behave, pytest-bdd), Jest, Vitest, Cypress, Mocha and
-pytest. A name built while the tests run is shown as it is written in the source.
+pytest. `--json` prints the same list as JSON, with everything `--verbose` shows.
+
+A name built while the tests run is shown as it is written in the source. `--exact` asks the
+framework's own runner for the names instead, so specs made in a loop or once per row are listed
+one by one: Ginkgo through `go test` with its dry run, Vitest through `vitest list`, pytest through
+`pytest --collect-only`. No spec body runs, but the runner does, so the project has to be installed
+and build, and it takes as long as the runner takes to start. Where a runner fails the names stay
+as written and the reason is printed. Shannon's agent is asked before it may use `--exact`.
 
 A service is a folder holding a manifest such as `go.mod` or `package.json`. A spec's layer comes
 from its tags, then its path, then what its framework usually tests. To change either, or to add a
@@ -244,7 +251,14 @@ frameworks:
     query: describe-it
     files: ["*.check.ts"]
     layer: e2e
+    exact:
+      command: [npx, vitest, list, --json, --includeTaskLocation]
+      format: vitest-list
 ```
+
+`exact` is optional: the command `--exact` runs in the service's folder (or with `perFolder: true`,
+in each folder holding such files) and the format of what it prints: `ginkgo-report`, `vitest-list`
+or `pytest-collect`. `{report}` in the command stands for a file the runner writes its listing to.
 
 `shannon skills install` gives the `shannon-specs` skill to other agents on the machine, so they
 know when and how to use the command.

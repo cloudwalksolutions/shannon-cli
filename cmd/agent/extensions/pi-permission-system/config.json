@@ -26,6 +26,7 @@
       "make *": "allow",
       "shannon specs": "allow",
       "shannon specs *": "allow",
+      "shannon specs *--exact*": "ask",
       "ls *": "allow",
       "pwd": "allow",
       "cd *": "allow",

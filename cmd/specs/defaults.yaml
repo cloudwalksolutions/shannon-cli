@@ -143,6 +143,10 @@ layers:
 
 frameworks:
   - name: ginkgo
+    exact:
+      command: [go, test, ., -ginkgo.dry-run, "-ginkgo.json-report={report}"]
+      perFolder: true
+      format: ginkgo-report
     reader: ginkgo
     files: ["*_test.go"]
     contains: github.com/onsi/ginkgo
@@ -159,6 +163,9 @@ frameworks:
     files: ["*.cy.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"]
     layer: e2e
   - name: vitest
+    exact:
+      command: [npx, vitest, list, --json, --includeTaskLocation]
+      format: vitest-list
     reader: treesitter
     query: describe-it
     files:
@@ -176,6 +183,9 @@ frameworks:
     query: describe-it
     files: ["**/test/**/*.{js,mjs,cjs,ts}"]
   - name: pytest
+    exact:
+      command: [pytest, --collect-only, -q]
+      format: pytest-collect
     reader: treesitter
     query: pytest
     files: ["test_*.py", "*_test.py"]

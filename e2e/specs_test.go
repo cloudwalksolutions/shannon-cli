@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -81,12 +82,15 @@ describe('Total', () => {
 }
 
 var _ = Describe("shannon specs", func() {
-	var home, project string
+	var (
+		home, project string
+		goCaches      []string
+	)
 
 	runShannon := func(typed ...string) string {
 		shannon := exec.Command(filepath.Join(shannonBin, nameExecutable("shannon")), typed...)
 		shannon.Dir = project
-		shannon.Env = append(os.Environ(), "HOME="+home, "USERPROFILE="+home)
+		shannon.Env = append(os.Environ(), "HOME="+home, "USERPROFILE="+home, "GOMODCACHE="+goCaches[0], "GOCACHE="+goCaches[1])
 		shannon.Stderr = GinkgoWriter
 		printed, err := shannon.Output()
 		Expect(err).NotTo(HaveOccurred())
@@ -95,6 +99,9 @@ var _ = Describe("shannon specs", func() {
 
 	BeforeEach(func() {
 		home, project = GinkgoT().TempDir(), GinkgoT().TempDir()
+		printed, err := exec.Command("go", "env", "GOMODCACHE", "GOCACHE").Output()
+		Expect(err).NotTo(HaveOccurred())
+		goCaches = strings.Fields(string(printed))
 		for file, contents := range stackProject {
 			Expect(os.MkdirAll(filepath.Dir(filepath.Join(project, file)), 0o700)).To(Succeed())
 			Expect(os.WriteFile(filepath.Join(project, file), []byte(contents), 0o600)).To(Succeed())
@@ -130,6 +137,48 @@ web
   e2e
     Checkout
       pays with a saved card
+`))
+	})
+
+	It("lists the names Ginkgo gives specs made in a loop, with --exact", func() {
+		shannonModule, err := os.ReadFile("../go.mod")
+		Expect(err).NotTo(HaveOccurred())
+		_, requirements, _ := strings.Cut(string(shannonModule), "\n")
+		checksums, err := os.ReadFile("../go.sum")
+		Expect(err).NotTo(HaveOccurred())
+		project = GinkgoT().TempDir()
+		for file, contents := range map[string]string{
+			"go.mod": "module example.test/shop\n" + requirements,
+			"go.sum": string(checksums),
+			"cart_test.go": `package shop_test
+
+import (
+	"testing"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
+
+func TestShop(t *testing.T) {
+	RegisterFailHandler(Fail)
+	RunSpecs(t, "shop")
+}
+
+var _ = Describe("a cart", func() {
+	for _, item := range []string{"a book", "a pen"} {
+		It("holds "+item, func() {})
+	}
+})
+`,
+		} {
+			Expect(os.WriteFile(filepath.Join(project, file), []byte(contents), 0o600)).To(Succeed())
+		}
+
+		Expect(runShannon("specs", "--exact")).To(Equal(`.
+  unit
+    a cart
+      holds a book
+      holds a pen
 `))
 	})
 
