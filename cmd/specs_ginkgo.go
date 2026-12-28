@@ -27,43 +27,27 @@ func (n ginkgoNode) state() specState {
 }
 
 type ginkgoFile struct {
-	source       []byte
-	positions    *token.FileSet
-	parsed       *ast.File
+	goSource
 	computedText map[int]string
 }
 
 type ginkgoReader struct{}
 
 func (ginkgoReader) readSuites(read specFile) ([]suite, error) {
-	var err error
-	file := ginkgoFile{source: read.source, positions: token.NewFileSet(), computedText: map[int]string{}}
-	if file.parsed, err = parser.ParseFile(file.positions, read.path, read.source, 0); err != nil {
-		return nil, err
-	}
-	nodes, err := file.outline()
+	file := ginkgoFile{goSource{read.source, token.NewFileSet()}, map[int]string{}}
+	parsed, err := parser.ParseFile(file.positions, read.path, read.source, 0)
 	if err != nil {
 		return nil, err
 	}
-	ast.Inspect(file.parsed, file.recordComputedText)
-	return file.toSuite(ginkgoNode{Nodes: nodes}).suites, nil
-}
-
-func (f ginkgoFile) outline() ([]ginkgoNode, error) {
-	outlined, err := outline.FromASTFile(f.positions, f.parsed)
-	if err != nil {
-		return nil, err
-	}
-	encoded, err := json.Marshal(outlined)
+	outlined, err := outline.FromASTFile(file.positions, parsed)
 	if err != nil {
 		return nil, err
 	}
 	var nodes []ginkgoNode
-	return nodes, json.Unmarshal(encoded, &nodes)
-}
-
-func (f ginkgoFile) offset(position token.Pos) int {
-	return f.positions.PositionFor(position, false).Offset
+	encoded, _ := json.Marshal(outlined)
+	_ = json.Unmarshal(encoded, &nodes)
+	ast.Inspect(parsed, file.recordComputedText)
+	return file.toSuite(ginkgoNode{Nodes: nodes}).suites, nil
 }
 
 func (f ginkgoFile) recordComputedText(node ast.Node) bool {
@@ -72,7 +56,7 @@ func (f ginkgoFile) recordComputedText(node ast.Node) bool {
 		return true
 	}
 	if _, isLiteral := call.Args[0].(*ast.BasicLit); !isLiteral {
-		f.computedText[f.offset(call.Pos())] = string(f.source[f.offset(call.Args[0].Pos()):f.offset(call.Args[0].End())])
+		f.computedText[f.offset(call.Pos())] = f.quote(call.Args[0])
 	}
 	return true
 }
@@ -95,9 +79,7 @@ func (f ginkgoFile) toSuite(n ginkgoNode) suite {
 			converted.specs = append(converted.specs, spec{name: f.title(child), state: child.state()})
 			continue
 		}
-		if nested := f.toSuite(child); nested.countSpecs() > 0 {
-			converted.suites = append(converted.suites, nested)
-		}
+		converted.suites = append(converted.suites, f.toSuite(child))
 	}
 	return converted
 }

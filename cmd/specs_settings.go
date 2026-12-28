@@ -19,6 +19,7 @@ type suiteReader interface {
 var suiteReaders = map[string]suiteReader{
 	"ginkgo":  ginkgoReader{},
 	"gherkin": gherkinReader{},
+	"gotest":  goTestReader{},
 }
 
 type specFile struct {

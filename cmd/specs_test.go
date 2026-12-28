@@ -177,6 +177,115 @@ var _ = Describe("a cart", func() {
 `))
 	})
 
+	It("lists plain Go tests and their named subtests under the package", func() {
+		writeFile("cart_test.go", `package shop
+
+import "testing"
+
+func TestRefund(t *testing.T) {}
+
+func TestCart(t *testing.T) {
+	t.Run("starts empty", func(t *testing.T) {
+		t.Run("and costs nothing", func(t *testing.T) {})
+	})
+}
+
+func helpTest(t *testing.T) {}
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(HaveSuffix(`unit
+    shop
+      TestRefund
+      TestCart
+        starts empty
+          and costs nothing
+`))
+	})
+
+	DescribeTable("lists the cases of a table-driven Go test",
+		func(test string) {
+			writeFile("refund_test.go", "package shop\n\nimport \"testing\"\n\n"+test)
+
+			Expect(shannon.Run("specs")).To(Succeed())
+
+			Expect(shannon.output.String()).To(HaveSuffix("TestRefund\n        refuses a negative amount\n        refunds in full\n"))
+		},
+		Entry("named by a field of each case", `
+func TestRefund(t *testing.T) {
+	cases := []struct {
+		name   string
+		amount int
+	}{
+		{name: "refuses a negative amount", amount: -1},
+		{name: "refunds in full", amount: 5},
+	}
+	for _, each := range cases {
+		t.Run(each.name, func(t *testing.T) {})
+	}
+}
+`),
+		Entry("named by position in each case", `
+func TestRefund(t *testing.T) {
+	for _, each := range []struct {
+		amount int
+		name   string
+	}{
+		{-1, "refuses a negative amount"},
+		{5, "refunds in full"},
+	} {
+		t.Run(each.name, func(t *testing.T) {})
+	}
+}
+`),
+		Entry("named by the key of each case", `
+func TestRefund(t *testing.T) {
+	var cases = map[string]int{
+		"refuses a negative amount": -1,
+		"refunds in full":           5,
+	}
+	for name, amount := range cases {
+		t.Run(name, func(t *testing.T) { _ = amount })
+	}
+}
+`),
+	)
+
+	It("shows a Go subtest name it cannot work out as it is written", func() {
+		writeFile("refund_test.go", `package shop
+
+import "testing"
+
+func TestRefund(t *testing.T) {
+	for _, each := range loadCases() {
+		t.Run(each.name, func(t *testing.T) {})
+	}
+	for _, each := range []struct{ name string }{{name: prefix + "in full"}} {
+		t.Run(each.name, func(t *testing.T) {})
+	}
+	t.Run(fmt.Sprintf("attempt %d", attempt), func(t *testing.T) {})
+}
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(HaveSuffix(`TestRefund
+        each.name
+        prefix + "in full"
+        fmt.Sprintf("attempt %d", attempt)
+`))
+	})
+
+	It("leaves out a file that holds no spec", func() {
+		writeFile("helpers_test.go", "package shop\n\nfunc buildCart() {}\n")
+		writeFile("cart_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n")
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
+	})
+
 	It("lists a Ginkgo suite as its containers and specs", func() {
 		writeFile("go.mod", "module example.test/shop\n")
 		writeFile("cart_test.go", `package shop_test

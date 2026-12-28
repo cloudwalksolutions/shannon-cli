@@ -3,6 +3,9 @@ frameworks:
     reader: ginkgo
     files: ["*_test.go"]
     contains: github.com/onsi/ginkgo
+  - name: go
+    reader: gotest
+    files: ["*_test.go"]
   - name: gherkin
     reader: gherkin
     files: ["*.feature"]

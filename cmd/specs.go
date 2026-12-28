@@ -81,8 +81,10 @@ func (s specSettings) readSuites(file string) ([]suite, error) {
 		return nil, err
 	}
 	read := specFile{path: file, source: source}
-	if reads, found := s.findFramework(read); found {
-		return reads.readSuites(read)
+	reads, found := s.findFramework(read)
+	if !found {
+		return nil, nil
 	}
-	return nil, nil
+	suites, err := reads.readSuites(read)
+	return dropEmptySuites(suites), err
 }
