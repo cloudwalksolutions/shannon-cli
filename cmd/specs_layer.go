@@ -44,7 +44,7 @@ func (s specSettings) findLayer(file suiteFile, outermost suite) string {
 	if file.framework.Layer != "" {
 		return file.framework.Layer
 	}
-	return s.Layers[0].Name
+	return s.Fallback
 }
 
 func (s specSettings) groupByLayer(files []suiteFile) []layer {

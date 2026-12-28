@@ -126,6 +126,8 @@ largestFile: 1048576
 
 manifests: [go.mod, package.json, pyproject.toml, setup.py, Pipfile]
 
+fallbackLayer: unit
+
 layers:
   - name: unit
   - name: component

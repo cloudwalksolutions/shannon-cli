@@ -2,7 +2,10 @@ package cmd
 
 import (
 	"bytes"
+	"cmp"
 	"embed"
+	"fmt"
+	"maps"
 	"slices"
 
 	"gopkg.in/yaml.v3"
@@ -56,15 +59,98 @@ type specSettings struct {
 	Skipped     []glob
 	LargestFile int64 `yaml:"largestFile"`
 	Manifests   []string
+	Fallback    string `yaml:"fallbackLayer"`
 	Layers      []layer
 	Frameworks  []framework
 }
 
-func loadSpecSettings() specSettings {
-	var settings specSettings
+const (
+	userSpecSettings    = "specs"
+	projectSpecSettings = ".shannon/specs"
+)
+
+type loadedSpecSettings struct {
+	specSettings
+	problems []error
+}
+
+func (env Env) loadSpecSettings() loadedSpecSettings {
+	var loaded loadedSpecSettings
 	defaults, _ := specsFiles.ReadFile("specs/defaults.yaml")
-	_ = yaml.Unmarshal(defaults, &settings)
-	return settings
+	_ = yaml.Unmarshal(defaults, &loaded.specSettings)
+	loaded.overrideFrom(project(env.shannonHome().agentFolder()), userSpecSettings)
+	loaded.overrideFrom(project(env.Project), projectSpecSettings)
+	loaded.dropUnusableFrameworks()
+	return loaded
+}
+
+func (l *loadedSpecSettings) dropUnusableFrameworks() {
+	l.Frameworks = slices.DeleteFunc(l.Frameworks, func(each framework) bool {
+		err := l.checkFramework(each)
+		if err != nil {
+			l.problems = append(l.problems, fmt.Errorf("left out the framework %s: %w", each.Name, err))
+		}
+		return err != nil
+	})
+}
+
+func (s specSettings) checkFramework(checked framework) error {
+	if _, isKnown := suiteReaders[checked.Reader]; !isKnown {
+		return fmt.Errorf("there is no reader named %q", checked.Reader)
+	}
+	if checked.Query == "" {
+		return nil
+	}
+	written, isKnown := s.Queries[checked.Query]
+	if !isKnown {
+		return fmt.Errorf("there is no query named %q", checked.Query)
+	}
+	return checkQuery(written)
+}
+
+func (l *loadedSpecSettings) overrideFrom(folder project, name string) {
+	file, exists := folder.findSettingsFile(name)
+	if !exists {
+		return
+	}
+	var own specSettings
+	if err := yaml.Unmarshal([]byte(folder.readOrEmpty(file)), &own); err != nil {
+		l.problems = append(l.problems, fmt.Errorf("left out the settings in %s: %w", folder.path(file), err))
+		return
+	}
+	l.specSettings = l.overrideWith(own)
+}
+
+func (s specSettings) overrideWith(own specSettings) specSettings {
+	s.Frameworks = overrideNamed(s.Frameworks, own.Frameworks, func(each framework) string { return each.Name })
+	s.Layers = overrideNamed(s.Layers, own.Layers, func(each layer) string { return each.Name })
+	s.Grammars = overrideKeys(s.Grammars, own.Grammars)
+	s.Queries = overrideKeys(s.Queries, own.Queries)
+	s.Skipped = overrideList(s.Skipped, own.Skipped)
+	s.Manifests = overrideList(s.Manifests, own.Manifests)
+	s.LargestFile = cmp.Or(own.LargestFile, s.LargestFile)
+	s.Fallback = cmp.Or(own.Fallback, s.Fallback)
+	return s
+}
+
+func overrideList[entry any](shipped, own []entry) []entry {
+	if len(own) > 0 {
+		return own
+	}
+	return shipped
+}
+
+func overrideKeys(shipped, own map[string]string) map[string]string {
+	merged := maps.Clone(shipped)
+	maps.Copy(merged, own)
+	return merged
+}
+
+func overrideNamed[entry any](shipped, own []entry, name func(entry) string) []entry {
+	isReplaced := func(earlier entry) bool {
+		return slices.ContainsFunc(own, func(each entry) bool { return name(each) == name(earlier) })
+	}
+	return slices.Concat(own, slices.DeleteFunc(slices.Clone(shipped), isReplaced))
 }
 
 func (s specSettings) skipsFolder(folder string) bool {

@@ -730,6 +730,128 @@ var _ = Describe("a charge", func() {
 		Expect(shannon.output.String()).To(HaveSuffix("    Cart\n      starts empty\n"))
 	})
 
+	Describe("with settings of the user's own", func() {
+		const check = "describe('Cart', () => {\n  it('starts empty', () => {})\n})\n"
+
+		writeUserSettings := func(contents string) {
+			Expect(os.MkdirAll(shannon.shannonPath("agent"), 0o700)).To(Succeed())
+			Expect(os.WriteFile(shannon.shannonPath("agent", "specs.json"), []byte(contents), 0o600)).To(Succeed())
+		}
+
+		It("reads the files a project's settings add a framework for", func() {
+			writeFile(".shannon/specs.yaml", `frameworks:
+  - name: checks
+    reader: treesitter
+    query: describe-it
+    files: ["*.check.js"]
+    layer: e2e
+`)
+			writeFile("cart.check.js", check)
+
+			Expect(shannon.Run("specs", "--verbose")).To(Succeed())
+
+			Expect(notices.String()).To(BeEmpty())
+			Expect(shannon.output.String()).To(Equal(`.
+  e2e
+    cart.check.js (checks)
+      Cart
+        starts empty :2
+`))
+		})
+
+		It("reads the files the user's settings add a framework for", func() {
+			writeUserSettings(`{"frameworks": [{"name": "checks", "reader": "treesitter", "query": "describe-it", "files": ["*.check.js"]}]}`)
+			writeFile("cart.check.js", check)
+
+			Expect(shannon.Run("specs", "--verbose")).To(Succeed())
+
+			Expect(notices.String()).To(BeEmpty())
+			Expect(shannon.output.String()).To(HavePrefix(".\n  unit\n    cart.check.js (checks)\n"))
+		})
+
+		It("lets a project replace a framework the user or Shannon set", func() {
+			writeUserSettings(`{"frameworks": [{"name": "checks", "reader": "treesitter", "query": "describe-it", "files": ["*.check.js"]}]}`)
+			writeFile(".shannon/specs.yaml", `frameworks:
+  - name: checks
+    reader: treesitter
+    query: describe-it
+    files: ["*.verify.js"]
+  - name: jest
+    reader: treesitter
+    query: describe-it
+    files: ["*.jest.js"]
+`)
+			writeFile("cart.check.js", check)
+			writeFile("cart.test.js", check)
+
+			Expect(shannon.Run("specs")).To(MatchError(ContainSubstring("no specs")))
+		})
+
+		DescribeTable("names what is wrong in a settings file and carries on without it",
+			func(settings string, named ...string) {
+				writeFile(".shannon/specs.yaml", settings)
+				writeFile("cart.check", check)
+				writeFile("src/cart.test.js", "describe('Till', () => {\n  it('starts closed', () => {})\n})\n")
+
+				Expect(shannon.Run("specs")).To(Succeed())
+
+				for _, each := range named {
+					Expect(notices.String()).To(ContainSubstring(each))
+				}
+				Expect(shannon.output.String()).To(Equal(".\n  unit\n    Till\n      starts closed\n"))
+			},
+			Entry("a file that is not YAML", "frameworks: [\n", ".shannon/specs.yaml"),
+			Entry("a pattern that does not close", "skipped: [\"{src\"]\n", ".shannon/specs.yaml"),
+			Entry("a reader Shannon does not have",
+				"frameworks:\n  - {name: checks, reader: mystery, files: [\"*.check\"]}\n", "checks", "mystery"),
+			Entry("a query nothing defines",
+				"grammars: {\".check\": javascript}\nframeworks:\n  - {name: checks, reader: treesitter, query: mystery, files: [\"*.check\"]}\n",
+				"checks", "mystery"),
+			Entry("a query no grammar can read",
+				"grammars: {\".check\": javascript}\nqueries: {broken: \"(((\"}\nframeworks:\n  - {name: checks, reader: treesitter, query: broken, files: [\"*.check\"]}\n",
+				"Settings", "checks"),
+		)
+
+		DescribeTable("applies each setting a project gives",
+			func(settings, file, listed string, typed ...string) {
+				writeFile(".shannon/specs.yaml", settings)
+				writeFile(file, check)
+				writeFile("src/cart.test.js", "describe('Till', () => {\n  it('starts closed', () => {})\n})\n")
+
+				Expect(shannon.Run(append([]string{"specs"}, typed...)...)).To(Succeed())
+
+				Expect(shannon.output.String()).To(Equal(listed))
+			},
+			Entry("a layer of its own",
+				"layers:\n  - name: smoke\n    files: [\"**/smoke/**\"]\n",
+				"smoke/cart.test.js", ".\n  smoke\n    Cart\n      starts empty\n", "--layer", "smoke"),
+			Entry("a grammar and a query of its own",
+				`grammars: {".check": javascript}
+queries:
+  only-it: |
+    (call_expression
+      function: (identifier) @_function
+      arguments: (arguments . (_) @name)
+      (#eq? @_function "it")) @spec
+frameworks:
+  - {name: checks, reader: treesitter, query: only-it, files: ["*.check"]}
+`,
+				"cart.check", ".\n  unit\n    cart\n      starts empty\n    Till\n      starts closed\n"),
+			Entry("the folders to leave out",
+				"skipped: [src]\n",
+				"lib/cart.test.js", ".\n  unit\n    Cart\n      starts empty\n"),
+			Entry("the files that mark a service",
+				"manifests: [cart.test.js]\n",
+				"billing/cart.test.js", "billing\n  unit\n    Cart\n      starts empty\nsrc\n  unit\n    Till\n      starts closed\n"),
+			Entry("the largest file to read",
+				"largestFile: 59\n",
+				"lib/cart.test.js", ".\n  unit\n    Cart\n      starts empty\n"),
+			Entry("the layer for specs nothing else places",
+				"fallbackLayer: acceptance\n",
+				"lib/cart.test.js", ".\n  acceptance\n    Cart\n      starts empty\n    Till\n      starts closed\n"),
+		)
+	})
+
 	It("lists a Ginkgo suite as its containers and specs", func() {
 		writeFile("go.mod", "module example.test/shop\n")
 		writeFile("cart_test.go", `package shop_test

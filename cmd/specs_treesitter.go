@@ -22,6 +22,15 @@ var grammars = map[string]func() *gotreesitter.Language{
 	"tsx":        tsx.Language,
 }
 
+func checkQuery(written string) (err error) {
+	for _, loadGrammar := range grammars {
+		if _, err = gotreesitter.NewQuery(written, loadGrammar()); err == nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("no grammar can read its query: %w", err)
+}
+
 type treeSitterReader struct{}
 
 func (treeSitterReader) readSuites(read specFile) ([]suite, error) {

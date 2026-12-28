@@ -14,11 +14,15 @@ import (
 )
 
 func listSpecs(args []string, env Env) error {
-	settings := loadSpecSettings()
 	asked, err := parseSpecRequest(args)
 	if err != nil {
 		return err
 	}
+	loaded := env.loadSpecSettings()
+	for _, problem := range loaded.problems {
+		fmt.Fprintf(env.Stderr, "Settings: %v\n", problem)
+	}
+	settings := loaded.specSettings
 	if err := errors.Join(project(env.Project).checkListed(asked.listed), settings.checkLayer(asked.layer)); err != nil {
 		return err
 	}
