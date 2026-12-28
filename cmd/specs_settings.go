@@ -51,11 +51,13 @@ func (f framework) readSuites(read specFile) ([]suite, error) {
 }
 
 type specSettings struct {
-	Grammars   map[string]string
-	Queries    map[string]string
-	Manifests  []string
-	Layers     []layer
-	Frameworks []framework
+	Grammars    map[string]string
+	Queries     map[string]string
+	Skipped     []glob
+	LargestFile int64 `yaml:"largestFile"`
+	Manifests   []string
+	Layers      []layer
+	Frameworks  []framework
 }
 
 func loadSpecSettings() specSettings {
@@ -63,6 +65,10 @@ func loadSpecSettings() specSettings {
 	defaults, _ := specsFiles.ReadFile("specs/defaults.yaml")
 	_ = yaml.Unmarshal(defaults, &settings)
 	return settings
+}
+
+func (s specSettings) skipsFolder(folder string) bool {
+	return slices.ContainsFunc(s.Skipped, func(pattern glob) bool { return pattern.matches(folder) })
 }
 
 func (s specSettings) matchesName(file string) bool {

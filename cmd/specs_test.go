@@ -2,8 +2,11 @@ package cmd_test
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -447,7 +450,7 @@ def build_cart():
 
 			Expect(shannon.Run("specs", "--layer", "smoke")).To(MatchError(SatisfyAll(
 				ContainSubstring("smoke"),
-				ContainSubstring("unit, integration, acceptance, e2e"),
+				ContainSubstring("unit, component, integration, acceptance, e2e"),
 			)))
 
 			Expect(shannon.output.String()).To(BeEmpty())
@@ -616,6 +619,21 @@ var _ = Describe("a charge", func() {
 				"test_holds [skipped]", "test_holds [skipped] :7 #slow #db"),
 		)
 
+		DescribeTable("names the JavaScript framework a file is written for, under its usual layer",
+			func(file, imports, layer, heading string) {
+				writeFile(file, imports+"describe('Cart', () => {\n  it('starts empty', () => {})\n})\n")
+
+				Expect(shannon.Run("specs", "--verbose")).To(Succeed())
+
+				Expect(shannon.output.String()).To(HavePrefix(".\n  " + layer + "\n    " + heading + "\n"))
+			},
+			Entry("Cypress", "cypress/tests/cart.cy.ts", "", "e2e", "cypress/tests/cart.cy.ts (cypress)"),
+			Entry("a Cypress component test", "src/Cart.cy.tsx", "", "component", "src/Cart.cy.tsx (cypress)"),
+			Entry("Vitest", "src/cart.test.ts", "import { describe, it } from 'vitest'\n", "unit", "src/cart.test.ts (vitest)"),
+			Entry("Jest", "src/cart.test.ts", "", "unit", "src/cart.test.ts (jest)"),
+			Entry("Mocha", "test/cart.js", "", "unit", "test/cart.js (mocha)"),
+		)
+
 		DescribeTable("shows the line of a spec in each framework",
 			func(file, contents, heading, listed string) {
 				writeFile(file, contents)
@@ -637,6 +655,79 @@ var _ = Describe("a charge", func() {
 				"import pytest\n\n\n@pytest.mark.skip\ndef test_starts_empty():\n    pass\n",
 				"tests/test_cart.py (pytest)", "test_starts_empty [skipped] :5"),
 		)
+	})
+
+	DescribeTable("leaves out folders that hold other people's code or tool output",
+		func(folder string) {
+			const goTest = "package %s\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n"
+			writeFile(folder+"/dep_test.go", fmt.Sprintf(goTest, "dep"))
+			writeFile("cart_test.go", fmt.Sprintf(goTest, "shop"))
+
+			Expect(shannon.Run("specs")).To(Succeed())
+
+			Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
+		},
+		Entry("installed packages", "web/node_modules/dep"),
+		Entry("vendored packages", "vendor/dep"),
+		Entry("a hidden folder", ".cache/dep"),
+		Entry("build output", "dist"),
+	)
+
+	DescribeTable("names what it is not allowed to read and lists the rest",
+		func(locked string) {
+			if runtime.GOOS == "windows" {
+				Skip("Windows does not lock a file or folder by its mode")
+			}
+			const goTest = "package %s\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n"
+			writeFile("locked/secret_test.go", fmt.Sprintf(goTest, "secret"))
+			writeFile("cart_test.go", fmt.Sprintf(goTest, "shop"))
+			Expect(os.Chmod(filepath.Join(shannon.Project, locked), 0o000)).To(Succeed())
+			DeferCleanup(os.Chmod, filepath.Join(shannon.Project, locked), os.FileMode(0o700))
+
+			Expect(shannon.Run("specs")).To(Succeed())
+
+			Expect(notices.String()).To(ContainSubstring(locked))
+			Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
+		},
+		Entry("a file", "locked/secret_test.go"),
+		Entry("a folder", "locked"),
+	)
+
+	It("names a file too large to be a hand-written test and lists the rest", func() {
+		const test = "describe('Cart', () => {\n  it('starts empty', () => {})\n})\n"
+		writeFile("src/bundle.test.js", "// "+strings.Repeat("x", 2<<20)+"\n"+test)
+		writeFile("src/cart.test.js", test)
+
+		Expect(shannon.Run("specs", "--verbose")).To(Succeed())
+
+		Expect(notices.String()).To(ContainSubstring("src/bundle.test.js"))
+		Expect(shannon.output.String()).NotTo(ContainSubstring("bundle"))
+		Expect(shannon.output.String()).To(ContainSubstring("src/cart.test.js"))
+	})
+
+	It("lists each spec once in a project whose links loop or lead nowhere", func() {
+		if runtime.GOOS == "windows" {
+			Skip("making a link on Windows needs a privilege CI does not have")
+		}
+		writeFile("shop/cart_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n")
+		Expect(os.Symlink(shannon.Project, filepath.Join(shannon.Project, "shop", "loop"))).To(Succeed())
+		Expect(os.Symlink("gone_test.go", filepath.Join(shannon.Project, "shop", "lost_test.go"))).To(Succeed())
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(notices.String()).To(ContainSubstring("shop/lost_test.go"))
+		Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
+	})
+
+	It("names a file that is not text and lists the rest", func() {
+		const test = "describe('Cart', () => {\n  it('starts empty', () => {})\n})\n"
+		writeFile("src/image.test.js", "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\xff\xfe(((")
+		writeFile("src/cart.test.js", test)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(notices.String()).To(ContainSubstring("src/image.test.js"))
+		Expect(shannon.output.String()).To(HaveSuffix("    Cart\n      starts empty\n"))
 	})
 
 	It("lists a Ginkgo suite as its containers and specs", func() {

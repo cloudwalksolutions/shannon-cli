@@ -120,10 +120,17 @@ queries:
       (#eq? @_marks "mark")
       (#not-any-of? @tag "skip" "skipif" "parametrize"))
 
+skipped: [node_modules, vendor, dist, build, target, ".*"]
+
+largestFile: 1048576
+
 manifests: [go.mod, package.json, pyproject.toml, setup.py, Pipfile]
 
 layers:
   - name: unit
+  - name: component
+    files: ["*.cy.{jsx,tsx}", "**/component/**"]
+    tags: [component, "@component"]
   - name: integration
     files: ["**/integration/**", "*{.,_,-}integration{.,_,-}*"]
     tags: [integration, "@integration"]
@@ -146,12 +153,28 @@ frameworks:
     reader: gherkin
     files: ["*.feature"]
     layer: acceptance
+  - name: cypress
+    reader: treesitter
+    query: describe-it
+    files: ["*.cy.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"]
+    layer: e2e
+  - name: vitest
+    reader: treesitter
+    query: describe-it
+    files:
+      - "*.{test,spec}.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"
+      - "**/__tests__/**/*.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"
+    contains: vitest
   - name: jest
     reader: treesitter
     query: describe-it
     files:
       - "*.{test,spec}.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"
       - "**/__tests__/**/*.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"
+  - name: mocha
+    reader: treesitter
+    query: describe-it
+    files: ["**/test/**/*.{js,mjs,cjs,ts}"]
   - name: pytest
     reader: treesitter
     query: pytest

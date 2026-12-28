@@ -22,15 +22,12 @@ func listSpecs(args []string, env Env) error {
 	if err := errors.Join(project(env.Project).checkListed(asked.listed), settings.checkLayer(asked.layer)); err != nil {
 		return err
 	}
-	files, unread, err := project(env.Project).readSuiteFiles(asked.listed, settings)
-	if err != nil {
-		return err
-	}
-	for _, each := range unread {
+	reading := project(env.Project).readSuiteFiles(asked.listed, settings)
+	for _, each := range reading.unread {
 		fmt.Fprintf(env.Stderr, "Could not read %s: %v\n", each.file, each.err)
 	}
 	var services []service
-	for _, each := range project(env.Project).groupByService(files, settings.Manifests) {
+	for _, each := range project(env.Project).groupByService(reading.files, settings.Manifests) {
 		each.layers = asked.keepLayers(settings.groupByLayer(each.files))
 		if len(each.layers) > 0 {
 			services = append(services, each)
@@ -110,29 +107,37 @@ type unreadFile struct {
 	err  error
 }
 
-func (p project) readSuiteFiles(listed string, settings specSettings) ([]suiteFile, []unreadFile, error) {
-	var files []suiteFile
-	var unread []unreadFile
-	err := filepath.WalkDir(p.path(listed), func(walked string, entry fs.DirEntry, err error) error {
+type suiteReading struct {
+	files  []suiteFile
+	unread []unreadFile
+}
+
+func (r *suiteReading) add(read suiteFile, err error) {
+	if err != nil {
+		r.unread = append(r.unread, unreadFile{read.path, err})
+	}
+	if len(read.suites) > 0 {
+		r.files = append(r.files, read)
+	}
+}
+
+func (p project) readSuiteFiles(listed string, settings specSettings) suiteReading {
+	var reading suiteReading
+	start := p.path(listed)
+	_ = filepath.WalkDir(start, func(walked string, entry fs.DirEntry, err error) error {
 		file := p.locate(walked)
-		if err != nil || !settings.matchesName(file) {
-			return err
-		}
-		source, err := os.ReadFile(walked)
-		if err != nil {
-			unread = append(unread, unreadFile{file, err})
-			return nil
-		}
-		read, err := settings.readSuiteFile(file, source)
-		if err != nil {
-			unread = append(unread, unreadFile{file, err})
-		}
-		if len(read.suites) > 0 {
-			files = append(files, read)
+		switch {
+		case err != nil:
+			reading.add(suiteFile{path: file}, err)
+			return fs.SkipDir
+		case entry.IsDir() && walked != start && settings.skipsFolder(file):
+			return fs.SkipDir
+		case !entry.IsDir() && settings.matchesName(file):
+			reading.add(settings.readSuiteFile(file, walked))
 		}
 		return nil
 	})
-	return files, unread, err
+	return reading
 }
 
 func (p project) locate(walked string) string {
@@ -140,7 +145,22 @@ func (p project) locate(walked string) string {
 	return filepath.ToSlash(located)
 }
 
-func (s specSettings) readSuiteFile(file string, source []byte) (suiteFile, error) {
+func (s specSettings) readSource(walked string) ([]byte, error) {
+	described, err := os.Stat(walked)
+	if err != nil {
+		return nil, err
+	}
+	if described.Size() > s.LargestFile {
+		return nil, fmt.Errorf("it is larger than %d bytes", s.LargestFile)
+	}
+	return os.ReadFile(walked)
+}
+
+func (s specSettings) readSuiteFile(file, walked string) (suiteFile, error) {
+	source, err := s.readSource(walked)
+	if err != nil {
+		return suiteFile{path: file}, err
+	}
 	read := specFile{path: file, source: source, grammar: s.Grammars[path.Ext(file)]}
 	reads, found := s.findFramework(read)
 	if !found {
