@@ -62,6 +62,7 @@ func findCommand(name string) (command, bool) {
 		"--version": rejectArguments(printVersion),
 		"mcp":       runMCP,
 		"specs":     listSpecs,
+		"skills":    installSkills,
 	}[name]
 	return found, ok
 }
