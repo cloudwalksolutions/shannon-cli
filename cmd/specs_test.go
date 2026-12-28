@@ -88,6 +88,21 @@ var _ = Describe("a cart", func() {
 		Expect(shannon.output.String()).To(ContainSubstring("starts empty"))
 	})
 
+	DescribeTable("names a Go test file it cannot read and lists the rest",
+		func(unread string) {
+			writeFile("broken_test.go", unread)
+			writeFile("cart_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n")
+
+			Expect(shannon.Run("specs")).To(Succeed())
+
+			Expect(notices.String()).To(ContainSubstring("broken_test.go"))
+			Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
+		},
+		Entry("a plain test that does not parse", "package shop\n\nfunc TestTill(\n"),
+		Entry("a test that names Ginkgo without importing it",
+			"package shop\n\nconst framework = \"github.com/onsi/ginkgo/v2\"\n"),
+	)
+
 	It("marks a Ginkgo spec that is pending", func() {
 		writeFile("cart_test.go", ginkgoFile+`
 var _ = Describe("a cart", func() {
@@ -251,6 +266,18 @@ func TestRefund(t *testing.T) {
 	}
 }
 `),
+		Entry("of a named type, one case unnamed", `
+func TestRefund(t *testing.T) {
+	cases := []refund{
+		{name: "refuses a negative amount", amount: -1},
+		{amount: 3},
+		{name: "refunds in full", amount: 5},
+	}
+	for _, each := range cases {
+		t.Run(each.name, func(t *testing.T) {})
+	}
+}
+`),
 		Entry("named by the key of each case", `
 func TestRefund(t *testing.T) {
 	var cases = map[string]int{
@@ -277,6 +304,10 @@ func TestRefund(t *testing.T) {
 		t.Run(each.name, func(t *testing.T) {})
 	}
 	t.Run(fmt.Sprintf("attempt %d", attempt), func(t *testing.T) {})
+	for range []string{"once", "twice"} {
+		t.Run(pickName(), func(t *testing.T) {})
+	}
+	retry.Run(t, refundTwice)
 }
 `)
 
@@ -286,6 +317,7 @@ func TestRefund(t *testing.T) {
         each.name
         prefix + "in full"
         fmt.Sprintf("attempt %d", attempt)
+        pickName()
 `))
 	})
 
@@ -810,6 +842,12 @@ var _ = Describe("a charge", func() {
 			Entry("a query no grammar can read",
 				"grammars: {\".check\": javascript}\nqueries: {broken: \"(((\"}\nframeworks:\n  - {name: checks, reader: treesitter, query: broken, files: [\"*.check\"]}\n",
 				"Settings", "checks"),
+			Entry("a grammar Shannon does not have",
+				"grammars: {\".check\": cobol}\nframeworks:\n  - {name: checks, reader: treesitter, query: describe-it, files: [\"*.check\"]}\n",
+				"cart.check", "cobol"),
+			Entry("a query written for another grammar",
+				"grammars: {\".check\": javascript}\nframeworks:\n  - {name: checks, reader: treesitter, query: pytest, files: [\"*.check\"]}\n",
+				"cart.check"),
 		)
 
 		DescribeTable("applies each setting a project gives",

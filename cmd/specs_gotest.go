@@ -92,12 +92,9 @@ func newGoTest(source goSource, function *ast.FuncDecl) goTest {
 }
 
 func (t goTest) recordTables(names, values []ast.Expr) {
-	for at, value := range values {
-		if at >= len(names) {
-			return
-		}
+	for at := range min(len(names), len(values)) {
 		name, isName := names[at].(*ast.Ident)
-		table, isTable := value.(*ast.CompositeLit)
+		table, isTable := values[at].(*ast.CompositeLit)
 		if isName && isTable {
 			t.tables[name.Name] = table
 		}
