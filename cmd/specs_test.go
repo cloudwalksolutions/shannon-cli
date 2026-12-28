@@ -576,6 +576,46 @@ var _ = Describe("a charge", func() {
 `))
 		})
 
+		DescribeTable("shows what the default leaves out: focus, generated cases and tags",
+			func(file, contents, plain, detailed string) {
+				writeFile(file, contents)
+
+				Expect(shannon.Run("specs")).To(Succeed())
+				Expect(shannon.output.String()).To(HaveSuffix("  " + plain + "\n"))
+				shannon.output.Reset()
+
+				Expect(shannon.Run("specs", "--verbose")).To(Succeed())
+				Expect(shannon.output.String()).To(HaveSuffix("  " + detailed + "\n"))
+			},
+			Entry("a focused Ginkgo spec", "cart_test.go",
+				ginkgoFile+"\nvar _ = Describe(\"a cart\", func() {\n\tFIt(\"starts empty\", func() {})\n})\n",
+				"starts empty", "starts empty [focused] :6"),
+			Entry("a labelled Ginkgo spec", "cart_test.go",
+				ginkgoFile+"\nvar _ = Describe(\"a cart\", func() {\n\tIt(\"starts empty\", Label(\"slow\", \"db\"), func() {})\n})\n",
+				"starts empty", "starts empty :6 #slow #db"),
+			Entry("a tagged scenario", "features/cart.feature",
+				"Feature: Cart\n\n  @smoke @fast\n  Scenario: Add an item\n    Given an empty cart\n",
+				"Add an item", "Add an item :4 @smoke @fast"),
+			Entry("a focused JavaScript test", "src/cart.test.js",
+				"describe('Cart', () => {\n  it.only('starts empty', () => {})\n})\n",
+				"starts empty", "starts empty [focused] :2"),
+			Entry("a JavaScript suite focused as a whole", "src/cart.test.js",
+				"describe.only('Cart', () => {\n  it('starts empty', () => {})\n})\n",
+				"starts empty", "starts empty [focused] :2"),
+			Entry("a JavaScript test run once per row", "src/cart.test.js",
+				"describe('Cart', () => {\n  it.each([1, 2])('holds %i items', (count) => {})\n})\n",
+				"holds %i items", "holds %i items [each] :2"),
+			Entry("a JavaScript test run once per row of a template", "src/cart.test.js",
+				"describe('Cart', () => {\n  test.each`\n    count\n    ${1}\n  `('holds $count items', ({ count }) => {})\n})\n",
+				"holds $count items", "holds $count items [each] :2"),
+			Entry("a pytest test run once per parameter", "tests/test_cart.py",
+				"import pytest\n\n\n@pytest.mark.parametrize(\"count\", [1, 2])\ndef test_holds(count):\n    pass\n",
+				"test_holds", "test_holds [each] :5"),
+			Entry("a marked pytest test", "tests/test_cart.py",
+				"import pytest\n\n\n@pytest.mark.slow\n@pytest.mark.db(\"orders\")\n@pytest.mark.skip\ndef test_holds():\n    pass\n",
+				"test_holds [skipped]", "test_holds [skipped] :7 #slow #db"),
+		)
+
 		DescribeTable("shows the line of a spec in each framework",
 			func(file, contents, heading, listed string) {
 				writeFile(file, contents)

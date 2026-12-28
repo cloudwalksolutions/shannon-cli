@@ -45,5 +45,5 @@ func convertScenario(scenario *messages.Scenario) []spec {
 	if scenario == nil {
 		return nil
 	}
-	return []spec{{name: scenario.Name, line: int(scenario.Location.Line)}}
+	return []spec{{name: scenario.Name, line: int(scenario.Location.Line), tags: listTagNames(scenario.Tags)}}
 }

@@ -7,12 +7,15 @@ type specState string
 const (
 	enforced specState = ""
 	pending  specState = "pending"
+	skipped  specState = "skipped"
+	focused  specState = "focused"
 )
 
 type spec struct {
 	name  string
 	state specState
 	line  int
+	tags  []string
 }
 
 type suite struct {

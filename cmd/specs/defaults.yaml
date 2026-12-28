@@ -49,6 +49,42 @@ queries:
       (#any-of? @_function "it" "test")
       (#eq? @_modifier "todo")) @spec.pending
 
+    (call_expression
+      function: (identifier) @_function
+      arguments: (arguments . (_) @name)
+      (#any-of? @_function "fit" "ftest")) @spec.focused
+
+    (call_expression
+      function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier)
+      arguments: (arguments . (_) @name)
+      (#any-of? @_function "it" "test" "specify")
+      (#eq? @_modifier "only")) @spec.focused
+
+    (call_expression
+      function: (identifier) @_function
+      arguments: (arguments . (_) @name)
+      (#any-of? @_function "fdescribe" "fcontext")) @suite.focused
+
+    (call_expression
+      function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier)
+      arguments: (arguments . (_) @name)
+      (#any-of? @_function "describe" "context" "suite")
+      (#eq? @_modifier "only")) @suite.focused
+
+    (call_expression
+      function: (call_expression
+        function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier))
+      arguments: (arguments . (_) @name)
+      (#any-of? @_function "it" "test")
+      (#eq? @_modifier "each")) @spec.each
+
+    (call_expression
+      function: (call_expression
+        function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier))
+      arguments: (arguments . (_) @name)
+      (#eq? @_function "describe")
+      (#eq? @_modifier "each")) @suite.each
+
   pytest: |
     (class_definition
       name: (identifier) @name
@@ -59,18 +95,30 @@ queries:
       (#match? @name "^test")) @spec
 
     (decorated_definition
-      (decorator (call function: (attribute attribute: (identifier) @_mark)))
+      (decorator [
+        (attribute attribute: (identifier) @_mark)
+        (call function: (attribute attribute: (identifier) @_mark))])
       definition: (function_definition
         name: (identifier) @name
         (#match? @name "^test")) @spec.skipped
       (#any-of? @_mark "skip" "skipif"))
 
     (decorated_definition
-      (decorator (attribute attribute: (identifier) @_mark))
+      (decorator (call function: (attribute attribute: (identifier) @_mark)))
       definition: (function_definition
         name: (identifier) @name
-        (#match? @name "^test")) @spec.skipped
-      (#any-of? @_mark "skip" "skipif"))
+        (#match? @name "^test")) @spec.each
+      (#eq? @_mark "parametrize"))
+
+    (decorated_definition
+      (decorator [
+        (attribute object: (attribute attribute: (identifier) @_marks) attribute: (identifier) @tag)
+        (call function: (attribute object: (attribute attribute: (identifier) @_marks) attribute: (identifier) @tag))])
+      definition: (function_definition
+        name: (identifier) @name
+        (#match? @name "^test")) @spec
+      (#eq? @_marks "mark")
+      (#not-any-of? @tag "skip" "skipif" "parametrize"))
 
 manifests: [go.mod, package.json, pyproject.toml, setup.py, Pipfile]
 

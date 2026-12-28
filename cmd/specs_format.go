@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -52,13 +53,31 @@ func (f specsFormat) formatSuites(suites []suite, indent string) []string {
 	return lines
 }
 
+var statesAlwaysShown = []specState{pending, skipped}
+
 func (f specsFormat) formatSpec(listed spec) string {
 	formatted := listed.name
-	if listed.state != enforced {
+	if slices.Contains(statesAlwaysShown, listed.state) || (f.verbose && listed.state != enforced) {
 		formatted += " [" + string(listed.state) + "]"
 	}
-	if f.verbose {
-		formatted += fmt.Sprintf(" :%d", listed.line)
+	if !f.verbose {
+		return formatted
+	}
+	formatted += fmt.Sprintf(" :%d", listed.line)
+	for _, tag := range listed.tags {
+		formatted += " " + formatTag(tag)
 	}
 	return formatted
+}
+
+const (
+	tagMark     = "#"
+	gherkinMark = "@"
+)
+
+func formatTag(tag string) string {
+	if strings.HasPrefix(tag, gherkinMark) {
+		return tag
+	}
+	return tagMark + tag
 }

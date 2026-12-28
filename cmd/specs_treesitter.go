@@ -25,45 +25,66 @@ var grammars = map[string]func() *gotreesitter.Language{
 type treeSitterReader struct{}
 
 func (treeSitterReader) readSuites(read specFile) ([]suite, error) {
+	parsed, err := parseWithGrammar(read)
+	if err != nil {
+		return nil, err
+	}
+	captured, err := parsed.captureSpecs(read.query)
+	if err != nil {
+		return nil, err
+	}
+	outermostSpecs, suites := nestCapturedSpecs(mergeCapturedSpecs(captured), enforced)
+	suites = append([]suite{{name: read.stem(), specs: outermostSpecs}}, suites...)
+	return suites, parsed.checkSyntax()
+}
+
+func (f specFile) stem() string {
+	return strings.TrimSuffix(path.Base(f.path), path.Ext(f.path))
+}
+
+type parsedSource struct {
+	grammar *gotreesitter.Language
+	tree    *gotreesitter.Tree
+	source  []byte
+}
+
+func parseWithGrammar(read specFile) (parsedSource, error) {
 	loadGrammar, isKnown := grammars[read.grammar]
 	if !isKnown {
-		return nil, fmt.Errorf("no grammar named %q", read.grammar)
+		return parsedSource{}, fmt.Errorf("no grammar named %q", read.grammar)
 	}
 	grammar := loadGrammar()
-	query, err := gotreesitter.NewQuery(read.query, grammar)
-	if err != nil {
-		return nil, err
-	}
 	tree, err := gotreesitter.NewParser(grammar).Parse(read.source)
-	if err != nil {
-		return nil, err
-	}
-	var found []capturedSpec
-	matches := query.Exec(tree.RootNode(), grammar, read.source)
-	for match, more := matches.NextMatch(); more; match, more = matches.NextMatch() {
-		found = append(found, readCapturedSpec(match, read.source))
-	}
-	slices.SortFunc(found, func(one, other capturedSpec) int {
-		return cmp.Or(cmp.Compare(one.start, other.start), cmp.Compare(other.state, one.state))
-	})
-	outermostSpecs, suites := nestCapturedSpecs(found, enforced)
-	suites = append([]suite{{name: read.stem(), specs: outermostSpecs}}, suites...)
-	if tree.RootNode().HasError() {
-		return suites, errSyntax
-	}
-	return suites, nil
+	return parsedSource{grammar, tree, read.source}, err
 }
 
 var errSyntax = errors.New("it has a syntax error, so some specs may be missing")
 
-func (f specFile) stem() string {
-	return strings.TrimSuffix(path.Base(f.path), path.Ext(f.path))
+func (p parsedSource) checkSyntax() error {
+	if p.tree.RootNode().HasError() {
+		return errSyntax
+	}
+	return nil
+}
+
+func (p parsedSource) captureSpecs(written string) ([]capturedSpec, error) {
+	query, err := gotreesitter.NewQuery(written, p.grammar)
+	if err != nil {
+		return nil, err
+	}
+	var captured []capturedSpec
+	matches := query.Exec(p.tree.RootNode(), p.grammar, p.source)
+	for match, more := matches.NextMatch(); more; match, more = matches.NextMatch() {
+		captured = append(captured, readCapturedSpec(match, p.source))
+	}
+	return captured, nil
 }
 
 const (
 	suiteCapture = "suite"
 	specCapture  = "spec"
 	nameCapture  = "name"
+	tagCapture   = "tag"
 )
 
 type capturedSpec struct {
@@ -72,6 +93,8 @@ type capturedSpec struct {
 	state      specState
 	line       int
 	start, end uint32
+	tags       []string
+	tagStart   uint32
 }
 
 func readCapturedSpec(match gotreesitter.QueryMatch, source []byte) capturedSpec {
@@ -85,6 +108,8 @@ func readCapturedSpec(match gotreesitter.QueryMatch, source []byte) capturedSpec
 			read.line = int(captured.Node.StartPoint().Row) + 1
 		case nameCapture:
 			read.name = trimQuotes(captured.Node.Text(source))
+		case tagCapture:
+			read.tags, read.tagStart = []string{captured.Node.Text(source)}, captured.Node.StartByte()
 		}
 	}
 	return read
@@ -99,23 +124,43 @@ func trimQuotes(written string) string {
 	return written
 }
 
-func nestCapturedSpecs(found []capturedSpec, inherited specState) (specs []spec, suites []suite) {
-	for len(found) > 0 {
-		first, inside := found[0], 1
-		for inside < len(found) && found[inside].start < first.end {
+func mergeCapturedSpecs(captured []capturedSpec) []capturedSpec {
+	slices.SortFunc(captured, func(one, other capturedSpec) int {
+		return cmp.Or(
+			cmp.Compare(one.start, other.start),
+			cmp.Compare(other.state, one.state),
+			cmp.Compare(one.tagStart, other.tagStart),
+		)
+	})
+	var merged []capturedSpec
+	for _, each := range captured {
+		last := len(merged) - 1
+		if last < 0 || merged[last].start != each.start {
+			merged = append(merged, each)
+			continue
+		}
+		merged[last].tags = append(merged[last].tags, each.tags...)
+	}
+	return merged
+}
+
+func nestCapturedSpecs(captured []capturedSpec, inherited specState) (specs []spec, suites []suite) {
+	for len(captured) > 0 {
+		first, inside := captured[0], 1
+		for inside < len(captured) && captured[inside].start < first.end {
 			inside++
 		}
 		if first.state == enforced {
 			first.state = inherited
 		}
 		if first.isSuite {
-			nested := suite{name: first.name}
-			nested.specs, nested.suites = nestCapturedSpecs(found[1:inside], first.state)
+			nested := suite{name: first.name, line: first.line, tags: first.tags}
+			nested.specs, nested.suites = nestCapturedSpecs(captured[1:inside], first.state)
 			suites = append(suites, nested)
 		} else {
-			specs = append(specs, spec{name: first.name, state: first.state, line: first.line})
+			specs = append(specs, spec{name: first.name, state: first.state, line: first.line, tags: first.tags})
 		}
-		found = found[inside:]
+		captured = captured[inside:]
 	}
 	return specs, suites
 }
