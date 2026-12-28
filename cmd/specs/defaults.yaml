@@ -120,8 +120,6 @@ queries:
       (#eq? @_marks "mark")
       (#not-any-of? @tag "skip" "skipif" "parametrize"))
 
-skipped: [node_modules, vendor, dist, build, target, ".*"]
-
 largestFile: 1048576
 
 manifests: [go.mod, package.json, pyproject.toml, setup.py, Pipfile]

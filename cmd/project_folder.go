@@ -12,8 +12,6 @@ const (
 	maxFolderDepth = 2
 )
 
-var skippedFolders = []string{"node_modules", "vendor", "dist", "build", "target"}
-
 type folder struct {
 	project project
 	path    string
@@ -30,16 +28,12 @@ func (p project) listSubfolders(parent string, depth int) []folder {
 	var folders []folder
 	entries, _ := os.ReadDir(p.path(parent))
 	for _, entry := range entries {
-		if entry.IsDir() && !isSkippedFolder(entry.Name()) {
+		if entry.IsDir() && !loadProjectSettings().skipsFolder(entry.Name()) {
 			child := path.Join(parent, entry.Name())
 			folders = append(append(folders, folder{p, child}), p.listSubfolders(child, depth-1)...)
 		}
 	}
 	return folders
-}
-
-func isSkippedFolder(name string) bool {
-	return strings.HasPrefix(name, ".") || slices.Contains(skippedFolders, name)
 }
 
 func (f folder) has(pattern string) bool {

@@ -78,6 +78,7 @@ func (env Env) loadSpecSettings() loadedSpecSettings {
 	var loaded loadedSpecSettings
 	defaults, _ := specsFiles.ReadFile("specs/defaults.yaml")
 	_ = yaml.Unmarshal(defaults, &loaded.specSettings)
+	loaded.Skipped = loadProjectSettings().Skipped
 	loaded.overrideFrom(project(env.shannonHome().agentFolder()), userSpecSettings)
 	loaded.overrideFrom(project(env.Project), projectSpecSettings)
 	loaded.dropUnusableFrameworks()
