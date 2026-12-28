@@ -349,6 +349,57 @@ func TestRefund(t *testing.T) {
 		Entry("a file under __tests__", "src/__tests__/cart.js", "() => {}"),
 	)
 
+	It("names a JavaScript file with a syntax error and lists what it could read", func() {
+		writeFile("src/cart.test.js", "describe('Cart', () => {\n  it('starts empty', () => {})\n})\ndescribe('Till', () => {{{\n")
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(notices.String()).To(ContainSubstring("src/cart.test.js"))
+		Expect(shannon.output.String()).To(ContainSubstring("starts empty"))
+	})
+
+	It("lists a pytest file as its test classes and functions", func() {
+		writeFile("tests/test_cart.py", `import pytest
+
+
+class TestCart:
+    def test_starts_empty(self):
+        pass
+
+    @pytest.mark.skip(reason="later")
+    def test_takes_a_coupon(self):
+        pass
+
+    class TestAbroad:
+        def test_converts_currency(self):
+            pass
+
+    def build(self):
+        pass
+
+
+def test_loads():
+    pass
+
+
+def build_cart():
+    pass
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(notices.String()).To(BeEmpty())
+		Expect(shannon.output.String()).To(HaveSuffix(`unit
+    test_cart
+      test_loads
+    TestCart
+      test_starts_empty
+      test_takes_a_coupon [skipped]
+      TestAbroad
+        test_converts_currency
+`))
+	})
+
 	It("lists a Ginkgo suite as its containers and specs", func() {
 		writeFile("go.mod", "module example.test/shop\n")
 		writeFile("cart_test.go", `package shop_test

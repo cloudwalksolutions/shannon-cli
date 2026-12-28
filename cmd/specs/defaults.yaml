@@ -7,6 +7,7 @@ grammars:
   .mts: typescript
   .cts: typescript
   .tsx: tsx
+  .py: python
 
 queries:
   describe-it: |
@@ -48,6 +49,29 @@ queries:
       (#any-of? @_function "it" "test")
       (#eq? @_modifier "todo")) @spec.pending
 
+  pytest: |
+    (class_definition
+      name: (identifier) @name
+      (#match? @name "^Test")) @suite
+
+    (function_definition
+      name: (identifier) @name
+      (#match? @name "^test")) @spec
+
+    (decorated_definition
+      (decorator (call function: (attribute attribute: (identifier) @_mark)))
+      definition: (function_definition
+        name: (identifier) @name
+        (#match? @name "^test")) @spec.skipped
+      (#any-of? @_mark "skip" "skipif"))
+
+    (decorated_definition
+      (decorator (attribute attribute: (identifier) @_mark))
+      definition: (function_definition
+        name: (identifier) @name
+        (#match? @name "^test")) @spec.skipped
+      (#any-of? @_mark "skip" "skipif"))
+
 frameworks:
   - name: ginkgo
     reader: ginkgo
@@ -65,3 +89,7 @@ frameworks:
     files:
       - "*.{test,spec}.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"
       - "**/__tests__/**/*.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"
+  - name: pytest
+    reader: treesitter
+    query: pytest
+    files: ["test_*.py", "*_test.py"]

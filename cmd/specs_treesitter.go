@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -9,12 +10,14 @@ import (
 
 	"github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/javascript"
+	"github.com/odvcencio/gotreesitter/grammars/python"
 	"github.com/odvcencio/gotreesitter/grammars/tsx"
 	"github.com/odvcencio/gotreesitter/grammars/typescript"
 )
 
 var grammars = map[string]func() *gotreesitter.Language{
 	"javascript": javascript.Language,
+	"python":     python.Language,
 	"typescript": typescript.Language,
 	"tsx":        tsx.Language,
 }
@@ -40,10 +43,18 @@ func (treeSitterReader) readSuites(read specFile) ([]suite, error) {
 	for match, more := matches.NextMatch(); more; match, more = matches.NextMatch() {
 		found = append(found, readCapturedSpec(match, read.source))
 	}
-	slices.SortFunc(found, func(one, other capturedSpec) int { return cmp.Compare(one.start, other.start) })
+	slices.SortFunc(found, func(one, other capturedSpec) int {
+		return cmp.Or(cmp.Compare(one.start, other.start), cmp.Compare(other.state, one.state))
+	})
 	outermostSpecs, suites := nestCapturedSpecs(found, enforced)
-	return append([]suite{{name: read.stem(), specs: outermostSpecs}}, suites...), nil
+	suites = append([]suite{{name: read.stem(), specs: outermostSpecs}}, suites...)
+	if tree.RootNode().HasError() {
+		return suites, errSyntax
+	}
+	return suites, nil
 }
+
+var errSyntax = errors.New("it has a syntax error, so some specs may be missing")
 
 func (f specFile) stem() string {
 	return strings.TrimSuffix(path.Base(f.path), path.Ext(f.path))
