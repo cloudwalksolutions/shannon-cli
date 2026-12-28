@@ -53,6 +53,7 @@ func (f framework) readSuites(read specFile) ([]suite, error) {
 type specSettings struct {
 	Grammars   map[string]string
 	Queries    map[string]string
+	Manifests  []string
 	Layers     []layer
 	Frameworks []framework
 }

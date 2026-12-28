@@ -46,6 +46,15 @@ var _ = Describe("shannon specs", func() {
 		Expect(shannon.output.String()).To(BeEmpty())
 	})
 
+	It("refuses a second path", func() {
+		writeFile("shop/cart_test.go", "package shop\n")
+		writeFile("till/till_test.go", "package till\n")
+
+		Expect(shannon.Run("specs", "shop", "till")).To(MatchError(ContainSubstring("one path")))
+
+		Expect(shannon.output.String()).To(BeEmpty())
+	})
+
 	It("says so when the project has no specs", func() {
 		Expect(shannon.Run("specs")).To(MatchError(ContainSubstring("no specs")))
 
@@ -433,6 +442,38 @@ def build_cart():
 			Entry("an acceptance folder", "test/acceptance/cart_test.go", "acceptance"),
 		)
 
+		It("refuses a layer it does not know, naming the ones it does", func() {
+			writeFile("cart_test.go", goTest)
+
+			Expect(shannon.Run("specs", "--layer", "smoke")).To(MatchError(SatisfyAll(
+				ContainSubstring("smoke"),
+				ContainSubstring("unit, integration, acceptance, e2e"),
+			)))
+
+			Expect(shannon.output.String()).To(BeEmpty())
+		})
+
+		DescribeTable("lists only the layer asked for",
+			func(typed ...string) {
+				writeFile("shop/cart_test.go", goTest)
+				writeFile("shop/e2e/cart_test.go", goTest)
+
+				Expect(shannon.Run(typed...)).To(Succeed())
+
+				Expect(shannon.output.String()).To(Equal(".\n  e2e\n    shop\n      TestCart\n"))
+			},
+			Entry("before the path", "specs", "--layer", "e2e", "shop"),
+			Entry("after the path", "specs", "shop", "--layer", "e2e"),
+		)
+
+		It("says so when the layer asked for has no specs", func() {
+			writeFile("cart_test.go", goTest)
+
+			Expect(shannon.Run("specs", "--layer", "e2e")).To(MatchError(ContainSubstring("no e2e specs")))
+
+			Expect(shannon.output.String()).To(BeEmpty())
+		})
+
 		It("puts a suite in the layer it is tagged with", func() {
 			writeFile("features/cart.feature", "@e2e\nFeature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
 			writeFile("cart_test.go", ginkgoFile+`
@@ -459,6 +500,30 @@ var _ = Describe("a till", func() {
       Add an item
 `))
 		})
+	})
+
+	It("groups specs by the service they belong to", func() {
+		writeFile("tools_test.go", "package tools\n\nimport \"testing\"\n\nfunc TestTool(t *testing.T) {}\n")
+		writeFile("services/billing/go.mod", "module example.test/billing\n")
+		writeFile("services/billing/charge/charge_test.go", "package charge\n\nimport \"testing\"\n\nfunc TestCharge(t *testing.T) {}\n")
+		writeFile("web/package.json", "{}\n")
+		writeFile("web/src/cart.test.js", "describe('Cart', () => {\n  it('starts empty', () => {})\n})\n")
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(Equal(`.
+  unit
+    tools
+      TestTool
+services/billing
+  unit
+    charge
+      TestCharge
+web
+  unit
+    Cart
+      starts empty
+`))
 	})
 
 	It("lists a Ginkgo suite as its containers and specs", func() {

@@ -72,6 +72,8 @@ queries:
         (#match? @name "^test")) @spec.skipped
       (#any-of? @_mark "skip" "skipif"))
 
+manifests: [go.mod, package.json, pyproject.toml, setup.py, Pipfile]
+
 layers:
   - name: unit
   - name: integration

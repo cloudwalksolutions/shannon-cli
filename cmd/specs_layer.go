@@ -1,6 +1,10 @@
 package cmd
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
 
 type layer struct {
 	Name  string
@@ -15,6 +19,19 @@ func (l layer) matchesName(file string) bool {
 
 func (l layer) matchesTags(tags []string) bool {
 	return slices.ContainsFunc(tags, func(tag string) bool { return slices.Contains(l.Tags, tag) })
+}
+
+const everyLayer = ""
+
+func (s specSettings) checkLayer(name string) error {
+	var known []string
+	for _, each := range s.Layers {
+		known = append(known, each.Name)
+	}
+	if name == everyLayer || slices.Contains(known, name) {
+		return nil
+	}
+	return fmt.Errorf("there is no layer named %s: the layers are %s", name, strings.Join(known, ", "))
 }
 
 func (s specSettings) findLayer(file suiteFile, outermost suite) string {

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -8,50 +9,92 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 func listSpecs(args []string, env Env) error {
-	listed, err := project(env.Project).parseSpecArguments(args)
+	settings := loadSpecSettings()
+	asked, err := parseSpecRequest(args)
 	if err != nil {
 		return err
 	}
-	settings := loadSpecSettings()
-	files, unread, err := project(env.Project).readSuiteFiles(listed, settings)
+	if err := errors.Join(project(env.Project).checkListed(asked.listed), settings.checkLayer(asked.layer)); err != nil {
+		return err
+	}
+	files, unread, err := project(env.Project).readSuiteFiles(asked.listed, settings)
 	if err != nil {
 		return err
 	}
 	for _, each := range unread {
 		fmt.Fprintf(env.Stderr, "Could not read %s: %v\n", each.file, each.err)
 	}
-	if len(files) == 0 {
-		return fmt.Errorf("found no specs in %s", listed)
+	var services []service
+	for _, each := range project(env.Project).groupByService(files, settings.Manifests) {
+		each.layers = asked.keepLayers(settings.groupByLayer(each.files))
+		if len(each.layers) > 0 {
+			services = append(services, each)
+		}
 	}
-	fmt.Fprintln(env.Stdout, projectRoot)
-	for _, each := range settings.groupByLayer(files) {
-		for _, line := range each.format(indentStep) {
+	if len(services) == 0 {
+		return fmt.Errorf("found no %sspecs in %s", asked.describeLayer(), asked.listed)
+	}
+	for _, each := range services {
+		for _, line := range each.format() {
 			fmt.Fprintln(env.Stdout, line)
 		}
 	}
 	return nil
 }
 
-func (p project) parseSpecArguments(args []string) (listed string, err error) {
+type specRequest struct {
+	listed string
+	layer  string
+}
+
+func (r specRequest) keepLayers(layers []layer) []layer {
+	return slices.DeleteFunc(layers, func(each layer) bool {
+		return r.layer != everyLayer && r.layer != each.Name
+	})
+}
+
+func (r specRequest) describeLayer() string {
+	if r.layer == everyLayer {
+		return ""
+	}
+	return r.layer + " "
+}
+
+func parseSpecRequest(args []string) (specRequest, error) {
+	var asked specRequest
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	if err := flags.Parse(args[1:]); err != nil {
-		return "", err
+	flags.StringVar(&asked.layer, "layer", "", "")
+	var paths []string
+	for unparsed := args[1:]; len(unparsed) > 0; unparsed = flags.Args()[1:] {
+		if err := flags.Parse(unparsed); err != nil {
+			return asked, err
+		}
+		if flags.NArg() == 0 {
+			break
+		}
+		paths = append(paths, flags.Arg(0))
 	}
-	listed = projectRoot
-	if flags.NArg() > 0 {
-		listed = flags.Arg(0)
+	if len(paths) > 1 {
+		return asked, fmt.Errorf("shannon %s takes one path: %s", args[0], strings.Join(paths, " "))
 	}
+	asked.listed = append(paths, projectRoot)[0]
+	return asked, nil
+}
+
+func (p project) checkListed(listed string) error {
 	if !filepath.IsLocal(listed) {
-		return "", fmt.Errorf("cannot list the specs in %s: it is outside the project", listed)
+		return fmt.Errorf("cannot list the specs in %s: it is outside the project", listed)
 	}
 	if _, err := os.Stat(p.path(listed)); err != nil {
-		return "", fmt.Errorf("cannot list the specs in %s: %w", listed, err)
+		return fmt.Errorf("cannot list the specs in %s: %w", listed, err)
 	}
-	return listed, nil
+	return nil
 }
 
 type suiteFile struct {
