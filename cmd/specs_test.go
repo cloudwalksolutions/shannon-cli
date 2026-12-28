@@ -689,6 +689,72 @@ var _ = Describe("a charge", func() {
 		)
 	})
 
+	Describe("with --json", func() {
+		It("prints nothing but the error when there is nothing to list", func() {
+			Expect(shannon.Run("specs", "--json")).To(MatchError(ContainSubstring("no specs")))
+
+			Expect(shannon.output.String()).To(BeEmpty())
+		})
+
+		It("prints every service, layer, file, suite and spec with all that is known of each", func() {
+			writeFile("billing/go.mod", "module example.test/billing\n")
+			writeFile("billing/charge_test.go", ginkgoFile+`
+var _ = Describe("a charge", Label("payments"), func() {
+	When("the card is expired", func() {
+		It("is declined", func() {})
+	})
+	PIt("is retried once", Label("slow"), func() {})
+})
+`)
+
+			Expect(shannon.Run("specs", "--json")).To(Succeed())
+
+			Expect(shannon.output.String()).To(MatchJSON(`[{
+				"service": "billing",
+				"layers": [{
+					"layer": "unit",
+					"files": [{
+						"file": "billing/charge_test.go",
+						"framework": "ginkgo",
+						"suites": [{
+							"name": "a charge",
+							"line": 5,
+							"tags": ["payments"],
+							"specs": [{"name": "is retried once", "line": 9, "state": "pending", "tags": ["slow"]}],
+							"suites": [{
+								"name": "when the card is expired",
+								"line": 6,
+								"specs": [{"name": "is declined", "line": 7}]
+							}]
+						}]
+					}]
+				}]
+			}]`))
+		})
+	})
+
+	It("says with --json where a feature and each of its rules is written, and how each is tagged", func() {
+		writeFile("features/cart.feature", "@checkout\nFeature: Cart\n\n  @members\n  Rule: Members pay less\n\n    Scenario: A member pays\n      Given a member\n")
+
+		Expect(shannon.Run("specs", "--json")).To(Succeed())
+
+		Expect(shannon.output.String()).To(MatchJSON(`[{"service": ".", "layers": [{"layer": "acceptance", "files": [{
+			"file": "features/cart.feature",
+			"framework": "gherkin",
+			"suites": [{
+				"name": "Cart",
+				"line": 2,
+				"tags": ["@checkout"],
+				"suites": [{
+					"name": "Members pay less",
+					"line": 5,
+					"tags": ["@members"],
+					"specs": [{"name": "A member pays", "line": 7}]
+				}]
+			}]
+		}]}]}]`))
+	})
+
 	DescribeTable("leaves out folders that hold other people's code or tool output",
 		func(folder string) {
 			const goTest = "package %s\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n"

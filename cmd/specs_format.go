@@ -8,8 +8,20 @@ import (
 
 const indentStep = "  "
 
+type servicesFormat interface {
+	formatServices(listed []service) []string
+}
+
 type specsFormat struct {
 	verbose bool
+}
+
+func (f specsFormat) formatServices(listed []service) []string {
+	var lines []string
+	for _, each := range listed {
+		lines = append(lines, f.formatService(each)...)
+	}
+	return lines
 }
 
 func (f specsFormat) formatService(listed service) []string {

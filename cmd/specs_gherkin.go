@@ -14,7 +14,11 @@ func (gherkinReader) readSuites(read specFile) ([]suite, error) {
 	if err != nil || document.Feature == nil {
 		return nil, err
 	}
-	feature := suite{name: document.Feature.Name, tags: listTagNames(document.Feature.Tags)}
+	feature := suite{
+		name: document.Feature.Name,
+		line: int(document.Feature.Location.Line),
+		tags: listTagNames(document.Feature.Tags),
+	}
 	for _, child := range document.Feature.Children {
 		feature.specs = append(feature.specs, convertScenario(child.Scenario)...)
 		feature.suites = append(feature.suites, convertRule(child.Rule)...)
@@ -34,7 +38,7 @@ func convertRule(rule *messages.Rule) []suite {
 	if rule == nil {
 		return nil
 	}
-	converted := suite{name: rule.Name}
+	converted := suite{name: rule.Name, line: int(rule.Location.Line), tags: listTagNames(rule.Tags)}
 	for _, child := range rule.Children {
 		converted.specs = append(converted.specs, convertScenario(child.Scenario)...)
 	}
