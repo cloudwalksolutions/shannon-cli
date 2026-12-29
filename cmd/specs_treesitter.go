@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 
@@ -45,10 +44,6 @@ func (treeSitterReader) readSuites(read specFile) ([]suite, error) {
 	outermostSpecs, suites := nestCapturedSpecs(mergeCapturedSpecs(captured), enforced)
 	suites = append([]suite{{name: read.nameFileSuite(), specs: outermostSpecs}}, suites...)
 	return suites, parsed.findSyntaxError()
-}
-
-func (f specFile) nameFileSuite() string {
-	return strings.TrimSuffix(path.Base(f.path), path.Ext(f.path))
 }
 
 type parsedSource struct {

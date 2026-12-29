@@ -6,7 +6,9 @@ import (
 	"embed"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -30,6 +32,10 @@ type specFile struct {
 	source  []byte
 	grammar string
 	query   string
+}
+
+func (f specFile) nameFileSuite() string {
+	return strings.TrimSuffix(path.Base(f.path), path.Ext(f.path))
 }
 
 type framework struct {
