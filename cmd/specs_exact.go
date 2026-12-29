@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"os/exec"
@@ -69,8 +70,9 @@ type exactSuite struct {
 }
 
 type exactSpec struct {
-	file   string
-	suites []exactSuite
+	file        string
+	suites      []exactSuite
+	nameWritten string
 	spec
 }
 
@@ -158,8 +160,6 @@ func listWrittenSpecs(suites []suite, inside ...string) []writtenSpec {
 
 const generated specState = "each"
 
-const parameterMark = "["
-
 func (e exactSpec) isWrittenAs(written writtenSpec) bool {
 	if e.line > 0 {
 		return written.line == e.line
@@ -168,8 +168,7 @@ func (e exactSpec) isWrittenAs(written writtenSpec) bool {
 	for _, each := range e.suites {
 		inside = append(inside, each.name)
 	}
-	nameWritten, _, _ := strings.Cut(e.name, parameterMark)
-	return written.name == nameWritten && slices.Equal(written.inside, inside)
+	return written.name == cmp.Or(e.nameWritten, e.name) && slices.Equal(written.inside, inside)
 }
 
 func (e exactSpec) completeFrom(written []writtenSpec) spec {

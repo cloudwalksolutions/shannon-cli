@@ -2,7 +2,10 @@ package cmd
 
 import "strings"
 
-const pytestNameSeparator = "::"
+const (
+	pytestNameSeparator = "::"
+	pytestParameterMark = "["
+)
 
 type pytestCollection struct{}
 
@@ -13,7 +16,9 @@ func (pytestCollection) parseListing(printed []byte) ([]exactSpec, error) {
 		if len(names) < 2 {
 			continue
 		}
-		converted := exactSpec{file: names[0], spec: spec{name: names[len(names)-1]}}
+		name := names[len(names)-1]
+		nameWritten, _, _ := strings.Cut(name, pytestParameterMark)
+		converted := exactSpec{file: names[0], nameWritten: nameWritten, spec: spec{name: name}}
 		for _, name := range names[1 : len(names)-1] {
 			converted.suites = append(converted.suites, exactSuite{name: name})
 		}
