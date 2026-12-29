@@ -13,8 +13,8 @@ import (
 //go:embed defaults.yaml
 var defaults []byte
 
-// NewPlugin returns the plugin named vitest. Its lister parses what
-// vitest list --json --includeTaskLocation prints.
+// NewPlugin returns the plugin named vitest, which parses what
+// vitest list --json prints.
 func NewPlugin() specs.Plugin {
 	return specs.Plugin{Name: "vitest", Lister: lister{}, Defaults: defaults}
 }

@@ -1,6 +1,5 @@
 // Package pytest is the plugin for Python tests written for pytest. It reads
-// them through the treesitter plugin, with a query and grammar it ships as
-// settings.
+// them through the treesitter plugin.
 package pytest
 
 import (
@@ -13,8 +12,8 @@ import (
 //go:embed defaults.yaml
 var defaults []byte
 
-// NewPlugin returns the plugin named pytest. Its lister parses what
-// pytest --collect-only -q prints, one test id per line.
+// NewPlugin returns the plugin named pytest, which parses what
+// pytest --collect-only -q prints.
 func NewPlugin() specs.Plugin {
 	return specs.Plugin{Name: "pytest", Lister: lister{}, Defaults: defaults}
 }

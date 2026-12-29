@@ -16,10 +16,8 @@ import (
 //go:embed defaults.yaml
 var defaults []byte
 
-// NewPlugin returns the plugin named gotest. Its reader lists a file's Test
-// functions under a suite named after the package, with their t.Run subtests
-// and the named cases of the tables they loop over. Methods of testify
-// suites are not listed.
+// NewPlugin returns the plugin named gotest, which reads Test functions,
+// their t.Run subtests and their table cases.
 func NewPlugin() specs.Plugin {
 	return specs.Plugin{Name: "gotest", Reader: reader{}, Defaults: defaults}
 }

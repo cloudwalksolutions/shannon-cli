@@ -7,14 +7,10 @@ type State string
 
 // The states a spec can be written in.
 const (
-	// Enforced is a spec that runs.
 	Enforced State = ""
-	// Pending is a spec that is written but has no body to run yet.
-	Pending State = "pending"
-	// Skipped is a spec marked not to run.
-	Skipped State = "skipped"
-	// Focused is a spec marked to run alone.
-	Focused State = "focused"
+	Pending  State = "pending"
+	Skipped  State = "skipped"
+	Focused  State = "focused"
 	// Generated is a spec written once that the runner turns into several.
 	Generated State = "each"
 )
@@ -23,24 +19,20 @@ const (
 type Spec struct {
 	Name  string
 	State State
-	// Line is the one-based line the spec starts on, or zero when unknown.
-	Line int
-	Tags []string
+	Line  int
+	Tags  []string
 }
 
 // Suite is a named group of specs and of further suites.
 type Suite struct {
-	Name string
-	// Line is the one-based line the suite starts on, or zero when unknown.
+	Name   string
 	Line   int
 	Tags   []string
 	Suites []Suite
 	Specs  []Spec
 }
 
-// Add puts child inside the suite. A child holding no specs is added as a
-// spec of the same name, since a group with nothing in it is itself the
-// requirement.
+// Add puts child inside the suite, as a spec when it holds none itself.
 func (s *Suite) Add(child Suite) {
 	if child.CountSpecs() == 0 {
 		s.Specs = append(s.Specs, Spec{Name: child.Name, Line: child.Line})
@@ -49,15 +41,13 @@ func (s *Suite) Add(child Suite) {
 	s.Suites = append(s.Suites, child)
 }
 
-// AddChildrenOf puts the specs and suites of other directly inside the suite,
-// leaving out other itself.
+// AddChildrenOf puts what other holds inside the suite, without other itself.
 func (s *Suite) AddChildrenOf(other Suite) {
 	s.Specs = append(s.Specs, other.Specs...)
 	s.Suites = append(s.Suites, other.Suites...)
 }
 
-// MergeSuites joins suites that share a name at the same depth into one,
-// keeping the order each name first appears in.
+// MergeSuites joins suites that share a name at the same depth into one.
 func MergeSuites(suites []Suite) []Suite {
 	var merged []Suite
 	for _, each := range suites {

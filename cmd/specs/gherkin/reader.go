@@ -14,8 +14,7 @@ import (
 //go:embed defaults.yaml
 var defaults []byte
 
-// NewPlugin returns the plugin named gherkin. Its reader lists a feature as a
-// suite, each rule as a suite inside it and each scenario as a spec.
+// NewPlugin returns the plugin named gherkin, which reads feature files.
 func NewPlugin() specs.Plugin {
 	return specs.Plugin{Name: "gherkin", Reader: reader{}, Defaults: defaults}
 }

@@ -10,9 +10,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Pattern is one glob. In it, * matches within a folder, ** matches across
-// folders, ? matches one character and {a,b} matches either alternative.
-// A pattern with no slash matches in any folder.
+// Pattern is one glob: * stays within a folder, ** crosses folders, ? is one
+// character and {a,b} is either. With no slash it matches in any folder.
 type Pattern struct {
 	compiled *regexp.Regexp
 }

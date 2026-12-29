@@ -16,8 +16,7 @@ type Source struct {
 	text      []byte
 }
 
-// ParseSource parses text as the Go file named file. On a syntax error it
-// returns the error along with whatever could still be parsed.
+// ParseSource parses text as the Go file named file.
 func ParseSource(file string, text []byte) (Source, error) {
 	source := Source{Positions: token.NewFileSet(), text: text}
 	parsed, err := parser.ParseFile(source.Positions, file, text, 0)
@@ -45,8 +44,8 @@ func (s Source) Quote(written ast.Node) string {
 	return string(s.text[s.FindOffset(written.Pos()):s.FindOffset(written.End())])
 }
 
-// ReadName returns the value of written when it is a string literal, and its
-// source text otherwise, so a name built at run time is shown as written.
+// ReadName returns a string literal's value, and any other expression as
+// written.
 func (s Source) ReadName(written ast.Expr) string {
 	if literal, isLiteral := written.(*ast.BasicLit); isLiteral && literal.Kind == token.STRING {
 		if text, err := strconv.Unquote(literal.Value); err == nil {

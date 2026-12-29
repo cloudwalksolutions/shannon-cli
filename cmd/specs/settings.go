@@ -14,18 +14,16 @@ import (
 //go:embed defaults.yaml
 var defaults []byte
 
-// Framework is one settings entry saying which files belong to a testing
-// library and which plugin reads them. A file is read by the first entry
-// that matches it.
+// Framework is a settings entry: which files belong to a testing library
+// and which plugin reads them.
 type Framework struct {
 	Name string
 	// Reader names the plugin whose Reader reads the files.
-	Reader string
-	// Options is passed unread to the Reader with every file.
+	Reader  string
 	Options yaml.Node
 	Files   glob.Patterns
-	// Contains is text a file must hold to match, for telling apart
-	// libraries that share file names. Empty matches every file.
+	// Contains is text a file must hold, to tell apart libraries that
+	// share file names.
 	Contains string
 	// Layer is where the entry's suites go when no Layer claims them.
 	Layer  string
@@ -43,10 +41,8 @@ func (f Framework) readSuites(read File) ([]Suite, error) {
 	return f.reader.ReadSuites(read)
 }
 
-// Settings is everything that decides what a listing holds. Its exported
-// fields are the shape of a settings file; build one with LoadSettings.
+// Settings is the shape of a settings file; build one with LoadSettings.
 type Settings struct {
-	// PluginSettings holds each plugin's own section, keyed by plugin name.
 	PluginSettings map[string]yaml.Node `yaml:"plugins"`
 	// Skipped names the folders that are never walked.
 	Skipped glob.Patterns
@@ -61,22 +57,14 @@ type Settings struct {
 	plugins    []Plugin
 }
 
-// SettingsFile is one settings file as read from disk. Written may be JSON,
-// and an empty Written changes nothing.
+// SettingsFile is one settings file as read from disk.
 type SettingsFile struct {
 	Path    string
 	Written []byte
 }
 
-// LoadSettings layers the settings shipped by this package and by each
-// plugin, then the given files in order, each overriding what came before.
-// A framework or layer replaces the earlier one of the same name, a list
-// replaces the earlier list, and a plugin's own settings merge key by key.
-// Among shipped frameworks, those of an earlier plugin match first.
-//
-// It always returns usable settings. A file that cannot be read as settings
-// and a framework naming an unknown reader or lister, or carrying options its
-// reader rejects, are left out and returned as problems.
+// LoadSettings layers the shipped settings, then the given files in order.
+// What it had to leave out is returned as problems, never as a failure.
 func LoadSettings(plugins []Plugin, skipped glob.Patterns, own ...SettingsFile) (loaded Settings, problems []error) {
 	loaded.plugins = plugins
 	_ = loaded.overrideWithYAML(defaults)

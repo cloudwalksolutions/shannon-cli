@@ -40,12 +40,8 @@ func (p Project) findServiceFolder(file string, manifests []string) string {
 	return folder
 }
 
-// Service is a folder holding one of the manifests named in settings, with
-// the test files under it that belong to no deeper service. Files outside
-// every such folder belong to the service of the project root.
+// Service is a folder holding a manifest, with the test files under it.
 type Service struct {
-	// Folder is slash-separated and relative to the project root, which is
-	// itself written as a dot.
 	Folder string
 	Files  []SuiteFile
 	Layers []ListedLayer
