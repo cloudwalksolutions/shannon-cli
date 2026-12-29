@@ -7,7 +7,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -181,12 +180,11 @@ func (s specSettings) readSuiteFile(file, walked string) (suiteFile, error) {
 	if err != nil {
 		return suiteFile{path: file}, err
 	}
-	read := specFile{path: file, source: source, grammar: s.Grammars[path.Ext(file)]}
+	read := specFile{path: file, source: source}
 	reads, found := s.findFramework(read)
 	if !found {
 		return suiteFile{}, nil
 	}
-	read.query = s.Queries[reads.Query]
 	suites, err := reads.readSuites(read)
 	return suiteFile{path: file, framework: reads, suites: dropEmptySuites(suites)}, err
 }

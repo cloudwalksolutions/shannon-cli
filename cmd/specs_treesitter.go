@@ -4,8 +4,11 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/javascript"
@@ -30,14 +33,41 @@ func validateQuery(written string) (err error) {
 	return fmt.Errorf("no grammar can read its query: %w", err)
 }
 
-type treeSitterReader struct{}
+type treeSitterReader struct {
+	Grammars map[string]string
+	Queries  map[string]string
+}
 
-func (treeSitterReader) readSuites(read specFile) ([]suite, error) {
-	parsed, err := parseWithGrammar(read)
+type treeSitterOptions struct {
+	Query string
+}
+
+func readTreeSitterOptions(options yaml.Node) (asked treeSitterOptions, err error) {
+	if !options.IsZero() {
+		err = options.Decode(&asked)
+	}
+	return asked, err
+}
+
+func (t *treeSitterReader) validateOptions(options yaml.Node) error {
+	asked, err := readTreeSitterOptions(options)
+	if err != nil || asked.Query == "" {
+		return err
+	}
+	written, isKnown := t.Queries[asked.Query]
+	if !isKnown {
+		return fmt.Errorf("there is no query named %q", asked.Query)
+	}
+	return validateQuery(written)
+}
+
+func (t *treeSitterReader) readSuites(read specFile) ([]suite, error) {
+	asked, _ := readTreeSitterOptions(read.options)
+	parsed, err := t.parseWithGrammar(read)
 	if err != nil {
 		return nil, err
 	}
-	captured, err := parsed.captureSpecs(read.query)
+	captured, err := parsed.captureSpecs(t.Queries[asked.Query])
 	if err != nil {
 		return nil, err
 	}
@@ -52,10 +82,11 @@ type parsedSource struct {
 	source  []byte
 }
 
-func parseWithGrammar(read specFile) (parsedSource, error) {
-	loadGrammar, isKnown := grammars[read.grammar]
+func (t *treeSitterReader) parseWithGrammar(read specFile) (parsedSource, error) {
+	named := t.Grammars[path.Ext(read.path)]
+	loadGrammar, isKnown := grammars[named]
 	if !isKnown {
-		return parsedSource{}, fmt.Errorf("no grammar named %q", read.grammar)
+		return parsedSource{}, fmt.Errorf("no grammar named %q", named)
 	}
 	grammar := loadGrammar()
 	tree, err := gotreesitter.NewParser(grammar).Parse(read.source)

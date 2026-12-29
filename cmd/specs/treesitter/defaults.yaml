@@ -1,0 +1,103 @@
+plugins:
+  treesitter:
+    grammars:
+      .js: javascript
+      .jsx: javascript
+      .mjs: javascript
+      .cjs: javascript
+      .ts: typescript
+      .mts: typescript
+      .cts: typescript
+      .tsx: tsx
+    queries:
+      describe-it: |
+        (call_expression
+          function: (identifier) @_function
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "describe" "context" "suite")) @suite
+
+        (call_expression
+          function: (identifier) @_function
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "it" "test" "specify")) @spec
+
+        (call_expression
+          function: (identifier) @_function
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "xdescribe" "xcontext")) @suite.skipped
+
+        (call_expression
+          function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier)
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "describe" "context" "suite")
+          (#eq? @_modifier "skip")) @suite.skipped
+
+        (call_expression
+          function: (identifier) @_function
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "xit" "xtest" "xspecify")) @spec.skipped
+
+        (call_expression
+          function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier)
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "it" "test" "specify")
+          (#eq? @_modifier "skip")) @spec.skipped
+
+        (call_expression
+          function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier)
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "it" "test")
+          (#eq? @_modifier "todo")) @spec.pending
+
+        (call_expression
+          function: (identifier) @_function
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "fit" "ftest")) @spec.focused
+
+        (call_expression
+          function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier)
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "it" "test" "specify")
+          (#eq? @_modifier "only")) @spec.focused
+
+        (call_expression
+          function: (identifier) @_function
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "fdescribe" "fcontext")) @suite.focused
+
+        (call_expression
+          function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier)
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "describe" "context" "suite")
+          (#eq? @_modifier "only")) @suite.focused
+
+        (call_expression
+          function: (call_expression
+            function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier))
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "it" "test")
+          (#eq? @_modifier "each")) @spec.each
+
+        (call_expression
+          function: (call_expression
+            function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier))
+          arguments: (arguments . (_) @name)
+          (#eq? @_function "describe")
+          (#eq? @_modifier "each")) @suite.each
+
+frameworks:
+  - name: cypress
+    reader: treesitter
+    options: {query: describe-it}
+    files: ["*.cy.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"]
+    layer: e2e
+  - name: jest
+    reader: treesitter
+    options: {query: describe-it}
+    files:
+      - "*.{test,spec}.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"
+      - "**/__tests__/**/*.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"
+  - name: mocha
+    reader: treesitter
+    options: {query: describe-it}
+    files: ["**/test/**/*.{js,mjs,cjs,ts}"]

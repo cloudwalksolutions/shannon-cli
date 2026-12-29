@@ -14,7 +14,7 @@ import (
 type exactListing struct {
 	Command   []string
 	PerFolder bool `yaml:"perFolder"`
-	Format    string
+	Lister    string
 }
 
 type listingCommand struct {
@@ -76,22 +76,12 @@ type exactSpec struct {
 	spec
 }
 
-type exactFormat interface {
-	parseListing(printed []byte) ([]exactSpec, error)
-}
-
-var exactFormats = map[string]exactFormat{
-	"ginkgo-report":  ginkgoReport{},
-	"vitest-list":    vitestList{},
-	"pytest-collect": pytestCollection{},
-}
-
 func (c listingCommand) listSpecsByFile(p project) (map[string][]exactSpec, error) {
 	printed, err := c.run(p)
 	if err != nil {
 		return nil, err
 	}
-	listed, err := exactFormats[c.framework.Exact.Format].parseListing(printed)
+	listed, err := c.framework.lister.parseListing(printed)
 	byFile := map[string][]exactSpec{}
 	for _, each := range listed {
 		if file, isAskedFor := c.findFileReportedAs(each.file); isAskedFor {

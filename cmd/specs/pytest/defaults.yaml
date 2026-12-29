@@ -1,0 +1,48 @@
+plugins:
+  treesitter:
+    grammars:
+      .py: python
+    queries:
+      pytest: |
+        (class_definition
+          name: (identifier) @name
+          (#match? @name "^Test")) @suite
+
+        (function_definition
+          name: (identifier) @name
+          (#match? @name "^test")) @spec
+
+        (decorated_definition
+          (decorator [
+            (attribute attribute: (identifier) @_mark)
+            (call function: (attribute attribute: (identifier) @_mark))])
+          definition: (function_definition
+            name: (identifier) @name
+            (#match? @name "^test")) @spec.skipped
+          (#any-of? @_mark "skip" "skipif"))
+
+        (decorated_definition
+          (decorator (call function: (attribute attribute: (identifier) @_mark)))
+          definition: (function_definition
+            name: (identifier) @name
+            (#match? @name "^test")) @spec.each
+          (#eq? @_mark "parametrize"))
+
+        (decorated_definition
+          (decorator [
+            (attribute object: (attribute attribute: (identifier) @_marks) attribute: (identifier) @tag)
+            (call function: (attribute object: (attribute attribute: (identifier) @_marks) attribute: (identifier) @tag))])
+          definition: (function_definition
+            name: (identifier) @name
+            (#match? @name "^test")) @spec
+          (#eq? @_marks "mark")
+          (#not-any-of? @tag "skip" "skipif" "parametrize"))
+
+frameworks:
+  - name: pytest
+    reader: treesitter
+    options: {query: pytest}
+    files: ["test_*.py", "*_test.py"]
+    exact:
+      command: [pytest, --collect-only, -q]
+      lister: pytest

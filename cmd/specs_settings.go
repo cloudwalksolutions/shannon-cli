@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"embed"
 	"fmt"
-	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -20,18 +19,30 @@ type suiteReader interface {
 	readSuites(read specFile) ([]suite, error)
 }
 
-var suiteReaders = map[string]suiteReader{
-	"ginkgo":     ginkgoReader{},
-	"gherkin":    gherkinReader{},
-	"gotest":     goTestReader{},
-	"treesitter": treeSitterReader{},
+type optionsValidator interface {
+	validateOptions(options yaml.Node) error
+}
+
+type specLister interface {
+	parseListing(printed []byte) ([]exactSpec, error)
+}
+
+type specPlugin struct {
+	name     string
+	reader   suiteReader
+	lister   specLister
+	settings any
+}
+
+func (p specPlugin) readDefaults() []byte {
+	defaults, _ := specsFiles.ReadFile(path.Join("specs", p.name, "defaults.yaml"))
+	return defaults
 }
 
 type specFile struct {
 	path    string
 	source  []byte
-	grammar string
-	query   string
+	options yaml.Node
 }
 
 func (f specFile) nameFileSuite() string {
@@ -41,11 +52,13 @@ func (f specFile) nameFileSuite() string {
 type framework struct {
 	Name     string
 	Reader   string
+	Options  yaml.Node
 	Files    []glob
 	Contains string
-	Query    string
 	Layer    string
 	Exact    exactListing
+	reader   suiteReader
+	lister   specLister
 }
 
 func (f framework) matchesName(file string) bool {
@@ -57,18 +70,19 @@ func (f framework) matches(read specFile) bool {
 }
 
 func (f framework) readSuites(read specFile) ([]suite, error) {
-	return suiteReaders[f.Reader].readSuites(read)
+	read.options = f.Options
+	return f.reader.readSuites(read)
 }
 
 type specSettings struct {
-	Grammars    map[string]string
-	Queries     map[string]string
+	Plugins     map[string]yaml.Node
 	Skipped     []glob
 	LargestFile int64 `yaml:"largestFile"`
 	Manifests   []string
 	Fallback    string `yaml:"fallbackLayer"`
 	Layers      []layer
 	Frameworks  []framework
+	plugins     []specPlugin
 }
 
 const (
@@ -82,9 +96,12 @@ type loadedSpecSettings struct {
 }
 
 func (env Env) loadSpecSettings() loadedSpecSettings {
-	var loaded loadedSpecSettings
+	loaded := loadedSpecSettings{specSettings: specSettings{plugins: newSpecPlugins()}}
 	defaults, _ := specsFiles.ReadFile("specs/defaults.yaml")
-	_ = yaml.Unmarshal(defaults, &loaded.specSettings)
+	_ = loaded.overrideWithYAML(defaults)
+	for _, each := range slices.Backward(loaded.plugins) {
+		_ = loaded.overrideWithYAML(each.readDefaults())
+	}
 	loaded.Skipped = loadProjectSettings().Skipped
 	loaded.overrideFrom(project(env.shannonHome().agentFolder()), userSpecSettings)
 	loaded.overrideFrom(project(env.Project), projectSpecSettings)
@@ -93,30 +110,37 @@ func (env Env) loadSpecSettings() loadedSpecSettings {
 }
 
 func (l *loadedSpecSettings) dropUnusableFrameworks() {
-	l.Frameworks = slices.DeleteFunc(l.Frameworks, func(each framework) bool {
-		err := l.validateFramework(each)
+	var usable []framework
+	for _, each := range l.Frameworks {
+		resolved, err := l.resolveFramework(each)
 		if err != nil {
 			l.problems = append(l.problems, fmt.Errorf("left out the framework %s: %w", each.Name, err))
+			continue
 		}
-		return err != nil
-	})
+		usable = append(usable, resolved)
+	}
+	l.Frameworks = usable
 }
 
-func (s specSettings) validateFramework(checked framework) error {
-	if _, isKnown := suiteReaders[checked.Reader]; !isKnown {
-		return fmt.Errorf("there is no reader named %q", checked.Reader)
+func (s specSettings) findPlugin(name string) specPlugin {
+	at := slices.IndexFunc(s.plugins, func(each specPlugin) bool { return each.name == name })
+	if at < 0 {
+		return specPlugin{}
 	}
-	if _, isKnown := exactFormats[checked.Exact.Format]; !isKnown && len(checked.Exact.Command) > 0 {
-		return fmt.Errorf("there is no exact format named %q", checked.Exact.Format)
+	return s.plugins[at]
+}
+
+func (s specSettings) resolveFramework(written framework) (framework, error) {
+	if written.reader = s.findPlugin(written.Reader).reader; written.reader == nil {
+		return written, fmt.Errorf("there is no reader named %q", written.Reader)
 	}
-	if checked.Query == "" {
-		return nil
+	if written.lister = s.findPlugin(written.Exact.Lister).lister; written.lister == nil && len(written.Exact.Command) > 0 {
+		return written, fmt.Errorf("there is no lister named %q", written.Exact.Lister)
 	}
-	written, isKnown := s.Queries[checked.Query]
-	if !isKnown {
-		return fmt.Errorf("there is no query named %q", checked.Query)
+	if validates, takesOptions := written.reader.(optionsValidator); takesOptions {
+		return written, validates.validateOptions(written.Options)
 	}
-	return validateQuery(written)
+	return written, nil
 }
 
 func (l *loadedSpecSettings) overrideFrom(folder project, name string) {
@@ -124,19 +148,30 @@ func (l *loadedSpecSettings) overrideFrom(folder project, name string) {
 	if !exists {
 		return
 	}
-	var own specSettings
-	if err := yaml.Unmarshal([]byte(folder.readOrEmpty(file)), &own); err != nil {
+	if err := l.overrideWithYAML([]byte(folder.readOrEmpty(file))); err != nil {
 		l.problems = append(l.problems, fmt.Errorf("left out the settings in %s: %w", folder.path(file), err))
-		return
+	}
+}
+
+func (l *loadedSpecSettings) overrideWithYAML(written []byte) error {
+	var own specSettings
+	if err := yaml.Unmarshal(written, &own); err != nil {
+		return err
 	}
 	l.specSettings = l.overrideWith(own)
+	for _, each := range l.plugins {
+		if section, isSet := own.Plugins[each.name]; isSet && each.settings != nil {
+			if err := section.Decode(each.settings); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s specSettings) overrideWith(own specSettings) specSettings {
 	s.Frameworks = overrideNamed(s.Frameworks, own.Frameworks, func(each framework) string { return each.Name })
 	s.Layers = overrideNamed(s.Layers, own.Layers, func(each layer) string { return each.Name })
-	s.Grammars = overrideKeys(s.Grammars, own.Grammars)
-	s.Queries = overrideKeys(s.Queries, own.Queries)
 	s.Skipped = overrideList(s.Skipped, own.Skipped)
 	s.Manifests = overrideList(s.Manifests, own.Manifests)
 	s.LargestFile = cmp.Or(own.LargestFile, s.LargestFile)
@@ -149,12 +184,6 @@ func overrideList[entry any](shipped, own []entry) []entry {
 		return own
 	}
 	return shipped
-}
-
-func overrideKeys(shipped, own map[string]string) map[string]string {
-	merged := maps.Clone(shipped)
-	maps.Copy(merged, own)
-	return merged
 }
 
 func overrideNamed[entry any](shipped, own []entry, name func(entry) string) []entry {

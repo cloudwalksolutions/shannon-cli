@@ -1006,7 +1006,7 @@ tests/test_orders.py::TestCancelling::test_refunds
 			writeFile(".shannon/specs.yaml", `frameworks:
   - name: checks
     reader: treesitter
-    query: describe-it
+    options: {query: describe-it}
     files: ["*.check.js"]
     layer: e2e
 `)
@@ -1024,7 +1024,7 @@ tests/test_orders.py::TestCancelling::test_refunds
 		})
 
 		It("reads the files the user's settings add a framework for", func() {
-			writeUserSettings(`{"frameworks": [{"name": "checks", "reader": "treesitter", "query": "describe-it", "files": ["*.check.js"]}]}`)
+			writeUserSettings(`{"frameworks": [{"name": "checks", "reader": "treesitter", "options": {"query": "describe-it"}, "files": ["*.check.js"]}]}`)
 			writeFile("cart.check.js", check)
 
 			Expect(shannon.Run("specs", "--verbose")).To(Succeed())
@@ -1034,15 +1034,15 @@ tests/test_orders.py::TestCancelling::test_refunds
 		})
 
 		It("lets a project replace a framework the user or Shannon set", func() {
-			writeUserSettings(`{"frameworks": [{"name": "checks", "reader": "treesitter", "query": "describe-it", "files": ["*.check.js"]}]}`)
+			writeUserSettings(`{"frameworks": [{"name": "checks", "reader": "treesitter", "options": {"query": "describe-it"}, "files": ["*.check.js"]}]}`)
 			writeFile(".shannon/specs.yaml", `frameworks:
   - name: checks
     reader: treesitter
-    query: describe-it
+    options: {query: describe-it}
     files: ["*.verify.js"]
   - name: jest
     reader: treesitter
-    query: describe-it
+    options: {query: describe-it}
     files: ["*.jest.js"]
 `)
 			writeFile("cart.check.js", check)
@@ -1069,19 +1069,25 @@ tests/test_orders.py::TestCancelling::test_refunds
 			Entry("a reader Shannon does not have",
 				"frameworks:\n  - {name: checks, reader: mystery, files: [\"*.check\"]}\n", "checks", "mystery"),
 			Entry("a query nothing defines",
-				"grammars: {\".check\": javascript}\nframeworks:\n  - {name: checks, reader: treesitter, query: mystery, files: [\"*.check\"]}\n",
+				"plugins: {treesitter: {grammars: {\".check\": javascript}}}\nframeworks:\n  - {name: checks, reader: treesitter, options: {query: mystery}, files: [\"*.check\"]}\n",
 				"checks", "mystery"),
 			Entry("a query no grammar can read",
-				"grammars: {\".check\": javascript}\nqueries: {broken: \"(((\"}\nframeworks:\n  - {name: checks, reader: treesitter, query: broken, files: [\"*.check\"]}\n",
+				"plugins: {treesitter: {grammars: {\".check\": javascript}, queries: {broken: \"(((\"}}}\nframeworks:\n  - {name: checks, reader: treesitter, options: {query: broken}, files: [\"*.check\"]}\n",
 				"Settings", "checks"),
-			Entry("an exact listing in a format Shannon does not have",
-				"grammars: {\".check\": javascript}\nframeworks:\n  - name: checks\n    reader: treesitter\n    query: describe-it\n    files: [\"*.check\"]\n    exact: {command: [checks, list], format: mystery}\n",
+			Entry("options its reader cannot read",
+				"plugins: {treesitter: {grammars: {\".check\": javascript}}}\nframeworks:\n  - {name: checks, reader: treesitter, options: {query: [describe-it]}, files: [\"*.check\"]}\n",
+				"Settings", "checks"),
+			Entry("plugin settings the plugin cannot read",
+				"plugins: {treesitter: {grammars: [javascript]}}\n",
+				".shannon/specs.yaml"),
+			Entry("an exact listing by a lister Shannon does not have",
+				"plugins: {treesitter: {grammars: {\".check\": javascript}}}\nframeworks:\n  - name: checks\n    reader: treesitter\n    options: {query: describe-it}\n    files: [\"*.check\"]\n    exact: {command: [checks, list], lister: mystery}\n",
 				"checks", "mystery"),
 			Entry("a grammar Shannon does not have",
-				"grammars: {\".check\": cobol}\nframeworks:\n  - {name: checks, reader: treesitter, query: describe-it, files: [\"*.check\"]}\n",
+				"plugins: {treesitter: {grammars: {\".check\": cobol}}}\nframeworks:\n  - {name: checks, reader: treesitter, options: {query: describe-it}, files: [\"*.check\"]}\n",
 				"cart.check", "cobol"),
 			Entry("a query written for another grammar",
-				"grammars: {\".check\": javascript}\nframeworks:\n  - {name: checks, reader: treesitter, query: pytest, files: [\"*.check\"]}\n",
+				"plugins: {treesitter: {grammars: {\".check\": javascript}}}\nframeworks:\n  - {name: checks, reader: treesitter, options: {query: pytest}, files: [\"*.check\"]}\n",
 				"cart.check"),
 		)
 
@@ -1099,15 +1105,17 @@ tests/test_orders.py::TestCancelling::test_refunds
 				"layers:\n  - name: smoke\n    files: [\"**/smoke/**\"]\n",
 				"smoke/cart.test.js", ".\n  smoke\n    Cart\n      starts empty\n", "--layer", "smoke"),
 			Entry("a grammar and a query of its own",
-				`grammars: {".check": javascript}
-queries:
-  only-it: |
-    (call_expression
-      function: (identifier) @_function
-      arguments: (arguments . (_) @name)
-      (#eq? @_function "it")) @spec
+				`plugins:
+  treesitter:
+    grammars: {".check": javascript}
+    queries:
+      only-it: |
+        (call_expression
+          function: (identifier) @_function
+          arguments: (arguments . (_) @name)
+          (#eq? @_function "it")) @spec
 frameworks:
-  - {name: checks, reader: treesitter, query: only-it, files: ["*.check"]}
+  - {name: checks, reader: treesitter, options: {query: only-it}, files: ["*.check"]}
 `,
 				"cart.check", ".\n  unit\n    cart\n      starts empty\n    Till\n      starts closed\n"),
 			Entry("the folders to leave out",

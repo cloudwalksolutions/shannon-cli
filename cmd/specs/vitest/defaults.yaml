@@ -1,0 +1,11 @@
+frameworks:
+  - name: vitest
+    reader: treesitter
+    options: {query: describe-it}
+    files:
+      - "*.{test,spec}.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"
+      - "**/__tests__/**/*.{js,jsx,mjs,cjs,ts,mts,cts,tsx}"
+    contains: vitest
+    exact:
+      command: [npx, vitest, list, --json, --includeTaskLocation]
+      lister: vitest
