@@ -3,9 +3,9 @@ package cmd
 import (
 	"embed"
 	"regexp"
-	"slices"
 	"sync"
 
+	"github.com/cloudwalksolutions/shannon-cli/cmd/glob"
 	"gopkg.in/yaml.v3"
 )
 
@@ -31,7 +31,7 @@ type declaredRunner struct {
 }
 
 type projectSettings struct {
-	Skipped         []glob
+	Skipped         glob.Patterns
 	RunnerScripts   textPattern        `yaml:"runnerScripts"`
 	MarkerRunners   []markerFileRunner `yaml:"runnersByMarkerFile"`
 	DeclaredRunners []declaredRunner   `yaml:"runnersDeclaredInFile"`
@@ -43,7 +43,3 @@ var loadProjectSettings = sync.OnceValue(func() projectSettings {
 	_ = yaml.Unmarshal(defaults, &settings)
 	return settings
 })
-
-func (s projectSettings) skipsFolder(folder string) bool {
-	return slices.ContainsFunc(s.Skipped, func(pattern glob) bool { return pattern.matches(folder) })
-}

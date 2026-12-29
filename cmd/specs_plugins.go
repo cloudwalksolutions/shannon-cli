@@ -1,13 +1,22 @@
 package cmd
 
-func newSpecPlugins() []specPlugin {
-	treeSitter := &treeSitterReader{}
-	return []specPlugin{
-		{name: "ginkgo", reader: ginkgoReader{}, lister: ginkgoReport{}},
-		{name: "gotest", reader: goTestReader{}},
-		{name: "gherkin", reader: gherkinReader{}},
-		{name: "vitest", lister: vitestList{}},
-		{name: "pytest", lister: pytestCollection{}},
-		{name: "treesitter", reader: treeSitter, settings: treeSitter},
+import (
+	"github.com/cloudwalksolutions/shannon-cli/cmd/specs"
+	"github.com/cloudwalksolutions/shannon-cli/cmd/specs/gherkin"
+	"github.com/cloudwalksolutions/shannon-cli/cmd/specs/ginkgo"
+	"github.com/cloudwalksolutions/shannon-cli/cmd/specs/gotest"
+	"github.com/cloudwalksolutions/shannon-cli/cmd/specs/pytest"
+	"github.com/cloudwalksolutions/shannon-cli/cmd/specs/treesitter"
+	"github.com/cloudwalksolutions/shannon-cli/cmd/specs/vitest"
+)
+
+func newSpecPlugins() []specs.Plugin {
+	return []specs.Plugin{
+		ginkgo.NewPlugin(),
+		gotest.NewPlugin(),
+		gherkin.NewPlugin(),
+		vitest.NewPlugin(),
+		pytest.NewPlugin(),
+		treesitter.NewPlugin(),
 	}
 }

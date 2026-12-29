@@ -28,7 +28,7 @@ func (p project) listSubfolders(parent string, depth int) []folder {
 	var folders []folder
 	entries, _ := os.ReadDir(p.path(parent))
 	for _, entry := range entries {
-		if entry.IsDir() && !loadProjectSettings().skipsFolder(entry.Name()) {
+		if entry.IsDir() && !loadProjectSettings().Skipped.Match(entry.Name()) {
 			child := path.Join(parent, entry.Name())
 			folders = append(append(folders, folder{p, child}), p.listSubfolders(child, depth-1)...)
 		}

@@ -1,21 +1,30 @@
-package cmd
+package treesitter
 
 import (
 	"cmp"
+	_ "embed"
 	"errors"
 	"fmt"
 	"path"
 	"slices"
 	"strings"
 
-	"gopkg.in/yaml.v3"
-
+	"github.com/cloudwalksolutions/shannon-cli/cmd/specs"
 	"github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/javascript"
 	"github.com/odvcencio/gotreesitter/grammars/python"
 	"github.com/odvcencio/gotreesitter/grammars/tsx"
 	"github.com/odvcencio/gotreesitter/grammars/typescript"
+	"gopkg.in/yaml.v3"
 )
+
+//go:embed defaults.yaml
+var defaults []byte
+
+func NewPlugin() specs.Plugin {
+	created := &reader{}
+	return specs.Plugin{Name: "treesitter", Reader: created, Settings: created, Defaults: defaults}
+}
 
 var grammars = map[string]func() *gotreesitter.Language{
 	"javascript": javascript.Language,
@@ -33,46 +42,46 @@ func validateQuery(written string) (err error) {
 	return fmt.Errorf("no grammar can read its query: %w", err)
 }
 
-type treeSitterReader struct {
+type reader struct {
 	Grammars map[string]string
 	Queries  map[string]string
 }
 
-type treeSitterOptions struct {
+type options struct {
 	Query string
 }
 
-func readTreeSitterOptions(options yaml.Node) (asked treeSitterOptions, err error) {
-	if !options.IsZero() {
-		err = options.Decode(&asked)
+func readOptions(written yaml.Node) (asked options, err error) {
+	if !written.IsZero() {
+		err = written.Decode(&asked)
 	}
 	return asked, err
 }
 
-func (t *treeSitterReader) validateOptions(options yaml.Node) error {
-	asked, err := readTreeSitterOptions(options)
+func (r *reader) ValidateOptions(written yaml.Node) error {
+	asked, err := readOptions(written)
 	if err != nil || asked.Query == "" {
 		return err
 	}
-	written, isKnown := t.Queries[asked.Query]
+	query, isKnown := r.Queries[asked.Query]
 	if !isKnown {
 		return fmt.Errorf("there is no query named %q", asked.Query)
 	}
-	return validateQuery(written)
+	return validateQuery(query)
 }
 
-func (t *treeSitterReader) readSuites(read specFile) ([]suite, error) {
-	asked, _ := readTreeSitterOptions(read.options)
-	parsed, err := t.parseWithGrammar(read)
+func (r *reader) ReadSuites(read specs.File) ([]specs.Suite, error) {
+	asked, _ := readOptions(read.Options)
+	parsed, err := r.parseWithGrammar(read)
 	if err != nil {
 		return nil, err
 	}
-	captured, err := parsed.captureSpecs(t.Queries[asked.Query])
+	captured, err := parsed.captureSpecs(r.Queries[asked.Query])
 	if err != nil {
 		return nil, err
 	}
-	outermostSpecs, suites := nestCapturedSpecs(mergeCapturedSpecs(captured), enforced)
-	suites = append([]suite{{name: read.nameFileSuite(), specs: outermostSpecs}}, suites...)
+	outermostSpecs, suites := nestCapturedSpecs(mergeCapturedSpecs(captured), specs.Enforced)
+	suites = append([]specs.Suite{{Name: read.NameSuite(), Specs: outermostSpecs}}, suites...)
 	return suites, parsed.findSyntaxError()
 }
 
@@ -82,15 +91,15 @@ type parsedSource struct {
 	source  []byte
 }
 
-func (t *treeSitterReader) parseWithGrammar(read specFile) (parsedSource, error) {
-	named := t.Grammars[path.Ext(read.path)]
+func (r *reader) parseWithGrammar(read specs.File) (parsedSource, error) {
+	named := r.Grammars[path.Ext(read.Path)]
 	loadGrammar, isKnown := grammars[named]
 	if !isKnown {
 		return parsedSource{}, fmt.Errorf("no grammar named %q", named)
 	}
 	grammar := loadGrammar()
-	tree, err := gotreesitter.NewParser(grammar).Parse(read.source)
-	return parsedSource{grammar, tree, read.source}, err
+	tree, err := gotreesitter.NewParser(grammar).Parse(read.Source)
+	return parsedSource{grammar, tree, read.Source}, err
 }
 
 var errSyntax = errors.New("it has a syntax error, so some specs may be missing")
@@ -125,7 +134,7 @@ const (
 type capturedSpec struct {
 	isSuite    bool
 	name       string
-	state      specState
+	state      specs.State
 	line       int
 	start, end uint32
 	tags       []string
@@ -138,7 +147,7 @@ func readCapturedSpec(match gotreesitter.QueryMatch, source []byte) capturedSpec
 		kind, state, _ := strings.Cut(captured.Name, ".")
 		switch kind {
 		case suiteCapture, specCapture:
-			read.isSuite, read.state = kind == suiteCapture, specState(state)
+			read.isSuite, read.state = kind == suiteCapture, specs.State(state)
 			read.start, read.end = captured.Node.StartByte(), captured.Node.EndByte()
 			read.line = int(captured.Node.StartPoint().Row) + 1
 		case nameCapture:
@@ -179,23 +188,23 @@ func mergeCapturedSpecs(captured []capturedSpec) []capturedSpec {
 	return merged
 }
 
-func nestCapturedSpecs(captured []capturedSpec, inherited specState) (specs []spec, suites []suite) {
+func nestCapturedSpecs(captured []capturedSpec, inherited specs.State) (listed []specs.Spec, suites []specs.Suite) {
 	for len(captured) > 0 {
 		first, inside := captured[0], 1
 		for inside < len(captured) && captured[inside].start < first.end {
 			inside++
 		}
-		if first.state == enforced {
+		if first.state == specs.Enforced {
 			first.state = inherited
 		}
 		if first.isSuite {
-			nested := suite{name: first.name, line: first.line, tags: first.tags}
-			nested.specs, nested.suites = nestCapturedSpecs(captured[1:inside], first.state)
+			nested := specs.Suite{Name: first.name, Line: first.line, Tags: first.tags}
+			nested.Specs, nested.Suites = nestCapturedSpecs(captured[1:inside], first.state)
 			suites = append(suites, nested)
 		} else {
-			specs = append(specs, spec{name: first.name, state: first.state, line: first.line, tags: first.tags})
+			listed = append(listed, specs.Spec{Name: first.name, State: first.state, Line: first.line, Tags: first.tags})
 		}
 		captured = captured[inside:]
 	}
-	return specs, suites
+	return listed, suites
 }

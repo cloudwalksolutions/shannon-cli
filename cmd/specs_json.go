@@ -1,6 +1,10 @@
 package cmd
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/cloudwalksolutions/shannon-cli/cmd/specs"
+)
 
 type jsonService struct {
 	Service string      `json:"service"`
@@ -27,20 +31,20 @@ type jsonSuite struct {
 }
 
 type jsonSpec struct {
-	Name  string    `json:"name"`
-	Line  int       `json:"line,omitempty"`
-	State specState `json:"state,omitempty"`
-	Tags  []string  `json:"tags,omitempty"`
+	Name  string      `json:"name"`
+	Line  int         `json:"line,omitempty"`
+	State specs.State `json:"state,omitempty"`
+	Tags  []string    `json:"tags,omitempty"`
 }
 
 type specsJSON struct{}
 
-func (specsJSON) formatServices(listed []service) []string {
+func (specsJSON) formatServices(listed []specs.Service) []string {
 	services := []jsonService{}
 	for _, each := range listed {
-		converted := jsonService{Service: each.folder}
-		for _, layer := range each.layers {
-			converted.Layers = append(converted.Layers, jsonLayer{layer.Name, convertFilesToJSON(layer.files)})
+		converted := jsonService{Service: each.Folder}
+		for _, layer := range each.Layers {
+			converted.Layers = append(converted.Layers, jsonLayer{layer.Name, convertFilesToJSON(layer.Files)})
 		}
 		services = append(services, converted)
 	}
@@ -48,22 +52,22 @@ func (specsJSON) formatServices(listed []service) []string {
 	return []string{string(encoded)}
 }
 
-func convertFilesToJSON(files []suiteFile) []jsonFile {
+func convertFilesToJSON(files []specs.SuiteFile) []jsonFile {
 	var converted []jsonFile
 	for _, each := range files {
-		converted = append(converted, jsonFile{each.path, each.framework.Name, convertSuitesToJSON(each.suites)})
+		converted = append(converted, jsonFile{each.Path, each.Framework.Name, convertSuitesToJSON(each.Suites)})
 	}
 	return converted
 }
 
-func convertSuitesToJSON(suites []suite) []jsonSuite {
+func convertSuitesToJSON(suites []specs.Suite) []jsonSuite {
 	var converted []jsonSuite
 	for _, each := range suites {
-		specs := []jsonSpec{}
-		for _, listed := range each.specs {
-			specs = append(specs, jsonSpec{listed.name, listed.line, listed.state, listed.tags})
+		listed := []jsonSpec{}
+		for _, written := range each.Specs {
+			listed = append(listed, jsonSpec{written.Name, written.Line, written.State, written.Tags})
 		}
-		converted = append(converted, jsonSuite{each.name, each.line, each.tags, specs, convertSuitesToJSON(each.suites)})
+		converted = append(converted, jsonSuite{each.Name, each.Line, each.Tags, listed, convertSuitesToJSON(each.Suites)})
 	}
 	return converted
 }
