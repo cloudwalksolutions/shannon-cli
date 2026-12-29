@@ -16,7 +16,7 @@ type goSource struct {
 	positions *token.FileSet
 }
 
-func (s goSource) offset(position token.Pos) int {
+func (s goSource) findOffset(position token.Pos) int {
 	return s.positions.PositionFor(position, false).Offset
 }
 
@@ -29,7 +29,7 @@ func (s goSource) findLineOf(written ast.Node) int {
 }
 
 func (s goSource) quote(written ast.Node) string {
-	return string(s.source[s.offset(written.Pos()):s.offset(written.End())])
+	return string(s.source[s.findOffset(written.Pos()):s.findOffset(written.End())])
 }
 
 func (s goSource) readName(written ast.Expr) string {

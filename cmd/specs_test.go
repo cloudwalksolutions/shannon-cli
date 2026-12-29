@@ -850,6 +850,9 @@ tests/test_orders.py::TestCancelling::test_refunds
 			scriptSpyTools(runner, reply{Prefix: "test", OutToFileIn: "-ginkgo.json-report=", Out: fmt.Sprintf(`[{"SpecReports": [
 				{"LeafNodeType": "It", "LeafNodeText": "holds a book", "State": "passed",
 					"LeafNodeLocation": {"FileName": %q, "LineNumber": 30},
+					"ContainerHierarchyTexts": [], "ContainerHierarchyLabels": [], "ContainerHierarchyLocations": []},
+				{"LeafNodeType": "It", "LeafNodeText": "is shared from another package", "State": "passed",
+					"LeafNodeLocation": {"FileName": "/elsewhere/shared_test.go", "LineNumber": 4},
 					"ContainerHierarchyTexts": [], "ContainerHierarchyLabels": [], "ContainerHierarchyLocations": []}
 			]}]`, filepath.Join(shannon.Project, "shop", "cart_test.go"))})
 

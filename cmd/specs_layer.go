@@ -23,7 +23,7 @@ func (l layer) matchesTags(tags []string) bool {
 
 const everyLayer = ""
 
-func (s specSettings) checkLayer(name string) error {
+func (s specSettings) validateLayer(name string) error {
 	var known []string
 	for _, each := range s.Layers {
 		known = append(known, each.Name)

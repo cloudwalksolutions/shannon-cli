@@ -23,7 +23,7 @@ func listSpecs(args []string, env Env) error {
 		fmt.Fprintf(env.Stderr, "Settings: %v\n", problem)
 	}
 	settings := loaded.specSettings
-	if err := errors.Join(project(env.Project).checkListed(asked.listed), settings.checkLayer(asked.layer)); err != nil {
+	if err := errors.Join(project(env.Project).validatePath(asked.listed), settings.validateLayer(asked.layer)); err != nil {
 		return err
 	}
 	reading := project(env.Project).readSuiteFiles(asked.listed, settings)
@@ -106,7 +106,7 @@ func parseSpecRequest(args []string) (specRequest, error) {
 	return asked, nil
 }
 
-func (p project) checkListed(listed string) error {
+func (p project) validatePath(listed string) error {
 	if !filepath.IsLocal(listed) {
 		return fmt.Errorf("cannot list the specs in %s: it is outside the project", listed)
 	}
@@ -145,7 +145,7 @@ func (p project) readSuiteFiles(listed string, settings specSettings) suiteReadi
 	var reading suiteReading
 	start := p.path(listed)
 	_ = filepath.WalkDir(start, func(walked string, entry fs.DirEntry, err error) error {
-		file := p.locate(walked)
+		file := p.relativize(walked)
 		switch {
 		case err != nil:
 			reading.add(suiteFile{path: file}, err)
@@ -160,7 +160,7 @@ func (p project) readSuiteFiles(listed string, settings specSettings) suiteReadi
 	return reading
 }
 
-func (p project) locate(walked string) string {
+func (p project) relativize(walked string) string {
 	located, _ := filepath.Rel(string(p), walked)
 	return filepath.ToSlash(located)
 }

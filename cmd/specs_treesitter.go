@@ -22,7 +22,7 @@ var grammars = map[string]func() *gotreesitter.Language{
 	"tsx":        tsx.Language,
 }
 
-func checkQuery(written string) (err error) {
+func validateQuery(written string) (err error) {
 	for _, loadGrammar := range grammars {
 		if _, err = gotreesitter.NewQuery(written, loadGrammar()); err == nil {
 			return nil
@@ -43,11 +43,11 @@ func (treeSitterReader) readSuites(read specFile) ([]suite, error) {
 		return nil, err
 	}
 	outermostSpecs, suites := nestCapturedSpecs(mergeCapturedSpecs(captured), enforced)
-	suites = append([]suite{{name: read.stem(), specs: outermostSpecs}}, suites...)
-	return suites, parsed.checkSyntax()
+	suites = append([]suite{{name: read.nameFileSuite(), specs: outermostSpecs}}, suites...)
+	return suites, parsed.findSyntaxError()
 }
 
-func (f specFile) stem() string {
+func (f specFile) nameFileSuite() string {
 	return strings.TrimSuffix(path.Base(f.path), path.Ext(f.path))
 }
 
@@ -69,7 +69,7 @@ func parseWithGrammar(read specFile) (parsedSource, error) {
 
 var errSyntax = errors.New("it has a syntax error, so some specs may be missing")
 
-func (p parsedSource) checkSyntax() error {
+func (p parsedSource) findSyntaxError() error {
 	if p.tree.RootNode().HasError() {
 		return errSyntax
 	}

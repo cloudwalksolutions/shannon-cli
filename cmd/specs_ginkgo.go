@@ -21,7 +21,7 @@ type ginkgoNode struct {
 	Nodes   []ginkgoNode
 }
 
-func (n ginkgoNode) state() specState {
+func (n ginkgoNode) findState() specState {
 	if n.Pending {
 		return pending
 	}
@@ -52,7 +52,7 @@ func (ginkgoReader) readSuites(read specFile) ([]suite, error) {
 	encoded, _ := json.Marshal(outlined)
 	_ = json.Unmarshal(encoded, &nodes)
 	ast.Inspect(parsed, file.recordComputedText)
-	return file.toSuite(ginkgoNode{Nodes: nodes}).suites, nil
+	return file.convertToSuite(ginkgoNode{Nodes: nodes}).suites, nil
 }
 
 func (f ginkgoFile) recordComputedText(node ast.Node) bool {
@@ -61,12 +61,12 @@ func (f ginkgoFile) recordComputedText(node ast.Node) bool {
 		return true
 	}
 	if _, isLiteral := call.Args[0].(*ast.BasicLit); !isLiteral {
-		f.computedText[f.offset(call.Pos())] = f.quote(call.Args[0])
+		f.computedText[f.findOffset(call.Pos())] = f.quote(call.Args[0])
 	}
 	return true
 }
 
-func (f ginkgoFile) title(n ginkgoNode) string {
+func (f ginkgoFile) wordTitle(n ginkgoNode) string {
 	text := n.Text
 	if computed, isComputed := f.computedText[n.Start]; isComputed {
 		text = computed
@@ -77,14 +77,14 @@ func (f ginkgoFile) title(n ginkgoNode) string {
 	return text
 }
 
-func (f ginkgoFile) toSuite(n ginkgoNode) suite {
-	converted := suite{name: f.title(n), line: f.findLine(n.Start), tags: n.Labels}
+func (f ginkgoFile) convertToSuite(n ginkgoNode) suite {
+	converted := suite{name: f.wordTitle(n), line: f.findLine(n.Start), tags: n.Labels}
 	for _, child := range n.Nodes {
 		if child.Spec {
-			converted.specs = append(converted.specs, spec{name: f.title(child), state: child.state(), line: f.findLine(child.Start), tags: child.Labels})
+			converted.specs = append(converted.specs, spec{name: f.wordTitle(child), state: child.findState(), line: f.findLine(child.Start), tags: child.Labels})
 			continue
 		}
-		converted.suites = append(converted.suites, f.toSuite(child))
+		converted.suites = append(converted.suites, f.convertToSuite(child))
 	}
 	return converted
 }

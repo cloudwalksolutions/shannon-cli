@@ -36,14 +36,14 @@ func (ginkgoReport) parseListing(printed []byte) ([]exactSpec, error) {
 	for _, run := range suitesRun {
 		for _, reported := range run.SpecReports {
 			if reported.LeafNodeType == ginkgoSpecNode {
-				listed = append(listed, reported.toExactSpec())
+				listed = append(listed, reported.convertToExactSpec())
 			}
 		}
 	}
 	return listed, nil
 }
 
-func (r ginkgoSpecReport) toExactSpec() exactSpec {
+func (r ginkgoSpecReport) convertToExactSpec() exactSpec {
 	converted := exactSpec{file: r.LeafNodeLocation.FileName, spec: spec{
 		name: r.LeafNodeText,
 		line: r.LeafNodeLocation.LineNumber,

@@ -88,7 +88,7 @@ func (env Env) loadSpecSettings() loadedSpecSettings {
 
 func (l *loadedSpecSettings) dropUnusableFrameworks() {
 	l.Frameworks = slices.DeleteFunc(l.Frameworks, func(each framework) bool {
-		err := l.checkFramework(each)
+		err := l.validateFramework(each)
 		if err != nil {
 			l.problems = append(l.problems, fmt.Errorf("left out the framework %s: %w", each.Name, err))
 		}
@@ -96,7 +96,7 @@ func (l *loadedSpecSettings) dropUnusableFrameworks() {
 	})
 }
 
-func (s specSettings) checkFramework(checked framework) error {
+func (s specSettings) validateFramework(checked framework) error {
 	if _, isKnown := suiteReaders[checked.Reader]; !isKnown {
 		return fmt.Errorf("there is no reader named %q", checked.Reader)
 	}
@@ -110,7 +110,7 @@ func (s specSettings) checkFramework(checked framework) error {
 	if !isKnown {
 		return fmt.Errorf("there is no query named %q", checked.Query)
 	}
-	return checkQuery(written)
+	return validateQuery(written)
 }
 
 func (l *loadedSpecSettings) overrideFrom(folder project, name string) {
