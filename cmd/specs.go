@@ -34,7 +34,7 @@ func listSpecs(args []string, env Env) error {
 	for _, each := range project(env.Project).groupByService(reading.files, settings.Manifests) {
 		if asked.exact {
 			var problems []error
-			each.files, problems = each.listExactly(project(env.Project))
+			each.files, problems = each.askRunnersForSpecs(project(env.Project))
 			for _, problem := range problems {
 				fmt.Fprintf(env.Stderr, "Exact: %v\n", problem)
 			}

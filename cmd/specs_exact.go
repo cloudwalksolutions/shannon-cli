@@ -16,14 +16,14 @@ type exactListing struct {
 	Format    string
 }
 
-type exactRun struct {
+type listingCommand struct {
 	framework framework
 	folder    string
 	files     []string
 }
 
-func (s service) planExactRuns() []exactRun {
-	var runs []exactRun
+func (s service) planListingCommands() []listingCommand {
+	var commands []listingCommand
 	for _, file := range s.files {
 		if len(file.framework.Exact.Command) == 0 {
 			continue
@@ -32,27 +32,27 @@ func (s service) planExactRuns() []exactRun {
 		if file.framework.Exact.PerFolder {
 			folder = path.Dir(file.path)
 		}
-		at := slices.IndexFunc(runs, func(each exactRun) bool {
+		at := slices.IndexFunc(commands, func(each listingCommand) bool {
 			return each.framework.Name == file.framework.Name && each.folder == folder
 		})
 		if at < 0 {
-			at, runs = len(runs), append(runs, exactRun{framework: file.framework, folder: folder})
+			at, commands = len(commands), append(commands, listingCommand{framework: file.framework, folder: folder})
 		}
-		runs[at].files = append(runs[at].files, file.path)
+		commands[at].files = append(commands[at].files, file.path)
 	}
-	return runs
+	return commands
 }
 
 const reportPlaceholder = "{report}"
 
-func (r exactRun) execute(p project) ([]byte, error) {
+func (c listingCommand) run(p project) ([]byte, error) {
 	report := filepath.Join(os.TempDir(), fmt.Sprintf("shannon-specs-%d.json", os.Getpid()))
 	defer func() { _ = os.Remove(report) }()
-	written := strings.Join(r.framework.Exact.Command, "\n")
+	written := strings.Join(c.framework.Exact.Command, "\n")
 	typed := strings.Split(strings.ReplaceAll(written, reportPlaceholder, report), "\n")
-	runner := exec.Command(typed[0], typed[1:]...)
-	runner.Dir = p.path(r.folder)
-	printed, err := runner.Output()
+	started := exec.Command(typed[0], typed[1:]...)
+	started.Dir = p.path(c.folder)
+	printed, err := started.Output()
 	if err != nil {
 		return nil, err
 	}
@@ -84,38 +84,38 @@ var exactFormats = map[string]exactFormat{
 	"pytest-collect": pytestCollection{},
 }
 
-func (r exactRun) listSpecsByFile(p project) (map[string][]exactSpec, error) {
-	printed, err := r.execute(p)
+func (c listingCommand) listSpecsByFile(p project) (map[string][]exactSpec, error) {
+	printed, err := c.run(p)
 	if err != nil {
 		return nil, err
 	}
-	listed, err := exactFormats[r.framework.Exact.Format].parseListing(printed)
+	listed, err := exactFormats[c.framework.Exact.Format].parseListing(printed)
 	byFile := map[string][]exactSpec{}
 	for _, each := range listed {
-		if file, isOfRun := r.findFileReportedAs(each.file); isOfRun {
+		if file, isAskedFor := c.findFileReportedAs(each.file); isAskedFor {
 			byFile[file] = append(byFile[file], each)
 		}
 	}
 	return byFile, err
 }
 
-func (r exactRun) findFileReportedAs(reported string) (file string, isOfRun bool) {
+func (c listingCommand) findFileReportedAs(reported string) (file string, isAskedFor bool) {
 	reported = filepath.ToSlash(reported)
-	at := slices.IndexFunc(r.files, func(each string) bool {
-		return each == path.Join(r.folder, reported) || strings.HasSuffix(reported, "/"+each)
+	at := slices.IndexFunc(c.files, func(each string) bool {
+		return each == path.Join(c.folder, reported) || strings.HasSuffix(reported, "/"+each)
 	})
 	if at < 0 {
 		return "", false
 	}
-	return r.files[at], true
+	return c.files[at], true
 }
 
-func (s service) listExactly(p project) (files []suiteFile, problems []error) {
+func (s service) askRunnersForSpecs(p project) (files []suiteFile, problems []error) {
 	files = slices.Clone(s.files)
-	for _, run := range s.planExactRuns() {
-		listed, err := run.listSpecsByFile(p)
+	for _, command := range s.planListingCommands() {
+		listed, err := command.listSpecsByFile(p)
 		if err != nil {
-			problems = append(problems, fmt.Errorf("could not ask %s for its specs in %s, so they are listed as written: %w", run.framework.Name, run.folder, err))
+			problems = append(problems, fmt.Errorf("could not ask %s for its specs in %s, so they are listed as written: %w", command.framework.Name, command.folder, err))
 			continue
 		}
 		for at, file := range files {
@@ -134,7 +134,7 @@ func (f suiteFile) nestExactSpecs(listed []exactSpec) []suite {
 		if len(each.suites) == 0 {
 			each.suites = []exactSuite{{name: specFile{path: f.path}.nameFileSuite()}}
 		}
-		outermost.nest(each.suites, each.completeFrom(written))
+		outermost.nestSpec(each.suites, each.completeFrom(written))
 	}
 	return outermost.suites
 }
@@ -188,7 +188,7 @@ func (e exactSpec) completeFrom(written []writtenSpec) spec {
 	return completed
 }
 
-func (s *suite) nest(inside []exactSuite, listed spec) {
+func (s *suite) nestSpec(inside []exactSuite, listed spec) {
 	if len(inside) == 0 {
 		s.specs = append(s.specs, listed)
 		return
@@ -197,5 +197,5 @@ func (s *suite) nest(inside []exactSuite, listed spec) {
 	if at < 0 {
 		at, s.suites = len(s.suites), append(s.suites, suite{name: inside[0].name, line: inside[0].line, tags: inside[0].tags})
 	}
-	s.suites[at].nest(inside[1:], listed)
+	s.suites[at].nestSpec(inside[1:], listed)
 }
