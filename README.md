@@ -248,17 +248,32 @@ layers:
 frameworks:
   - name: checks
     reader: treesitter
-    query: describe-it
+    options: {query: describe-it}
     files: ["*.check.ts"]
     layer: e2e
     exact:
       command: [npx, vitest, list, --json, --includeTaskLocation]
-      format: vitest-list
+      lister: vitest
 ```
 
 `exact` is optional: the command `--exact` runs in the service's folder (or with `perFolder: true`,
-in each folder holding such files) and the format of what it prints: `ginkgo-report`, `vitest-list`
-or `pytest-collect`. `{report}` in the command stands for a file the runner writes its listing to.
+in each folder holding such files) and the lister that reads what it prints: `ginkgo`, `vitest` or
+`pytest`. `{report}` in the command stands for a file the runner writes its listing to.
+
+### Adding a library
+
+Each testing library is a plugin: a folder under `cmd/specs/` holding its reader, its lister for
+`--exact`, and a `defaults.yaml` with its own settings. The core in `cmd/specs` imports none of
+them, and `cmd/specs_plugins.go` is the one list that names them, in the order they are tried.
+
+| Adding | Takes |
+|--------|-------|
+| A describe/it library in a language Shannon reads | One `frameworks` entry in `specs.yaml`, or in a plugin's `defaults.yaml` to ship it. |
+| A language | One grammar line in `cmd/specs/treesitter`, its file extensions under `plugins.treesitter.grammars`, and a query under `plugins.treesitter.queries`. |
+| A library with its own parser or its own `--exact` output | One new folder with a `NewPlugin`, and one line in `cmd/specs_plugins.go`. |
+
+`options` on a framework and the settings under `plugins.<name>` belong to that plugin; the core
+passes them on without reading them.
 
 `shannon skills install` gives the `shannon-specs` skill to other agents on the machine, so they
 know when and how to use the command.

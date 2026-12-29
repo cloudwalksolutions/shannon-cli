@@ -63,9 +63,9 @@ func (p Project) readSuiteFiles(listed string, settings Settings) (files []Suite
 		case err != nil:
 			unread = append(unread, UnreadFile{file, err})
 			return fs.SkipDir
-		case entry.IsDir() && walked != start && settings.Skipped.Match(file):
+		case entry.IsDir() && walked != start && settings.Skipped.MatchAny(file):
 			return fs.SkipDir
-		case !entry.IsDir() && settings.matchesName(file):
+		case !entry.IsDir() && settings.readsFileNamed(file):
 			read, err := settings.readSuiteFile(file, walked)
 			if err != nil {
 				unread = append(unread, UnreadFile{file, err})

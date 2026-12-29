@@ -43,9 +43,9 @@ type Lister interface {
 }
 
 type Plugin struct {
-	Name     string
-	Reader   Reader
-	Lister   Lister
-	Settings any
-	Defaults []byte
+	Name        string
+	Reader      Reader
+	Lister      Lister
+	OwnSettings any
+	Defaults    []byte
 }

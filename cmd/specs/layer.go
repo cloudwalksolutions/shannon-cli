@@ -35,7 +35,7 @@ func (s Settings) findLayer(file SuiteFile, outermost Suite) string {
 	if tagged := slices.IndexFunc(s.Layers, func(each Layer) bool { return each.matchesTags(outermost.Tags) }); tagged >= 0 {
 		return s.Layers[tagged].Name
 	}
-	if named := slices.IndexFunc(s.Layers, func(each Layer) bool { return each.Files.Match(file.Path) }); named >= 0 {
+	if named := slices.IndexFunc(s.Layers, func(each Layer) bool { return each.Files.MatchAny(file.Path) }); named >= 0 {
 		return s.Layers[named].Name
 	}
 	if file.Framework.Layer != "" {

@@ -35,7 +35,7 @@ func (s *Suite) Add(child Suite) {
 	s.Suites = append(s.Suites, child)
 }
 
-func (s *Suite) AddAll(other Suite) {
+func (s *Suite) AddChildrenOf(other Suite) {
 	s.Specs = append(s.Specs, other.Specs...)
 	s.Suites = append(s.Suites, other.Suites...)
 }

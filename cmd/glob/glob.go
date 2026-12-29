@@ -39,6 +39,6 @@ func (p Pattern) Matches(file string) bool {
 
 type Patterns []Pattern
 
-func (p Patterns) Match(file string) bool {
+func (p Patterns) MatchAny(file string) bool {
 	return slices.ContainsFunc(p, func(each Pattern) bool { return each.Matches(file) })
 }

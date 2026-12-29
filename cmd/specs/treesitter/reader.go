@@ -23,7 +23,7 @@ var defaults []byte
 
 func NewPlugin() specs.Plugin {
 	created := &reader{}
-	return specs.Plugin{Name: "treesitter", Reader: created, Settings: created, Defaults: defaults}
+	return specs.Plugin{Name: "treesitter", Reader: created, OwnSettings: created, Defaults: defaults}
 }
 
 var grammars = map[string]func() *gotreesitter.Language{

@@ -80,7 +80,7 @@ func (t test) recordTables(names, values []ast.Expr) {
 func (t test) readSubtests(read specs.Suite, body *ast.BlockStmt, loops []*ast.RangeStmt) specs.Suite {
 	ast.Inspect(body, func(node ast.Node) bool {
 		if loop, isLoop := node.(*ast.RangeStmt); isLoop {
-			read.AddAll(t.readSubtests(specs.Suite{}, loop.Body, append(loops, loop)))
+			read.AddChildrenOf(t.readSubtests(specs.Suite{}, loop.Body, append(loops, loop)))
 			return false
 		}
 		found, isSubtest := readSubtest(node)

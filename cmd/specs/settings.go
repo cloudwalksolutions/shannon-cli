@@ -27,7 +27,7 @@ type Framework struct {
 }
 
 func (f Framework) matches(read File) bool {
-	return f.Files.Match(read.Path) && bytes.Contains(read.Source, []byte(f.Contains))
+	return f.Files.MatchAny(read.Path) && bytes.Contains(read.Source, []byte(f.Contains))
 }
 
 func (f Framework) readSuites(read File) ([]Suite, error) {
@@ -36,14 +36,14 @@ func (f Framework) readSuites(read File) ([]Suite, error) {
 }
 
 type Settings struct {
-	Plugins     map[string]yaml.Node
-	Skipped     glob.Patterns
-	LargestFile int64 `yaml:"largestFile"`
-	Manifests   []string
-	Fallback    string `yaml:"fallbackLayer"`
-	Layers      []Layer
-	Frameworks  []Framework
-	plugins     []Plugin
+	PluginSettings map[string]yaml.Node `yaml:"plugins"`
+	Skipped        glob.Patterns
+	LargestFile    int64 `yaml:"largestFile"`
+	Manifests      []string
+	Fallback       string `yaml:"fallbackLayer"`
+	Layers         []Layer
+	Frameworks     []Framework
+	plugins        []Plugin
 }
 
 type SettingsFile struct {
@@ -108,8 +108,8 @@ func (s *Settings) overrideWithYAML(written []byte) error {
 	}
 	*s = s.overrideWith(own)
 	for _, each := range s.plugins {
-		if section, isSet := own.Plugins[each.Name]; isSet && each.Settings != nil {
-			if err := section.Decode(each.Settings); err != nil {
+		if written, isSet := own.PluginSettings[each.Name]; isSet && each.OwnSettings != nil {
+			if err := written.Decode(each.OwnSettings); err != nil {
 				return err
 			}
 		}
@@ -141,8 +141,8 @@ func overrideNamed[entry any](shipped, own []entry, name func(entry) string) []e
 	return slices.Concat(own, slices.DeleteFunc(slices.Clone(shipped), isReplaced))
 }
 
-func (s Settings) matchesName(file string) bool {
-	return slices.ContainsFunc(s.Frameworks, func(each Framework) bool { return each.Files.Match(file) })
+func (s Settings) readsFileNamed(file string) bool {
+	return slices.ContainsFunc(s.Frameworks, func(each Framework) bool { return each.Files.MatchAny(file) })
 }
 
 func (s Settings) findFramework(read File) (Framework, bool) {
