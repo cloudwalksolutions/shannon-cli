@@ -1,3 +1,4 @@
+// Package ginkgo is the plugin for Go specs written with Ginkgo.
 package ginkgo
 
 import (
@@ -14,6 +15,9 @@ import (
 //go:embed defaults.yaml
 var defaults []byte
 
+// NewPlugin returns the plugin named ginkgo. Its reader lists the containers
+// and specs Ginkgo's own outline finds in a file, and its lister parses the
+// JSON report of a Ginkgo dry run.
 func NewPlugin() specs.Plugin {
 	return specs.Plugin{Name: "ginkgo", Reader: reader{}, Lister: report{}, Defaults: defaults}
 }

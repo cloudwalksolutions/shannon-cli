@@ -1,3 +1,4 @@
+// Command shannon is the Shannon CLI built for the CloudWalk deployment.
 package main
 
 import (

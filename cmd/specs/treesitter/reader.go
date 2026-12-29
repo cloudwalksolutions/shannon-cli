@@ -1,3 +1,10 @@
+// Package treesitter is the plugin that reads test files with a tree-sitter
+// grammar and a query, both chosen in settings. It ships Cypress, Jest and
+// Mocha as settings alone, and other plugins read through it the same way.
+//
+// A query marks what it finds with captures: @suite and @spec around a whole
+// suite or spec, @name on its name and @tag on each tag. A state is written
+// as a suffix, as in @spec.skipped.
 package treesitter
 
 import (
@@ -21,6 +28,9 @@ import (
 //go:embed defaults.yaml
 var defaults []byte
 
+// NewPlugin returns the plugin named treesitter. Its own settings map file
+// extensions to grammars and names to queries, and a framework picks a query
+// by name with its query option.
 func NewPlugin() specs.Plugin {
 	created := &reader{}
 	return specs.Plugin{Name: "treesitter", Reader: created, OwnSettings: created, Defaults: defaults}

@@ -8,9 +8,14 @@ import (
 	"slices"
 )
 
+// Request says which part of a project to list.
 type Request struct {
-	Path  string
+	// Path is a file or folder relative to the project root.
+	Path string
+	// Layer keeps one layer by name, or all of them when it is EveryLayer.
 	Layer string
+	// Exact asks each framework's own runner for the names it resolves at
+	// run time, which runs the project's tooling.
 	Exact bool
 }
 
@@ -20,23 +25,35 @@ func (r Request) keepLayers(layers []ListedLayer) []ListedLayer {
 	})
 }
 
+// SuiteFile is one test file with the framework that read it and the suites
+// found in it.
 type SuiteFile struct {
+	// Path is slash-separated and relative to the project root.
 	Path      string
 	Framework Framework
 	Suites    []Suite
 }
 
+// UnreadFile is a file or folder that could not be read, or not fully.
 type UnreadFile struct {
 	File string
 	Err  error
 }
 
+// Listing is the answer to a Request.
 type Listing struct {
+	// Services holds the services that have suites in the asked layers,
+	// sorted by folder.
 	Services []Service
 	Unread   []UnreadFile
+	// Problems holds the runners that could not be asked for exact names.
+	// Their specs are listed as written.
 	Problems []error
 }
 
+// ListSpecs reads the test files under the asked path of the project and
+// groups their suites by service and layer. It runs nothing from the project
+// unless the request asks for exact names.
 func (s Settings) ListSpecs(in Project, asked Request) Listing {
 	listing := Listing{}
 	var files []SuiteFile

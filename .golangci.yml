@@ -8,7 +8,12 @@ formatters:
 linters:
   enable:
     - depguard
+    - revive
   settings:
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
     depguard:
       rules:
         specs-core:

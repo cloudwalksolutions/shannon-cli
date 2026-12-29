@@ -10,6 +10,7 @@ import (
 
 const projectRoot = "."
 
+// Project is the path of the root folder the listing is made in.
 type Project string
 
 func (p Project) path(file string) string {
@@ -39,7 +40,12 @@ func (p Project) findServiceFolder(file string, manifests []string) string {
 	return folder
 }
 
+// Service is a folder holding one of the manifests named in settings, with
+// the test files under it that belong to no deeper service. Files outside
+// every such folder belong to the service of the project root.
 type Service struct {
+	// Folder is slash-separated and relative to the project root, which is
+	// itself written as a dot.
 	Folder string
 	Files  []SuiteFile
 	Layers []ListedLayer

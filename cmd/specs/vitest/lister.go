@@ -1,3 +1,5 @@
+// Package vitest is the plugin for tests written for Vitest. It reads them
+// through the treesitter plugin.
 package vitest
 
 import (
@@ -11,6 +13,8 @@ import (
 //go:embed defaults.yaml
 var defaults []byte
 
+// NewPlugin returns the plugin named vitest. Its lister parses what
+// vitest list --json --includeTaskLocation prints.
 func NewPlugin() specs.Plugin {
 	return specs.Plugin{Name: "vitest", Lister: lister{}, Defaults: defaults}
 }

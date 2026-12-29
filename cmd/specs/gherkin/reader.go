@@ -1,3 +1,5 @@
+// Package gherkin is the plugin that reads Gherkin feature files, whichever
+// library runs them: cucumber-js, godog, behave or pytest-bdd.
 package gherkin
 
 import (
@@ -12,6 +14,8 @@ import (
 //go:embed defaults.yaml
 var defaults []byte
 
+// NewPlugin returns the plugin named gherkin. Its reader lists a feature as a
+// suite, each rule as a suite inside it and each scenario as a spec.
 func NewPlugin() specs.Plugin {
 	return specs.Plugin{Name: "gherkin", Reader: reader{}, Defaults: defaults}
 }

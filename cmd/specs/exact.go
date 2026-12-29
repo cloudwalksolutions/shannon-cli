@@ -11,10 +11,19 @@ import (
 	"strings"
 )
 
+// ExactListing says how to ask a framework's own runner to list its specs
+// without running them.
 type ExactListing struct {
-	Command   []string
+	// Command is the program and its arguments. Empty means the framework
+	// has no exact mode. An argument holding {report} gets the path of a
+	// temporary file, and the listing is then read from that file instead of
+	// from what the command prints.
+	Command []string
+	// PerFolder runs the command once in each folder holding test files,
+	// instead of once in the service's folder.
 	PerFolder bool `yaml:"perFolder"`
-	Lister    string
+	// Lister names the plugin whose Lister parses the listing.
+	Lister string
 }
 
 type listingCommand struct {

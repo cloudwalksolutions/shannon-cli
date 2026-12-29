@@ -8,18 +8,26 @@ import (
 	"github.com/cloudwalksolutions/shannon-cli/cmd/glob"
 )
 
+// Layer is one level of testing, such as unit or e2e, and the rules that
+// place a suite in it. A tag decides before a file name does, and the first
+// layer in settings order that claims a suite wins.
 type Layer struct {
-	Name  string
+	Name string
+	// Files places every suite of a matching file in the layer.
 	Files glob.Patterns
-	Tags  []string
+	// Tags places an outermost suite carrying any of them in the layer.
+	Tags []string
 }
 
 func (l Layer) matchesTags(tags []string) bool {
 	return slices.ContainsFunc(tags, func(tag string) bool { return slices.Contains(l.Tags, tag) })
 }
 
+// EveryLayer is the Request.Layer that keeps all layers.
 const EveryLayer = ""
 
+// ValidateLayer returns an error naming the known layers unless name is one
+// of them or EveryLayer.
 func (s Settings) ValidateLayer(name string) error {
 	var known []string
 	for _, each := range s.Layers {
@@ -44,6 +52,8 @@ func (s Settings) findLayer(file SuiteFile, outermost Suite) string {
 	return s.Fallback
 }
 
+// ListedLayer is one layer of a service with the files that have suites in
+// it. Each file holds only its suites of that layer.
 type ListedLayer struct {
 	Name  string
 	Files []SuiteFile
