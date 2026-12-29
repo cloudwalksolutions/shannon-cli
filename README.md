@@ -233,7 +233,7 @@ framework's own runner for the names instead, so specs made in a loop or once pe
 one by one: Ginkgo through `go test` with its dry run, Vitest through `vitest list`, pytest through
 `pytest --collect-only`. No spec body runs, but the runner does, so the project has to be installed
 and build, and it takes as long as the runner takes to start. Where a runner fails the names stay
-as written and the reason is printed. Shannon's agent is asked before it may use `--exact`.
+as written and the reason is printed.
 
 A service is a folder holding a manifest such as `go.mod` or `package.json`. A spec's layer comes
 from its tags, then its path, then what its framework usually tests. To change either, or to add a
