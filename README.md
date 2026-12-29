@@ -32,6 +32,8 @@ machine; the first `shannon` suggests it once if it isn't installed.
 |---------|--------------|
 | `shannon [args]` | Starts a session. Arguments go to the agent, e.g. `shannon --continue` or `shannon -p "fix the build"`. |
 | `shannon init` | Sets up the project you are in for Shannon. See [Setting up a project](#setting-up-a-project). |
+| `shannon specs [path] [--layer <name>] [--verbose] [--json] [--exact]` | Lists what the project's tests require, by service and layer. See [Listing requirements](#listing-requirements). |
+| `shannon skills install` | Installs Shannon's skills for other agents: into `~/.agents/skills`, and `~/.claude/skills` when Claude Code is set up. |
 | `shannon login` | Signs in to Shannon through Cloudflare Access in your browser, as the person you are on Shannon's web app. |
 | `shannon update` | Updates shannon, the agent and its packages, `cloudflared` and, on Linux, Ollama. |
 | `shannon --version` | Prints shannon's version. |
@@ -205,6 +207,77 @@ that is kept between sessions, so a site you sign in to stays signed in. It need
 Any other tool server is added the long way, for example
 `shannon mcp add docs --url https://example.com/mcp`.
 
+## Listing requirements
+
+`shannon specs` prints the names of a project's suites and specs, which is what its tests require
+of it. It reads the test files and runs nothing, so the project does not have to be installed or
+even build.
+
+```
+$ shannon specs services/billing --layer unit
+services/billing
+  unit
+    Charging a card
+      when the card is expired
+        declines the charge
+        says why [pending]
+```
+
+A path narrows the list to a folder or a file, `--layer` to one layer, and `--verbose` adds each
+file with its framework, the line of each spec, and its tags. It reads Ginkgo, plain Go tests,
+Gherkin feature files (Cucumber, godog, behave, pytest-bdd), Jest, Vitest, Cypress, Mocha and
+pytest. `--json` prints the same list as JSON, with everything `--verbose` shows.
+
+A name built while the tests run is shown as it is written in the source. `--exact` asks the
+framework's own runner for the names instead, so specs made in a loop or once per row are listed
+one by one: Ginkgo through `go test` with its dry run, Vitest through `vitest list`, pytest through
+`pytest --collect-only`. No spec body runs, but the runner does, so the project has to be installed
+and build, and it takes as long as the runner takes to start. Where a runner fails the names stay
+as written and the reason is printed.
+
+A service is a folder holding a manifest such as `go.mod` or `package.json`. A spec's layer comes
+from its tags, then its path, then what its framework usually tests. To change either, or to add a
+framework of your own, write only the entries you want changed in `.shannon/specs.yaml`; an entry
+with the name of a shipped one replaces it:
+
+```yaml
+layers:
+  - name: smoke
+    files: ["**/smoke/**"]
+    tags: [smoke]
+frameworks:
+  - name: checks
+    reader: treesitter
+    options: {query: describe-it}
+    files: ["*.check.ts"]
+    layer: e2e
+    exact:
+      command: [npx, vitest, list, --json, --includeTaskLocation]
+      lister: vitest
+```
+
+`exact` is optional: the command `--exact` runs in the service's folder (or with `perFolder: true`,
+in each folder holding such files) and the lister that reads what it prints: `ginkgo`, `vitest` or
+`pytest`. `{report}` in the command stands for a file the runner writes its listing to.
+
+### Adding a library
+
+Each testing library is a plugin: a folder under `cmd/specs/` holding its reader, its lister for
+`--exact`, and a `defaults.yaml` with its own settings. The core in `cmd/specs` imports none of
+them, and `cmd/specs_plugins.go` is the one list that names them, in the order they are tried.
+
+| Adding | Takes |
+|--------|-------|
+| A describe/it library in a language Shannon reads | One `frameworks` entry in `specs.yaml`, or in a plugin's `defaults.yaml` to ship it. |
+| A language | One grammar line in `cmd/specs/treesitter`, its file extensions under `plugins.treesitter.grammars`, and a query under `plugins.treesitter.queries`. |
+| A library with its own parser or its own `--exact` output | One new folder with a `NewPlugin`, and one line in `cmd/specs_plugins.go`. |
+
+`options` on a framework and the settings under `plugins.<name>` belong to that plugin; the core
+passes them on without reading them.
+
+`shannon skills install` gives the `shannon-specs` skill to other agents on the machine, so they
+know when and how to use the command.
+
 ## Files
 
 | Path | Holds |
@@ -216,6 +289,7 @@ Any other tool server is added the long way, for example
 | `~/.shannon/agent/devloop.yaml`, then a project's `.shannon/devloop.yaml` | Your [devloop](#devloop) settings. The project's win, key by key. |
 | A project's `.shannon/test-runners.yaml` | The runners of devloop's tests panel. |
 | A project's `.shannon/programs.yaml` | The servers and jobs of devloop's programs panel. |
+| `~/.shannon/agent/specs.yaml`, then a project's `.shannon/specs.yaml` | Your settings for [`shannon specs`](#listing-requirements). The project's win. |
 | `~/.shannon/agent/devloop-state.json` | The devloop panels' width and mode, and whether failures are told to the agent, as you last left them. |
 | `~/.shannon/agent/models.json` | Providers. `shannon` and `local` are rewritten on every start; providers you add are kept. |
 | `~/.shannon/session.json` | Your Shannon session. |

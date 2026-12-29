@@ -1,0 +1,20 @@
+largestFile: 1048576
+
+manifests: [go.mod, package.json, pyproject.toml, setup.py, Pipfile]
+
+fallbackLayer: unit
+
+layers:
+  - name: unit
+  - name: component
+    files: ["*.cy.{jsx,tsx}", "**/component/**"]
+    tags: [component, "@component"]
+  - name: integration
+    files: ["**/integration/**", "*{.,_,-}integration{.,_,-}*"]
+    tags: [integration, "@integration"]
+  - name: acceptance
+    files: ["**/acceptance/**", "*{.,_,-}acceptance{.,_,-}*"]
+    tags: [acceptance, "@acceptance"]
+  - name: e2e
+    files: ["**/e2e/**", "*{.,_,-}e2e{.,_,-}*"]
+    tags: [e2e, "@e2e"]

@@ -1,3 +1,5 @@
+// Package cmd holds the shannon commands. Everything they touch outside the
+// process reaches them through an Env, so the same code runs under test.
 package cmd
 
 import (
@@ -9,8 +11,12 @@ import (
 	"time"
 )
 
+// Exec replaces the running process with the program at argv0, given its
+// arguments and environment.
 type Exec func(argv0 string, argv, env []string) error
 
+// Env is the machine and build Shannon runs on: its folders, programs,
+// streams and the Deployment it was built for.
 type Env struct {
 	Version         string
 	Self            string
@@ -61,10 +67,14 @@ func findCommand(name string) (command, bool) {
 		"init":      rejectArguments(initProject),
 		"--version": rejectArguments(printVersion),
 		"mcp":       runMCP,
+		"specs":     listSpecs,
+		"skills":    installSkills,
 	}[name]
 	return found, ok
 }
 
+// Run runs the command named by the first argument. Arguments that name no
+// command start an agent session and are passed to it.
 func Run(args []string, env Env) error {
 	env.Timeouts = env.Timeouts.applyDefaults()
 	if len(args) > 0 {

@@ -1,0 +1,5 @@
+frameworks:
+  - name: gherkin
+    reader: gherkin
+    files: ["*.feature"]
+    layer: acceptance

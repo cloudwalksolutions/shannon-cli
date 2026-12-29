@@ -1,0 +1,9 @@
+frameworks:
+  - name: ginkgo
+    reader: ginkgo
+    files: ["*_test.go"]
+    contains: github.com/onsi/ginkgo
+    exact:
+      command: [go, test, ., -ginkgo.dry-run, "-ginkgo.json-report={report}"]
+      perFolder: true
+      lister: ginkgo

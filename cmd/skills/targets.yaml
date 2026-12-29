@@ -1,0 +1,4 @@
+targets:
+  - folder: .agents/skills
+  - folder: .claude/skills
+    needs: .claude

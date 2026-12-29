@@ -12,10 +12,11 @@ import (
 )
 
 type reply struct {
-	Prefix  string
-	Out     string
-	Exit    int
-	SleepMs int
+	Prefix      string
+	Out         string
+	OutToFileIn string
+	Exit        int
+	SleepMs     int
 }
 
 var spyBinary []byte

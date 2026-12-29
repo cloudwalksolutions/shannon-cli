@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+// Timeouts bounds how long Shannon waits on the network and on installers.
+// A zero field takes its default.
 type Timeouts struct {
 	Quick     time.Duration
 	Download  time.Duration

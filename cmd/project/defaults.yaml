@@ -1,0 +1,35 @@
+skipped: [node_modules, vendor, dist, build, target, ".*"]
+
+runnerScripts: "^(test(:.+)?|lint|typecheck)$"
+
+runnersByMarkerFile:
+  - files: [go.mod]
+    runner: {name: go test, command: [go, test, ./...]}
+  - files: [Cargo.toml]
+    runner: {name: cargo test, command: [cargo, test]}
+  - files: [pytest.ini, conftest.py]
+    runner: {name: pytest, command: [pytest]}
+  - files: [deno.json, deno.jsonc]
+    runner: {name: deno test, command: [deno, test]}
+  - files: [pom.xml]
+    runner: {name: mvn test, command: [mvn, test]}
+  - files: [gradlew]
+    runner: {name: gradle test, command: [./gradlew, test]}
+  - files: ["*.sln", "*.csproj"]
+    runner: {name: dotnet test, command: [dotnet, test]}
+  - files: [.rspec]
+    runner: {name: rspec, command: [bundle, exec, rspec]}
+  - files: [phpunit.xml, phpunit.xml.dist]
+    runner: {name: phpunit, command: [vendor/bin/phpunit]}
+  - files: [mix.exs]
+    runner: {name: mix test, command: [mix, test]}
+  - files: [Package.swift]
+    runner: {name: swift test, command: [swift, test]}
+
+runnersDeclaredInFile:
+  - file: pyproject.toml
+    pattern: '(?m)^\[tool\.pytest'
+    runner: {name: pytest, command: [pytest]}
+  - file: Makefile
+    pattern: "(?m)^test:"
+    runner: {name: make test, command: [make, test]}

@@ -1,0 +1,4 @@
+frameworks:
+  - name: go
+    reader: gotest
+    files: ["*_test.go"]

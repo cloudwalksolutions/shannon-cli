@@ -17,12 +17,13 @@ type script struct {
 	LogSession bool
 	LogEnv     string
 	Replies    []struct {
-		Prefix  string
-		Out     string
-		Exit    int
-		Install string
-		SleepMs int
-		Leaves  struct {
+		Prefix      string
+		Out         string
+		OutToFileIn string
+		Exit        int
+		Install     string
+		SleepMs     int
+		Leaves      struct {
 			RunningForMs int
 			PidIn        string
 		}
@@ -74,10 +75,20 @@ func main() {
 			if reply.Install != "" {
 				installSelf(reply.Install)
 			}
-			if reply.Out != "" {
+			if reply.OutToFileIn != "" {
+				writeToFileNamedIn(reply.OutToFileIn, reply.Out)
+			} else if reply.Out != "" {
 				fmt.Println(reply.Out)
 			}
 			os.Exit(reply.Exit)
+		}
+	}
+}
+
+func writeToFileNamedIn(flag, contents string) {
+	for _, arg := range os.Args[1:] {
+		if file, isNamed := strings.CutPrefix(arg, flag); isNamed {
+			_ = os.WriteFile(file, []byte(contents), 0o600)
 		}
 	}
 }

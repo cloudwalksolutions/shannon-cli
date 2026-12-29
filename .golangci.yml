@@ -6,7 +6,36 @@ formatters:
   enable:
     - gofmt
 linters:
+  enable:
+    - depguard
+    - revive
   settings:
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+    depguard:
+      rules:
+        specs-core:
+          files:
+            - "**/cmd/specs/*.go"
+          deny:
+            - pkg: github.com/cloudwalksolutions/shannon-cli/cmd/specs/
+              desc: the specs core imports no plugin
+        specs-plugins:
+          files:
+            - "**/cmd/specs/*/*.go"
+          deny:
+            - pkg: github.com/cloudwalksolutions/shannon-cli/cmd/specs/ginkgo
+              desc: a library plugin imports the core and the shared parsers, never another library
+            - pkg: github.com/cloudwalksolutions/shannon-cli/cmd/specs/gotest
+              desc: a library plugin imports the core and the shared parsers, never another library
+            - pkg: github.com/cloudwalksolutions/shannon-cli/cmd/specs/gherkin
+              desc: a library plugin imports the core and the shared parsers, never another library
+            - pkg: github.com/cloudwalksolutions/shannon-cli/cmd/specs/vitest
+              desc: a library plugin imports the core and the shared parsers, never another library
+            - pkg: github.com/cloudwalksolutions/shannon-cli/cmd/specs/pytest
+              desc: a library plugin imports the core and the shared parsers, never another library
     errcheck:
       exclude-functions:
         - fmt.Fprint
