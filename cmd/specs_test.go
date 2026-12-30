@@ -36,26 +36,34 @@ var _ = Describe("shannon specs", func() {
 		shannon.Stderr = notices
 	})
 
-	It("refuses a path that is not there, naming it", func() {
-		Expect(shannon.Run("specs", "nowhere")).To(MatchError(ContainSubstring("nowhere")))
+	Describe("what it refuses", func() {
+		It("refuses a path that is not there, naming it", func() {
+			Expect(shannon.Run("specs", "nowhere")).To(MatchError(ContainSubstring("nowhere")))
 
-		Expect(shannon.launched).To(BeNil())
-		Expect(shannon.output.String()).To(BeEmpty())
-	})
+			Expect(shannon.launched).To(BeNil())
+			Expect(shannon.output.String()).To(BeEmpty())
+		})
 
-	It("refuses a path outside the project", func() {
-		Expect(shannon.Run("specs", "..")).To(MatchError(ContainSubstring("outside the project")))
+		It("refuses a path outside the project", func() {
+			Expect(shannon.Run("specs", "..")).To(MatchError(ContainSubstring("outside the project")))
 
-		Expect(shannon.output.String()).To(BeEmpty())
-	})
+			Expect(shannon.output.String()).To(BeEmpty())
+		})
 
-	It("refuses a second path", func() {
-		writeFile("shop/cart_test.go", "package shop\n")
-		writeFile("till/till_test.go", "package till\n")
+		It("refuses a second path", func() {
+			writeFile("shop/cart_test.go", "package shop\n")
+			writeFile("till/till_test.go", "package till\n")
 
-		Expect(shannon.Run("specs", "shop", "till")).To(MatchError(ContainSubstring("one path")))
+			Expect(shannon.Run("specs", "shop", "till")).To(MatchError(ContainSubstring("one path")))
 
-		Expect(shannon.output.String()).To(BeEmpty())
+			Expect(shannon.output.String()).To(BeEmpty())
+		})
+
+		It("refuses a flag it does not know, naming it", func() {
+			Expect(shannon.Run("specs", "--colour")).To(MatchError(SatisfyAll(ContainSubstring("flag"), ContainSubstring("colour"))))
+
+			Expect(shannon.output.String()).To(BeEmpty())
+		})
 	})
 
 	It("says so when the project has no specs", func() {
@@ -64,63 +72,50 @@ var _ = Describe("shannon specs", func() {
 		Expect(shannon.output.String()).To(BeEmpty())
 	})
 
-	It("refuses a flag it does not know, naming it", func() {
-		Expect(shannon.Run("specs", "--colour")).To(MatchError(SatisfyAll(ContainSubstring("flag"), ContainSubstring("colour"))))
-
-		Expect(shannon.output.String()).To(BeEmpty())
-	})
-
-	It("names a file it cannot parse and lists the rest", func() {
-		writeFile("go.mod", "module example.test/shop\n")
-		writeFile("broken_test.go", ginkgoFile+"\nvar _ = Describe(\n")
-		writeFile("cart_test.go", `package shop_test
+	Describe("a Ginkgo file", func() {
+		It("lists a Ginkgo suite as its containers and specs", func() {
+			writeFile("go.mod", "module example.test/shop\n")
+			writeFile("cart_test.go", `package shop_test
 
 import . "github.com/onsi/ginkgo/v2"
 
 var _ = Describe("a cart", func() {
+	Context("with one item", func() {
+		It("costs what the item costs", func() {})
+	})
 	It("starts empty", func() {})
 })
 `)
 
-		Expect(shannon.Run("specs")).To(Succeed())
-
-		Expect(notices.String()).To(ContainSubstring("broken_test.go"))
-		Expect(shannon.output.String()).To(ContainSubstring("starts empty"))
-	})
-
-	DescribeTable("names a Go test file it cannot read and lists the rest",
-		func(unread string) {
-			writeFile("broken_test.go", unread)
-			writeFile("cart_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n")
-
 			Expect(shannon.Run("specs")).To(Succeed())
 
-			Expect(notices.String()).To(ContainSubstring("broken_test.go"))
-			Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
-		},
-		Entry("a plain test that does not parse", "package shop\n\nfunc TestTill(\n"),
-		Entry("a test that names Ginkgo without importing it",
-			"package shop\n\nconst framework = \"github.com/onsi/ginkgo/v2\"\n"),
-	)
+			Expect(shannon.output.String()).To(Equal(`.
+  unit
+    a cart
+      starts empty
+      with one item
+        costs what the item costs
+`))
+		})
 
-	It("marks a Ginkgo spec that is pending", func() {
-		writeFile("cart_test.go", ginkgoFile+`
+		It("marks a Ginkgo spec that is pending", func() {
+			writeFile("cart_test.go", ginkgoFile+`
 var _ = Describe("a cart", func() {
 	PIt("takes a coupon", func() {})
 	It("holds a gift", Pending, func() {})
 })
 `)
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(SatisfyAll(
-			ContainSubstring("takes a coupon [pending]\n"),
-			ContainSubstring("holds a gift [pending]\n"),
-		))
-	})
+			Expect(shannon.output.String()).To(SatisfyAll(
+				ContainSubstring("takes a coupon [pending]\n"),
+				ContainSubstring("holds a gift [pending]\n"),
+			))
+		})
 
-	It("leaves out Ginkgo setup and containers that hold no spec", func() {
-		writeFile("cart_test.go", ginkgoFile+`
+		It("leaves out Ginkgo setup and containers that hold no spec", func() {
+			writeFile("cart_test.go", ginkgoFile+`
 var _ = Describe("a cart", func() {
 	BeforeEach(func() {})
 	Context("abroad", func() {})
@@ -128,13 +123,13 @@ var _ = Describe("a cart", func() {
 })
 `)
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix("a cart\n      starts empty\n"))
-	})
+			Expect(shannon.output.String()).To(HaveSuffix("a cart\n      starts empty\n"))
+		})
 
-	It("words a Ginkgo When and its table entries as Ginkgo does", func() {
-		writeFile("cart_test.go", ginkgoFile+`
+		It("words a Ginkgo When and its table entries as Ginkgo does", func() {
+			writeFile("cart_test.go", ginkgoFile+`
 var _ = When("the cart is full", func() {
 	DescribeTable("refuses", func(item string) {},
 		Entry("a book", "book"),
@@ -142,44 +137,46 @@ var _ = When("the cart is full", func() {
 })
 `)
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix("when the cart is full\n      refuses\n        a book\n"))
-	})
+			Expect(shannon.output.String()).To(HaveSuffix("when the cart is full\n      refuses\n        a book\n"))
+		})
 
-	It("shows a Ginkgo name built at run time as it is written", func() {
-		writeFile("cart_test.go", ginkgoFile+`
+		It("shows a Ginkgo name built at run time as it is written", func() {
+			writeFile("cart_test.go", ginkgoFile+`
 var _ = Describe("a cart", func() {
 	It(fmt.Sprintf("holds %d items", limit), func() {})
 })
 `)
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix("a cart\n      fmt.Sprintf(\"holds %d items\", limit)\n"))
+			Expect(shannon.output.String()).To(HaveSuffix("a cart\n      fmt.Sprintf(\"holds %d items\", limit)\n"))
+		})
 	})
 
-	It("names a feature file it cannot parse and lists the rest", func() {
-		writeFile("features/broken.feature", "Scenario: nothing above me\n  Given a feature is missing\n  Bogus line\n")
-		writeFile("features/cart.feature", "Feature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
+	Describe("a feature file", func() {
+		It("names a feature file it cannot parse and lists the rest", func() {
+			writeFile("features/broken.feature", "Scenario: nothing above me\n  Given a feature is missing\n  Bogus line\n")
+			writeFile("features/cart.feature", "Feature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(notices.String()).To(ContainSubstring("broken.feature"))
-		Expect(shannon.output.String()).To(ContainSubstring("Add an item"))
-	})
+			Expect(notices.String()).To(ContainSubstring("broken.feature"))
+			Expect(shannon.output.String()).To(ContainSubstring("Add an item"))
+		})
 
-	It("lists nothing for a feature file that states no feature", func() {
-		writeFile("features/empty.feature", "# nothing yet\n")
-		writeFile("features/cart.feature", "Feature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
+		It("lists nothing for a feature file that states no feature", func() {
+			writeFile("features/empty.feature", "# nothing yet\n")
+			writeFile("features/cart.feature", "Feature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix("\n    Cart\n      Add an item\n"))
-	})
+			Expect(shannon.output.String()).To(HaveSuffix("\n    Cart\n      Add an item\n"))
+		})
 
-	It("lists a feature as its rules and scenarios", func() {
-		writeFile("features/cart.feature", `Feature: Cart
+		It("lists a feature as its rules and scenarios", func() {
+			writeFile("features/cart.feature", `Feature: Cart
   Background:
     Given an empty cart
 
@@ -194,18 +191,20 @@ var _ = Describe("a cart", func() {
         | 2     |
 `)
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix(`
+			Expect(shannon.output.String()).To(HaveSuffix(`
     Cart
       Start empty
       Quantities are positive
         Add <count> items
 `))
+		})
 	})
 
-	It("lists plain Go tests and their named subtests under the package", func() {
-		writeFile("cart_test.go", `package shop
+	Describe("a Go test file", func() {
+		It("lists plain Go tests and their named subtests under the package", func() {
+			writeFile("cart_test.go", `package shop
 
 import "testing"
 
@@ -220,26 +219,26 @@ func TestCart(t *testing.T) {
 func helpTest(t *testing.T) {}
 `)
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix(`unit
+			Expect(shannon.output.String()).To(HaveSuffix(`unit
     shop
       TestRefund
       TestCart
         starts empty
           and costs nothing
 `))
-	})
+		})
 
-	DescribeTable("lists the cases of a table-driven Go test",
-		func(test string) {
-			writeFile("refund_test.go", "package shop\n\nimport \"testing\"\n\n"+test)
+		DescribeTable("lists the cases of a table-driven Go test",
+			func(test string) {
+				writeFile("refund_test.go", "package shop\n\nimport \"testing\"\n\n"+test)
 
-			Expect(shannon.Run("specs")).To(Succeed())
+				Expect(shannon.Run("specs")).To(Succeed())
 
-			Expect(shannon.output.String()).To(HaveSuffix("TestRefund\n        refuses a negative amount\n        refunds in full\n"))
-		},
-		Entry("named by a field of each case", `
+				Expect(shannon.output.String()).To(HaveSuffix("TestRefund\n        refuses a negative amount\n        refunds in full\n"))
+			},
+			Entry("named by a field of each case", `
 func TestRefund(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -253,7 +252,7 @@ func TestRefund(t *testing.T) {
 	}
 }
 `),
-		Entry("named by position in each case", `
+			Entry("named by position in each case", `
 func TestRefund(t *testing.T) {
 	for _, each := range []struct {
 		amount int
@@ -266,7 +265,7 @@ func TestRefund(t *testing.T) {
 	}
 }
 `),
-		Entry("of a named type, one case unnamed", `
+			Entry("of a named type, one case unnamed", `
 func TestRefund(t *testing.T) {
 	cases := []refund{
 		{name: "refuses a negative amount", amount: -1},
@@ -278,7 +277,7 @@ func TestRefund(t *testing.T) {
 	}
 }
 `),
-		Entry("named by the key of each case", `
+			Entry("named by the key of each case", `
 func TestRefund(t *testing.T) {
 	var cases = map[string]int{
 		"refuses a negative amount": -1,
@@ -289,10 +288,10 @@ func TestRefund(t *testing.T) {
 	}
 }
 `),
-	)
+		)
 
-	It("shows a Go subtest name it cannot work out as it is written", func() {
-		writeFile("refund_test.go", `package shop
+		It("shows a Go subtest name it cannot work out as it is written", func() {
+			writeFile("refund_test.go", `package shop
 
 import "testing"
 
@@ -311,14 +310,15 @@ func TestRefund(t *testing.T) {
 }
 `)
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix(`TestRefund
+			Expect(shannon.output.String()).To(HaveSuffix(`TestRefund
         each.name
         prefix + "in full"
         fmt.Sprintf("attempt %d", attempt)
         pickName()
 `))
+		})
 	})
 
 	It("leaves out a file that holds no spec", func() {
@@ -330,18 +330,19 @@ func TestRefund(t *testing.T) {
 		Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
 	})
 
-	It("lists a JavaScript file as its describes and tests", func() {
-		writeFile("src/cart.test.js", "describe('Cart', () => {\n"+
-			"  it('starts empty', () => {})\n"+
-			"  describe(\"adding\", () => {\n"+
-			"    test(`holds ${count} items`, () => {})\n"+
-			"  })\n"+
-			"})\n"+
-			"test('loads', () => {})\n")
+	Describe("a JavaScript file", func() {
+		It("lists a JavaScript file as its describes and tests", func() {
+			writeFile("src/cart.test.js", "describe('Cart', () => {\n"+
+				"  it('starts empty', () => {})\n"+
+				"  describe(\"adding\", () => {\n"+
+				"    test(`holds ${count} items`, () => {})\n"+
+				"  })\n"+
+				"})\n"+
+				"test('loads', () => {})\n")
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix(`unit
+			Expect(shannon.output.String()).To(HaveSuffix(`unit
     cart.test
       loads
     Cart
@@ -349,10 +350,10 @@ func TestRefund(t *testing.T) {
       adding
         holds ${count} items
 `))
-	})
+		})
 
-	It("marks JavaScript tests that are skipped or still to do", func() {
-		writeFile("src/cart.test.js", `describe('Cart', () => {
+		It("marks JavaScript tests that are skipped or still to do", func() {
+			writeFile("src/cart.test.js", `describe('Cart', () => {
   it.skip('takes a coupon', () => {})
   xit('takes a gift card', () => {})
   it.todo('splits a bill')
@@ -363,9 +364,9 @@ func TestRefund(t *testing.T) {
 })
 `)
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix(`    Cart
+			Expect(shannon.output.String()).To(HaveSuffix(`    Cart
       takes a coupon [skipped]
       takes a gift card [skipped]
       splits a bill [pending]
@@ -373,48 +374,49 @@ func TestRefund(t *testing.T) {
       abroad
         converts currency [skipped]
 `))
-	})
+		})
 
-	It("lists JavaScript suites and tests that run only on a condition under their own names", func() {
-		writeFile("src/cart.test.js", `describe.skipIf(onWindows)('Cart', () => {
+		It("lists JavaScript suites and tests that run only on a condition under their own names", func() {
+			writeFile("src/cart.test.js", `describe.skipIf(onWindows)('Cart', () => {
   it.runIf(online)('takes a coupon', () => {})
   it('starts empty', () => {})
 })
 `)
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(HaveSuffix(`    Cart
+			Expect(shannon.output.String()).To(HaveSuffix(`    Cart
       takes a coupon
       starts empty
 `))
-	})
+		})
 
-	DescribeTable("reads each kind of JavaScript and TypeScript test file",
-		func(file, body string) {
-			writeFile(file, "describe('Cart', () => {\n  it('starts empty', "+body+")\n})\n")
+		DescribeTable("reads each kind of JavaScript and TypeScript test file",
+			func(file, body string) {
+				writeFile(file, "describe('Cart', () => {\n  it('starts empty', "+body+")\n})\n")
+
+				Expect(shannon.Run("specs")).To(Succeed())
+
+				Expect(notices.String()).To(BeEmpty())
+				Expect(shannon.output.String()).To(HaveSuffix("    Cart\n      starts empty\n"))
+			},
+			Entry("TypeScript", "src/cart.test.ts", "async (): Promise<void> => { const count = <number>total }"),
+			Entry("TypeScript with JSX", "src/cart.spec.tsx", "(): void => { render(<Cart<Item> items={[]} />) }"),
+			Entry("JavaScript with JSX", "src/cart.test.jsx", "() => { render(<Cart items={[]} />) }"),
+			Entry("a JavaScript module", "src/cart.spec.mjs", "async () => { await import('./cart.mjs') }"),
+			Entry("a CommonJS file", "src/cart.test.cjs", "() => { require('./cart.cjs') }"),
+			Entry("a TypeScript module", "src/cart.test.mts", "(): void => {}"),
+			Entry("a file under __tests__", "src/__tests__/cart.js", "() => {}"),
+		)
+
+		It("names a JavaScript file with a syntax error and lists what it could read", func() {
+			writeFile("src/cart.test.js", "describe('Cart', () => {\n  it('starts empty', () => {})\n})\ndescribe('Till', () => {{{\n")
 
 			Expect(shannon.Run("specs")).To(Succeed())
 
-			Expect(notices.String()).To(BeEmpty())
-			Expect(shannon.output.String()).To(HaveSuffix("    Cart\n      starts empty\n"))
-		},
-		Entry("TypeScript", "src/cart.test.ts", "async (): Promise<void> => { const count = <number>total }"),
-		Entry("TypeScript with JSX", "src/cart.spec.tsx", "(): void => { render(<Cart<Item> items={[]} />) }"),
-		Entry("JavaScript with JSX", "src/cart.test.jsx", "() => { render(<Cart items={[]} />) }"),
-		Entry("a JavaScript module", "src/cart.spec.mjs", "async () => { await import('./cart.mjs') }"),
-		Entry("a CommonJS file", "src/cart.test.cjs", "() => { require('./cart.cjs') }"),
-		Entry("a TypeScript module", "src/cart.test.mts", "(): void => {}"),
-		Entry("a file under __tests__", "src/__tests__/cart.js", "() => {}"),
-	)
-
-	It("names a JavaScript file with a syntax error and lists what it could read", func() {
-		writeFile("src/cart.test.js", "describe('Cart', () => {\n  it('starts empty', () => {})\n})\ndescribe('Till', () => {{{\n")
-
-		Expect(shannon.Run("specs")).To(Succeed())
-
-		Expect(notices.String()).To(ContainSubstring("src/cart.test.js"))
-		Expect(shannon.output.String()).To(ContainSubstring("starts empty"))
+			Expect(notices.String()).To(ContainSubstring("src/cart.test.js"))
+			Expect(shannon.output.String()).To(ContainSubstring("starts empty"))
+		})
 	})
 
 	It("lists a pytest file as its test classes and functions", func() {
@@ -459,16 +461,17 @@ def build_cart():
 `))
 	})
 
-	Describe("grouping by layer", func() {
-		const goTest = "package shop\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n"
+	Describe("grouping", func() {
+		Describe("by layer", func() {
+			const goTest = "package shop\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n"
 
-		It("puts a spec in the layer its framework usually tests", func() {
-			writeFile("cart_test.go", goTest)
-			writeFile("features/cart.feature", "Feature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
+			It("puts a spec in the layer its framework usually tests", func() {
+				writeFile("cart_test.go", goTest)
+				writeFile("features/cart.feature", "Feature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
 
-			Expect(shannon.Run("specs")).To(Succeed())
+				Expect(shannon.Run("specs")).To(Succeed())
 
-			Expect(shannon.output.String()).To(Equal(`.
+				Expect(shannon.output.String()).To(Equal(`.
   unit
     shop
       TestCart
@@ -476,57 +479,57 @@ def build_cart():
     Cart
       Add an item
 `))
-		})
+			})
 
-		DescribeTable("puts a spec in the layer its path names",
-			func(file, layer string) {
-				writeFile(file, goTest)
+			DescribeTable("puts a spec in the layer its path names",
+				func(file, layer string) {
+					writeFile(file, goTest)
 
-				Expect(shannon.Run("specs")).To(Succeed())
+					Expect(shannon.Run("specs")).To(Succeed())
 
-				Expect(shannon.output.String()).To(Equal(".\n  " + layer + "\n    shop\n      TestCart\n"))
-			},
-			Entry("an e2e folder", "e2e/cart_test.go", "e2e"),
-			Entry("an integration folder", "internal/integration/cart_test.go", "integration"),
-			Entry("an integration file", "cart_integration_test.go", "integration"),
-			Entry("an acceptance folder", "test/acceptance/cart_test.go", "acceptance"),
-		)
+					Expect(shannon.output.String()).To(Equal(".\n  " + layer + "\n    shop\n      TestCart\n"))
+				},
+				Entry("an e2e folder", "e2e/cart_test.go", "e2e"),
+				Entry("an integration folder", "internal/integration/cart_test.go", "integration"),
+				Entry("an integration file", "cart_integration_test.go", "integration"),
+				Entry("an acceptance folder", "test/acceptance/cart_test.go", "acceptance"),
+			)
 
-		It("refuses a layer it does not know, naming the ones it does", func() {
-			writeFile("cart_test.go", goTest)
+			It("refuses a layer it does not know, naming the ones it does", func() {
+				writeFile("cart_test.go", goTest)
 
-			Expect(shannon.Run("specs", "--layer", "smoke")).To(MatchError(SatisfyAll(
-				ContainSubstring("smoke"),
-				ContainSubstring("unit, component, integration, acceptance, e2e"),
-			)))
+				Expect(shannon.Run("specs", "--layer", "smoke")).To(MatchError(SatisfyAll(
+					ContainSubstring("smoke"),
+					ContainSubstring("unit, component, integration, acceptance, e2e"),
+				)))
 
-			Expect(shannon.output.String()).To(BeEmpty())
-		})
+				Expect(shannon.output.String()).To(BeEmpty())
+			})
 
-		DescribeTable("lists only the layer asked for",
-			func(typed ...string) {
-				writeFile("shop/cart_test.go", goTest)
-				writeFile("shop/e2e/cart_test.go", goTest)
+			DescribeTable("lists only the layer asked for",
+				func(typed ...string) {
+					writeFile("shop/cart_test.go", goTest)
+					writeFile("shop/e2e/cart_test.go", goTest)
 
-				Expect(shannon.Run(typed...)).To(Succeed())
+					Expect(shannon.Run(typed...)).To(Succeed())
 
-				Expect(shannon.output.String()).To(Equal(".\n  e2e\n    shop\n      TestCart\n"))
-			},
-			Entry("before the path", "specs", "--layer", "e2e", "shop"),
-			Entry("after the path", "specs", "shop", "--layer", "e2e"),
-		)
+					Expect(shannon.output.String()).To(Equal(".\n  e2e\n    shop\n      TestCart\n"))
+				},
+				Entry("before the path", "specs", "--layer", "e2e", "shop"),
+				Entry("after the path", "specs", "shop", "--layer", "e2e"),
+			)
 
-		It("says so when the layer asked for has no specs", func() {
-			writeFile("cart_test.go", goTest)
+			It("says so when the layer asked for has no specs", func() {
+				writeFile("cart_test.go", goTest)
 
-			Expect(shannon.Run("specs", "--layer", "e2e")).To(MatchError(ContainSubstring("no e2e specs")))
+				Expect(shannon.Run("specs", "--layer", "e2e")).To(MatchError(ContainSubstring("no e2e specs")))
 
-			Expect(shannon.output.String()).To(BeEmpty())
-		})
+				Expect(shannon.output.String()).To(BeEmpty())
+			})
 
-		It("puts a suite in the layer it is tagged with", func() {
-			writeFile("features/cart.feature", "@e2e\nFeature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
-			writeFile("cart_test.go", ginkgoFile+`
+			It("puts a suite in the layer it is tagged with", func() {
+				writeFile("features/cart.feature", "@e2e\nFeature: Cart\n  Scenario: Add an item\n    Given an empty cart\n")
+				writeFile("cart_test.go", ginkgoFile+`
 var _ = Describe("a cart", Label("integration"), func() {
 	It("starts empty", func() {})
 })
@@ -536,9 +539,9 @@ var _ = Describe("a till", func() {
 })
 `)
 
-			Expect(shannon.Run("specs")).To(Succeed())
+				Expect(shannon.Run("specs")).To(Succeed())
 
-			Expect(shannon.output.String()).To(Equal(`.
+				Expect(shannon.output.String()).To(Equal(`.
   unit
     a till
       starts closed
@@ -549,19 +552,19 @@ var _ = Describe("a till", func() {
     Cart
       Add an item
 `))
+			})
 		})
-	})
 
-	It("groups specs by the service they belong to", func() {
-		writeFile("tools_test.go", "package tools\n\nimport \"testing\"\n\nfunc TestTool(t *testing.T) {}\n")
-		writeFile("services/billing/go.mod", "module example.test/billing\n")
-		writeFile("services/billing/charge/charge_test.go", "package charge\n\nimport \"testing\"\n\nfunc TestCharge(t *testing.T) {}\n")
-		writeFile("web/package.json", "{}\n")
-		writeFile("web/src/cart.test.js", "describe('Cart', () => {\n  it('starts empty', () => {})\n})\n")
+		It("groups specs by the service they belong to", func() {
+			writeFile("tools_test.go", "package tools\n\nimport \"testing\"\n\nfunc TestTool(t *testing.T) {}\n")
+			writeFile("services/billing/go.mod", "module example.test/billing\n")
+			writeFile("services/billing/charge/charge_test.go", "package charge\n\nimport \"testing\"\n\nfunc TestCharge(t *testing.T) {}\n")
+			writeFile("web/package.json", "{}\n")
+			writeFile("web/src/cart.test.js", "describe('Cart', () => {\n  it('starts empty', () => {})\n})\n")
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(Equal(`.
+			Expect(shannon.output.String()).To(Equal(`.
   unit
     tools
       TestTool
@@ -574,17 +577,17 @@ web
     Cart
       starts empty
 `))
-	})
+		})
 
-	It("lists suites of one name in a layer as one", func() {
-		writeFile("cart_test.go", ginkgoFile+`
+		It("lists suites of one name in a layer as one", func() {
+			writeFile("cart_test.go", ginkgoFile+`
 var _ = Describe("a cart", func() {
 	Context("abroad", func() {
 		It("converts currency", func() {})
 	})
 })
 `)
-		writeFile("coupon_test.go", ginkgoFile+`
+			writeFile("coupon_test.go", ginkgoFile+`
 var _ = Describe("a cart", func() {
 	It("takes a coupon", func() {})
 	Context("abroad", func() {
@@ -593,9 +596,9 @@ var _ = Describe("a cart", func() {
 })
 `)
 
-		Expect(shannon.Run("specs")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(shannon.output.String()).To(Equal(`.
+			Expect(shannon.output.String()).To(Equal(`.
   unit
     a cart
       takes a coupon
@@ -603,6 +606,7 @@ var _ = Describe("a cart", func() {
         converts currency
         refuses a coupon
 `))
+		})
 	})
 
 	Describe("with --verbose", func() {
@@ -745,6 +749,28 @@ var _ = Describe("a charge", Label("payments"), func() {
 					}]
 				}]
 			}]`))
+		})
+
+		It("says with --json where a feature and each of its rules is written, and how each is tagged", func() {
+			writeFile("features/cart.feature", "@checkout\nFeature: Cart\n\n  @members\n  Rule: Members pay less\n\n    Scenario: A member pays\n      Given a member\n")
+
+			Expect(shannon.Run("specs", "--json")).To(Succeed())
+
+			Expect(shannon.output.String()).To(MatchJSON(`[{"service": ".", "layers": [{"layer": "acceptance", "files": [{
+			"file": "features/cart.feature",
+			"framework": "gherkin",
+			"suites": [{
+				"name": "Cart",
+				"line": 2,
+				"tags": ["@checkout"],
+				"suites": [{
+					"name": "Members pay less",
+					"line": 5,
+					"tags": ["@members"],
+					"specs": [{"name": "A member pays", "line": 7}]
+				}]
+			}]
+		}]}]}]`))
 		})
 	})
 
@@ -940,28 +966,6 @@ tests/test_orders.py::TestCancelling::test_refunds
 		})
 	})
 
-	It("says with --json where a feature and each of its rules is written, and how each is tagged", func() {
-		writeFile("features/cart.feature", "@checkout\nFeature: Cart\n\n  @members\n  Rule: Members pay less\n\n    Scenario: A member pays\n      Given a member\n")
-
-		Expect(shannon.Run("specs", "--json")).To(Succeed())
-
-		Expect(shannon.output.String()).To(MatchJSON(`[{"service": ".", "layers": [{"layer": "acceptance", "files": [{
-			"file": "features/cart.feature",
-			"framework": "gherkin",
-			"suites": [{
-				"name": "Cart",
-				"line": 2,
-				"tags": ["@checkout"],
-				"suites": [{
-					"name": "Members pay less",
-					"line": 5,
-					"tags": ["@members"],
-					"specs": [{"name": "A member pays", "line": 7}]
-				}]
-			}]
-		}]}]}]`))
-	})
-
 	DescribeTable("leaves out folders whose tests are not the project's own",
 		func(folder string) {
 			const goTest = "package %s\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n"
@@ -980,61 +984,96 @@ tests/test_orders.py::TestCancelling::test_refunds
 		Entry("Go's test data", "shop/testdata"),
 	)
 
-	DescribeTable("names what it is not allowed to read and lists the rest",
-		func(locked string) {
-			if runtime.GOOS == "windows" {
-				Skip("Windows does not lock a file or folder by its mode")
-			}
-			const goTest = "package %s\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n"
-			writeFile("locked/secret_test.go", fmt.Sprintf(goTest, "secret"))
-			writeFile("cart_test.go", fmt.Sprintf(goTest, "shop"))
-			Expect(os.Chmod(filepath.Join(shannon.Project, locked), 0o000)).To(Succeed())
-			DeferCleanup(os.Chmod, filepath.Join(shannon.Project, locked), os.FileMode(0o700))
+	Describe("files it cannot read", func() {
+		It("names a file it cannot parse and lists the rest", func() {
+			writeFile("go.mod", "module example.test/shop\n")
+			writeFile("broken_test.go", ginkgoFile+"\nvar _ = Describe(\n")
+			writeFile("cart_test.go", `package shop_test
+
+import . "github.com/onsi/ginkgo/v2"
+
+var _ = Describe("a cart", func() {
+	It("starts empty", func() {})
+})
+`)
 
 			Expect(shannon.Run("specs")).To(Succeed())
 
-			Expect(notices.String()).To(ContainSubstring(locked))
+			Expect(notices.String()).To(ContainSubstring("broken_test.go"))
+			Expect(shannon.output.String()).To(ContainSubstring("starts empty"))
+		})
+
+		DescribeTable("names a Go test file it cannot read and lists the rest",
+			func(unread string) {
+				writeFile("broken_test.go", unread)
+				writeFile("cart_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n")
+
+				Expect(shannon.Run("specs")).To(Succeed())
+
+				Expect(notices.String()).To(ContainSubstring("broken_test.go"))
+				Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
+			},
+			Entry("a plain test that does not parse", "package shop\n\nfunc TestTill(\n"),
+			Entry("a test that names Ginkgo without importing it",
+				"package shop\n\nconst framework = \"github.com/onsi/ginkgo/v2\"\n"),
+		)
+
+		DescribeTable("names what it is not allowed to read and lists the rest",
+			func(locked string) {
+				if runtime.GOOS == "windows" {
+					Skip("Windows does not lock a file or folder by its mode")
+				}
+				const goTest = "package %s\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n"
+				writeFile("locked/secret_test.go", fmt.Sprintf(goTest, "secret"))
+				writeFile("cart_test.go", fmt.Sprintf(goTest, "shop"))
+				Expect(os.Chmod(filepath.Join(shannon.Project, locked), 0o000)).To(Succeed())
+				DeferCleanup(os.Chmod, filepath.Join(shannon.Project, locked), os.FileMode(0o700))
+
+				Expect(shannon.Run("specs")).To(Succeed())
+
+				Expect(notices.String()).To(ContainSubstring(locked))
+				Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
+			},
+			Entry("a file", "locked/secret_test.go"),
+			Entry("a folder", "locked"),
+		)
+
+		It("names a file too large to be a hand-written test and lists the rest", func() {
+			const test = "describe('Cart', () => {\n  it('starts empty', () => {})\n})\n"
+			writeFile("src/bundle.test.js", "// "+strings.Repeat("x", 2<<20)+"\n"+test)
+			writeFile("src/cart.test.js", test)
+
+			Expect(shannon.Run("specs", "--verbose")).To(Succeed())
+
+			Expect(notices.String()).To(ContainSubstring("src/bundle.test.js"))
+			Expect(shannon.output.String()).NotTo(ContainSubstring("bundle"))
+			Expect(shannon.output.String()).To(ContainSubstring("src/cart.test.js"))
+		})
+
+		It("lists each spec once in a project whose links loop or lead nowhere", func() {
+			if runtime.GOOS == "windows" {
+				Skip("making a link on Windows needs a privilege CI does not have")
+			}
+			writeFile("shop/cart_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n")
+			Expect(os.Symlink(shannon.Project, filepath.Join(shannon.Project, "shop", "loop"))).To(Succeed())
+			Expect(os.Symlink("gone_test.go", filepath.Join(shannon.Project, "shop", "lost_test.go"))).To(Succeed())
+
+			Expect(shannon.Run("specs")).To(Succeed())
+
+			Expect(notices.String()).To(ContainSubstring("shop/lost_test.go"))
 			Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
-		},
-		Entry("a file", "locked/secret_test.go"),
-		Entry("a folder", "locked"),
-	)
+		})
 
-	It("names a file too large to be a hand-written test and lists the rest", func() {
-		const test = "describe('Cart', () => {\n  it('starts empty', () => {})\n})\n"
-		writeFile("src/bundle.test.js", "// "+strings.Repeat("x", 2<<20)+"\n"+test)
-		writeFile("src/cart.test.js", test)
+		It("names a file that is not text and lists the rest", func() {
+			const test = "describe('Cart', () => {\n  it('starts empty', () => {})\n})\n"
+			writeFile("src/image.test.js", "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\xff\xfe(((")
+			writeFile("src/cart.test.js", test)
 
-		Expect(shannon.Run("specs", "--verbose")).To(Succeed())
+			Expect(shannon.Run("specs")).To(Succeed())
 
-		Expect(notices.String()).To(ContainSubstring("src/bundle.test.js"))
-		Expect(shannon.output.String()).NotTo(ContainSubstring("bundle"))
-		Expect(shannon.output.String()).To(ContainSubstring("src/cart.test.js"))
-	})
-
-	It("lists each spec once in a project whose links loop or lead nowhere", func() {
-		if runtime.GOOS == "windows" {
-			Skip("making a link on Windows needs a privilege CI does not have")
-		}
-		writeFile("shop/cart_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n")
-		Expect(os.Symlink(shannon.Project, filepath.Join(shannon.Project, "shop", "loop"))).To(Succeed())
-		Expect(os.Symlink("gone_test.go", filepath.Join(shannon.Project, "shop", "lost_test.go"))).To(Succeed())
-
-		Expect(shannon.Run("specs")).To(Succeed())
-
-		Expect(notices.String()).To(ContainSubstring("shop/lost_test.go"))
-		Expect(shannon.output.String()).To(Equal(".\n  unit\n    shop\n      TestCart\n"))
-	})
-
-	It("names a file that is not text and lists the rest", func() {
-		const test = "describe('Cart', () => {\n  it('starts empty', () => {})\n})\n"
-		writeFile("src/image.test.js", "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\xff\xfe(((")
-		writeFile("src/cart.test.js", test)
-
-		Expect(shannon.Run("specs")).To(Succeed())
-
-		Expect(notices.String()).To(ContainSubstring("src/image.test.js"))
-		Expect(shannon.output.String()).To(HaveSuffix("    Cart\n      starts empty\n"))
+			Expect(notices.String()).To(ContainSubstring("src/image.test.js"))
+			Expect(shannon.output.String()).To(HaveSuffix("    Cart\n      starts empty\n"))
+		})
 	})
 
 	Describe("with settings of the user's own", func() {
@@ -1174,30 +1213,5 @@ frameworks:
 				"fallbackLayer: acceptance\n",
 				"lib/cart.test.js", ".\n  acceptance\n    Cart\n      starts empty\n    Till\n      starts closed\n"),
 		)
-	})
-
-	It("lists a Ginkgo suite as its containers and specs", func() {
-		writeFile("go.mod", "module example.test/shop\n")
-		writeFile("cart_test.go", `package shop_test
-
-import . "github.com/onsi/ginkgo/v2"
-
-var _ = Describe("a cart", func() {
-	Context("with one item", func() {
-		It("costs what the item costs", func() {})
-	})
-	It("starts empty", func() {})
-})
-`)
-
-		Expect(shannon.Run("specs")).To(Succeed())
-
-		Expect(shannon.output.String()).To(Equal(`.
-  unit
-    a cart
-      starts empty
-      with one item
-        costs what the item costs
-`))
 	})
 })
