@@ -10,7 +10,7 @@ const provider: Provider = {
   status: { ok: "pass" },
 };
 
-describe("Pipeline", () => {
+describe("the pipeline's runs for a branch", () => {
   it("lists the runs on the branch it is asked for, or on the checked-out one when asked for none", async () => {
     const { exec, calls } = spyExecWithReplies({
       git: { stdout: "feature\n" },

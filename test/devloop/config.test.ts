@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveConfig } from "../../cmd/agent/extensions/devloop/config.ts";
 import defaults from "../../cmd/agent/extensions/devloop/defaults.json" with { type: "json" };
 
-describe("resolveConfig", () => {
+describe("the devloop settings", () => {
   it("ships GitHub's fields for a draft PR, and for what a run is for and when it started", () => {
     const { config } = resolveConfig([]);
     const asksFor = (list: string[]) => list.at(-1)?.split(",");

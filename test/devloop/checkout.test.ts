@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Checkout } from "../../cmd/agent/extensions/devloop/checkout.ts";
 import { spyExecWithReplies } from "./doubles.ts";
 
-describe("Checkout", () => {
+describe("the branch that is checked out", () => {
   it("names the branch that is checked out", async () => {
     const { exec } = spyExecWithReplies({ git: { stdout: "feat/login\n" } });
 

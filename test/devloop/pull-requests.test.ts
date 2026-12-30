@@ -19,7 +19,7 @@ const scopes = new Scopes("all", {
 
 const buildPullRequests = (exec: Exec) => new PullRequests(source, scopes, () => exec);
 
-describe("PullRequests", () => {
+describe("the pull requests of a scope", () => {
   it("lists a scope's PRs beside the checked-out branch", async () => {
     const { exec, calls } = spyExecWithReplies({
       git: { stdout: "feature\n" },

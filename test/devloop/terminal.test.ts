@@ -33,7 +33,7 @@ function spyTerminal(overrides: Partial<Terminal> = {}) {
   return { terminal, notes };
 }
 
-describe("openInTerminal, for an app that opens its own window", () => {
+describe("a tool that opens its own window", () => {
   const smerge = {
     name: "smerge",
     command: ["smerge", "."],
@@ -81,7 +81,7 @@ describe("openInTerminal, for an app that opens its own window", () => {
   });
 });
 
-describe("openInTerminal", () => {
+describe("a tool opened in the terminal", () => {
   it.each([
     [
       "cannot start",
@@ -192,7 +192,7 @@ describe("openInTerminal", () => {
   });
 });
 
-describe("buildScreenPause", () => {
+describe("the screen, handed to another program", () => {
   it("hands the terminal over while it runs, then takes it back and redraws everything", async () => {
     const steps: string[] = [];
     const tui = {
@@ -238,7 +238,7 @@ describe("buildScreenPause", () => {
   });
 });
 
-describe("launchInBackground", () => {
+describe("a program started in the background", () => {
   it("says why a program could not start", async () => {
     const started = await launchInBackground("no-such-program-anywhere", [], tmpdir());
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Watch } from "../../cmd/agent/extensions/devloop/watch.ts";
 import { run } from "./doubles.ts";
 
-describe("Watch", () => {
+describe("a run that is watched", () => {
   it("ends with how the run went, or that it is gone", () => {
     const watch = new Watch(run("ci", "running"), "main");
     const findOutcome = (...listed: ReturnType<typeof run>[]) => watch.findOutcome(listed);

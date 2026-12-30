@@ -26,7 +26,7 @@ const stubRunner = (
 
 const buildRows = (...all: ReturnType<typeof stubRunner>[]) => new RunnerRows(stubPaint, { all });
 
-describe("RunnerRows", () => {
+describe("the rows of the tests panel", () => {
   it("says how to add runners when the project has no runners file", () => {
     const rows = new RunnerRows(stubPaint, { all: undefined });
 

@@ -126,7 +126,7 @@ const stubGhExec =
 const renderLines = (component: Component | undefined, width: number) =>
   component?.render(width).map(stripVTControlCharacters) ?? [];
 
-describe("devloop extension", () => {
+describe("the panels, in a session", () => {
   beforeEach(() => vi.useFakeTimers());
 
   afterEach(() => {

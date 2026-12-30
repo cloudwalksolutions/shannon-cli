@@ -14,7 +14,7 @@ import { fakeRunnersFile, JEST, openTests, spyOutput, spyReports } from "./panel
 
 const jestAndGo = ["jest", "go"].map((name) => ({ name, command: [name] }));
 
-describe("TestsPanel", () => {
+describe("the tests panel", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 

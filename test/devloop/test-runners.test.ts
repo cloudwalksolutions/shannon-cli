@@ -47,7 +47,7 @@ function buildTestRunners(
   return { runners, findRunner, listDefinitions, told, changes, kept, file };
 }
 
-describe("TestRunners", () => {
+describe("a project's test runners", () => {
   beforeEach(() => vi.useFakeTimers({ now: 5000 }));
   afterEach(() => vi.useRealTimers());
 

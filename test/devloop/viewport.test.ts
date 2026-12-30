@@ -10,7 +10,7 @@ function showLines(count: number, rows = 3) {
   return { viewport, shownTexts };
 }
 
-describe("Viewport", () => {
+describe("the part of long text that is shown", () => {
   it("follows the end of long text", () => {
     const { shownTexts } = showLines(10);
 

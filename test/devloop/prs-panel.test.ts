@@ -32,7 +32,7 @@ const runsOf =
       : { branch: branch ?? "", items: runs };
   };
 
-describe("PrsPanel", () => {
+describe("the PRs panel", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 

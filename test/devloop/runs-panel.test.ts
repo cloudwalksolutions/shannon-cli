@@ -5,7 +5,7 @@ import { TELLING_MARK } from "../../cmd/agent/extensions/devloop/status-row.ts";
 import { idle, press, pressAndSettle, run, spyTellingPrompts } from "./doubles.ts";
 import { listRunsOnMain, openRuns, spyOutput, spyReports } from "./panels.ts";
 
-describe("RunsPanel", () => {
+describe("the runs panel", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 

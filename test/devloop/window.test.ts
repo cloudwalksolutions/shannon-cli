@@ -53,7 +53,7 @@ function openWindow(
   return { window, keyboard, renders, press: (key: string) => window.handleInput(key) };
 }
 
-describe("DevloopWindow", () => {
+describe("the window that holds the panels", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
