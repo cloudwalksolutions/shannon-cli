@@ -764,6 +764,15 @@ var _ = Describe("a cart", func() {
 			Entry("reports what cannot be read", reply{Prefix: "test", OutToFileIn: "-ginkgo.json-report=", Out: "not a report"}),
 		)
 
+		It("says what a runner that fails printed about why", func() {
+			installSpyTool("go")
+			scriptSpyTools(GinkgoT().TempDir(), reply{Prefix: "test", Exit: 1, Err: "build constraints exclude all Go files"})
+
+			Expect(shannon.Run("specs", "--exact")).To(Succeed())
+
+			Expect(notices.String()).To(ContainSubstring("build constraints exclude all Go files"))
+		})
+
 		It("lists the names Vitest gives its tests, keeping what only the source says of each", func() {
 			writeFile("web/package.json", "{}\n")
 			writeFile("web/src/cart.test.ts", `import { describe, it } from 'vitest'

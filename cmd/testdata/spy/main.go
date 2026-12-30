@@ -19,6 +19,7 @@ type script struct {
 	Replies    []struct {
 		Prefix      string
 		Out         string
+		Err         string
 		OutToFileIn string
 		Exit        int
 		Install     string
@@ -80,6 +81,7 @@ func main() {
 			} else if reply.Out != "" {
 				fmt.Println(reply.Out)
 			}
+			fmt.Fprint(os.Stderr, reply.Err)
 			os.Exit(reply.Exit)
 		}
 	}

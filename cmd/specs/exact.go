@@ -1,7 +1,9 @@
 package specs
 
 import (
+	"bytes"
 	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -58,6 +60,10 @@ func (c listingCommand) run(in Project) ([]byte, error) {
 	started := exec.Command(typed[0], typed[1:]...)
 	started.Dir = in.path(c.folder)
 	printed, err := started.Output()
+	var failed *exec.ExitError
+	if errors.As(err, &failed) && len(bytes.TrimSpace(failed.Stderr)) > 0 {
+		return nil, fmt.Errorf("%w: %s", err, bytes.TrimSpace(failed.Stderr))
+	}
 	if err != nil {
 		return nil, err
 	}
