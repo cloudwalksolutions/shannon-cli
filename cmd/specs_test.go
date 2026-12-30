@@ -921,7 +921,7 @@ tests/test_orders.py::TestCancelling::test_refunds
 		}]}]}]`))
 	})
 
-	DescribeTable("leaves out folders that hold other people's code or tool output",
+	DescribeTable("leaves out folders whose tests are not the project's own",
 		func(folder string) {
 			const goTest = "package %s\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n"
 			writeFile(folder+"/dep_test.go", fmt.Sprintf(goTest, "dep"))
@@ -935,6 +935,8 @@ tests/test_orders.py::TestCancelling::test_refunds
 		Entry("vendored packages", "vendor/dep"),
 		Entry("a hidden folder", ".cache/dep"),
 		Entry("build output", "dist"),
+		Entry("fixtures", "test/fixtures/dep"),
+		Entry("Go's test data", "shop/testdata"),
 	)
 
 	DescribeTable("names what it is not allowed to read and lists the rest",

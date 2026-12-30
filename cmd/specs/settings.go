@@ -71,7 +71,7 @@ func LoadSettings(plugins []Plugin, skipped glob.Patterns, own ...SettingsFile) 
 	for _, each := range slices.Backward(plugins) {
 		_ = loaded.overrideWithYAML(each.Defaults)
 	}
-	loaded.Skipped = skipped
+	loaded.Skipped = slices.Concat(skipped, loaded.Skipped)
 	for _, each := range own {
 		if err := loaded.overrideWithYAML(each.Written); err != nil {
 			problems = append(problems, fmt.Errorf("left out the settings in %s: %w", each.Path, err))
