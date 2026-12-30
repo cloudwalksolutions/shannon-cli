@@ -3,8 +3,10 @@ package ginkgo
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/cloudwalksolutions/shannon-cli/cmd/specs"
+	"github.com/cloudwalksolutions/shannon-cli/cmd/specs/golang"
 )
 
 type location struct {
@@ -28,6 +30,18 @@ const specNode = "It"
 var statesReported = []specs.State{specs.Pending, specs.Skipped}
 
 type report struct{}
+
+func (report) ListArguments(files []specs.File) []string {
+	var tags []string
+	for _, each := range files {
+		tags = append(tags, golang.ListBuildTags(each.Source)...)
+	}
+	if len(tags) == 0 {
+		return nil
+	}
+	slices.Sort(tags)
+	return []string{"-tags=" + strings.Join(slices.Compact(tags), ",")}
+}
 
 func (report) ParseListing(printed []byte) ([]specs.ExactSpec, error) {
 	var suitesRun []struct{ SpecReports []specReport }

@@ -1,7 +1,9 @@
 package specs
 
 import (
+	"bytes"
 	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -48,6 +50,19 @@ func (s Service) planListingCommands() []listingCommand {
 	return commands
 }
 
+func (c listingCommand) listFileArguments(in Project) []string {
+	lists, needsArguments := c.framework.lister.(ArgumentLister)
+	if !needsArguments {
+		return nil
+	}
+	var files []File
+	for _, each := range c.files {
+		source, _ := os.ReadFile(in.path(each))
+		files = append(files, File{Path: each, Source: source})
+	}
+	return lists.ListArguments(files)
+}
+
 const reportPlaceholder = "{report}"
 
 func (c listingCommand) run(in Project) ([]byte, error) {
@@ -55,9 +70,14 @@ func (c listingCommand) run(in Project) ([]byte, error) {
 	defer func() { _ = os.Remove(report) }()
 	written := strings.Join(c.framework.Exact.Command, "\n")
 	typed := strings.Split(strings.ReplaceAll(written, reportPlaceholder, report), "\n")
+	typed = append(typed, c.listFileArguments(in)...)
 	started := exec.Command(typed[0], typed[1:]...)
 	started.Dir = in.path(c.folder)
 	printed, err := started.Output()
+	var failed *exec.ExitError
+	if errors.As(err, &failed) && len(bytes.TrimSpace(failed.Stderr)) > 0 {
+		return nil, fmt.Errorf("%w: %s", err, bytes.TrimSpace(failed.Stderr))
+	}
 	if err != nil {
 		return nil, err
 	}

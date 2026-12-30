@@ -67,7 +67,7 @@ func (f specsFormat) formatSuites(suites []specs.Suite, indent string) []string 
 	return lines
 }
 
-var statesAlwaysShown = []specs.State{specs.Pending, specs.Skipped}
+var statesAlwaysShown = []specs.State{specs.Pending, specs.Skipped, specs.Generated}
 
 func (f specsFormat) formatSpec(listed specs.Spec) string {
 	formatted := listed.Name

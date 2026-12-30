@@ -226,11 +226,13 @@ services/billing
 A path narrows the list to a folder or a file, `--layer` to one layer, and `--verbose` adds each
 file with its framework, the line of each spec, and its tags. It reads Ginkgo, plain Go tests,
 Gherkin feature files (Cucumber, godog, behave, pytest-bdd), Jest, Vitest, Cypress, Mocha and
-pytest. `--json` prints the same list as JSON, with everything `--verbose` shows.
+pytest. `--json` prints the same list as JSON, with everything `--verbose` shows. Folders named
+`fixtures` or `testdata` are left out, like `node_modules` and `vendor`.
 
-A name built while the tests run is shown as it is written in the source. `--exact` asks the
-framework's own runner for the names instead, so specs made in a loop or once per row are listed
-one by one: Ginkgo through `go test` with its dry run, Vitest through `vitest list`, pytest through
+A name built while the tests run is shown as it is written in the source, and a spec that runs
+once per row is marked `[each]`. `--exact` asks the framework's own runner for the names instead,
+so specs made in a loop or once per row are listed one by one: Ginkgo through `go test` with its
+dry run and the build tags its files ask for, Vitest through `vitest list`, pytest through
 `pytest --collect-only`. No spec body runs, but the runner does, so the project has to be installed
 and build, and it takes as long as the runner takes to start. Where a runner fails the names stay
 as written and the reason is printed.

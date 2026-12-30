@@ -639,13 +639,13 @@ var _ = Describe("a charge", func() {
 				"starts empty", "starts empty [focused] :2"),
 			Entry("a JavaScript test run once per row", "src/cart.test.js",
 				"describe('Cart', () => {\n  it.each([1, 2])('holds %i items', (count) => {})\n})\n",
-				"holds %i items", "holds %i items [each] :2"),
+				"holds %i items [each]", "holds %i items [each] :2"),
 			Entry("a JavaScript test run once per row of a template", "src/cart.test.js",
 				"describe('Cart', () => {\n  test.each`\n    count\n    ${1}\n  `('holds $count items', ({ count }) => {})\n})\n",
-				"holds $count items", "holds $count items [each] :2"),
+				"holds $count items [each]", "holds $count items [each] :2"),
 			Entry("a pytest test run once per parameter", "tests/test_cart.py",
 				"import pytest\n\n\n@pytest.mark.parametrize(\"count\", [1, 2])\ndef test_holds(count):\n    pass\n",
-				"test_holds", "test_holds [each] :5"),
+				"test_holds [each]", "test_holds [each] :5"),
 			Entry("a marked pytest test", "tests/test_cart.py",
 				"import pytest\n\n\n@pytest.mark.slow\n@pytest.mark.db(\"orders\")\n@pytest.mark.skip\ndef test_holds():\n    pass\n",
 				"test_holds [skipped]", "test_holds [skipped] :7 #slow #db"),
@@ -763,6 +763,32 @@ var _ = Describe("a cart", func() {
 			Entry("fails", reply{Prefix: "test", Exit: 1}),
 			Entry("reports what cannot be read", reply{Prefix: "test", OutToFileIn: "-ginkgo.json-report=", Out: "not a report"}),
 		)
+
+		DescribeTable("asks Ginkgo with the build tags a spec file needs",
+			func(constraint, tags string) {
+				writeFile("shop/cart_test.go", "//go:build "+constraint+"\n\n"+ginkgoFile+cartSuite)
+				installSpyTool("go")
+				runner := GinkgoT().TempDir()
+				scriptSpyTools(runner, reply{Prefix: "test", OutToFileIn: "-ginkgo.json-report=", Out: "[]"})
+
+				Expect(shannon.Run("specs", "--exact")).To(Succeed())
+
+				calls, err := os.ReadFile(filepath.Join(runner, "calls"))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(string(calls)).To(HaveSuffix(" " + tags + "\n"))
+			},
+			Entry("one tag", "e2e", "-tags=e2e"),
+			Entry("several, leaving out one that must be absent", "slow && (e2e || !windows)", "-tags=e2e,slow"),
+		)
+
+		It("says what a runner that fails printed about why", func() {
+			installSpyTool("go")
+			scriptSpyTools(GinkgoT().TempDir(), reply{Prefix: "test", Exit: 1, Err: "build constraints exclude all Go files"})
+
+			Expect(shannon.Run("specs", "--exact")).To(Succeed())
+
+			Expect(notices.String()).To(ContainSubstring("build constraints exclude all Go files"))
+		})
 
 		It("lists the names Vitest gives its tests, keeping what only the source says of each", func() {
 			writeFile("web/package.json", "{}\n")
@@ -921,7 +947,7 @@ tests/test_orders.py::TestCancelling::test_refunds
 		}]}]}]`))
 	})
 
-	DescribeTable("leaves out folders that hold other people's code or tool output",
+	DescribeTable("leaves out folders whose tests are not the project's own",
 		func(folder string) {
 			const goTest = "package %s\n\nimport \"testing\"\n\nfunc TestCart(t *testing.T) {}\n"
 			writeFile(folder+"/dep_test.go", fmt.Sprintf(goTest, "dep"))
@@ -935,6 +961,8 @@ tests/test_orders.py::TestCancelling::test_refunds
 		Entry("vendored packages", "vendor/dep"),
 		Entry("a hidden folder", ".cache/dep"),
 		Entry("build output", "dist"),
+		Entry("fixtures", "test/fixtures/dep"),
+		Entry("Go's test data", "shop/testdata"),
 	)
 
 	DescribeTable("names what it is not allowed to read and lists the rest",

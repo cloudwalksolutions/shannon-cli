@@ -14,6 +14,7 @@ import (
 type reply struct {
 	Prefix      string
 	Out         string
+	Err         string
 	OutToFileIn string
 	Exit        int
 	SleepMs     int

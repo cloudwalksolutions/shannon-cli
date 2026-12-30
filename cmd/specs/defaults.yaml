@@ -1,5 +1,7 @@
 largestFile: 1048576
 
+skipped: [fixtures, testdata]
+
 manifests: [go.mod, package.json, pyproject.toml, setup.py, Pipfile]
 
 fallbackLayer: unit
