@@ -7,7 +7,7 @@ import { bracketedBg, idle, run, stubPaint, taggedFg } from "./doubles.ts";
 
 const focused = { focused: true, spin: 0, rows: 8 };
 
-describe("RunRows", () => {
+describe("the rows of the runs panel", () => {
   it("shows why runs could not be listed, within the width", () => {
     const rows = new RunRows(stubPaint);
     rows.show({

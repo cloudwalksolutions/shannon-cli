@@ -16,7 +16,7 @@ const readPreferences = (preferences: Preferences) => ({
   mode: preferences.mode,
 });
 
-describe("Preferences", () => {
+describe("what the panels remember", () => {
   it("starts from the settings, then from what you last did, at once and in the next session too", () => {
     const path = buildStatePath();
     const first = new Preferences(path, config);

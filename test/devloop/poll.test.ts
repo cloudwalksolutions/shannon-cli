@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { poll } from "../../cmd/agent/extensions/devloop/poll.ts";
 
-describe("poll", () => {
+describe("a view that loads again and again", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 

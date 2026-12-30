@@ -6,7 +6,7 @@ import { bracketedBg, pr, stubPaint } from "./doubles.ts";
 
 const idle = { focused: false, rows: 8 };
 
-describe("PrRows", () => {
+describe("the rows of the PRs panel", () => {
   it("shows why PRs could not be listed, within the width", () => {
     const rows = new PrRows(stubPaint);
     rows.showPrs({

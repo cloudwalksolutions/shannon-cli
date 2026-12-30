@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { drawFrame } from "../../cmd/agent/extensions/devloop/frame.ts";
 import { stubPaint, taggedFg } from "./doubles.ts";
 
-describe("drawFrame", () => {
+describe("the frame drawn around a panel", () => {
   it("boxes the body under its title, every line exactly the width", () => {
     const lines = drawFrame(
       stubPaint,

@@ -11,7 +11,7 @@ function openReportDialog(report = "Test runner jest failed") {
   return { dialog, answers };
 }
 
-describe("ReportDialog", () => {
+describe("the dialog that sends a report to the agent", () => {
   it("cancels on escape", () => {
     const { dialog, answers } = openReportDialog();
 

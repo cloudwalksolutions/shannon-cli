@@ -12,7 +12,7 @@ function readStartNotes(connected: string[], mode = "tui") {
   return notes;
 }
 
-describe("providers", () => {
+describe("the providers connected beyond Shannon's own", () => {
   it("names the providers connected beyond Shannon's own, each once, when a session starts", () => {
     const notes = readStartNotes(["shannon", "local", "anthropic", "anthropic", "openai"]);
 

@@ -15,7 +15,7 @@ function writeSettingsFile(text?: string) {
   return { path, file, readJson: () => JSON.parse(readFileSync(path, "utf8")) };
 }
 
-describe("ScopesFile", () => {
+describe("the file that holds the PR scopes", () => {
   it("lists the scopes it holds, leaving out one with no search", () => {
     const { file } = writeSettingsFile(
       JSON.stringify({ prs: { scopes: { team: ["team:web"], empty: [] } } }),

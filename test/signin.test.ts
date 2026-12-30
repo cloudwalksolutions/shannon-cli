@@ -34,7 +34,7 @@ function openSignIn({ hasUI = true, replies = {} }: Given = {}) {
   return { ran, notes, sentAgain: pi.sentAsUser, end, send, lapse };
 }
 
-describe("signin", () => {
+describe("a reply that fails because the sign-in lapsed", () => {
   it("leaves errors that are not about signing in to Shannon as they are", () => {
     const refused = '403 "This authentication method does not have sufficient permissions"';
 

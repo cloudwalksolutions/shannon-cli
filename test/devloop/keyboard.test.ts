@@ -10,7 +10,7 @@ function buildFocusHandle() {
   };
 }
 
-describe("Keyboard", () => {
+describe("the keyboard the panels hold", () => {
   it("is taken and given back through the place the panels are shown in", () => {
     const keyboard = new Keyboard();
     keyboard.attach(buildFocusHandle(), { focus: false });

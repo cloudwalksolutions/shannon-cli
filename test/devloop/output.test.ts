@@ -4,7 +4,7 @@ import { MOVE_KEYS } from "../../cmd/agent/extensions/devloop/key.ts";
 import { OUTPUT_KEYS, OutputView, showOutput } from "../../cmd/agent/extensions/devloop/output.ts";
 import { bracketedBg, fakeUi, literalKeybindings, stubPaint } from "./doubles.ts";
 
-describe("showOutput", () => {
+describe("output shown over the session", () => {
   it("keeps the newest output on screen in a short terminal", () => {
     const ui = fakeUi({ rows: 20 });
     const output = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`).join("\n");
@@ -89,7 +89,7 @@ function openView(text: string, rows = 30, paint = stubPaint) {
   return { view, readBody, told, closes };
 }
 
-describe("OutputView", () => {
+describe("the view of a command's output", () => {
   it("tells nothing when empty", () => {
     const { view, told } = openView("\n");
 

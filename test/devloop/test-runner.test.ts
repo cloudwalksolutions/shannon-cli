@@ -13,7 +13,7 @@ const resolveAfter = (ms: number, result: RunResult) =>
 const buildRunner = (run: (signal: AbortSignal) => Promise<RunResult>) =>
   new TestRunner(jest, (_definition, signal) => run(signal));
 
-describe("TestRunner", () => {
+describe("a test runner", () => {
   beforeEach(() => vi.useFakeTimers({ now: 5000 }));
   afterEach(() => vi.useRealTimers());
 

@@ -16,7 +16,7 @@ function buildReports(
   return { reports, sent, saved };
 }
 
-describe("AgentReports", () => {
+describe("what the panels report to the agent", () => {
   it("sends a finish only for rows that tell by themselves", () => {
     const { reports, sent } = buildReports({ isOnByDefault: false });
 

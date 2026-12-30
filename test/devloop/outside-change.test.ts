@@ -10,7 +10,7 @@ function buildChange(failure?: string) {
   return { change, made };
 }
 
-describe("OutsideChange", () => {
+describe("a change made outside the project", () => {
   it("makes nothing when it is declined", async () => {
     const { change, made } = buildChange();
 

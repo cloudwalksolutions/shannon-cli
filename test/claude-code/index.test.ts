@@ -17,7 +17,7 @@ const NOT_JSON = "{";
 
 const NO_SUCH_VALUE = "everything";
 
-describe("the settings", () => {
+describe("Claude Code's settings", () => {
   it("warn of a file that is not JSON, naming it", async () => {
     const shannon = await Shannon.start({ user: NOT_JSON });
 
@@ -43,7 +43,7 @@ describe("the settings", () => {
   });
 });
 
-describe("at off", () => {
+describe("Claude Code, turned off", () => {
   const survey = { agent: RESEARCHER, task: "survey the code" };
   const scout = { agent: "scout", task: "find the callers" };
 
@@ -79,7 +79,7 @@ describe("at off", () => {
   });
 });
 
-describe("with writes off", () => {
+describe("Claude Code, with writes off", () => {
   it("refuses the writer", async () => {
     const shannon = await Shannon.start({ user: { writes: false } });
 
@@ -93,7 +93,7 @@ describe("with writes off", () => {
   });
 });
 
-describe("the command", () => {
+describe("the claude-code command", () => {
   it("refuses a value that does not exist, listing the subcommands", async () => {
     const shannon = await Shannon.start();
     const subcommands = shannon.listCompletions("");
@@ -205,7 +205,7 @@ describe("the command", () => {
   });
 });
 
-describe("a test run that fails unexpectedly at max", () => {
+describe("a test run that fails unexpectedly, with Claude Code at max", () => {
   const NOT_INSTALLED = "claude: command not found";
 
   it("keeps the failure when the diagnosis cannot run", async () => {
@@ -300,7 +300,7 @@ describe("a failure the agent was told of by itself", () => {
   });
 });
 
-describe("the system prompt", () => {
+describe("what the system prompt says of Claude Code", () => {
   const RULES = "You are Shannon.";
 
   it("is left as it is below max", async () => {

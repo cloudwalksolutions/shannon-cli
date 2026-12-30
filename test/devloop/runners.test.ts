@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { runDefinition } from "../../cmd/agent/extensions/devloop/runners.ts";
 
-describe("runDefinition", () => {
+describe("a test runner's command", () => {
   it("fails a runner whose command exits non-zero, keeping what it printed", async () => {
     const exec = async () => ({ stdout: "1 failed\n", stderr: "expected 2 to be 3\n", code: 1 });
 

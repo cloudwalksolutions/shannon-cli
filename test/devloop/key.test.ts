@@ -8,7 +8,7 @@ import {
 } from "../../cmd/agent/extensions/devloop/key.ts";
 import { literalKeybindings } from "./doubles.ts";
 
-describe("KeySequence", () => {
+describe("keys typed one after another", () => {
   it("is typed whole only when its keys come one after the other, starting over after any other key", () => {
     const lg = new KeySequence("lg");
     const matchAll = (...keys: string[]) => keys.map((key) => lg.match(key));
@@ -40,7 +40,7 @@ describe("KeySequence", () => {
   });
 });
 
-describe("Shortcuts", () => {
+describe("a panel's shortcuts", () => {
   function buildShortcuts() {
     const did: string[] = [];
     const record = (what: string) => () => did.push(what);
@@ -98,7 +98,7 @@ describe("Shortcuts", () => {
   });
 });
 
-describe("isExtendedKey", () => {
+describe("a key a plain terminal cannot send", () => {
   it("is true for keys a plain terminal has no bytes for, such as ctrl with punctuation or with shift", () => {
     const extended = ["ctrl+,", "ctrl+1", "ctrl+shift+p", "super+k"];
     const plain = ["ctrl+q", "ctrl+space", "ctrl+\\", "ctrl+-", "alt+o", "f5", "lg", ">"];

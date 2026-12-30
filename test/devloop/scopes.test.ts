@@ -13,7 +13,7 @@ function buildScopes(
   return { scopes: new Scopes(defaultName, { defaults, user, project }), user };
 }
 
-describe("Scopes", () => {
+describe("the PR scopes", () => {
   it("names the one shown first, then the rest, yours after the ones that came with it", () => {
     const { scopes } = buildScopes({ team: ["team:web"] }, "all");
 

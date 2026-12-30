@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildDock, openDock, options, waitForOverlayHandle } from "./docks.ts";
 import { alt, fakeUi, stubPanel } from "./doubles.ts";
 
-describe("Dock", () => {
+describe("the dock the panels open in", () => {
   it("draws again when asked while it is open, and does nothing while it is closed", () => {
     const { ui, dock } = openDock("toggle", { panels: [stubPanel("PRs")] });
 

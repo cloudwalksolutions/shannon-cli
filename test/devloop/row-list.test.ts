@@ -10,7 +10,7 @@ function buildList(...names: string[]) {
   return { list, renderRows: () => list.renderRows(20, idle, MESSAGES, (name) => name) };
 }
 
-describe("RowList", () => {
+describe("a list of rows with one chosen", () => {
   it("moves the choice row by row, saying whether it went anywhere, and stops at the first and last", () => {
     const { list } = buildList("first", "second");
 

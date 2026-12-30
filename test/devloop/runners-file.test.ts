@@ -16,7 +16,7 @@ function writeRunnersFile(text?: string, name = "test-runners.json") {
   return { path, file: new RunnersFile(new SettingsFile(path)) };
 }
 
-describe("RunnersFile", () => {
+describe("the file that lists a project's test runners", () => {
   it("lists the runners it holds", () => {
     const { file } = writeRunnersFile(JSON.stringify({ runners: [specs] }));
 
