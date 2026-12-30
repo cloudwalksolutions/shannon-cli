@@ -19,7 +19,7 @@ function createProject(files: Record<string, string> = {}, settings?: object) {
   return { cwd, listEnvKeys };
 }
 
-describe("list_env_keys", () => {
+describe("the tool that lists the keys of env files", () => {
   it("says the project has no env files when it has none", async () => {
     const { listEnvKeys } = createProject({
       "README.md": "# app\n",
