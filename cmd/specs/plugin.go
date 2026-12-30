@@ -53,6 +53,12 @@ type Lister interface {
 	ParseListing(printed []byte) ([]ExactSpec, error)
 }
 
+// ArgumentLister is a Lister whose runner needs arguments drawn from the
+// files it is asked about, such as build tags.
+type ArgumentLister interface {
+	ListArguments(files []File) []string
+}
+
 // Plugin is what one testing library, or a parser several share, adds.
 type Plugin struct {
 	// Name is how settings refer to the plugin.

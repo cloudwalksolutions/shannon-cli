@@ -764,6 +764,23 @@ var _ = Describe("a cart", func() {
 			Entry("reports what cannot be read", reply{Prefix: "test", OutToFileIn: "-ginkgo.json-report=", Out: "not a report"}),
 		)
 
+		DescribeTable("asks Ginkgo with the build tags a spec file needs",
+			func(constraint, tags string) {
+				writeFile("shop/cart_test.go", "//go:build "+constraint+"\n\n"+ginkgoFile+cartSuite)
+				installSpyTool("go")
+				runner := GinkgoT().TempDir()
+				scriptSpyTools(runner, reply{Prefix: "test", OutToFileIn: "-ginkgo.json-report=", Out: "[]"})
+
+				Expect(shannon.Run("specs", "--exact")).To(Succeed())
+
+				calls, err := os.ReadFile(filepath.Join(runner, "calls"))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(string(calls)).To(HaveSuffix(" " + tags + "\n"))
+			},
+			Entry("one tag", "e2e", "-tags=e2e"),
+			Entry("several, leaving out one that must be absent", "slow && (e2e || !windows)", "-tags=e2e,slow"),
+		)
+
 		It("says what a runner that fails printed about why", func() {
 			installSpyTool("go")
 			scriptSpyTools(GinkgoT().TempDir(), reply{Prefix: "test", Exit: 1, Err: "build constraints exclude all Go files"})
