@@ -108,21 +108,6 @@ var _ = Describe("shannon init", func() {
 		),
 	)
 
-	DescribeTable("leaves both files as they are when one is a link to the other, since they are one file already",
-		func(real, link string) {
-			writeFile(real, "# Ours\n")
-			Expect(os.Symlink(real, filepath.Join(project, link))).To(Succeed())
-
-			Expect(runInit()).To(Succeed())
-
-			Expect(readFile(real)).To(Equal("# Ours\n"))
-			Expect(os.Readlink(filepath.Join(project, link))).To(Equal(real))
-			Expect(stdout.String()).NotTo(ContainSubstring("Moved"))
-		},
-		Entry("CLAUDE.md linked to AGENTS.md", "AGENTS.md", "CLAUDE.md"),
-		Entry("AGENTS.md linked to CLAUDE.md", "CLAUDE.md", "AGENTS.md"),
-	)
-
 	DescribeTable("keeps what a project already has, whatever its folder is called",
 		func(folder string) {
 			project = filepath.Join(project, folder)
@@ -149,45 +134,34 @@ var _ = Describe("shannon init", func() {
 		Expect(readFile(".shannon/test-runners.yaml")).To(ContainSubstring("dotnet"))
 	})
 
-	It("moves what CLAUDE.md said only once, however often it is run after a move that could not finish", func() {
-		writeFile("AGENTS.md", "# Ours\n")
-		writeFile("CLAUDE.md", "Always run the linter.\n")
-		Expect(os.Chmod(filepath.Join(project, "CLAUDE.md"), 0o400)).To(Succeed())
-		Expect(runInit()).NotTo(Succeed())
-		Expect(os.Chmod(filepath.Join(project, "CLAUDE.md"), 0o600)).To(Succeed())
-
-		Expect(runInit()).To(Succeed())
-
-		Expect(strings.Count(readFile("AGENTS.md"), "Always run the linter.")).To(Equal(1))
-		Expect(readFile("CLAUDE.md")).To(Equal("@AGENTS.md\n"))
-	})
-
-	It("offers to fill in AGENTS.md, the project's programs and its test runners, and on a yes starts a session on its init prompt", func() {
-		agent := installSpyAgent(home)
-		installSpyCloudflared(home)
-		Expect(cmd.DeclineOffersExcept(home)).To(Succeed())
-
-		Expect(runInitWithInput("\n", true)).To(Succeed())
-
-		Expect(stdout.String()).To(HaveSuffix("Fill in AGENTS.md, the project's programs and its test runners with Shannon now? [Y/n] "))
-		Expect(launched).NotTo(BeNil())
-		Expect(launched.argv0).To(Equal(agent))
-		Expect(launched.argv).To(Equal([]string{"pi", "/init"}))
-	})
-
-	DescribeTable("starts no session when the offer is turned down",
-		func(input string) {
-			installSpyAgent(home)
+	Describe("its offer of a session", func() {
+		It("offers to fill in AGENTS.md, the project's programs and its test runners, and on a yes starts a session on its init prompt", func() {
+			agent := installSpyAgent(home)
 			installSpyCloudflared(home)
+			Expect(cmd.DeclineOffersExcept(home)).To(Succeed())
 
-			Expect(runInitWithInput(input, true)).To(Succeed())
+			Expect(runInitWithInput("\n", true)).To(Succeed())
 
-			Expect(launched).To(BeNil())
-		},
-		Entry("with n", "n\n"),
-		Entry("with No", "No\n"),
-		Entry("when the input ends without an answer", ""),
-	)
+			Expect(stdout.String()).To(HaveSuffix("Fill in AGENTS.md, the project's programs and its test runners with Shannon now? [Y/n] "))
+			Expect(launched).NotTo(BeNil())
+			Expect(launched.argv0).To(Equal(agent))
+			Expect(launched.argv).To(Equal([]string{"pi", "/init"}))
+		})
+
+		DescribeTable("starts no session when the offer is turned down",
+			func(input string) {
+				installSpyAgent(home)
+				installSpyCloudflared(home)
+
+				Expect(runInitWithInput(input, true)).To(Succeed())
+
+				Expect(launched).To(BeNil())
+			},
+			Entry("with n", "n\n"),
+			Entry("with No", "No\n"),
+			Entry("when the input ends without an answer", ""),
+		)
+	})
 
 	DescribeTable("gives the project a runner for each way of testing it that it finds",
 		func(files map[string]string, runners string) {
@@ -325,86 +299,118 @@ var _ = Describe("shannon init", func() {
 		),
 	)
 
-	It("gives a project without one an AGENTS.md, and says so", func() {
-		Expect(runInit()).To(Succeed())
+	Describe("AGENTS.md and CLAUDE.md", func() {
+		DescribeTable("leaves both files as they are when one is a link to the other, since they are one file already",
+			func(real, link string) {
+				writeFile(real, "# Ours\n")
+				Expect(os.Symlink(real, filepath.Join(project, link))).To(Succeed())
 
-		Expect(filepath.Join(project, "AGENTS.md")).To(BeAnExistingFile())
-		Expect(stdout.String()).To(ContainSubstring("Wrote AGENTS.md\n"))
+				Expect(runInit()).To(Succeed())
+
+				Expect(readFile(real)).To(Equal("# Ours\n"))
+				Expect(os.Readlink(filepath.Join(project, link))).To(Equal(real))
+				Expect(stdout.String()).NotTo(ContainSubstring("Moved"))
+			},
+			Entry("CLAUDE.md linked to AGENTS.md", "AGENTS.md", "CLAUDE.md"),
+			Entry("AGENTS.md linked to CLAUDE.md", "CLAUDE.md", "AGENTS.md"),
+		)
+
+		It("moves what CLAUDE.md said only once, however often it is run after a move that could not finish", func() {
+			writeFile("AGENTS.md", "# Ours\n")
+			writeFile("CLAUDE.md", "Always run the linter.\n")
+			Expect(os.Chmod(filepath.Join(project, "CLAUDE.md"), 0o400)).To(Succeed())
+			Expect(runInit()).NotTo(Succeed())
+			Expect(os.Chmod(filepath.Join(project, "CLAUDE.md"), 0o600)).To(Succeed())
+
+			Expect(runInit()).To(Succeed())
+
+			Expect(strings.Count(readFile("AGENTS.md"), "Always run the linter.")).To(Equal(1))
+			Expect(readFile("CLAUDE.md")).To(Equal("@AGENTS.md\n"))
+		})
+
+		It("gives a project without one an AGENTS.md, and says so", func() {
+			Expect(runInit()).To(Succeed())
+
+			Expect(filepath.Join(project, "AGENTS.md")).To(BeAnExistingFile())
+			Expect(stdout.String()).To(ContainSubstring("Wrote AGENTS.md\n"))
+		})
+
+		It("moves what a CLAUDE.md says into AGENTS.md, after the project's own, and leaves CLAUDE.md linking to it", func() {
+			writeFile("AGENTS.md", "# Ours\n")
+			writeFile("CLAUDE.md", "Always run the linter.\n")
+
+			Expect(runInit()).To(Succeed())
+
+			Expect([]string{readFile("AGENTS.md"), readFile("CLAUDE.md")}).To(Equal([]string{
+				"# Ours\n\nAlways run the linter.\n",
+				"@AGENTS.md\n",
+			}))
+			Expect(stdout.String()).To(ContainSubstring("Moved what CLAUDE.md said into AGENTS.md, and linked it there\n"))
+		})
+
+		It("gives a project that uses Claude without a CLAUDE.md one that links to AGENTS.md, and no other project one", func() {
+			writeFile(".claude/settings.json", "{}")
+
+			Expect(runInit()).To(Succeed())
+			claudeContents := readFile("CLAUDE.md")
+			output := stdout.String()
+			project = GinkgoT().TempDir()
+			Expect(runInit()).To(Succeed())
+
+			Expect(claudeContents).To(Equal("@AGENTS.md\n"))
+			Expect(output).To(ContainSubstring("Wrote CLAUDE.md\n"))
+			Expect(filepath.Join(project, "CLAUDE.md")).NotTo(BeAnExistingFile())
+		})
+
+		It("changes nothing the second time it runs in a project that uses Claude", func() {
+			writeFile("go.mod", "module example.test/app\n")
+			writeFile("CLAUDE.md", "Always run the linter.\n")
+			Expect(runInit()).To(Succeed())
+			afterFirstRun := []string{readFile("AGENTS.md"), readFile("CLAUDE.md")}
+			stdout.Reset()
+
+			Expect(runInit()).To(Succeed())
+
+			Expect([]string{readFile("AGENTS.md"), readFile("CLAUDE.md")}).To(Equal(afterFirstRun))
+			Expect(stdout.String()).NotTo(ContainSubstring("CLAUDE.md"))
+		})
 	})
 
-	It("moves what a CLAUDE.md says into AGENTS.md, after the project's own, and leaves CLAUDE.md linking to it", func() {
-		writeFile("AGENTS.md", "# Ours\n")
-		writeFile("CLAUDE.md", "Always run the linter.\n")
+	Describe("what it leaves unwritten", func() {
+		It("leaves a runners file and an AGENTS.md that are already there, and says so", func() {
+			writeFile("go.mod", "module example.test/app\n")
+			writeFile(".shannon/test-runners.json", `{"runners": []}`)
+			writeFile("AGENTS.md", "# Ours\n")
 
-		Expect(runInit()).To(Succeed())
+			Expect(runInit()).To(Succeed())
 
-		Expect([]string{readFile("AGENTS.md"), readFile("CLAUDE.md")}).To(Equal([]string{
-			"# Ours\n\nAlways run the linter.\n",
-			"@AGENTS.md\n",
-		}))
-		Expect(stdout.String()).To(ContainSubstring("Moved what CLAUDE.md said into AGENTS.md, and linked it there\n"))
-	})
+			Expect([]string{readFile(".shannon/test-runners.json"), readFile("AGENTS.md")}).To(Equal([]string{`{"runners": []}`, "# Ours\n"}))
+			Expect(strings.Split(stdout.String(), "\n")).To(Equal([]string{
+				"Kept .shannon/test-runners.json, which was already there",
+				"Found no servers or jobs, so wrote no .shannon/programs.yaml",
+				"Kept AGENTS.md, which was already there",
+				"",
+			}))
+		})
 
-	It("gives a project that uses Claude without a CLAUDE.md one that links to AGENTS.md, and no other project one", func() {
-		writeFile(".claude/settings.json", "{}")
+		It("writes no runners file when it finds no way to test the project, and says so", func() {
+			writeFile("Makefile", "testdata:\n\tmkdir testdata\n")
 
-		Expect(runInit()).To(Succeed())
-		claudeContents := readFile("CLAUDE.md")
-		output := stdout.String()
-		project = GinkgoT().TempDir()
-		Expect(runInit()).To(Succeed())
+			Expect(runInit()).To(Succeed())
 
-		Expect(claudeContents).To(Equal("@AGENTS.md\n"))
-		Expect(output).To(ContainSubstring("Wrote CLAUDE.md\n"))
-		Expect(filepath.Join(project, "CLAUDE.md")).NotTo(BeAnExistingFile())
-	})
+			Expect(filepath.Join(project, ".shannon", "test-runners.yaml")).NotTo(BeAnExistingFile())
+			Expect(stdout.String()).To(ContainSubstring("Found no test commands, so wrote no .shannon/test-runners.yaml\n"))
+		})
 
-	It("changes nothing the second time it runs in a project that uses Claude", func() {
-		writeFile("go.mod", "module example.test/app\n")
-		writeFile("CLAUDE.md", "Always run the linter.\n")
-		Expect(runInit()).To(Succeed())
-		afterFirstRun := []string{readFile("AGENTS.md"), readFile("CLAUDE.md")}
-		stdout.Reset()
+		It("writes no programs file for a project whose only way to run is under names its team chose, and says so", func() {
+			writeFile("Makefile", "run:\n\tgo run .\nwatch:\ndb-up:\ndb-down:\nmigrate:\nbuild:\n")
+			writeFile("justfile", "dev:\n\tcargo run\n")
 
-		Expect(runInit()).To(Succeed())
+			Expect(runInit()).To(Succeed())
 
-		Expect([]string{readFile("AGENTS.md"), readFile("CLAUDE.md")}).To(Equal(afterFirstRun))
-		Expect(stdout.String()).NotTo(ContainSubstring("CLAUDE.md"))
-	})
-
-	It("leaves a runners file and an AGENTS.md that are already there, and says so", func() {
-		writeFile("go.mod", "module example.test/app\n")
-		writeFile(".shannon/test-runners.json", `{"runners": []}`)
-		writeFile("AGENTS.md", "# Ours\n")
-
-		Expect(runInit()).To(Succeed())
-
-		Expect([]string{readFile(".shannon/test-runners.json"), readFile("AGENTS.md")}).To(Equal([]string{`{"runners": []}`, "# Ours\n"}))
-		Expect(strings.Split(stdout.String(), "\n")).To(Equal([]string{
-			"Kept .shannon/test-runners.json, which was already there",
-			"Found no servers or jobs, so wrote no .shannon/programs.yaml",
-			"Kept AGENTS.md, which was already there",
-			"",
-		}))
-	})
-
-	It("writes no runners file when it finds no way to test the project, and says so", func() {
-		writeFile("Makefile", "testdata:\n\tmkdir testdata\n")
-
-		Expect(runInit()).To(Succeed())
-
-		Expect(filepath.Join(project, ".shannon", "test-runners.yaml")).NotTo(BeAnExistingFile())
-		Expect(stdout.String()).To(ContainSubstring("Found no test commands, so wrote no .shannon/test-runners.yaml\n"))
-	})
-
-	It("writes no programs file for a project whose only way to run is under names its team chose, and says so", func() {
-		writeFile("Makefile", "run:\n\tgo run .\nwatch:\ndb-up:\ndb-down:\nmigrate:\nbuild:\n")
-		writeFile("justfile", "dev:\n\tcargo run\n")
-
-		Expect(runInit()).To(Succeed())
-
-		Expect(filepath.Join(project, ".shannon", "programs.yaml")).NotTo(BeAnExistingFile())
-		Expect(stdout.String()).To(ContainSubstring("Found no servers or jobs, so wrote no .shannon/programs.yaml\n"))
+			Expect(filepath.Join(project, ".shannon", "programs.yaml")).NotTo(BeAnExistingFile())
+			Expect(stdout.String()).To(ContainSubstring("Found no servers or jobs, so wrote no .shannon/programs.yaml\n"))
+		})
 	})
 
 	DescribeTable("leaves the programs a project already lists, and says so",
@@ -528,38 +534,40 @@ var _ = Describe("shannon init", func() {
 		),
 	)
 
-	It("writes the programs as YAML, each command on one line", func() {
-		writeFile("package.json", `{"scripts": {"dev": "vite", "build": "vite build"}}`)
+	Describe("written as YAML", func() {
+		It("writes the programs as YAML, each command on one line", func() {
+			writeFile("package.json", `{"scripts": {"dev": "vite", "build": "vite build"}}`)
 
-		Expect(runInit()).To(Succeed())
+			Expect(runInit()).To(Succeed())
 
-		Expect(readFile(".shannon/programs.yaml")).To(Equal(`servers:
+			Expect(readFile(".shannon/programs.yaml")).To(Equal(`servers:
   - name: dev
     command: [npm, run, dev]
 jobs:
   - name: build
     command: [npm, run, build]
 `))
-	})
+		})
 
-	It("writes the runners as YAML, each command on one line", func() {
-		writeFile("go.mod", "module example.test/app\n")
-		writeFile("Makefile", "test:\n\tgo test ./...\n")
+		It("writes the runners as YAML, each command on one line", func() {
+			writeFile("go.mod", "module example.test/app\n")
+			writeFile("Makefile", "test:\n\tgo test ./...\n")
 
-		Expect(runInit()).To(Succeed())
+			Expect(runInit()).To(Succeed())
 
-		Expect(readFile(".shannon/test-runners.yaml")).To(Equal(
-			"runners:\n  - name: go test\n    command: [go, test, ./...]\n  - name: make test\n    command: [make, test]\n",
-		))
-	})
+			Expect(readFile(".shannon/test-runners.yaml")).To(Equal(
+				"runners:\n  - name: go test\n    command: [go, test, ./...]\n  - name: make test\n    command: [make, test]\n",
+			))
+		})
 
-	It("leaves runners already written as YAML, and says so", func() {
-		writeFile("go.mod", "module example.test/app\n")
-		writeFile(".shannon/test-runners.yaml", "runners: []\n")
+		It("leaves runners already written as YAML, and says so", func() {
+			writeFile("go.mod", "module example.test/app\n")
+			writeFile(".shannon/test-runners.yaml", "runners: []\n")
 
-		Expect(runInit()).To(Succeed())
+			Expect(runInit()).To(Succeed())
 
-		Expect(readFile(".shannon/test-runners.yaml")).To(Equal("runners: []\n"))
-		Expect(stdout.String()).To(ContainSubstring("Kept .shannon/test-runners.yaml, which was already there\n"))
+			Expect(readFile(".shannon/test-runners.yaml")).To(Equal("runners: []\n"))
+			Expect(stdout.String()).To(ContainSubstring("Kept .shannon/test-runners.yaml, which was already there\n"))
+		})
 	})
 })
