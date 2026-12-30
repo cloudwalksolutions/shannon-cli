@@ -75,6 +75,20 @@ plugins:
           function: (call_expression
             function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier))
           arguments: (arguments . (_) @name)
+          (#any-of? @_function "describe" "suite")
+          (#any-of? @_modifier "skipIf" "runIf")) @suite
+
+        (call_expression
+          function: (call_expression
+            function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier))
+          arguments: (arguments . (_) @name)
+          (#any-of? @_function "it" "test")
+          (#any-of? @_modifier "skipIf" "runIf")) @spec
+
+        (call_expression
+          function: (call_expression
+            function: (member_expression object: (identifier) @_function property: (property_identifier) @_modifier))
+          arguments: (arguments . (_) @name)
           (#any-of? @_function "it" "test")
           (#eq? @_modifier "each")) @spec.each
 

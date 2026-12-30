@@ -375,6 +375,21 @@ func TestRefund(t *testing.T) {
 `))
 	})
 
+	It("lists JavaScript suites and tests that run only on a condition under their own names", func() {
+		writeFile("src/cart.test.js", `describe.skipIf(onWindows)('Cart', () => {
+  it.runIf(online)('takes a coupon', () => {})
+  it('starts empty', () => {})
+})
+`)
+
+		Expect(shannon.Run("specs")).To(Succeed())
+
+		Expect(shannon.output.String()).To(HaveSuffix(`    Cart
+      takes a coupon
+      starts empty
+`))
+	})
+
 	DescribeTable("reads each kind of JavaScript and TypeScript test file",
 		func(file, body string) {
 			writeFile(file, "describe('Cart', () => {\n  it('starts empty', "+body+")\n})\n")
